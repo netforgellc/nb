@@ -141,6 +141,11 @@
   });
   canvas.addEventListener('pointerleave', () => { dragging = false; });
 
+  // Touch screens have no space bar, so they get a button (shown by style.css).
+  document.getElementById('fire').addEventListener('click', () => {
+    if (isHumanTurn()) game.fire();
+  });
+
   // ---------------- main loop ----------------
   let last = performance.now();
   function frame(now) {

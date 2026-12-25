@@ -442,13 +442,14 @@ function relayout() {
 addEventListener('resize', relayout);
 
 /**
- * Full screen: the game fills the window, with the buttons around it on touch screens (pocket.css).
+ * Full screen: the game fills the window and only an exit button stays on top (pocket.css).
  * The browser's own full screen is a bonus on top, because iPhones may not offer it to web pages.
  */
 function setFull(on) {
   if (document.body.classList.contains('full') === on) return;
   document.body.classList.toggle('full', on);
-  $('#full').textContent = on ? 'Exit full screen' : 'Full screen';
+  $('#full').textContent = on ? '✕' : 'Full screen';
+  $('#full').setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
   if (on) document.documentElement.requestFullscreen?.().catch(() => {});
   else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   relayout();
