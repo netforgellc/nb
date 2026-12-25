@@ -436,11 +436,11 @@ in sim; systems never read render state.
 
 **DogView assembly**
 
-- Body = **discrete overlapping sprites** of `dog_body_segment`, drawn tail→head so the head
-  sits on top, tinted by skin. Girth from `bodyRadius`. Spacing at `0.55 × bodyRadius` gives
-  ~45% overlap, which reads as one continuous sausage while batching from a single atlas.
-  A Pixi `MeshRope` over a seamless `dog_body_strip` texture is the documented fallback if
-  overlap ever shows seams or the sprite count misses the §17 budget.
+- Body = **one textured ribbon** (`bodyRibbon.ts`) along the interpolated spine, exactly
+  `bodyRadius` wide each side, using the skin's repeating `dog_strip_<skin>` art. Tail triangles
+  draw first, so a coiled dog overlaps itself correctly. Swallowed snacks travel down the body
+  as a bulge. Head, ears, paws, tail, and rump are recoloured per skin at build time.
+- Rivals carry a **name tag** that stays the same size on screen at any zoom.
 - **Feet:** 4 small paw sprites attached at fixed body offsets, animated with a **procedural
   trot cycle** — vertical bob + fore/aft swing driven by distance traveled (so feet speed
   matches movement). Alternate diagonal pairs. Squash on "contact."
@@ -609,7 +609,7 @@ Modular so skins/tiers/expressions recombine.
 
 **Skins (color/pattern variants of body + head fur):** Classic Wiener, Chili Dog (reddish),
 Chicago (green relish accents), Corn Dog (golden battered texture), Dalmatian-dog, Neon,
-Golden (premium). Each = tint set + optional pattern overlay.
+Golden (premium). Each = tint set + a body strip.
 
 **Hats/cosmetics (optional slot on head):** party hat, chef toque, tiny bun-hat, sunglasses,
 mustard-bottle backpack. 64×64 each with head-pivot anchor.
@@ -817,8 +817,7 @@ bun!"). Keep copy short and warm.
   rasterized a second time at 24 px as standalone `chip_<name>` texture. One source, two uses.
 - **DOM-facing UI is never packed.** CSS needs whole files for 9-slice `border-image`; `ui`,
   `meta`, and chips therefore ship under `public/textures/`.
-- **Other never-packed assets.** Seamless tiles (`env_grass_tile`, `dog_pattern_*`,
-  `dog_body_strip`) and fullscreen quads (`env_vignette`) ship standalone — atlas frames cannot
+- **Other never-packed assets.** Seamless tiles (`env_grass_tile`, `dog_strip_*`) and fullscreen quads (`env_vignette`) ship standalone — atlas frames cannot
   wrap-repeat, and fullscreen art blows the page budget.
 - One gameplay atlas; standalone DOM/tiling/meta textures; lazy audio sprite
   (`sfx.json`/`sfx.webm/.mp3`).

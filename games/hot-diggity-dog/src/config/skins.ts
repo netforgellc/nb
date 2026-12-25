@@ -7,8 +7,10 @@ export interface SkinDef {
   name: string;
   bodyTint: string;
   headTint: string;
-  /** Standalone pattern texture key, when the skin has a pattern. */
-  patternKey: string | null;
+  /** Body texture, repeating along the dog. */
+  stripKey: string;
+  /** Assembled head, facing right, for menus. */
+  portraitKey: string;
   unlockLevel: number;
 }
 
@@ -36,7 +38,6 @@ const UNLOCK_LEVELS: Record<SkinId, number> = {
 export const SKINS: Record<SkinId, SkinDef> = Object.fromEntries(
   (Object.keys(skinData) as SkinId[]).map((id) => {
     const source = skinData[id];
-    const overlay = 'overlay' in source ? source.overlay : undefined;
     return [
       id,
       {
@@ -44,9 +45,8 @@ export const SKINS: Record<SkinId, SkinDef> = Object.fromEntries(
         name: NAMES[id],
         bodyTint: source.bodyTint,
         headTint: source.headTint,
-        patternKey: overlay
-          ? `dog_${overlay.split('/').pop()?.replace('.svg', '').replaceAll('-', '_')}`
-          : null,
+        stripKey: `dog_strip_${id}`,
+        portraitKey: `dog_portrait_${id}`,
         unlockLevel: UNLOCK_LEVELS[id],
       },
     ];

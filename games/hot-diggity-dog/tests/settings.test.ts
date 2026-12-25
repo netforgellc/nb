@@ -133,12 +133,11 @@ describe('skin catalog', () => {
     ]);
   });
 
-  it('maps patterned skins to standalone textures', () => {
-    expect(SKINS.chicago.patternKey).toBe('dog_pattern_chicago');
-    expect(SKINS.corn.patternKey).toBe('dog_pattern_corn');
-    expect(SKINS.dalmatian.patternKey).toBe('dog_pattern_dalmatian');
-    expect(SKINS.neon.patternKey).toBe('dog_pattern_neon');
-    expect(SKINS.classic.patternKey).toBeNull();
+  it('gives every skin its own body strip and portrait', () => {
+    for (const id of SKIN_IDS) {
+      expect(SKINS[id].stripKey).toBe(`dog_strip_${id}`);
+      expect(SKINS[id].portraitKey).toBe(`dog_portrait_${id}`);
+    }
   });
 
   it('narrows known skin ids', () => {

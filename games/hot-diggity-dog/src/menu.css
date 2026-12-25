@@ -196,51 +196,25 @@ input:focus-visible {
 }
 
 .dog-preview-body {
-  --preview-pattern: none;
-
   position: absolute;
   left: 4%;
   top: 48%;
-  width: 69%;
+  width: 72%;
   height: 18%;
   border: 6px solid var(--cocoa);
   border-radius: 999px;
-  background-color: #c1440e;
-  background-image:
-    var(--preview-pattern), linear-gradient(rgb(255 255 255 / 35%), transparent 44%);
-  background-size:
-    64px 64px,
-    auto;
+  /* Slightly oversized: the strip's own outline is cropped and the border stands in for it. */
+  background: center / auto 116% repeat-x;
   animation: preview-wiggle 2.2s ease-in-out infinite;
 }
 
 .dog-preview-head {
   position: absolute;
-  right: 4%;
+  right: -4%;
   top: 31%;
-  width: 34%;
+  width: 42%;
   aspect-ratio: 1;
   animation: preview-bob 0.55s ease-in-out infinite alternate;
-}
-
-.dog-preview-face {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  border-radius: 50%;
-}
-
-.dog-preview-eyes {
-  position: absolute;
-  z-index: 2;
-  /* The icon's head is centred at x≈47.5%; keep the eyes above the muzzle (starts at y≈47%). */
-  top: 26%;
-  left: 47.5%;
-  width: 30%;
-  height: auto;
-  transform: translateX(-50%);
-  filter: drop-shadow(0 2px 0 rgb(58 42 26 / 16%));
 }
 
 .dog-preview-shadow {
@@ -390,18 +364,21 @@ input[type='radio'] {
 
 .skin-swatch {
   position: relative;
-  width: 96px;
-  height: 52px;
-  overflow: hidden;
+  width: 120px;
+  height: 34px;
+  margin: 14px 0;
   border: 3px solid var(--cocoa);
   border-radius: 999px;
-  background-image: linear-gradient(rgb(255 255 255 / 38%), transparent);
+  background: center / auto 116% repeat-x;
 }
 
-.skin-swatch-pattern {
+.skin-swatch img {
   position: absolute;
-  inset: 0;
-  background: center / 52px 52px repeat;
+  top: 50%;
+  right: -26px;
+  width: 78px;
+  height: 78px;
+  transform: translateY(-50%);
 }
 
 .menu-summary {

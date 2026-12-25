@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { toAtlasKey } from '../tools/atlas-keys';
-import { SKIN_IDS } from '../src/config/skins';
+import { SKINS, SKIN_IDS } from '../src/config/skins';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ATLAS_DIR = path.join(ROOT, 'public', 'atlas');
@@ -119,17 +119,24 @@ describe.runIf(built)('atlas output', () => {
     expect(packed.filter((key) => key.startsWith('meta_'))).toEqual([]);
   });
 
-  it('derives one patterned body frame per cosmetic skin', () => {
+  it('draws every body part in every skin, head included', () => {
     const game = readSheet(path.join(ATLAS_DIR, 'game@1x.json'));
     for (const skinId of SKIN_IDS) {
-      expect(game.frames, skinId).toHaveProperty(`dog_body_segment_${skinId}`);
+      for (const part of ['head_base', 'ear_left', 'ear_right', 'paw', 'tail', 'rump']) {
+        expect(game.frames).toHaveProperty(`dog_${part}_${skinId}`);
+      }
     }
   });
 
-  it('exports menu-preview eyes both packed and standalone', () => {
-    const game = readSheet(path.join(ATLAS_DIR, 'game@1x.json'));
-    expect(game.frames).toHaveProperty('dog_eyes_neutral');
-    expect(existsSync(path.join(TEXTURE_DIR, 'dog_eyes_neutral@1x.png'))).toBe(true);
+  it('exports a whole-file body strip and menu portrait per skin', () => {
+    for (const skinId of SKIN_IDS) {
+      for (const key of [SKINS[skinId].stripKey, SKINS[skinId].portraitKey]) {
+        for (const scale of manifest.scales) {
+          const file = path.join(TEXTURE_DIR, `${key}@${scale}x.png`);
+          expect(existsSync(file), file).toBe(true);
+        }
+      }
+    }
   });
 
   it('keeps frame keys unique across atlases', () => {

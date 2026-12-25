@@ -1,4 +1,4 @@
-import { Application, Assets, Container, Sprite, Texture } from 'pixi.js';
+import { Application, Assets, Container, Sprite, Text, Texture } from 'pixi.js';
 import type { World } from '../core/World';
 import type { Dog } from '../entities/Dog';
 import { ArenaView } from './ArenaView';
@@ -11,6 +11,13 @@ import { dogIntersectsView } from './culling';
 import { PickupView } from './PickupView';
 import { ParticleFx } from './ParticleFx';
 import { assetUrl } from '../assets';
+import { SKIN_IDS } from '../config/skins';
+import { lerp } from '../core/math';
+
+/** Name tags keep this height on screen however far the camera zooms out. */
+const LABEL_SCREEN_SIZE = 15;
+/** Drawn larger than shown, so tags stay crisp. */
+const LABEL_FONT_SIZE = 30;
 
 export interface RenderStats {
   pickupsDrawn: number;
@@ -47,7 +54,7 @@ export class Renderer {
   private readonly particles = new ParticleFx();
   private renderTime = 0;
   private reducedMotion = false;
-  /** 6. world-space labels — names, combo popups (P4, with rivals to label). */
+  /** 6. world-space labels — rival names. */
   private readonly labelLayer = new Container();
   /** 7. screen-space overlay — vignette here, HUD is DOM (P3). */
   private readonly overlayLayer = new Container();
@@ -58,6 +65,7 @@ export class Renderer {
   private readonly pickupView = new PickupView();
   private readonly dogViews = new Map<number, DogView>();
   private readonly snapshots = new Map<number, DogSnapshot>();
+  private readonly labels = new Map<number, Text>();
 
   readonly stats: RenderStats = {
     pickupsDrawn: 0,
@@ -113,6 +121,17 @@ export class Renderer {
     this.particleLayer.addChild(this.particles.container);
     this.pickupLayer.addChild(this.pickupView.container);
     this.decalLayer.addChild(this.decalView.container);
+
+    // Body strips repeat along the dog, which only whole textures can do, not atlas frames.
+    await Assets.load(
+      SKIN_IDS.map((skin) => ({
+        alias: `dog_strip_${skin}`,
+        src: assetUrl(`textures/dog_strip_${skin}@${assetScale}x.png`),
+        data: { addressModeU: 'repeat', autoGenerateMipmaps: true },
+      })),
+    );
+    // Canvas text falls back to another font for good if ours has not arrived when it is drawn.
+    await document.fonts.load(`700 ${LABEL_FONT_SIZE}px Fredoka`).catch(() => []);
 
     const grass: Texture = await Assets.load(
       assetUrl(`textures/env_grass_tile@${assetScale}x.png`),
@@ -173,15 +192,19 @@ export class Renderer {
     for (const view of this.dogViews.values()) view.destroy();
     this.dogViews.clear();
     this.snapshots.clear();
+    for (const label of this.labels.values()) label.destroy();
+    this.labels.clear();
   }
 
   draw(world: World, alpha: number, dt: number, target: Dog | undefined): void {
     const { viewportWidth, viewportHeight } = this;
 
     if (target !== undefined) {
+      // Follow the dog where it is drawn, between steps, or the two drift apart and shimmer.
+      const from = this.snapshots.get(target.id);
       const cameraTarget: CameraTarget = {
-        x: target.x,
-        y: target.y,
+        x: from === undefined ? target.x : lerp(from.x, target.x, alpha),
+        y: from === undefined ? target.y : lerp(from.y, target.y, alpha),
         heading: target.heading,
         speed: target.speed,
         bodyRadius: target.bodyRadius,
@@ -249,7 +272,10 @@ export class Renderer {
       );
       // Keep a dead dog visible for its death frame; the view hides its own live parts.
       view.container.visible = bodyVisible;
-      if (!bodyVisible) continue;
+      if (!bodyVisible) {
+        this.hideLabel(dog.id);
+        continue;
+      }
       view.update(dog, this.snapshots.get(dog.id), alpha, {
         time: this.renderTime,
         dt,
@@ -261,6 +287,7 @@ export class Renderer {
         reducedMotion: this.reducedMotion,
       });
       this.stats.dogsDrawn += 1;
+      if (dog.id !== target?.id) this.drawLabel(dog, view);
     }
 
     for (const [id, view] of this.dogViews) {
@@ -268,8 +295,38 @@ export class Renderer {
         view.destroy();
         this.dogViews.delete(id);
         this.snapshots.delete(id);
+        this.labels.get(id)?.destroy();
+        this.labels.delete(id);
       }
     }
+  }
+
+  /** Rivals carry their name, matching the leaderboard. You know who you are. */
+  private drawLabel(dog: Dog, view: DogView): void {
+    let label = this.labels.get(dog.id);
+    if (label === undefined) {
+      label = new Text({
+        text: dog.name,
+        style: {
+          fontFamily: 'Fredoka',
+          fontWeight: '700',
+          fontSize: LABEL_FONT_SIZE,
+          fill: '#fff6e6',
+          stroke: { color: '#3a2a1a', width: 7, join: 'round' },
+        },
+      });
+      label.anchor.set(0.5, 1);
+      this.labels.set(dog.id, label);
+      this.labelLayer.addChild(label);
+    }
+    label.visible = dog.alive;
+    label.scale.set(LABEL_SCREEN_SIZE / LABEL_FONT_SIZE / this.camera.zoom);
+    label.position.set(view.headX, view.headY - dog.headRadius * 1.9);
+  }
+
+  private hideLabel(id: number): void {
+    const label = this.labels.get(id);
+    if (label !== undefined) label.visible = false;
   }
 
   private dogViewFor(id: number): DogView {

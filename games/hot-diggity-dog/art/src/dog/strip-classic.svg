@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="64" viewBox="0 0 256 64" fill="none">
+<defs><linearGradient id="tube" x1="0" y1="0" x2="0" y2="1"><stop offset=".06" stop-color="#87300A"/><stop offset=".24" stop-color="#C34B18"/><stop offset=".5" stop-color="#D07148"/><stop offset=".76" stop-color="#C34B18"/><stop offset=".94" stop-color="#87300A"/></linearGradient>
+<linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset=".06" stop-color="#3A2A1A" stop-opacity=".4"/><stop offset=".26" stop-color="#3A2A1A" stop-opacity="0"/><stop offset=".74" stop-color="#3A2A1A" stop-opacity="0"/><stop offset=".94" stop-color="#3A2A1A" stop-opacity=".4"/></linearGradient></defs>
+<rect width="256" height="64" fill="url(#tube)"/>
+<g stroke-linecap="round" stroke-linejoin="round"><path d="M-32 32 Q-16 12 0 32 Q16 52 32 32 Q48 12 64 32 Q80 52 96 32 Q112 12 128 32 Q144 52 160 32 Q176 12 192 32 Q208 52 224 32 Q240 12 256 32 Q272 52 288 32" stroke="#5A1E08" stroke-width="11" opacity=".35" transform="translate(0 2)"/><path d="M-32 32 Q-16 12 0 32 Q16 52 32 32 Q48 12 64 32 Q80 52 96 32 Q112 12 128 32 Q144 52 160 32 Q176 12 192 32 Q208 52 224 32 Q240 12 256 32 Q272 52 288 32" stroke="#FFC13B" stroke-width="8"/><path d="M-32 32 Q-16 12 0 32 Q16 52 32 32 Q48 12 64 32 Q80 52 96 32 Q112 12 128 32 Q144 52 160 32 Q176 12 192 32 Q208 52 224 32 Q240 12 256 32 Q272 52 288 32" stroke="#FFF0B8" stroke-width="2.4" opacity=".8" transform="translate(0 -1.5)"/></g>
+<rect width="256" height="64" fill="url(#edge)"/>
+<rect y="19" width="256" height="3" fill="#FFFFFF" opacity=".22"/><rect y="42" width="256" height="3" fill="#FFFFFF" opacity=".22"/>
+<rect width="256" height="4" fill="#3A2A1A"/><rect y="60" width="256" height="4" fill="#3A2A1A"/>
+</svg>

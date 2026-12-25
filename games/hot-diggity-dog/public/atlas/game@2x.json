@@ -1,188 +1,8 @@
 {
   "frames": {
-    "dog_body_end_cap": {
-      "frame": {
-        "x": 4,
-        "y": 4,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
-    "dog_body_segment": {
-      "frame": {
-        "x": 136,
-        "y": 4,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
-    "dog_body_segment_chicago": {
-      "frame": {
-        "x": 1256,
-        "y": 120,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
-    "dog_body_segment_chili": {
-      "frame": {
-        "x": 1232,
-        "y": 884,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
-    "dog_body_segment_classic": {
-      "frame": {
-        "x": 1232,
-        "y": 752,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
-    "dog_body_segment_corn": {
-      "frame": {
-        "x": 1256,
-        "y": 252,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
-    "dog_body_segment_dalmatian": {
-      "frame": {
-        "x": 1364,
-        "y": 660,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
-    "dog_body_segment_golden": {
-      "frame": {
-        "x": 1372,
-        "y": 384,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
-    "dog_body_segment_neon": {
-      "frame": {
-        "x": 1364,
-        "y": 792,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
     "dog_bun_hat": {
       "frame": {
-        "x": 268,
+        "x": 4,
         "y": 4,
         "w": 128,
         "h": 128
@@ -202,8 +22,8 @@
     },
     "dog_chef_hat": {
       "frame": {
-        "x": 4,
-        "y": 136,
+        "x": 136,
+        "y": 4,
         "w": 128,
         "h": 128
       },
@@ -223,7 +43,7 @@
     "dog_collar": {
       "frame": {
         "x": 4,
-        "y": 268,
+        "y": 136,
         "w": 128,
         "h": 48
       },
@@ -241,6 +61,166 @@
       }
     },
     "dog_ear_left": {
+      "frame": {
+        "x": 268,
+        "y": 4,
+        "w": 128,
+        "h": 192
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 192
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 192
+      }
+    },
+    "dog_ear_left_chicago": {
+      "frame": {
+        "x": 1412,
+        "y": 784,
+        "w": 128,
+        "h": 192
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 192
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 192
+      }
+    },
+    "dog_ear_left_chili": {
+      "frame": {
+        "x": 1900,
+        "y": 460,
+        "w": 128,
+        "h": 192
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 192
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 192
+      }
+    },
+    "dog_ear_left_classic": {
+      "frame": {
+        "x": 1900,
+        "y": 264,
+        "w": 128,
+        "h": 192
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 192
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 192
+      }
+    },
+    "dog_ear_left_corn": {
+      "frame": {
+        "x": 1544,
+        "y": 784,
+        "w": 128,
+        "h": 192
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 192
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 192
+      }
+    },
+    "dog_ear_left_dalmatian": {
+      "frame": {
+        "x": 1672,
+        "y": 524,
+        "w": 128,
+        "h": 192
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 192
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 192
+      }
+    },
+    "dog_ear_left_golden": {
+      "frame": {
+        "x": 1808,
+        "y": 656,
+        "w": 128,
+        "h": 192
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 192
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 192
+      }
+    },
+    "dog_ear_left_neon": {
+      "frame": {
+        "x": 1676,
+        "y": 720,
+        "w": 128,
+        "h": 192
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 192
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 192
+      }
+    },
+    "dog_ear_right": {
       "frame": {
         "x": 136,
         "y": 136,
@@ -260,10 +240,130 @@
         "h": 192
       }
     },
-    "dog_ear_right": {
+    "dog_ear_right_chicago": {
       "frame": {
-        "x": 268,
-        "y": 136,
+        "x": 1808,
+        "y": 1048,
+        "w": 128,
+        "h": 192
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 192
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 192
+      }
+    },
+    "dog_ear_right_chili": {
+      "frame": {
+        "x": 1676,
+        "y": 916,
+        "w": 128,
+        "h": 192
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 192
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 192
+      }
+    },
+    "dog_ear_right_classic": {
+      "frame": {
+        "x": 1808,
+        "y": 852,
+        "w": 128,
+        "h": 192
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 192
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 192
+      }
+    },
+    "dog_ear_right_corn": {
+      "frame": {
+        "x": 1152,
+        "y": 908,
+        "w": 128,
+        "h": 192
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 192
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 192
+      }
+    },
+    "dog_ear_right_dalmatian": {
+      "frame": {
+        "x": 888,
+        "y": 1012,
+        "w": 128,
+        "h": 192
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 192
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 192
+      }
+    },
+    "dog_ear_right_golden": {
+      "frame": {
+        "x": 1284,
+        "y": 980,
+        "w": 128,
+        "h": 192
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 192
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 192
+      }
+    },
+    "dog_ear_right_neon": {
+      "frame": {
+        "x": 1020,
+        "y": 1012,
         "w": 128,
         "h": 192
       },
@@ -342,8 +442,8 @@
     },
     "dog_eyes_happy": {
       "frame": {
-        "x": 400,
-        "y": 208,
+        "x": 4,
+        "y": 188,
         "w": 64,
         "h": 64
       },
@@ -362,8 +462,8 @@
     },
     "dog_eyes_neutral": {
       "frame": {
-        "x": 400,
-        "y": 276,
+        "x": 268,
+        "y": 200,
         "w": 64,
         "h": 64
       },
@@ -383,7 +483,7 @@
     "dog_eyes_scared": {
       "frame": {
         "x": 4,
-        "y": 320,
+        "y": 256,
         "w": 64,
         "h": 64
       },
@@ -402,8 +502,148 @@
     },
     "dog_head_base": {
       "frame": {
-        "x": 468,
+        "x": 336,
+        "y": 208,
+        "w": 256,
+        "h": 256
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 256
+      },
+      "sourceSize": {
+        "w": 256,
+        "h": 256
+      }
+    },
+    "dog_head_base_chicago": {
+      "frame": {
+        "x": 1412,
         "y": 4,
+        "w": 256,
+        "h": 256
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 256
+      },
+      "sourceSize": {
+        "w": 256,
+        "h": 256
+      }
+    },
+    "dog_head_base_chili": {
+      "frame": {
+        "x": 1152,
+        "y": 648,
+        "w": 256,
+        "h": 256
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 256
+      },
+      "sourceSize": {
+        "w": 256,
+        "h": 256
+      }
+    },
+    "dog_head_base_classic": {
+      "frame": {
+        "x": 1120,
+        "y": 388,
+        "w": 256,
+        "h": 256
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 256
+      },
+      "sourceSize": {
+        "w": 256,
+        "h": 256
+      }
+    },
+    "dog_head_base_corn": {
+      "frame": {
+        "x": 1672,
+        "y": 4,
+        "w": 256,
+        "h": 256
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 256
+      },
+      "sourceSize": {
+        "w": 256,
+        "h": 256
+      }
+    },
+    "dog_head_base_dalmatian": {
+      "frame": {
+        "x": 1380,
+        "y": 264,
+        "w": 256,
+        "h": 256
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 256
+      },
+      "sourceSize": {
+        "w": 256,
+        "h": 256
+      }
+    },
+    "dog_head_base_golden": {
+      "frame": {
+        "x": 1412,
+        "y": 524,
+        "w": 256,
+        "h": 256
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 256
+      },
+      "sourceSize": {
+        "w": 256,
+        "h": 256
+      }
+    },
+    "dog_head_base_neon": {
+      "frame": {
+        "x": 1640,
+        "y": 264,
         "w": 256,
         "h": 256
       },
@@ -423,7 +663,7 @@
     "dog_mouth": {
       "frame": {
         "x": 4,
-        "y": 388,
+        "y": 324,
         "w": 80,
         "h": 48
       },
@@ -442,8 +682,8 @@
     },
     "dog_mustard_backpack": {
       "frame": {
-        "x": 88,
-        "y": 344,
+        "x": 4,
+        "y": 376,
         "w": 128,
         "h": 128
       },
@@ -462,8 +702,8 @@
     },
     "dog_party_hat": {
       "frame": {
-        "x": 220,
-        "y": 344,
+        "x": 136,
+        "y": 332,
         "w": 128,
         "h": 128
       },
@@ -482,87 +722,167 @@
     },
     "dog_paw": {
       "frame": {
-        "x": 352,
-        "y": 344,
-        "w": 80,
-        "h": 80
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 80,
-        "h": 80
-      },
-      "sourceSize": {
-        "w": 80,
-        "h": 80
-      }
-    },
-    "dog_shadow": {
-      "frame": {
-        "x": 352,
-        "y": 428,
-        "w": 192,
-        "h": 64
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 192,
-        "h": 64
-      },
-      "sourceSize": {
-        "w": 192,
-        "h": 64
-      }
-    },
-    "dog_skin_chicago": {
-      "frame": {
         "x": 468,
-        "y": 264,
-        "w": 128,
-        "h": 128
+        "y": 4,
+        "w": 80,
+        "h": 80
       },
       "rotated": false,
       "trimmed": false,
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 128,
-        "h": 128
+        "w": 80,
+        "h": 80
       },
       "sourceSize": {
-        "w": 128,
-        "h": 128
+        "w": 80,
+        "h": 80
       }
     },
-    "dog_skin_chili": {
+    "dog_paw_chicago": {
       "frame": {
-        "x": 600,
-        "y": 264,
-        "w": 128,
-        "h": 128
+        "x": 792,
+        "y": 1016,
+        "w": 80,
+        "h": 80
       },
       "rotated": false,
       "trimmed": false,
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 128,
-        "h": 128
+        "w": 80,
+        "h": 80
       },
       "sourceSize": {
-        "w": 128,
-        "h": 128
+        "w": 80,
+        "h": 80
       }
     },
-    "dog_skin_classic": {
+    "dog_paw_chili": {
       "frame": {
-        "x": 728,
+        "x": 1804,
+        "y": 524,
+        "w": 80,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 80
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 80
+      }
+    },
+    "dog_paw_classic": {
+      "frame": {
+        "x": 708,
+        "y": 1012,
+        "w": 80,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 80
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 80
+      }
+    },
+    "dog_paw_corn": {
+      "frame": {
+        "x": 1940,
+        "y": 656,
+        "w": 80,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 80
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 80
+      }
+    },
+    "dog_paw_dalmatian": {
+      "frame": {
+        "x": 1940,
+        "y": 740,
+        "w": 80,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 80
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 80
+      }
+    },
+    "dog_paw_golden": {
+      "frame": {
+        "x": 1940,
+        "y": 908,
+        "w": 80,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 80
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 80
+      }
+    },
+    "dog_paw_neon": {
+      "frame": {
+        "x": 1940,
+        "y": 824,
+        "w": 80,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 80
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 80
+      }
+    },
+    "dog_rump": {
+      "frame": {
+        "x": 552,
         "y": 4,
         "w": 128,
         "h": 128
@@ -580,7 +900,447 @@
         "h": 128
       }
     },
-    "dog_skin_corn": {
+    "dog_rump_chicago": {
+      "frame": {
+        "x": 1416,
+        "y": 1112,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    "dog_rump_chili": {
+      "frame": {
+        "x": 1416,
+        "y": 980,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    "dog_rump_classic": {
+      "frame": {
+        "x": 1152,
+        "y": 1104,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    "dog_rump_corn": {
+      "frame": {
+        "x": 1284,
+        "y": 1176,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    "dog_rump_dalmatian": {
+      "frame": {
+        "x": 1548,
+        "y": 1112,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    "dog_rump_golden": {
+      "frame": {
+        "x": 136,
+        "y": 964,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    "dog_rump_neon": {
+      "frame": {
+        "x": 4,
+        "y": 964,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    "dog_shadow": {
+      "frame": {
+        "x": 468,
+        "y": 136,
+        "w": 192,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 192,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 192,
+        "h": 64
+      }
+    },
+    "dog_sunglasses": {
+      "frame": {
+        "x": 596,
+        "y": 204,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    "dog_tail": {
+      "frame": {
+        "x": 596,
+        "y": 336,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      }
+    },
+    "dog_tail_chicago": {
+      "frame": {
+        "x": 1940,
+        "y": 1192,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      }
+    },
+    "dog_tail_chili": {
+      "frame": {
+        "x": 1940,
+        "y": 1092,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      }
+    },
+    "dog_tail_classic": {
+      "frame": {
+        "x": 1940,
+        "y": 992,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      }
+    },
+    "dog_tail_corn": {
+      "frame": {
+        "x": 1932,
+        "y": 4,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      }
+    },
+    "dog_tail_dalmatian": {
+      "frame": {
+        "x": 1932,
+        "y": 104,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      }
+    },
+    "dog_tail_golden": {
+      "frame": {
+        "x": 1248,
+        "y": 264,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      }
+    },
+    "dog_tail_neon": {
+      "frame": {
+        "x": 1148,
+        "y": 264,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      }
+    },
+    "dog_tongue": {
+      "frame": {
+        "x": 268,
+        "y": 268,
+        "w": 64,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 80
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 80
+      }
+    },
+    "env_bite_burst": {
+      "frame": {
+        "x": 696,
+        "y": 336,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    "env_boost_particle": {
+      "frame": {
+        "x": 664,
+        "y": 136,
+        "w": 128,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 64
+      }
+    },
+    "env_burst_danger": {
+      "frame": {
+        "x": 684,
+        "y": 4,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    "env_burst_golden": {
+      "frame": {
+        "x": 728,
+        "y": 204,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    "env_burst_positive": {
       "frame": {
         "x": 860,
         "y": 4,
@@ -600,230 +1360,10 @@
         "h": 128
       }
     },
-    "dog_skin_dalmatian": {
-      "frame": {
-        "x": 732,
-        "y": 136,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
-    "dog_skin_golden": {
-      "frame": {
-        "x": 864,
-        "y": 136,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
-    "dog_skin_neon": {
-      "frame": {
-        "x": 732,
-        "y": 268,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
-    "dog_sunglasses": {
-      "frame": {
-        "x": 864,
-        "y": 268,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
-    "dog_tail": {
-      "frame": {
-        "x": 548,
-        "y": 400,
-        "w": 96,
-        "h": 96
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 96,
-        "h": 96
-      },
-      "sourceSize": {
-        "w": 96,
-        "h": 96
-      }
-    },
-    "dog_tongue": {
-      "frame": {
-        "x": 648,
-        "y": 396,
-        "w": 64,
-        "h": 80
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 64,
-        "h": 80
-      },
-      "sourceSize": {
-        "w": 64,
-        "h": 80
-      }
-    },
-    "env_bite_burst": {
-      "frame": {
-        "x": 716,
-        "y": 400,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
-    "env_boost_particle": {
-      "frame": {
-        "x": 848,
-        "y": 400,
-        "w": 128,
-        "h": 64
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 64
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 64
-      }
-    },
-    "env_burst_danger": {
-      "frame": {
-        "x": 848,
-        "y": 468,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
-    "env_burst_golden": {
-      "frame": {
-        "x": 4,
-        "y": 476,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
-    "env_burst_positive": {
-      "frame": {
-        "x": 136,
-        "y": 476,
-        "w": 128,
-        "h": 128
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 128,
-        "h": 128
-      },
-      "sourceSize": {
-        "w": 128,
-        "h": 128
-      }
-    },
     "env_chalk_lines": {
       "frame": {
-        "x": 268,
-        "y": 500,
+        "x": 4,
+        "y": 508,
         "w": 384,
         "h": 256
       },
@@ -842,8 +1382,8 @@
     },
     "env_death_confetti": {
       "frame": {
-        "x": 656,
-        "y": 532,
+        "x": 860,
+        "y": 136,
         "w": 128,
         "h": 128
       },
@@ -863,7 +1403,7 @@
     "env_fence_danger_overlay": {
       "frame": {
         "x": 4,
-        "y": 608,
+        "y": 768,
         "w": 256,
         "h": 192
       },
@@ -882,8 +1422,8 @@
     },
     "env_fence_segment": {
       "frame": {
-        "x": 4,
-        "y": 804,
+        "x": 264,
+        "y": 768,
         "w": 256,
         "h": 192
       },
@@ -902,8 +1442,8 @@
     },
     "env_golden_ping": {
       "frame": {
-        "x": 788,
-        "y": 600,
+        "x": 828,
+        "y": 336,
         "w": 192,
         "h": 192
       },
@@ -922,8 +1462,8 @@
     },
     "env_grill": {
       "frame": {
-        "x": 264,
-        "y": 760,
+        "x": 392,
+        "y": 468,
         "w": 256,
         "h": 256
       },
@@ -943,7 +1483,7 @@
     "env_ketchup_splat": {
       "frame": {
         "x": 524,
-        "y": 760,
+        "y": 728,
         "w": 256,
         "h": 192
       },
@@ -962,8 +1502,8 @@
     },
     "env_mustard_slick": {
       "frame": {
-        "x": 992,
-        "y": 4,
+        "x": 652,
+        "y": 532,
         "w": 256,
         "h": 128
       },
@@ -982,8 +1522,8 @@
     },
     "env_picnic_blanket": {
       "frame": {
-        "x": 984,
-        "y": 400,
+        "x": 992,
+        "y": 4,
         "w": 384,
         "h": 256
       },
@@ -1002,8 +1542,8 @@
     },
     "env_tier_up_ring": {
       "frame": {
-        "x": 996,
-        "y": 136,
+        "x": 784,
+        "y": 664,
         "w": 256,
         "h": 256
       },
@@ -1022,8 +1562,8 @@
     },
     "pickup_bacon": {
       "frame": {
-        "x": 656,
-        "y": 664,
+        "x": 524,
+        "y": 924,
         "w": 88,
         "h": 88
       },
@@ -1042,8 +1582,8 @@
     },
     "pickup_bigdog": {
       "frame": {
-        "x": 1252,
-        "y": 4,
+        "x": 912,
+        "y": 532,
         "w": 112,
         "h": 112
       },
@@ -1062,8 +1602,8 @@
     },
     "pickup_chili": {
       "frame": {
-        "x": 784,
-        "y": 796,
+        "x": 616,
+        "y": 924,
         "w": 88,
         "h": 88
       },
@@ -1082,8 +1622,8 @@
     },
     "pickup_coffee": {
       "frame": {
-        "x": 784,
-        "y": 888,
+        "x": 708,
+        "y": 924,
         "w": 84,
         "h": 84
       },
@@ -1102,8 +1642,8 @@
     },
     "pickup_dizzy_bone": {
       "frame": {
-        "x": 872,
-        "y": 888,
+        "x": 796,
+        "y": 924,
         "w": 88,
         "h": 88
       },
@@ -1122,8 +1662,8 @@
     },
     "pickup_golden_dog": {
       "frame": {
-        "x": 964,
-        "y": 796,
+        "x": 1024,
+        "y": 264,
         "w": 120,
         "h": 120
       },
@@ -1142,8 +1682,8 @@
     },
     "pickup_hotdog": {
       "frame": {
-        "x": 876,
-        "y": 796,
+        "x": 888,
+        "y": 924,
         "w": 80,
         "h": 80
       },
@@ -1162,8 +1702,8 @@
     },
     "pickup_ice": {
       "frame": {
-        "x": 964,
-        "y": 920,
+        "x": 972,
+        "y": 924,
         "w": 84,
         "h": 84
       },
@@ -1182,8 +1722,8 @@
     },
     "pickup_mustard": {
       "frame": {
-        "x": 1052,
-        "y": 920,
+        "x": 1024,
+        "y": 388,
         "w": 84,
         "h": 84
       },
@@ -1202,8 +1742,8 @@
     },
     "pickup_pizza": {
       "frame": {
-        "x": 984,
-        "y": 660,
+        "x": 1028,
+        "y": 476,
         "w": 88,
         "h": 88
       },
@@ -1222,8 +1762,8 @@
     },
     "pickup_rotten_dog": {
       "frame": {
-        "x": 1076,
-        "y": 660,
+        "x": 1028,
+        "y": 568,
         "w": 88,
         "h": 88
       },
@@ -1242,8 +1782,8 @@
     },
     "pickup_star": {
       "frame": {
-        "x": 1088,
-        "y": 752,
+        "x": 1044,
+        "y": 660,
         "w": 92,
         "h": 92
       },
@@ -1262,8 +1802,8 @@
     },
     "pickup_vacuum": {
       "frame": {
-        "x": 1168,
-        "y": 660,
+        "x": 1044,
+        "y": 756,
         "w": 88,
         "h": 88
       },
@@ -1282,7 +1822,7 @@
     },
     "pickup_watermelon": {
       "frame": {
-        "x": 1140,
+        "x": 1060,
         "y": 848,
         "w": 88,
         "h": 88
@@ -1309,7 +1849,7 @@
     "format": "RGBA8888",
     "size": {
       "w": 2048,
-      "h": 1024
+      "h": 2048
     },
     "scale": "2"
   }

@@ -15,60 +15,6 @@ export interface ArtMetric {
 }
 
 export const ART_METRICS: Record<string, ArtMetric> = {
-  "dog_body_end_cap": {
-    "width": 58,
-    "height": 60,
-    "centreOffsetX": 0,
-    "centreOffsetY": 0
-  },
-  "dog_body_segment": {
-    "width": 62,
-    "height": 62,
-    "centreOffsetX": 0,
-    "centreOffsetY": 0
-  },
-  "dog_body_segment_chicago": {
-    "width": 62,
-    "height": 62,
-    "centreOffsetX": 0,
-    "centreOffsetY": 0
-  },
-  "dog_body_segment_chili": {
-    "width": 62,
-    "height": 62,
-    "centreOffsetX": 0,
-    "centreOffsetY": 0
-  },
-  "dog_body_segment_classic": {
-    "width": 62,
-    "height": 62,
-    "centreOffsetX": 0,
-    "centreOffsetY": 0
-  },
-  "dog_body_segment_corn": {
-    "width": 62,
-    "height": 62,
-    "centreOffsetX": 0,
-    "centreOffsetY": 0
-  },
-  "dog_body_segment_dalmatian": {
-    "width": 62,
-    "height": 62,
-    "centreOffsetX": 0,
-    "centreOffsetY": 0
-  },
-  "dog_body_segment_golden": {
-    "width": 62,
-    "height": 62,
-    "centreOffsetX": 0,
-    "centreOffsetY": 0
-  },
-  "dog_body_segment_neon": {
-    "width": 62,
-    "height": 62,
-    "centreOffsetX": 0,
-    "centreOffsetY": 0
-  },
   "dog_bun_hat": {
     "width": 56,
     "height": 31,
@@ -88,16 +34,100 @@ export const ART_METRICS: Record<string, ArtMetric> = {
     "centreOffsetY": 2.5
   },
   "dog_ear_left": {
-    "width": 54,
-    "height": 89,
-    "centreOffsetX": -2,
-    "centreOffsetY": 3.5
+    "width": 41,
+    "height": 80,
+    "centreOffsetX": -6.5,
+    "centreOffsetY": 2
+  },
+  "dog_ear_left_chicago": {
+    "width": 41,
+    "height": 80,
+    "centreOffsetX": -6.5,
+    "centreOffsetY": 2
+  },
+  "dog_ear_left_chili": {
+    "width": 41,
+    "height": 80,
+    "centreOffsetX": -6.5,
+    "centreOffsetY": 2
+  },
+  "dog_ear_left_classic": {
+    "width": 41,
+    "height": 80,
+    "centreOffsetX": -6.5,
+    "centreOffsetY": 2
+  },
+  "dog_ear_left_corn": {
+    "width": 41,
+    "height": 80,
+    "centreOffsetX": -6.5,
+    "centreOffsetY": 2
+  },
+  "dog_ear_left_dalmatian": {
+    "width": 41,
+    "height": 80,
+    "centreOffsetX": -6.5,
+    "centreOffsetY": 2
+  },
+  "dog_ear_left_golden": {
+    "width": 41,
+    "height": 80,
+    "centreOffsetX": -6.5,
+    "centreOffsetY": 2
+  },
+  "dog_ear_left_neon": {
+    "width": 41,
+    "height": 80,
+    "centreOffsetX": -6.5,
+    "centreOffsetY": 2
   },
   "dog_ear_right": {
-    "width": 48,
-    "height": 84,
-    "centreOffsetX": 2,
-    "centreOffsetY": 1
+    "width": 41,
+    "height": 80,
+    "centreOffsetX": 6.5,
+    "centreOffsetY": 2
+  },
+  "dog_ear_right_chicago": {
+    "width": 41,
+    "height": 80,
+    "centreOffsetX": 6.5,
+    "centreOffsetY": 2
+  },
+  "dog_ear_right_chili": {
+    "width": 41,
+    "height": 80,
+    "centreOffsetX": 6.5,
+    "centreOffsetY": 2
+  },
+  "dog_ear_right_classic": {
+    "width": 41,
+    "height": 80,
+    "centreOffsetX": 6.5,
+    "centreOffsetY": 2
+  },
+  "dog_ear_right_corn": {
+    "width": 41,
+    "height": 80,
+    "centreOffsetX": 6.5,
+    "centreOffsetY": 2
+  },
+  "dog_ear_right_dalmatian": {
+    "width": 41,
+    "height": 80,
+    "centreOffsetX": 6.5,
+    "centreOffsetY": 2
+  },
+  "dog_ear_right_golden": {
+    "width": 41,
+    "height": 80,
+    "centreOffsetX": 6.5,
+    "centreOffsetY": 2
+  },
+  "dog_ear_right_neon": {
+    "width": 41,
+    "height": 80,
+    "centreOffsetX": 6.5,
+    "centreOffsetY": 2
   },
   "dog_eyes_blink": {
     "width": 28,
@@ -136,10 +166,52 @@ export const ART_METRICS: Record<string, ArtMetric> = {
     "centreOffsetY": 0
   },
   "dog_head_base": {
-    "width": 84,
-    "height": 117,
+    "width": 72,
+    "height": 93,
     "centreOffsetX": 0,
-    "centreOffsetY": 5.5
+    "centreOffsetY": 0.5
+  },
+  "dog_head_base_chicago": {
+    "width": 72,
+    "height": 93,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0.5
+  },
+  "dog_head_base_chili": {
+    "width": 72,
+    "height": 93,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0.5
+  },
+  "dog_head_base_classic": {
+    "width": 72,
+    "height": 93,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0.5
+  },
+  "dog_head_base_corn": {
+    "width": 72,
+    "height": 93,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0.5
+  },
+  "dog_head_base_dalmatian": {
+    "width": 72,
+    "height": 93,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0.5
+  },
+  "dog_head_base_golden": {
+    "width": 72,
+    "height": 93,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0.5
+  },
+  "dog_head_base_neon": {
+    "width": 72,
+    "height": 93,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0.5
   },
   "dog_mouth": {
     "width": 32,
@@ -161,55 +233,103 @@ export const ART_METRICS: Record<string, ArtMetric> = {
   },
   "dog_paw": {
     "width": 28,
-    "height": 28,
+    "height": 31,
     "centreOffsetX": 0,
-    "centreOffsetY": 2
+    "centreOffsetY": 0.5
+  },
+  "dog_paw_chicago": {
+    "width": 28,
+    "height": 31,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0.5
+  },
+  "dog_paw_chili": {
+    "width": 28,
+    "height": 31,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0.5
+  },
+  "dog_paw_classic": {
+    "width": 28,
+    "height": 31,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0.5
+  },
+  "dog_paw_corn": {
+    "width": 28,
+    "height": 31,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0.5
+  },
+  "dog_paw_dalmatian": {
+    "width": 28,
+    "height": 31,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0.5
+  },
+  "dog_paw_golden": {
+    "width": 28,
+    "height": 31,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0.5
+  },
+  "dog_paw_neon": {
+    "width": 28,
+    "height": 31,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0.5
+  },
+  "dog_rump": {
+    "width": 64,
+    "height": 64,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0
+  },
+  "dog_rump_chicago": {
+    "width": 64,
+    "height": 64,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0
+  },
+  "dog_rump_chili": {
+    "width": 64,
+    "height": 64,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0
+  },
+  "dog_rump_classic": {
+    "width": 64,
+    "height": 64,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0
+  },
+  "dog_rump_corn": {
+    "width": 64,
+    "height": 64,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0
+  },
+  "dog_rump_dalmatian": {
+    "width": 64,
+    "height": 64,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0
+  },
+  "dog_rump_golden": {
+    "width": 64,
+    "height": 64,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0
+  },
+  "dog_rump_neon": {
+    "width": 64,
+    "height": 64,
+    "centreOffsetX": 0,
+    "centreOffsetY": 0
   },
   "dog_shadow": {
     "width": 86,
     "height": 22,
-    "centreOffsetX": 0,
-    "centreOffsetY": 0
-  },
-  "dog_skin_chicago": {
-    "width": 64,
-    "height": 64,
-    "centreOffsetX": 0,
-    "centreOffsetY": 0
-  },
-  "dog_skin_chili": {
-    "width": 64,
-    "height": 64,
-    "centreOffsetX": 0,
-    "centreOffsetY": 0
-  },
-  "dog_skin_classic": {
-    "width": 64,
-    "height": 64,
-    "centreOffsetX": 0,
-    "centreOffsetY": 0
-  },
-  "dog_skin_corn": {
-    "width": 64,
-    "height": 64,
-    "centreOffsetX": 0,
-    "centreOffsetY": 0
-  },
-  "dog_skin_dalmatian": {
-    "width": 64,
-    "height": 64,
-    "centreOffsetX": 0,
-    "centreOffsetY": 0
-  },
-  "dog_skin_golden": {
-    "width": 64,
-    "height": 64,
-    "centreOffsetX": 0,
-    "centreOffsetY": 0
-  },
-  "dog_skin_neon": {
-    "width": 64,
-    "height": 64,
     "centreOffsetX": 0,
     "centreOffsetY": 0
   },
@@ -220,6 +340,48 @@ export const ART_METRICS: Record<string, ArtMetric> = {
     "centreOffsetY": 4
   },
   "dog_tail": {
+    "width": 42,
+    "height": 42,
+    "centreOffsetX": 2,
+    "centreOffsetY": 3
+  },
+  "dog_tail_chicago": {
+    "width": 42,
+    "height": 42,
+    "centreOffsetX": 2,
+    "centreOffsetY": 3
+  },
+  "dog_tail_chili": {
+    "width": 42,
+    "height": 42,
+    "centreOffsetX": 2,
+    "centreOffsetY": 3
+  },
+  "dog_tail_classic": {
+    "width": 42,
+    "height": 42,
+    "centreOffsetX": 2,
+    "centreOffsetY": 3
+  },
+  "dog_tail_corn": {
+    "width": 42,
+    "height": 42,
+    "centreOffsetX": 2,
+    "centreOffsetY": 3
+  },
+  "dog_tail_dalmatian": {
+    "width": 42,
+    "height": 42,
+    "centreOffsetX": 2,
+    "centreOffsetY": 3
+  },
+  "dog_tail_golden": {
+    "width": 42,
+    "height": 42,
+    "centreOffsetX": 2,
+    "centreOffsetY": 3
+  },
+  "dog_tail_neon": {
     "width": 42,
     "height": 42,
     "centreOffsetX": 2,
