@@ -1,0 +1,232 @@
+# Skyburst: game concept and spec
+
+**Status:** draft 1, for the maintainer to mark up. No code exists yet.
+**Cartridge:** NB-006 · **Folder and address:** `games/skyburst/`, `/skyburst/`
+
+Items marked **[assumed]** were filled in by the writer and have not been discussed. Change them freely.
+
+## 1. Pitch
+
+Build fireworks by hand in a cluttered lakeside shed at dusk. Load them in a wheelbarrow, walk out to
+the shore, set them up, light the fuses, back away and look up.
+
+### Design rules
+
+1. **Effects come from the parts.** There is no "willow" button. Slow-burning gold stars around a soft
+   burst make a willow, and the game recognises it.
+2. **Realistic light and sound, playful everything else.** The sky is believable. The labels, ducks,
+   neighbours and failures are funny.
+3. **Failure is entertainment.** A bad build is worth launching.
+4. **Nothing is locked.** Every part is available from the first minute. Rewards are cosmetic.
+5. **Every action works three ways:** mouse and keyboard, touch, and the console's D-pad and buttons.
+
+## 2. The loop
+
+Build at the bench → load the wheelbarrow → walk outside → place, turn and tilt → light by hand or wire
+to the remote → watch → tweak, save or share.
+
+Aim: a new player launches something within one minute, using a ready-made firework from the shelf.
+
+## 3. The place
+
+One continuous first-person space, with no loading between the shed and the shore.
+
+- **The shed:** cozy, cluttered, warm lamplight. Holds the bench, a storage shelf, the wheelbarrow, a
+  corkboard of request notes, the discovery book and a radio (optional soft music). The open door shows
+  the launch area.
+- **Outside:** grass, a pebble shore, a wooden dock, dark water that reflects the bursts, a small town
+  across the lake and some ducks. It is dusk in the shed and settles into night outside.
+- **Placing:** anywhere on the shore and dock.
+- **Later places**, earned as discovery rewards and added in updates: backyard, city skyline, desert.
+
+## 4. Building
+
+Step up to the bench and the camera moves into building mode, showing the piece cut in half. Drop parts
+into its layers, and tap a part to tune it. A **star placement mode** lets you position stars one by one.
+Undo and redo are always available.
+
+### Shared parts
+
+| Part | Choices | What it changes |
+|---|---|---|
+| Stars | Color, second color, burn time, trail, strobe, crackle, size | The look of the effect |
+| Burst charge | Soft to violent | Spread and speed |
+| Star layout | Sphere, ring, heart, spiral, by hand | Shape of the burst |
+| Lift charge | Small to large | Height |
+| Time fuse | Short to long | When it bursts |
+| Rising tail | None, silver, glitter, whistle | The trail on the way up |
+| Insert | A smaller shell | Second and third breaks |
+| Wrapper | Paper, label, name | Cosmetic only |
+
+### The five types
+
+| Type | How it is built |
+|---|---|
+| **Aerial shell** | Round or cylinder casing, lift charge, time fuse, burst charge, stars in layers, inserts. Fired from a mortar tube, which is supplied. |
+| **Stick rocket** | Stick, motor, nose cone and payload. Stick length and weight balance decide how straight it flies. |
+| **Fountain** | A tube with stacked layers that burn from top to bottom. The nozzle sets height and spread. |
+| **Roman candle** | A tube of repeating star, delay and lift. You set the number of shots and what each one is. |
+| **Cake** | A grid of small tubes. You set the angle and firing order, and can load mini versions of your own shells. |
+
+### Limits **[assumed]**
+
+Inserts nest two levels deep, and a cake has up to 25 tubes. Both limits keep phones smooth and share
+links short.
+
+### Real-world safety
+
+The game shows how fireworks are *structured* and may mention familiar facts such as "copper burns blue".
+It never gives mixtures, quantities, or instructions that would work outside the game. The first launch
+shows one friendly line: leave real ones to the professionals.
+
+## 5. How a design becomes an effect
+
+A design is plain data. The simulator turns it into launch height, burst time, burst speed, and a path and
+color over time for each star. The same design and seed always give the same burst, which is what makes
+sharing work.
+
+### Recognised effects (first set)
+
+| Name | Rough recipe |
+|---|---|
+| Peony | Sphere, no trails |
+| Chrysanthemum | Sphere, with trails |
+| Willow | Long-burning gold trails, soft burst |
+| Palm | A few large trailing stars and a thick rising tail |
+| Ring | Ring layout |
+| Pistil | A small inner sphere in a contrasting color |
+| Strobe | Mostly strobing stars |
+| Crackle | Mostly crackling stars |
+| Color-change | Stars with a second color |
+| Multi-break | One or more inserts |
+
+A design can match several names at once ("Purple Strobe Willow"). Builds that match nothing get a
+generated silly name, and the player can always rename them. Discoveries go into the **discovery book**.
+It shows what you have found and how many remain, but does not list goals.
+
+## 6. Outside
+
+- **Wheelbarrow:** carries about 10 pieces, and about 10 can be set up at once. A cake counts as one.
+- **Placing:** a ghost outline shows where the piece will go. Turn it, tilt it, confirm.
+- **Lighting by hand:** walk up, light the fuse, retreat while it burns.
+- **Lighting by remote:** wire a piece to a numbered button and fire from anywhere. "Fire all" sets off
+  everything that is wired.
+- **Watching:** after lighting, the view tilts up gently if you are not steering **[assumed]**. Slow motion
+  is one button.
+- **Drone view:** optional. Fly around the burst, then drop back to where you were standing.
+- **Launch again:** one button resets the last setup, so you don't have to rebuild it **[assumed]**.
+
+### When it goes wrong
+
+| Cause | Result |
+|---|---|
+| Big burst, little lift | Bursts low; scorched grass, startled ducks |
+| Fuse too long | Bursts on the way down, or in the lake with a glowing splash |
+| Fuse too short | Bursts just above the tube |
+| No burst charge | Falls with a sad thud. A duck inspects it. |
+| Rocket out of balance | Corkscrews or skims the water |
+| Tilted too far or unsteady | Tips over and fires sideways |
+| Standing too close | Ringing ears, soot on the screen, knocked onto your backside, then up again |
+
+No people or animals are hurt. Ducks are indignant, never injured.
+
+## 7. Request notes
+
+Challenges are notes pinned to the corkboard, with a few up at a time. There is no timer and no fail
+state, and ignoring them is fine. Drafts:
+
+1. "Something purple that droops. - Mabel, across the lake"
+2. "Anniversary. She likes hearts. Please don't get it upside down again. - Walt"
+3. "Loud. Just loud. - Gus"
+4. "Quiet, please. The baby just went down. - Gus's neighbour"
+5. "Can you make one that changes its mind? - Priya, age 9"
+6. "Three bangs from one shell. I say it can't be done. - Harold"
+7. "The mayor would like something tasteful. Good luck. - Town Hall"
+8. "Wake up the ducks. They know what they did. - Anonymous"
+
+Notes and discoveries earn wrappers, labels, shed decorations and, later, new places.
+
+## 8. First visit
+
+The shelf holds eight ready-made fireworks to launch or take apart: a red peony, gold willow, ring,
+crackling chrysanthemum, stick rocket, silver fountain, five-shot Roman candle and nine-shot cake. A short
+first build is offered and can be skipped.
+
+## 9. Sound
+
+- Booms arrive late, by distance, and echo off the hills. Fuses hiss, tails whistle, crackle crackles.
+- Crickets and lapping water, and a far-off crowd that reacts to what it sees.
+- Optional soft music from the shed radio. None outside.
+
+## 10. Saving and sharing
+
+- Designs are saved on the player's device.
+- **Share link:** the whole design is packed into the address, after the `#`. No server, no accounts.
+  Opening a link offers "Launch it" and "Take it apart". Link contents are untrusted: every value is
+  checked and limited, and names are shown as plain text.
+- **Picture or short video** of the burst, using the phone's share menu where available. If a browser
+  can't record video, only the picture is offered.
+
+## 11. Controls
+
+| Action | Computer | Phone, full screen | Console buttons |
+|---|---|---|---|
+| Walk | WASD | Left thumbstick | D-pad up and down |
+| Look | Mouse | Drag on the right | D-pad left and right to turn; L and R to look down and up |
+| Pick up, place, light | E or click | Big button | A |
+| Remote, or back | Q | Button | B |
+| Build | Click or drag | Tap a part, tap its spot, swipe to spin | D-pad moves, A picks, B goes back, L and R change layer |
+
+## 12. Fitting the site
+
+- **Small screen:** the handheld draws games 1024 units wide and shrinks them to fit a phone, so ordinary
+  text and buttons become tiny. The game needs a large-control layout there. Detailed building is best in
+  full screen, and the game should suggest it.
+- **Steering in the 3D TV:** mouse-look needs the browser's pointer lock inside the console's frame, and
+  `Esc` both releases the mouse and acts as START. This must be tested early. Drag-to-look is the fallback.
+- **Menu buttons:** the console's A and START buttons click any visible button whose label begins with
+  Play, Start, Resume, Again, Retry or Restart. Avoid those words except where that is wanted.
+- **Cartridge:** needs an entry in `site/src/games.js`, `site/public/art/skyburst.svg`, and a link in
+  `site/public/index.html`.
+- **Label:** vintage firework wrapper, bold red and gold print, with a shell bursting over a lake.
+- **Tagline [assumed]:** "Build it, light it, back away slowly."
+
+## 13. Technical approach
+
+- **TypeScript, Three.js and Vite**, with its own `package.json` and lockfile. Three.js is already used by
+  the home page.
+- **Stars run on the graphics chip.** Each star's position is calculated from its launch values and the
+  time, so slow motion and replays cost nothing extra. Trails are the same path at earlier times.
+- **Simulation is separate from drawing,** so launch height, timing, effect names and share links can be
+  tested without a screen.
+- **Models** for the shed, dock and parts are made in Blender and exported as compressed glTF. Light,
+  smoke, water and stars are made in code.
+- **Quality levels** drop star count, smoke and reflections when the frame rate falls.
+- **Starting targets, to be measured on real devices [assumed]:** 60 frames per second on a computer, at
+  least 30 on a mid-range phone, and under 15 MB to download.
+
+### Comfort and accessibility **[assumed]**
+
+- A **reduce flashing** setting, offered before the first launch, softens strobes and full-screen flashes.
+- Head-bob and screen shake can be turned off, and are off when the device asks for reduced motion.
+- Volume limits on booms. Color names appear beside color swatches.
+
+## 14. Build order
+
+Version one contains all five types. The order puts the riskiest parts first:
+
+1. **Proof:** walk around a plain shore, light one shell, see a beautiful burst. Test it on a phone and
+   inside both consoles. *Stop here if the burst isn't exciting or the phone can't keep up.*
+2. **Bench:** cutaway shell building, saving, effect names.
+3. **Outside:** wheelbarrow, placing, fuses, remote, failures.
+4. **The other four types.**
+5. **World:** Blender models, water, sound, ducks, crowd.
+6. **Extras:** discovery book, request notes, star placement mode, drone, sharing.
+7. **Launch:** cartridge, label, performance and accessibility pass.
+
+The site's own checks require every folder in `games/` to have a working page, label art and a cartridge.
+This spec-only branch therefore fails `npm run check` and must not be merged until step 1 adds them.
+
+## 15. Not in version one
+
+Show timeline, music-synced shows, public gallery, accounts, multiplayer, extra places.
