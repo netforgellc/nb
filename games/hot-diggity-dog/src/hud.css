@@ -1,6 +1,6 @@
 /*
- * HUD chrome. Plate art is 9-sliced through `border-image`, which needs whole image files —
- * the reason UI assets ship standalone instead of packed into an atlas.
+ * HUD chrome. Plates are plain CSS so they hug their contents; the 9-slice plate art has 36px
+ * corners, which forces every readout to be at least 72px tall.
  */
 
 #hud {
@@ -17,7 +17,7 @@
   position: absolute;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .hud-corner--tl {
@@ -39,20 +39,21 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 10px 20px;
-  border-style: solid;
-  border-width: 36px 36px 36px 36px;
-  border-image: url('/textures/ui_plate_pill@2x.png') 72 fill stretch;
-  min-width: 148px;
+  padding: 6px 14px;
+  border: 3px solid var(--cocoa);
+  border-radius: 16px;
+  background: rgb(255 246 230 / 92%);
+  box-shadow: 0 3px 0 rgb(58 42 26 / 30%);
 }
 
 .hud-plate--score {
-  min-width: 210px;
-  padding: 14px 24px;
+  justify-content: space-between;
+  min-width: 176px;
 }
 
 .hud-plate--pill {
-  min-width: 96px;
+  flex: 1;
+  justify-content: space-between;
 }
 
 .hud-label {
@@ -78,12 +79,11 @@
 .hud-combo {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding-left: 6px;
+  gap: 8px;
 }
 
 .hud-combo-track {
-  width: 176px;
+  flex: 1;
   height: 12px;
   border: 2px solid var(--cocoa);
   border-radius: 999px;
@@ -120,11 +120,18 @@
 }
 
 .hud-minimap {
-  width: 176px;
-  height: 176px;
+  align-self: flex-end;
+  width: 160px;
+  height: 160px;
   display: grid;
   place-items: center;
   background: url('/textures/ui_minimap_bezel@2x.png') center / contain no-repeat;
+}
+
+/* Sized to the arena ring painted on the bezel, so dots at the fence land on that ring. */
+.hud-minimap canvas {
+  width: 72%;
+  height: 72%;
 }
 
 /* Boost bar sits bottom-centre, on the thumb line for mobile. */
@@ -364,7 +371,7 @@
   margin: 0;
   padding: 10px 14px;
   list-style: none;
-  min-width: 210px;
+  min-width: 176px;
   border: 3px solid var(--cocoa);
   border-radius: 18px;
   background: rgb(255 246 230 / 88%);
@@ -523,12 +530,41 @@
 }
 
 @media (width <= 720px) {
-  .hud-plate--score {
-    min-width: 150px;
+  .hud-corner--tl {
+    top: 10px;
+    left: 10px;
   }
 
   .hud-corner--tr {
+    top: 10px;
+    right: 10px;
     gap: 4px;
+  }
+
+  .hud-plate {
+    padding: 3px 10px;
+    border-radius: 12px;
+  }
+
+  .hud-plate--score {
+    min-width: 132px;
+  }
+
+  .hud-label {
+    font-size: 10px;
+  }
+
+  .hud-number {
+    font-size: 22px;
+  }
+
+  .hud-number--small {
+    font-size: 16px;
+  }
+
+  .hud-chip {
+    width: 38px;
+    height: 38px;
   }
 
   .hud-minimap {

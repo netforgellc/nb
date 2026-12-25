@@ -39,7 +39,11 @@ async function boot(): Promise<void> {
   await game.start(host, hudHost, shellHost, scale);
   splash.remove();
 
-  game.renderer.app.ticker.add(() => renderDebug(debug, game));
+  // Developer readout: add ?debug to the address to see it.
+  if (new URLSearchParams(location.search).has('debug')) {
+    debug.hidden = false;
+    game.renderer.app.ticker.add(() => renderDebug(debug, game));
+  }
 
   // Exposed for browser-driven verification.
   Object.assign(window, { hdd: game });
@@ -49,6 +53,7 @@ boot().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : String(error);
   const debug = document.querySelector<HTMLDivElement>('#debug');
   if (debug) {
+    debug.hidden = false;
     debug.dataset.state = 'fail';
     debug.textContent = `BOOT FAILED\n${message}`;
   }

@@ -125,7 +125,7 @@ body[data-reduce-motion='true'] *::after {
   display: block;
 }
 
-/* Dev readout. The player-facing HUD lives in hud.css. */
+/* Dev readout, shown with ?debug. The player-facing HUD lives in hud.css. */
 #debug {
   position: fixed;
   bottom: 12px;

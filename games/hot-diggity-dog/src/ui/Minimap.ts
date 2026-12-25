@@ -15,13 +15,12 @@ export class Minimap {
   private readonly context: CanvasRenderingContext2D;
   private readonly size: number;
 
-  constructor(canvas: HTMLCanvasElement, size = 152) {
+  /** `size` is the drawing resolution in CSS pixels; the stylesheet decides how big it shows. */
+  constructor(canvas: HTMLCanvasElement, size = 116) {
     const dpr = window.devicePixelRatio || 1;
     this.size = size;
     canvas.width = size * dpr;
     canvas.height = size * dpr;
-    canvas.style.width = `${size}px`;
-    canvas.style.height = `${size}px`;
 
     const context = canvas.getContext('2d');
     if (context === null) throw new Error('Minimap needs a 2D canvas context');
@@ -33,7 +32,7 @@ export class Minimap {
     const { context, size } = this;
     const radius = size / 2;
     const arena = world.config.arenaRadius;
-    const scale = (radius - 6) / arena;
+    const scale = radius / arena;
 
     context.clearRect(0, 0, size, size);
 
@@ -41,12 +40,14 @@ export class Minimap {
     const nearWall =
       player !== undefined && Math.hypot(player.x, player.y) > arena - 400 && player.alive;
 
-    // Danger ring: the wall is lethal, so proximity gets its own read on the map.
-    context.beginPath();
-    context.arc(radius, radius, radius - 4, 0, Math.PI * 2);
-    context.strokeStyle = nearWall ? DANGER_EDGE : 'rgba(58, 42, 26, 0.35)';
-    context.lineWidth = nearWall ? 4 : 2;
-    context.stroke();
+    // The bezel art already draws the ring; it only turns red when the lethal wall is close.
+    if (nearWall) {
+      context.beginPath();
+      context.arc(radius, radius, radius - 2, 0, Math.PI * 2);
+      context.strokeStyle = DANGER_EDGE;
+      context.lineWidth = 4;
+      context.stroke();
+    }
 
     // Golden dogs are worth crossing the arena for, so they get a map ping.
     for (const pickup of world.pickups) {
