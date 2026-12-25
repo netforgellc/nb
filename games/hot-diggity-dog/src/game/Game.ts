@@ -139,10 +139,16 @@ export class Game {
     });
   }
 
+  /** Gameplay input is live from the countdown on, so aim and held keys carry into "GO!". */
+  private setPhase(phase: GamePhase): void {
+    this.phase = phase;
+    this.input.setActive(phase === 'countdown' || phase === 'playing');
+  }
+
   /** Start a real round behind a short countdown. */
   beginRound(modeId: ModeId): void {
     this.createRound(modeId);
-    this.phase = 'countdown';
+    this.setPhase('countdown');
     this.hud?.stopOnboarding();
     this.countdownRemaining = COUNTDOWN_SECONDS;
     this.countdownLabel = '';
@@ -205,7 +211,7 @@ export class Game {
 
   pause(): void {
     if (this.phase !== 'playing') return;
-    this.phase = 'paused';
+    this.setPhase('paused');
     const player = this.player;
     if (player !== undefined) player.boostHeld = false;
     this.menus?.showPause();
@@ -213,12 +219,12 @@ export class Game {
 
   resume(): void {
     if (this.phase !== 'paused') return;
-    this.phase = 'playing';
+    this.setPhase('playing');
     this.menus?.hide();
   }
 
   mainMenu(): void {
-    this.phase = 'menu';
+    this.setPhase('menu');
     this.hud?.stopOnboarding();
     this.accumulator = 0;
     const player = this.player;
@@ -250,7 +256,7 @@ export class Game {
 
   private updateCountdown(): void {
     if (this.countdownRemaining <= 0) {
-      this.phase = 'playing';
+      this.setPhase('playing');
       this.menus?.hide();
       if (!this.settings.value.onboardingDone) {
         this.hud?.startOnboarding(() => this.settings.update({ onboardingDone: true }));
@@ -295,7 +301,7 @@ export class Game {
 
   private finishRound(title: string): void {
     if (this.phase !== 'playing') return;
-    this.phase = 'gameOver';
+    this.setPhase('gameOver');
     const player = this.player;
     this.hud?.stopOnboarding();
     if (player !== undefined) player.boostHeld = false;

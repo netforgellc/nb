@@ -36,9 +36,8 @@ const BOOST_CODES: Record<string, true> = { Space: true, ShiftLeft: true, ShiftR
  * Collects mouse, keyboard, and touch input into a single intent per frame.
  *
  * Keyboard wins when a direction key is held, because a resting mouse would otherwise keep
- * steering and make the keys feel dead. Touch drags act as a floating joystick; its on-screen
- * base and boost button are drawn by the HUD in P3, so on mobile the control is live but
- * currently invisible.
+ * steering and make the keys feel dead. Touch drags act as a floating joystick, alongside the
+ * HUD's visible stick and boost button.
  */
 export class InputManager {
   private readonly keys: DirectionKeys = { up: false, down: false, left: false, right: false };
@@ -54,7 +53,13 @@ export class InputManager {
   private touchOriginY = 0;
   private touchX = 0;
   private touchY = 0;
+  /** Dedicated on-screen boost button. */
   private touchBoost = false;
+  /** Second finger on the canvas, which also boosts. Tracked by id so lifting the steering
+   * finger never releases a boost held by another one. */
+  private boostTouchId: number | null = null;
+  /** False while a menu is up, so gameplay keys leave focused buttons alone. */
+  private active = false;
 
   private settings: InputSettings = { sensitivity: 1, invertVertical: false };
   private touchKnob: HTMLElement | undefined;
@@ -66,6 +71,19 @@ export class InputManager {
       invertVertical: settings.invertVertical,
     };
   }
+
+  /**
+   * Turn gameplay input on for a round and off for menus.
+   *
+   * Turning it off lets go of everything: a key or button released while a menu is up must not
+   * still count as held when play resumes. The aim point is kept.
+   */
+  setActive(active: boolean): void {
+    if (this.active === active) return;
+    this.active = active;
+    if (!active) this.releaseAll();
+  }
+
   attach(target: HTMLElement): void {
     const on = <K extends keyof HTMLElementEventMap>(
       type: K,
@@ -82,17 +100,11 @@ export class InputManager {
       this.detachers.push(() => window.removeEventListener(type, handler));
     };
 
-    on('pointermove', (event) => {
-      if (event.pointerType === 'touch') return;
-      this.pointerX = event.clientX;
-      this.pointerY = event.clientY;
-      this.pointerSeen = true;
-    });
     on('pointerdown', (event) => {
       if (event.pointerType === 'touch') {
         if (this.touchId !== null) {
           // A second finger is the boost button.
-          this.touchBoost = true;
+          this.boostTouchId = event.pointerId;
           return;
         }
         this.touchId = event.pointerId;
@@ -107,29 +119,42 @@ export class InputManager {
       this.pointerSeen = true;
       this.pointerBoost = true;
     });
-    on('pointerup', (event) => {
-      if (event.pointerType === 'touch') {
-        if (event.pointerId === this.touchId) this.touchId = null;
-        this.touchBoost = false;
-        return;
-      }
-      this.pointerBoost = false;
-    });
-    on('pointercancel', () => {
-      this.touchId = null;
-      this.touchBoost = false;
-      this.pointerBoost = false;
-    });
     on('contextmenu', (event) => event.preventDefault());
 
+    // Releases and mouse movement are watched on the window, not the canvas: menus and the
+    // countdown cover the canvas, and would swallow the button-up that ends a boost.
+    const release = (event: PointerEvent): void => {
+      if (event.pointerType !== 'touch') {
+        this.pointerBoost = false;
+        return;
+      }
+      if (event.pointerId === this.touchId) this.touchId = null;
+      if (event.pointerId === this.boostTouchId) this.boostTouchId = null;
+    };
+    onWindow('pointerup', release);
+    onWindow('pointercancel', release);
+
     onWindow('pointermove', (event) => {
-      if (event.pointerType !== 'touch' || event.pointerId !== this.touchId) return;
+      if (event.pointerType !== 'touch') {
+        this.pointerX = event.clientX;
+        this.pointerY = event.clientY;
+        this.pointerSeen = true;
+        // The button can be released outside the browser window, where no event reaches us.
+        if (event.buttons === 0) this.pointerBoost = false;
+        return;
+      }
+      if (event.pointerId !== this.touchId) return;
       this.touchX = event.clientX;
       this.touchY = event.clientY;
       event.preventDefault();
     });
     onWindow('keydown', (event) => {
       if (isTypingTarget(event.target)) return;
+      if (!this.active) {
+        // A boost still held when a menu opens would otherwise press its focused button.
+        if (event.repeat && BOOST_CODES[event.code] === true) event.preventDefault();
+        return;
+      }
       const direction = DIRECTION_CODES[event.code];
       if (direction !== undefined) {
         this.keys[direction] = true;
@@ -141,7 +166,6 @@ export class InputManager {
       }
     });
     onWindow('keyup', (event) => {
-      if (isTypingTarget(event.target)) return;
       const direction = DIRECTION_CODES[event.code];
       if (direction !== undefined) this.keys[direction] = false;
       if (BOOST_CODES[event.code] === true) this.keyboardBoost = false;
@@ -236,6 +260,7 @@ export class InputManager {
     this.keyboardBoost = false;
     this.pointerBoost = false;
     this.touchBoost = false;
+    this.boostTouchId = null;
     this.touchId = null;
     if (this.touchKnob !== undefined) this.touchKnob.style.transform = 'translate(0, 0)';
   }
@@ -254,6 +279,7 @@ export class InputManager {
       return { targetHeading: keyboardHeading, boostHeld: this.keyboardBoost, source: 'keyboard' };
     }
 
+    const touchBoost = this.touchBoost || this.boostTouchId !== null;
     if (this.touchId !== null) {
       const stick = stickFromDrag(
         this.touchOriginX,
@@ -265,16 +291,12 @@ export class InputManager {
       );
       const stickY = this.settings.invertVertical ? -stick.y : stick.y;
       const heading = stick.magnitude > 0 ? headingFromOffset(stick.x, stickY) : null;
-      // A full-deflection drag also boosts, so one thumb can steer and sprint.
-      return {
-        targetHeading: heading,
-        boostHeld: this.touchBoost || stick.magnitude >= 0.99,
-        source: 'touch',
-      };
+      // Steering never boosts by itself: boost spends length, so it takes a deliberate press.
+      return { targetHeading: heading, boostHeld: touchBoost, source: 'touch' };
     }
 
     // Dedicated mobile boost works independently of the joystick.
-    if (this.touchBoost) {
+    if (touchBoost) {
       return { targetHeading: null, boostHeld: true, source: 'touch' };
     }
     if (!this.pointerSeen) {
