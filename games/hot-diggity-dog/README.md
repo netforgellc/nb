@@ -18,6 +18,7 @@ npm run dev        # live-reloading dev server (served at /)
 | `npm run typecheck` | TypeScript check                                                        |
 | `npm run build`     | Production build into `dist/` (served at `/hot-diggity-dog/`)           |
 | `npm run atlas`     | Regenerate the sprite atlas from `art/` (only needed after art changes) |
+| `npm run sounds`    | Regenerate the sound effects after editing `tools/make-sounds.ts`       |
 | `npm run test:e2e`  | Browser tests (Playwright, needs Chrome)                                |
 
 ## Where things are
@@ -34,5 +35,5 @@ Add `?debug` to the game's address to see frame rate and entity counts while you
 Design docs: [`SPEC.md`](SPEC.md) (how the game should work), [`PLAN.md`](PLAN.md) (architecture
 and decisions) and [`ART.md`](ART.md) (art pipeline).
 
-**No sound yet:** the game is wired for sound effects (`src/audio/AudioBus.ts`) but no audio files
-exist. It stays silent until someone adds them to `public/audio/`.
+**Sound:** the effects in `public/audio/` are made by `tools/make-sounds.ts`. Change a recipe and
+run `npm run sounds`, or replace a `.wav` with your own recording. There is no music yet.
