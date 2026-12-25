@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { assetVersion } from './tools/asset-version';
 
 const CSP_BASE = [
   "default-src 'self'",
@@ -24,6 +25,7 @@ const subpathBase = process.env.BASE_PATH ?? '/hot-diggity-dog/';
 
 export default defineConfig(({ command, isPreview }) => ({
   base: command === 'build' || isPreview ? subpathBase : '/',
+  plugins: [assetVersion(fileURLToPath(new URL('./public', import.meta.url)))],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
