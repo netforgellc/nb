@@ -2,9 +2,17 @@ import { GAMES } from './games.js';
 import { sfx, isMuted, toggleMute } from './sound.js';
 import { Crt } from './crt.js';
 import { Player, wait, calm, isDusty, markClean } from './player.js';
+/** Scale the game to its box. In the handheld it's always 1024x768; full screen takes any shape. */
 function fitScreen(box, crtEl) {
   const f = () => {
-    crtEl.style.transform = `scale(${box.clientWidth / 1024})`;
+    const w = box.clientWidth,
+      h = box.clientHeight,
+      full = document.body.classList.contains('full'),
+      // Games get at least 640x600 to lay out their menus, then shrink to fit small phones.
+      scale = full ? Math.min(1, w / 640, h / 600) : w / 1024;
+    crtEl.style.width = (full ? w / scale : 1024) + 'px';
+    crtEl.style.height = (full ? h / scale : 768) + 'px';
+    crtEl.style.transform = `scale(${scale})`;
   };
   new ResizeObserver(f).observe(box);
   f();
@@ -13,7 +21,7 @@ function face(g) {
   return `<span class="art"><img src="art/${g.slug}.svg" alt="" draggable="false"></span><span class="nm">${g.name.join('<br>')}</span>`;
 }
 const colors = (g) => `--bg:${g.bg};--glow:${g.glow};--shell:${g.shell}`;
-/** The power-on sequence both share. Resolves false when the cartridge is dirty. */
+/** The power-on sequence. Resolves false when the cartridge is dirty. */
 async function bootSequence({ crt, player, game, dirty, sfx, wait }) {
   sfx.power();
   crt.set('warm', game);
@@ -238,6 +246,7 @@ async function zoom(on) {
     h = dev.offsetHeight + peek + 44;
   const k = Math.max(1, Math.min((innerHeight - 8) / h, (innerWidth - 12) / dev.offsetWidth));
   document.body.classList.add('play');
+  $('#full').disabled = false;
   rig.style.transform = `translateY(${8 + peek * k - top * k}px) scale(${k})`;
 }
 async function run(o) {
@@ -250,6 +259,8 @@ async function run(o) {
   } else zoom(true);
 }
 async function off() {
+  setFull(false);
+  $('#full').disabled = true;
   zoom(false);
   $('#fix').hidden = true;
   player.unload();
@@ -262,6 +273,7 @@ async function off() {
 async function ejectNow(home = true) {
   const o = current;
   if (!o) return;
+  setFull(false);
   const z = zoom(false);
   await off();
   await z;
@@ -414,8 +426,9 @@ addEventListener('keydown', (e) => {
     insert(o);
   }
 });
-addEventListener('resize', () => {
-  if (!current || busy) return;
+/** Put the seated cartridge and the zoom right after the window changes size. */
+function relayout() {
+  if (!current || busy || document.body.classList.contains('full')) return;
   const p = document.body.classList.contains('play'),
     rig = $('#rig');
   rig.style.transition = 'none';
@@ -425,8 +438,31 @@ addEventListener('resize', () => {
   if (p) zoom(true);
   rig.offsetWidth;
   rig.style.transition = '';
+}
+addEventListener('resize', relayout);
+
+/**
+ * Full screen: the game fills the window, with the buttons around it on touch screens (pocket.css).
+ * The browser's own full screen is a bonus on top, because iPhones may not offer it to web pages.
+ */
+function setFull(on) {
+  if (document.body.classList.contains('full') === on) return;
+  document.body.classList.toggle('full', on);
+  $('#full').textContent = on ? 'Exit full screen' : 'Full screen';
+  if (on) document.documentElement.requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  relayout();
+}
+$('#full').onclick = () => {
+  setFull(!document.body.classList.contains('full'));
+  player.focus();
+};
+// Esc or a swipe leaves the browser's full screen without touching our button.
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) setFull(false);
 });
-cap(); // Handy in the browser's dev tools: __nb.insert(0) plays the first cartridge.
+cap();
+// Handy in the browser's dev tools: __nb.insert(0) plays the first cartridge.
 window.__nb = { insert: (i) => insert(carts[i]), crt, player, blow, eject };
 const link = carts.find((o) => '#' + o.g.slug === location.hash);
 if (link) insert(link);

@@ -18,6 +18,7 @@ body {
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
+  -webkit-tap-highlight-color: transparent;
 }
 button {
   font: inherit;
@@ -208,6 +209,8 @@ a:focus-visible {
   transform-origin: 0 0;
 }
 .crt iframe {
+  width: 100%;
+  height: 100%;
   transform: none;
 }
 .crt canvas {
@@ -367,6 +370,10 @@ a:focus-visible {
   transform: translateY(3px);
   box-shadow: 0 1px 0 #131415;
 }
+.mid button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .sh {
   position: absolute;
   top: -13px;
@@ -486,14 +493,221 @@ a:focus-visible {
   }
   .mid {
     padding-top: 0;
-    gap: 10px;
+    gap: 8px;
   }
   .mid button {
-    min-width: 80px;
+    min-width: 0;
+    padding: 0 12px;
   }
   #cap {
     margin-top: 12px;
     font-size: 14px;
+  }
+}
+/* A phone held sideways: small until a game starts, then the rig grows to fill the height. */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  body {
+    --sw: calc((100dvh - 250px) * 4/3);
+    --cw: 64px;
+  }
+  #carts {
+    margin-top: 6px;
+  }
+  #dev {
+    width: calc(var(--sw) + 380px);
+  }
+  .body {
+    grid-template-columns: 170px 1fr 170px;
+    border-radius: 26px 26px 50px 50px;
+    padding: 8px 0;
+  }
+  .lens {
+    grid-column: auto;
+    order: 0;
+    width: auto;
+    padding: 18px 10px 0;
+  }
+  .brand {
+    height: 18px;
+    font-size: 11px;
+  }
+  .led {
+    left: 10px;
+    top: 2px;
+  }
+  .dpad {
+    zoom: 0.8;
+  }
+  .ab {
+    zoom: 0.75;
+  }
+  .spk {
+    display: none;
+  }
+  .mid {
+    padding-top: 6px;
+  }
+  .mid button {
+    height: 34px;
+  }
+  #cap {
+    margin-top: 6px;
+    font-size: 13px;
+    min-height: 0;
+  }
+}
+
+/* Full screen. The handheld's shell disappears and its parts are pinned around the game.
+   Nothing moves in the HTML, because moving the game's iframe would restart it. */
+.full #mat {
+  background: #0b0c0d;
+  transition: none;
+}
+.full :is(#carts, .slot, .pcb, .led, .brand, .spk, #cap, #eject, #mute) {
+  display: none;
+}
+.full :is(#rig, #dev, .body, .lens) {
+  position: static;
+  transform: none !important;
+  will-change: auto;
+  transition: none;
+}
+.full :is(.body, .lens) {
+  display: block;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+}
+.full .scr {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+.full :is(.left, .right, .sh, .mid button) {
+  position: fixed;
+  z-index: 2;
+}
+/* Top middle, because every game keeps its scores and maps in the corners. */
+.full #full {
+  top: 10px;
+  left: 50%;
+  translate: -50%;
+  padding: 0 14px;
+  opacity: 0.55;
+}
+.full #full:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+/* With a mouse there's a keyboard too, so only touch screens keep the buttons. */
+@media not (pointer: coarse) {
+  .full :is(.left, .right, .sh, .mid [data-b]) {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .full .sh {
+    width: 72px;
+    height: 44px;
+    padding: 0;
+    border-radius: 12px;
+  }
+  .full .mid button {
+    translate: none;
+    min-width: 0;
+    height: 44px;
+    padding: 0 14px;
+    opacity: 1;
+  }
+  .full .ab {
+    zoom: 1;
+    gap: 10px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .full .dpad {
+    zoom: 1;
+  }
+}
+@media (pointer: coarse) and (min-aspect-ratio: 1/1) {
+  .full .scr {
+    inset: 0 164px;
+  }
+  .full :is(.left, .right) {
+    width: 164px;
+    bottom: 76px;
+  }
+  .full .left {
+    left: 0;
+  }
+  .full .right {
+    right: 0;
+    bottom: 100px;
+  }
+  .full .sh {
+    top: 12px;
+  }
+  .full .sh.l {
+    left: 46px;
+  }
+  .full .sh.r {
+    right: 46px;
+  }
+  .full .mid button {
+    bottom: 14px;
+  }
+  .full #full {
+    top: auto;
+    left: 12px;
+    translate: none;
+    opacity: 1;
+    width: 140px;
+  }
+  .full .mid [data-b] {
+    right: 46px;
+    width: 72px;
+  }
+}
+@media (pointer: coarse) and (max-aspect-ratio: 1/1) {
+  .full .scr {
+    bottom: 290px;
+  }
+  .full :is(.left, .right) {
+    bottom: 76px;
+    height: 148px;
+    align-items: center;
+  }
+  .full .left {
+    left: 16px;
+  }
+  .full .right {
+    right: 20px;
+  }
+  .full .sh {
+    top: auto;
+    bottom: 236px;
+  }
+  .full .sh.l {
+    left: 54px;
+  }
+  .full .sh.r {
+    right: 54px;
+  }
+  .full .mid button {
+    bottom: 16px;
+  }
+  .full #full {
+    top: auto;
+    left: auto;
+    right: 20px;
+    translate: none;
+    opacity: 1;
+  }
+  .full .mid [data-b] {
+    left: 54px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
