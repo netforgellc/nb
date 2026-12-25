@@ -1,0 +1,3 @@
+# Every change needs a maintainer's review before it can merge.
+# The "Require review from Code Owners" ruleset option enforces this.
+* @netforgellc
