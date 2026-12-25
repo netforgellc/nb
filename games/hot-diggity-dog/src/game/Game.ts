@@ -11,7 +11,7 @@ import { createRng } from '../core/rng';
 import { FIXED_STEP, advanceWorld } from '../core/step';
 import type { Dog } from '../entities/Dog';
 import { POWER_UPS } from '../entities/Effect';
-import { InputManager } from '../input/InputManager';
+import { InputManager, isTypingTarget } from '../input/InputManager';
 import { Renderer } from '../render/Renderer';
 import { BOT_NAMES, createBrain } from '../systems/aiSystem';
 import { inputSystem } from '../systems/inputSystem';
@@ -143,6 +143,7 @@ export class Game {
 
   private bindLifecycleKeys(): void {
     window.addEventListener('keydown', (event) => {
+      if (event.code === 'KeyM' && !event.repeat && !isShortcutOrTyping(event)) this.toggleSound();
       if (event.code !== 'Escape') return;
       if (this.phase === 'playing') this.pause();
       else if (this.phase === 'paused') this.resume();
@@ -151,6 +152,11 @@ export class Game {
       this.audio.setSuspended(document.hidden);
       if (document.hidden && this.phase === 'playing') this.pause();
     });
+  }
+
+  private toggleSound(): void {
+    const { sfxEnabled } = this.settings.update({ sfxEnabled: !this.settings.value.sfxEnabled });
+    if (this.phase === 'playing') this.hud?.callout(`Sound ${sfxEnabled ? 'on' : 'off'}`, 'good');
   }
 
   /** Gameplay input is live from the countdown on, so aim and held keys carry into "GO!". */
@@ -460,7 +466,7 @@ export class Game {
 
   private applySettings(settings: Readonly<UserSettings>): void {
     this.audio.levels.master = settings.masterVolume;
-    this.audio.levels.sfx = settings.sfxVolume;
+    this.audio.levels.sfx = settings.sfxEnabled ? settings.sfxVolume : 0;
     this.renderer.setReducedMotion(settings.reduceMotion);
     this.audio.levels.music = settings.musicVolume;
     this.input.setSettings({
@@ -519,4 +525,9 @@ function safeStorage(): Storage | null {
   } catch {
     return null;
   }
+}
+
+/** An M that belongs to a dog's name or a browser shortcut, not to the game. */
+function isShortcutOrTyping(event: KeyboardEvent): boolean {
+  return event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target);
 }

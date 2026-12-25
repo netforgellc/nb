@@ -46,6 +46,7 @@ export class Menus {
   private readonly summaryStats: HTMLElement;
   private readonly previewBody: HTMLElement;
   private readonly previewHead: HTMLImageElement;
+  private readonly soundButton: HTMLElement;
   private readonly cosmeticsGrid: HTMLElement;
   private readonly settingsStore: SettingsStore;
 
@@ -74,6 +75,7 @@ export class Menus {
     this.summaryStats = this.require('[data-menu="summary-stats"]');
     this.previewBody = this.require('[data-menu="preview-body"]');
     this.previewHead = this.require<HTMLImageElement>('[data-menu="preview-head"]');
+    this.soundButton = this.require('[data-action="toggleSound"]');
     this.cosmeticsGrid = this.require('[data-menu="skins"]');
 
     this.buildSkins();
@@ -128,6 +130,9 @@ export class Menus {
         case 'mainMenu':
           this.actions.mainMenu();
           break;
+        case 'toggleSound':
+          this.settingsStore.update({ sfxEnabled: !this.settingsStore.value.sfxEnabled });
+          break;
         case 'skin': {
           const skin = button.dataset.skin;
           if (skin !== undefined && Object.hasOwn(SKINS, skin)) {
@@ -165,6 +170,7 @@ export class Menus {
       case 'inputSensitivity':
         patch = { [key]: Number(input.value) };
         break;
+      case 'sfxEnabled':
       case 'reduceMotion':
       case 'highContrast':
       case 'invertVertical':
@@ -216,6 +222,8 @@ export class Menus {
       card.dataset.selected = selected ? 'true' : 'false';
       card.setAttribute('aria-pressed', String(selected));
     }
+
+    this.soundButton.textContent = `Sound effects: ${settings.sfxEnabled ? 'on' : 'off'}`;
 
     const skin = SKINS[settings.skinId];
     this.previewBody.style.backgroundImage = textureCss(skin.stripKey);
@@ -314,6 +322,7 @@ const TEMPLATE = `
     <header><span class="menu-eyebrow">Options</span><h2 id="settings-title">Settings</h2></header>
     <div class="settings-grid">
       <fieldset><legend>Sound</legend>
+        <label class="toggle"><input type="checkbox" data-setting="sfxEnabled" /><span>Sound effects</span></label>
         <label>Master <input type="range" min="0" max="1" step="0.05" data-setting="masterVolume" /></label>
         <label>Effects <input type="range" min="0" max="1" step="0.05" data-setting="sfxVolume" /></label>
         <label>Music <input type="range" min="0" max="1" step="0.05" data-setting="musicVolume" /></label>
@@ -348,6 +357,7 @@ const TEMPLATE = `
   <div class="menu-panel menu-panel--small">
     <span class="menu-eyebrow">Taking a breather</span><h2 id="pause-title">Paused</h2>
     <button type="button" class="menu-button menu-button--primary" data-action="resume">Resume</button>
+    <button type="button" class="menu-button menu-button--quiet" data-action="toggleSound">Sound effects: on</button>
     <button type="button" class="menu-button menu-button--quiet" data-action="settings">Settings</button>
     <button type="button" class="menu-button menu-button--quiet" data-action="restart">Restart round</button>
     <button type="button" class="menu-button menu-button--danger" data-action="mainMenu">Main menu</button>

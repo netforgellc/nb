@@ -316,7 +316,7 @@ export class InputManager {
 }
 
 /** Keyboard gameplay bindings never steal text-entry or native form-control keys. */
-function isTypingTarget(target: EventTarget | null): boolean {
+export function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return (
     target.isContentEditable ||

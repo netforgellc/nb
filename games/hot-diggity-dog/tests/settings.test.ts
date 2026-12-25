@@ -93,6 +93,16 @@ describe('SettingsStore', () => {
     expect(second.value).toMatchObject({ playerName: 'Coney', skinId: 'corn', hudScale: 1.2 });
   });
 
+  it('remembers sound effects being off, without losing the volume', () => {
+    const storage = new MemoryStorage();
+    new SettingsStore(storage).update({ sfxVolume: 0.4, sfxEnabled: false });
+    expect(new SettingsStore(storage).value).toMatchObject({ sfxVolume: 0.4, sfxEnabled: false });
+  });
+
+  it('turns sound effects on for players whose saved settings predate the switch', () => {
+    expect(parseSettings({ sfxVolume: 0.4 }).sfxEnabled).toBe(true);
+  });
+
   it('notifies subscribers immediately and on update', () => {
     const store = new SettingsStore(null);
     const listener = vi.fn();

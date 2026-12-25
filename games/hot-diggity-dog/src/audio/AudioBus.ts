@@ -83,6 +83,8 @@ export class AudioBus {
     const context = this.context;
     const buffer = this.buffers.get(cue.id);
     if (context === undefined || buffer === undefined || context.state !== 'running') return;
+    const volume = cue.volume * this.levels.sfx * this.levels.master;
+    if (volume <= 0) return;
     const since = context.currentTime - (this.lastPlayed.get(cue.id) ?? Number.NEGATIVE_INFINITY);
     if (since < REPEAT_GAP) return;
     this.lastPlayed.set(cue.id, context.currentTime);
@@ -91,7 +93,7 @@ export class AudioBus {
     source.buffer = buffer;
     source.playbackRate.value = cue.rate;
     const gain = context.createGain();
-    gain.gain.value = cue.volume * this.levels.sfx * this.levels.master;
+    gain.gain.value = volume;
     source.connect(gain).connect(context.destination);
     source.start();
   }
