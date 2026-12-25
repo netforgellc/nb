@@ -642,17 +642,17 @@ Each: **world sprite** (with idle bob), **pickup burst** particle, **HUD chip ic
 
 ### 13.3 Arena & Environment
 
-| Asset                   | Description                                                                         | Spec                                                              |
-| ----------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| **Grass floor**         | Tileable park grass with subtle mowed stripes.                                      | 512×512 seamless tile; two-tone stripes.                          |
-| **Boundary fence**      | Circular picket/park fence ring marking the wall.                                   | Radial tiled segment sprite; glows red when a dog nears (danger). |
-| **Ground decals**       | Scattered non-collidable decor: picnic blanket, grill, ketchup splats, chalk lines. | 128–256px, low density, no gameplay effect.                       |
-| **Vignette / lighting** | Soft radial vignette + warm sunlight gradient overlay.                              | Fullscreen shader/quad.                                           |
-| **Boost particles**     | Little dust puffs + speed lines behind dog.                                         | Pooled emitter.                                                   |
-| **Bite burst**          | Crumbs + mustard fleck pop on eating.                                               | 6–10 particles.                                                   |
-| **Tier-up ring**        | Expanding "puff" ring + confetti.                                                   | One-shot.                                                         |
-| **Death confetti**      | Celebratory scatter + floating hot dogs.                                            | Pooled.                                                           |
-| **Golden ping**         | Minimap + world beacon for golden dog.                                              | Pulsing marker.                                                   |
+| Asset                   | Description                                                                                                 | Spec                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| **Grass floor**         | Tileable park grass with subtle mowed stripes.                                                              | 512×512 seamless tile; two-tone stripes.                                |
+| **Boundary**            | Red-and-cream kerb with a hedge behind it, marking the wall.                                                | Tiled ring band; the ground inside glows red when you near it (danger). |
+| **Ground decals**       | Non-collidable decor: picnic blankets, ketchup splats, chalk lines, flowers. Grills stand outside the kerb. | 88–256px, low density, no gameplay effect.                              |
+| **Vignette / lighting** | Soft radial vignette + warm sunlight gradient overlay.                                                      | Fullscreen shader/quad.                                                 |
+| **Boost particles**     | Little dust puffs + speed lines behind dog.                                                                 | Pooled emitter.                                                         |
+| **Bite burst**          | Crumbs + mustard fleck pop on eating.                                                                       | 6–10 particles.                                                         |
+| **Tier-up ring**        | Expanding "puff" ring + confetti.                                                                           | One-shot.                                                               |
+| **Death confetti**      | Celebratory scatter + floating hot dogs.                                                                    | Pooled.                                                                 |
+| **Golden ping**         | Minimap + world beacon for golden dog.                                                                      | Pulsing marker.                                                         |
 
 ### 13.4 UI Assets
 

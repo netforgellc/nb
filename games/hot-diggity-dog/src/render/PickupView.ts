@@ -52,9 +52,16 @@ const BOB_SPEED = 2.4;
 export class PickupView {
   readonly container = new Container();
 
+  private readonly shadowLayer = new Container();
+  private readonly spriteLayer = new Container();
   private readonly pool: Sprite[] = [];
+  private readonly shadows: Sprite[] = [];
   /** Frame key currently assigned to each pooled sprite, so swaps only happen on change. */
   private readonly poolFrames: string[] = [];
+
+  constructor() {
+    this.container.addChild(this.shadowLayer, this.spriteLayer);
+  }
 
   /** Returns the number of pickups drawn. */
   update(
@@ -84,13 +91,25 @@ export class PickupView {
       sprite.height = size;
       sprite.visible = true;
       sprite.x = pickup.x;
-      sprite.y = pickup.y + Math.sin(time * BOB_SPEED + pickup.bobPhase) * BOB_AMPLITUDE;
+      const bob = Math.sin(time * BOB_SPEED + pickup.bobPhase);
+      sprite.y = pickup.y + bob * BOB_AMPLITUDE;
+
+      // The shadow stays on the ground and tightens as the snack rises, which sells the bob.
+      const shadow = this.shadows[used];
+      if (shadow !== undefined) {
+        shadow.visible = true;
+        shadow.position.set(pickup.x, pickup.y + size * 0.36);
+        shadow.width = size * (0.8 + bob * 0.08);
+        shadow.height = size * 0.26;
+      }
       used += 1;
     }
 
     for (let index = used; index < this.pool.length; index += 1) {
       const sprite = this.pool[index];
       if (sprite !== undefined) sprite.visible = false;
+      const shadow = this.shadows[index];
+      if (shadow !== undefined) shadow.visible = false;
     }
     return used;
   }
@@ -102,7 +121,12 @@ export class PickupView {
     const sprite = new Sprite();
     sprite.anchor.set(0.5);
     this.pool.push(sprite);
-    this.container.addChild(sprite);
+    this.spriteLayer.addChild(sprite);
+
+    const shadow = new Sprite(Texture.from('dog_shadow'));
+    shadow.anchor.set(0.5);
+    this.shadows.push(shadow);
+    this.shadowLayer.addChild(shadow);
     return sprite;
   }
 }
