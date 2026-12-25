@@ -19,6 +19,8 @@ export type SimEvent =
   | { type: 'tierUp'; dogId: number; tier: number }
   | { type: 'boostDrop'; dogId: number; pickupId: number }
   | { type: 'death'; dogId: number; killerId: number; cause: DeathCause; scattered: number }
+  /** A rival died on this dog. Emitted beside the victim's `death`, never for a mutual crash. */
+  | { type: 'kill'; dogId: number; victimId: number; bonus: number }
   | { type: 'respawn'; dogId: number }
   | { type: 'goldenSpawn'; pickupId: number; x: number; y: number }
   | { type: 'wallBounce'; dogId: number };

@@ -7,6 +7,13 @@ export function biteScore(lengthGained: number, tier: number, comboMult: number)
   return Math.floor(lengthGained * tier * comboMult);
 }
 
+/** Reward a dog for cutting off a rival (SPEC §3). Bigger victims are worth more. */
+export function awardKill(world: World, killer: Dog, victim: Dog): void {
+  const bonus = Math.floor(world.config.killBonusPerTier * victim.tier * killer.mods.scoreMult);
+  killer.score += bonus;
+  world.events.emit({ type: 'kill', dogId: killer.id, victimId: victim.id, bonus });
+}
+
 /**
  * Advances the combo meter for a bite and returns the multiplier the bite scores at.
  *

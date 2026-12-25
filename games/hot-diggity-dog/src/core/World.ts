@@ -85,6 +85,18 @@ export function addDog(world: World, spawn: Omit<DogSpawn, 'id'> & { id?: number
   return dog;
 }
 
+/** Gap between the fence and the outermost spot food may rest, so every pickup can be eaten. */
+const FENCE_MARGIN = 60;
+
+/** Pull a pickup position back inside the fence. */
+export function clampToArena(world: World, position: { x: number; y: number }): void {
+  const limit = world.config.arenaRadius - FENCE_MARGIN;
+  const distance = Math.hypot(position.x, position.y);
+  if (distance <= limit) return;
+  position.x *= limit / distance;
+  position.y *= limit / distance;
+}
+
 /** Take a pooled pickup slot, or push a new one. */
 export function spawnPickup(world: World, spawn: PickupSpawn): Pickup {
   const id = world.nextPickupId;

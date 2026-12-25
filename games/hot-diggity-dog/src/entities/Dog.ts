@@ -137,6 +137,11 @@ export function createDog(config: GameConfig, spawn: DogSpawn): Dog {
   return dog;
 }
 
+/** True while nothing can kill this dog: just spawned, or holding a Star. */
+export function isProtected(world: { time: number }, dog: Dog): boolean {
+  return world.time < dog.invulnUntil || dog.mods.phasing;
+}
+
 /** Recompute girth and head size from lifetime food count. Returns the new tier. */
 export function applyTier(config: GameConfig, dog: Dog): number {
   dog.tier = tierForEaten(config, dog.totalEaten);

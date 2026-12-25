@@ -8,6 +8,7 @@ import {
   EXPRESSION_FRAMES,
   TROT_PHASES,
   bodyStretch,
+  dogOpacity,
   earFlap,
   pawPose,
   resolveExpression,
@@ -57,6 +58,9 @@ const PAW_SWING = 0.5;
 const PAW_LIFT = 0.34;
 const PAW_SIZE_RATIO = 0.62;
 
+/** Further than any dog travels in one step. */
+const MAX_BLEND_DISTANCE = 100;
+
 const BLINK_MIN = 2.6;
 const BLINK_MAX = 6.4;
 const BLINK_DURATION = 0.11;
@@ -81,6 +85,13 @@ export interface DogViewContext {
   wallDistance: number;
   /** Set while a control-affecting debuff is active (P4). */
   dazed: boolean;
+  /** Just spawned and not yet able to be hurt. */
+  spawnSafe: boolean;
+  /** Holding a Star. */
+  starred: boolean;
+  /** Rivals fade out on death; the player's own dog stays for the game-over screen. */
+  fadeWhenDead: boolean;
+  reducedMotion: boolean;
 }
 
 /**
@@ -105,6 +116,8 @@ export class DogView {
   private readonly eyes: Sprite;
   private readonly tongue: Sprite;
   private readonly tail: Sprite;
+  /** Glow behind the head while a Star is active. */
+  private readonly halo: Sprite;
 
   private travelled = 0;
   private lastX: number | undefined;
@@ -114,6 +127,7 @@ export class DogView {
   private angularVelocity = 0;
   private sinceBite = Number.POSITIVE_INFINITY;
   private tierPop = 0;
+  private sinceDeath = 0;
   private expression: Expression = 'neutral';
   private nextBlink = BLINK_MIN;
   private blinkUntil = -1;
@@ -148,7 +162,10 @@ export class DogView {
     // Ears behind the skull; tongue under the skull so it reads as lolling out; eyes on top.
     this.headGroup.addChild(this.earLeft, this.earRight, this.tongue, this.head, this.eyes);
     // Legs and tail above the body: top-down, both have to clear the sausage to read at all.
-    this.container.addChild(this.bodyLayer, this.tail, this.legLayer, this.headGroup);
+    this.halo = new Sprite(Texture.from('env_golden_ping'));
+    this.halo.anchor.set(0.5);
+    this.halo.visible = false;
+    this.container.addChild(this.halo, this.bodyLayer, this.tail, this.legLayer, this.headGroup);
   }
 
   destroy(): void {
@@ -166,8 +183,13 @@ export class DogView {
   }
 
   update(dog: Dog, previous: DogSnapshot | undefined, alpha: number, ctx: DogViewContext): void {
+    // A respawn moves the dog across the arena in one step; blending would smear it.
     const from =
-      previous !== undefined && previous.segmentCount === dog.segmentCount ? previous : undefined;
+      previous !== undefined &&
+      previous.segmentCount === dog.segmentCount &&
+      Math.hypot(previous.x - dog.x, previous.y - dog.y) < MAX_BLEND_DISTANCE
+        ? previous
+        : undefined;
     const headX = from ? lerp(from.x, dog.x, alpha) : dog.x;
     const headY = from ? lerp(from.y, dog.y, alpha) : dog.y;
     const heading = from ? lerpAngle(from.heading, dog.heading, alpha) : dog.heading;
@@ -184,6 +206,21 @@ export class DogView {
     this.drawHead(dog, headX, headY, heading, ctx);
     // Tail uses the just-updated final two body segments to derive the local spine direction.
     this.drawTail(dog, girth, heading, ctx);
+    this.drawProtection(dog, headX, headY, ctx);
+  }
+
+  /** Nobody should have to guess why a dog cannot be hurt, or why its body is not solid. */
+  private drawProtection(dog: Dog, headX: number, headY: number, ctx: DogViewContext): void {
+    this.sinceDeath = dog.alive || !ctx.fadeWhenDead ? 0 : this.sinceDeath + ctx.dt;
+    this.container.alpha = dogOpacity(this.sinceDeath, ctx.spawnSafe, ctx.time, ctx.reducedMotion);
+
+    this.halo.visible = dog.alive && ctx.starred;
+    if (!this.halo.visible) return;
+    const pulse = ctx.reducedMotion ? 1 : 1 + 0.08 * Math.sin(ctx.time * 6);
+    const size = dog.headRadius * 5 * pulse;
+    this.halo.position.set(headX, headY);
+    this.halo.width = size;
+    this.halo.height = size;
   }
 
   private advanceTimers(x: number, y: number, heading: number, ctx: DogViewContext): void {
