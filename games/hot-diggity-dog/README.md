@@ -29,6 +29,8 @@ npm run dev        # live-reloading dev server (served at /)
 - `art/`: source SVG art. `public/atlas/`, `public/textures/` and `src/generated/` are generated
   from it, and committed so builds look the same on every computer.
 
+Add `?debug` to the game's address to see frame rate and entity counts while you play.
+
 Design docs: [`SPEC.md`](SPEC.md) (how the game should work), [`PLAN.md`](PLAN.md) (architecture
 and decisions) and [`ART.md`](ART.md) (art pipeline).
 
