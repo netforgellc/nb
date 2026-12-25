@@ -22,7 +22,10 @@ export interface GameConfig {
   /** Segment spacing as a fraction of body radius. */
   segmentSpacingRatio: number;
   startLength: number;
+  /** Hard ceiling, sized for the buffers. Growth slows long before it. */
   maxLength: number;
+  /** Up to this length every bite counts in full; past it, each one adds less and less. */
+  fullGrowthLength: number;
   tiers: readonly SizeTier[];
   respawnInvuln: number;
   foodDropRatio: number;
@@ -68,6 +71,8 @@ export interface SpawnConfig {
   powerUpInterval: number;
   /** Chance a food spawn is upgraded, checked in order. */
   goldenChance: number;
+  /** Golden Dogs allowed on the field at once, so spotting one stays an event. */
+  goldenMax: number;
   bigDogChance: number;
   /** No spawn lands closer than this to a living head. */
   clearance: number;
@@ -87,6 +92,10 @@ export interface AiConfig {
   huntRange: number;
   wanderStrength: number;
   respawnDelay: number;
+  /** Bots try to come back at least this far from any body. */
+  respawnClearance: number;
+  /** ...and this far from the player's head, so none appears on screen. */
+  respawnPlayerDistance: number;
 }
 
 export const SIZE_TIERS: readonly SizeTier[] = [
@@ -109,6 +118,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   segmentSpacingRatio: 0.55,
   startLength: 6,
   maxLength: 512,
+  fullGrowthLength: 120,
   tiers: SIZE_TIERS,
   respawnInvuln: 2,
   foodDropRatio: 0.6,
@@ -124,7 +134,8 @@ export const DEFAULT_CONFIG: GameConfig = {
     refillPerSec: 14,
     powerUpBudget: 26,
     powerUpInterval: 2.2,
-    goldenChance: 0.012,
+    goldenChance: 0.004,
+    goldenMax: 4,
     bigDogChance: 0.08,
     clearance: 180,
     safeRadius: 420,
@@ -137,6 +148,8 @@ export const DEFAULT_CONFIG: GameConfig = {
     huntRange: 900,
     wanderStrength: 0.55,
     respawnDelay: 3,
+    respawnClearance: 450,
+    respawnPlayerDistance: 1500,
   },
   slick: { radius: 46, lifetime: 6, dropSpacing: 34, speedMult: 0.7, duration: 1.4 },
 };

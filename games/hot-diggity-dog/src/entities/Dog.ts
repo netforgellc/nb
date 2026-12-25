@@ -155,6 +155,17 @@ export function segmentSpacing(config: GameConfig, dog: Dog): number {
   return config.segmentSpacingRatio * dog.bodyRadius;
 }
 
+/**
+ * Length actually gained from food.
+ *
+ * Long dogs grow ever more slowly instead of hitting a wall and stopping, which also keeps a
+ * leader from filling the arena. Score and tier still count every bite in full.
+ */
+export function growthFrom(config: GameConfig, length: number, food: number): number {
+  const ratio = config.fullGrowthLength / Math.max(length, config.fullGrowthLength);
+  return food * ratio * ratio;
+}
+
 /** Grow or shrink, clamped to [1, maxLength]. Tracks the best length reached. */
 export function changeLength(config: GameConfig, dog: Dog, delta: number): void {
   dog.length = Math.min(config.maxLength, Math.max(1, dog.length + delta));
@@ -164,9 +175,8 @@ export function changeLength(config: GameConfig, dog: Dog, delta: number): void 
 /**
  * Return a dead dog to play at a new spot.
  *
- * Score survives — a bot that has been eating well stays on the leaderboard — but length,
- * lifetime food/tier, effects, and combo reset, and the path is re-anchored so the old body
- * does not snap across the arena.
+ * Everything resets, score included: your run ends when you die, so a rival's does too. The path
+ * is re-anchored so the old body does not snap across the arena.
  */
 export function respawnDog(
   config: GameConfig,
@@ -188,6 +198,8 @@ export function respawnDog(
   dog.length = config.startLength;
   dog.segmentCount = 0;
   dog.totalEaten = 0;
+  dog.score = 0;
+  dog.bestLength = config.startLength;
   dog.comboMult = 1;
   dog.lastBiteAt = Number.NEGATIVE_INFINITY;
   dog.invulnUntil = now + config.respawnInvuln;

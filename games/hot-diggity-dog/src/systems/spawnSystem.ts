@@ -84,7 +84,7 @@ function spawnFood(world: World): boolean {
 
   const roll = world.rng.next();
   const kind: PickupKind =
-    roll < world.config.spawn.goldenChance
+    roll < world.config.spawn.goldenChance && countGolden(world) < world.config.spawn.goldenMax
       ? 'golden'
       : roll < world.config.spawn.goldenChance + world.config.spawn.bigDogChance
         ? 'bigdog'
@@ -125,6 +125,12 @@ function pickWeighted(world: World): PowerUpKind {
     if (roll <= 0) return kind;
   }
   return 'watermelon';
+}
+
+function countGolden(world: World): number {
+  let count = 0;
+  for (const pickup of world.pickups) if (pickup.active && pickup.kind === 'golden') count += 1;
+  return count;
 }
 
 function countPowerUps(world: World): number {

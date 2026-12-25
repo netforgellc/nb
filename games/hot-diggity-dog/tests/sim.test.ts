@@ -4,7 +4,7 @@ import { MODES } from '../src/config/modes';
 import type { GameConfig } from '../src/config/GameConfig';
 import { addDog, createWorld, spawnPickup } from '../src/core/World';
 import { FIXED_STEP, advanceWorld, stepWorld } from '../src/core/step';
-import { applyTier } from '../src/entities/Dog';
+import { applyTier, growthFrom } from '../src/entities/Dog';
 import { biteScore } from '../src/systems/scoreSystem';
 import { killDog } from '../src/systems/deathSystem';
 
@@ -114,6 +114,21 @@ describe('eating', () => {
     expect(dog.totalEaten).toBe(3);
     expect(world.pickups[0]?.active).toBe(false);
     expect(world.events.events.some((event) => event.type === 'bite')).toBe(true);
+  });
+
+  it('slows growth for long dogs without ever stopping it', () => {
+    const { fullGrowthLength, maxLength } = DEFAULT_CONFIG;
+    expect(growthFrom(DEFAULT_CONFIG, fullGrowthLength, 1)).toBe(1);
+    expect(growthFrom(DEFAULT_CONFIG, fullGrowthLength * 2, 1)).toBeCloseTo(0.25, 6);
+    expect(growthFrom(DEFAULT_CONFIG, maxLength, 1)).toBeGreaterThan(0);
+
+    const { world, dog } = soloWorld();
+    dog.length = fullGrowthLength * 2;
+    spawnPickup(world, { kind: 'bigdog', x: 2, y: 0, value: 3 });
+    stepWorld(world);
+    // The bite still counts in full toward score and tier.
+    expect(dog.totalEaten).toBe(3);
+    expect(dog.length).toBeCloseTo(fullGrowthLength * 2 + 0.75, 6);
   });
 
   it('lets a dog eat while spawn protection holds', () => {
