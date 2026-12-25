@@ -14,7 +14,7 @@ games and send them back as pull requests.
 | Neon Drift | [`games/neon-drift`](games/neon-drift) | One big plain JavaScript file | ✅ yes |
 | Glitch Harvest | [`games/glitch-harvest`](games/glitch-harvest) | Only the built files survive | ❌ not yet (see its README) |
 
-The home page (the cartridge shelf) lives in [`site/`](site).
+The home page (a console you plug the games into) lives in [`site/`](site).
 
 ## Get it running (about 5 minutes)
 
@@ -59,7 +59,7 @@ If it ends with `✓ Site built`, you're good.
 ## How the repo is laid out
 
 ```
-site/                 the home page (index.html, styles.css, app.js)
+site/                 the home page: a 3D console on computers, a handheld on phones
 games/<name>/         one folder per game; served at /<name>/ on the site
 scripts/build-site.mjs  builds every game and puts the full site in dist/
 scripts/serve.mjs       serves dist/ at http://localhost:8080

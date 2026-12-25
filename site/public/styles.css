@@ -1,0 +1,71 @@
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 400 900;
+  font-stretch: 100% 125%;
+  font-display: swap;
+  src: url(fonts/archivo.woff2) format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Martian Mono';
+  font-style: normal;
+  font-weight: 400 700;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url(fonts/martian-mono.woff2) format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Shared by both consoles: the game frame, always laid out at 1024x768 and scaled to fit. */
+.crt iframe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1024px;
+  height: 768px;
+  border: 0;
+  background: #000;
+  transform: scale(0.94);
+}
+.crt .lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.13) 0 1px, transparent 1px 3px),
+    radial-gradient(120% 120% at 50% 50%, transparent 62%, rgba(0, 0, 0, 0.5));
+}
+
+/* The plain list. It waits a moment before appearing so it doesn't flash while a console loads. */
+#plain {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 48px 24px;
+  font:
+    17px/1.6 Archivo,
+    sans-serif;
+  animation: appear 0s 2s both;
+}
+#plain[hidden] {
+  display: none;
+}
+#plain a {
+  font-weight: 800;
+  color: inherit;
+}
+#plain li {
+  margin: 10px 0;
+}
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}

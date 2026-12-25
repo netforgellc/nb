@@ -1,0 +1,14 @@
+{
+  "name": "nb-site",
+  "private": true,
+  "type": "module",
+  "description": "The home page: a console you plug the games into",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0"
+  }
+}

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nate's Box — browser arcade</title>
+<meta name="description" content="Five games that run straight in the browser. No installs, no accounts, no ads. Pick a cartridge and play.">
+<meta name="theme-color" content="#3a3f37">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+
+<meta property="og:type" content="website">
+<meta property="og:title" content="Nate's Box — browser arcade">
+<meta property="og:description" content="Five games that run straight in the browser. No installs, no accounts, no ads.">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+
+<!-- Shown if JavaScript is off, broken or slow. Otherwise one of the consoles below replaces it. -->
+<main id="plain">
+  <h1>Nate&rsquo;s Box</h1>
+  <p>Five games that run straight in the browser. Pick a cartridge and play.</p>
+  <ul>
+    <li><a href="/scorched-earth/">Scorched Earth</a> Read the wind, pick your angle, then flatten their hill.</li>
+    <li><a href="/neon-drift/">Neon Drift</a> Endless synthwave highway. Chain the near misses.</li>
+    <li><a href="/hot-diggity-dog/">Hot Diggity Dog</a> Eat. Grow. Outrun the pack. Mind the fence.</li>
+    <li><a href="/apache-thunder/">Apache Thunder</a> Fly out, flatten their base, fly home rich.</li>
+    <li><a href="/glitch-harvest/">Glitch Harvest</a> Grab the fruit, dodge the skulls, buy back the clock.</li>
+  </ul>
+</main>
+
+<!-- The 3D living room (src/room.js) -->
+<template id="tv">
+<link rel="stylesheet" href="room.css">
+<nav id="alt" aria-label="Games"></nav>
+<div id="stage"></div>
+<div id="cap" aria-live="polite"><b></b><span></span></div>
+<div id="bar"><button id="eject">Eject</button><button id="reset">Reset</button><button id="back">Lean back</button><button id="full">Full screen</button></div>
+<button id="mute"></button>
+<div id="fix" hidden><p>Garbage on the screen. That cartridge has been in a drawer since 1991.</p><button id="blow">Pull it out and blow on it</button></div>
+</template>
+
+<!-- The handheld (src/pocket.js) -->
+<template id="pocket">
+<link rel="stylesheet" href="pocket.css">
+<div id="mat"></div><div id="rig"><nav id="carts" aria-label="Games"></nav>
+<main id="dev">
+  <div class="slot"></div>
+  <button class="sh l" data-b="l" aria-label="Left shoulder">L</button><button class="sh r" data-b="r" aria-label="Right shoulder">R</button>
+  <div class="body"><div class="pcb" aria-hidden="true"></div>
+    <div class="left"><div class="dpad" id="dpad" role="group" aria-label="Direction pad"><i class="v"></i><i class="h"></i><i class="c"></i></div></div>
+    <div class="lens"><div class="led"><i></i>Battery</div><div class="scr" id="scr"><div class="crt" id="crt"><canvas></canvas><div class="lines"></div></div>
+      <div id="fix" hidden><p>Garbage on the screen. That cartridge needs a good blow.</p><button id="blow">Pull it out and blow on it</button></div></div><div class="brand">Nate&rsquo;s Box <em>Pocket</em></div></div>
+    <div class="right"><div class="ab"><button data-b="b">B</button><button data-b="a">A</button></div><div class="spk" aria-hidden="true"></div></div>
+    <div class="mid"><button data-b="start">Start</button><button id="eject">Eject</button><button id="mute">Sound</button></div>
+  </div>
+</main>
+<p id="cap" aria-live="polite"></p></div>
+</template>
+
+</body>
+</html>

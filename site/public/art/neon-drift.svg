@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 240 140" role="img" aria-label="A banded synthwave sun over a highway receding to the horizon.">
+                <defs>
+                  <linearGradient id="nd-sky" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#04050c"/>
+                    <stop offset=".55" stop-color="#0c1130"/>
+                    <stop offset="1" stop-color="#221042"/>
+                  </linearGradient>
+                  <radialGradient id="nd-sun" cx=".5" cy=".5" r=".5">
+                    <stop offset="0" stop-color="#fff3d6"/>
+                    <stop offset=".22" stop-color="#ffd23f"/>
+                    <stop offset=".45" stop-color="#ff8a3d"/>
+                    <stop offset=".62" stop-color="#ff2ec4"/>
+                    <stop offset=".82" stop-color="#8a1f9e"/>
+                    <stop offset="1" stop-color="#8a1f9e" stop-opacity="0"/>
+                  </radialGradient>
+                  <clipPath id="nd-band">
+                    <rect x="70" y="16" width="100" height="9"/>
+                    <rect x="70" y="29" width="100" height="8"/>
+                    <rect x="70" y="41" width="100" height="7"/>
+                    <rect x="70" y="52" width="100" height="6"/>
+                    <rect x="70" y="62" width="100" height="5"/>
+                    <rect x="70" y="71" width="100" height="4"/>
+                  </clipPath>
+                </defs>
+                <rect width="240" height="140" fill="url(#nd-sky)"/>
+                <g fill="#dce6f3">
+                  <circle cx="18" cy="16" r="1" opacity=".7"/>
+                  <circle cx="44" cy="34" r=".8" opacity=".45"/>
+                  <circle cx="206" cy="20" r="1.1" opacity=".65"/>
+                  <circle cx="228" cy="44" r=".8" opacity=".4"/>
+                  <circle cx="30" cy="56" r=".7" opacity=".3"/>
+                </g>
+                <g clip-path="url(#nd-band)"><circle cx="120" cy="62" r="52" fill="url(#nd-sun)"/></g>
+                <path d="M0 78h240" stroke="#ff6bd6" stroke-width="1.2" opacity=".55"/>
+                <path d="M112 78 L34 140 L206 140 L128 78Z" fill="#0d1322"/>
+                <g stroke="#45e0ff" stroke-width="1.5" opacity=".85" stroke-linecap="round">
+                  <path d="M112 78 L34 140"/><path d="M128 78 L206 140"/>
+                </g>
+                <g fill="#2a3a5c">
+                  <rect x="118.6" y="82" width="2.8" height="7" rx="1.2"/>
+                  <rect x="118.2" y="95" width="3.6" height="9" rx="1.4"/>
+                  <rect x="117.6" y="111" width="4.8" height="12" rx="1.8"/>
+                  <rect x="116.8" y="130" width="6.4" height="10" rx="2"/>
+                </g>
+                <g opacity=".4" stroke="#45e0ff" stroke-width=".7">
+                  <path d="M0 96h240"/><path d="M0 112h240"/><path d="M0 130h240"/>
+                </g>
+                <g transform="translate(96 104)">
+                  <rect x="0" y="0" width="24" height="30" rx="6" fill="#45e0ff"/>
+                  <rect x="3.5" y="4" width="17" height="11" rx="4" fill="#171b3e" opacity=".8"/>
+                  <rect x="1.5" y="25.5" width="7" height="4" rx="2" fill="#ff2ec4"/>
+                  <rect x="15.5" y="25.5" width="7" height="4" rx="2" fill="#ff2ec4"/>
+                </g>
+                <g transform="translate(140 88)">
+                  <rect x="0" y="0" width="17" height="22" rx="5" fill="#ff6379"/>
+                  <rect x="2.5" y="3" width="12" height="8" rx="3" fill="#171b3e" opacity=".75"/>
+                </g>
+              </svg>

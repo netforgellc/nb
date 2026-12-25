@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 240 140" role="img" aria-label="A neon grid running to a glowing horizon, fruit floating over the lane and a skull in the way.">
+                <defs>
+                  <linearGradient id="gh-sky" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#04070f"/>
+                    <stop offset=".5" stop-color="#0a0d18"/>
+                    <stop offset=".82" stop-color="#2c1736"/>
+                    <stop offset="1" stop-color="#381843"/>
+                  </linearGradient>
+                  <linearGradient id="gh-floor" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#1c273c"/>
+                    <stop offset="1" stop-color="#0b0e1a"/>
+                  </linearGradient>
+                  <radialGradient id="gh-horizon" cx=".5" cy=".5" r=".5">
+                    <stop offset="0" stop-color="#bffcff" stop-opacity=".8"/>
+                    <stop offset=".4" stop-color="#7fd6ff" stop-opacity=".28"/>
+                    <stop offset="1" stop-color="#381843" stop-opacity="0"/>
+                  </radialGradient>
+                  <radialGradient id="gh-lime" cx=".5" cy=".5" r=".5">
+                    <stop offset="0" stop-color="#b4ff39" stop-opacity=".65"/>
+                    <stop offset="1" stop-color="#b4ff39" stop-opacity="0"/>
+                  </radialGradient>
+                  <radialGradient id="gh-star" cx=".5" cy=".5" r=".5">
+                    <stop offset="0" stop-color="#fff3c4"/>
+                    <stop offset=".38" stop-color="#ffd23f" stop-opacity=".7"/>
+                    <stop offset="1" stop-color="#ffd23f" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+                <rect width="240" height="140" fill="url(#gh-sky)"/>
+                <rect y="64" width="240" height="76" fill="url(#gh-floor)"/>
+                <g fill="#dff6ff">
+                  <circle cx="26" cy="16" r="1.1" opacity=".7"/>
+                  <circle cx="70" cy="30" r=".8" opacity=".45"/>
+                  <circle cx="118" cy="12" r=".9" opacity=".6"/>
+                  <circle cx="166" cy="26" r="1" opacity=".5"/>
+                  <circle cx="212" cy="14" r=".8" opacity=".55"/>
+                  <circle cx="196" cy="44" r=".7" opacity=".35"/>
+                  <circle cx="48" cy="50" r=".7" opacity=".3"/>
+                </g>
+                <g stroke="#7fd6ff" stroke-width=".7" opacity=".2">
+                  <path d="M120 64 L-30 140"/>
+                  <path d="M120 64 L14 140"/>
+                  <path d="M120 64 L58 140"/>
+                  <path d="M120 64 L92 140"/>
+                  <path d="M120 64 L120 140"/>
+                  <path d="M120 64 L148 140"/>
+                  <path d="M120 64 L182 140"/>
+                  <path d="M120 64 L226 140"/>
+                  <path d="M120 64 L270 140"/>
+                </g>
+                <g stroke="#7fd6ff" stroke-width=".7" opacity=".16">
+                  <path d="M0 68h240"/>
+                  <path d="M0 74h240"/>
+                  <path d="M0 83h240"/>
+                  <path d="M0 96h240"/>
+                  <path d="M0 114h240"/>
+                  <path d="M0 138h240"/>
+                </g>
+                <ellipse cx="120" cy="64" rx="118" ry="26" fill="url(#gh-horizon)"/>
+                <path d="M0 64h240" stroke="#bffcff" stroke-width="1.1" opacity=".65"/>
+                <g opacity=".35">
+                  <circle cx="188" cy="40" r="5" fill="#e0455a"/>
+                  <circle cx="42" cy="34" r="4" fill="#f59a2b"/>
+                  <circle cx="150" cy="52" r="3" fill="#8b5cf6"/>
+                </g>
+                <g transform="translate(112 72)">
+                  <circle r="9" fill="url(#gh-star)"/>
+                  <path d="M0 -4.6 L1.4 -1.4 L4.8 -1.2 L2.2 1.1 L3 4.4 L0 2.6 L-3 4.4 L-2.2 1.1 L-4.8 -1.2 L-1.4 -1.4Z" fill="#ffd23f"/>
+                </g>
+                <g transform="translate(140 79)">
+                  <circle r="6" fill="#f59a2b"/>
+                  <path d="M-1 -6.4 q3 -3 6 -1 q-2 3 -6 1Z" fill="#7bc043"/>
+                  <circle cx="-2" cy="-2" r="1.6" fill="#ffc46b" opacity=".7"/>
+                </g>
+                <g transform="translate(92 90)">
+                  <path d="M0 8.6 C-7 4.4 -7.6 -3 0 -6.4 C7.6 -3 7 4.4 0 8.6Z" fill="#e0455a"/>
+                  <path d="M-4.4 -5.6 q4.4 -3.4 8.8 0 q-4.4 2.4 -8.8 0Z" fill="#7bc043"/>
+                  <g fill="#ffe9a8" opacity=".85">
+                    <circle cx="-2.4" cy="-1" r=".7"/>
+                    <circle cx="2.2" cy="0" r=".7"/>
+                    <circle cx="0" cy="3.4" r=".7"/>
+                    <circle cx="-3" cy="3" r=".6"/>
+                  </g>
+                </g>
+                <g transform="translate(56 104)">
+                  <circle r="9" fill="#6f9a2e"/>
+                  <circle r="6.4" fill="#c9e88a"/>
+                  <circle r="1.8" fill="#eef6d4"/>
+                  <g stroke="#3f5a1c" stroke-width=".8" opacity=".8">
+                    <path d="M0 -5.4v2.4M0 5.4v-2.4M-5.4 0h2.4M5.4 0h-2.4M-3.8 -3.8l1.7 1.7M3.8 3.8l-1.7 -1.7M-3.8 3.8l1.7 -1.7M3.8 -3.8l-1.7 1.7"/>
+                  </g>
+                </g>
+                <g transform="translate(178 92)">
+                  <g fill="#8b5cf6">
+                    <circle cx="-3.4" cy="-2.6" r="2.8"/>
+                    <circle cx="2.6" cy="-3.2" r="2.6"/>
+                    <circle cx="-0.4" cy="1.4" r="2.9"/>
+                    <circle cx="-4.6" cy="3" r="2.6"/>
+                    <circle cx="4" cy="1.8" r="2.5"/>
+                    <circle cx="-1.6" cy="6" r="2.4"/>
+                  </g>
+                  <g fill="#b088ff" opacity=".55">
+                    <circle cx="-4.2" cy="-3.4" r=".9"/>
+                    <circle cx="1.8" cy="-4" r=".8"/>
+                  </g>
+                  <path d="M1 -6.6 q3 -3.4 6 -2.4 q-2.4 3.4 -6 2.4Z" fill="#7bc043"/>
+                </g>
+                <g transform="translate(166 118)">
+                  <ellipse cy="9" rx="12" ry="3.4" fill="#04070f" opacity=".55"/>
+                  <path d="M-9 -2 a9 10 0 0 1 18 0 v4 a5 5 0 0 1 -5 5 h-8 a5 5 0 0 1 -5 -5Z" fill="#e8eef2"/>
+                  <rect x="-4.6" y="6" width="9.2" height="4" rx="1.6" fill="#cfd8de"/>
+                  <g fill="#151a24">
+                    <ellipse cx="-3.8" cy="-1" rx="2.6" ry="3"/>
+                    <ellipse cx="3.8" cy="-1" rx="2.6" ry="3"/>
+                    <path d="M-1.6 4 h3.2 v2 h-3.2Z"/>
+                  </g>
+                  <g stroke="#151a24" stroke-width=".8" opacity=".7">
+                    <path d="M-2.6 6.4v3.2M0 6.4v3.2M2.6 6.4v3.2"/>
+                  </g>
+                </g>
+                <g transform="translate(104 122)">
+                  <ellipse rx="22" ry="9" fill="url(#gh-lime)"/>
+                  <g stroke="#b4ff39" stroke-linecap="round" opacity=".55">
+                    <path d="M-6 14 L-9 26" stroke-width="2.2"/>
+                    <path d="M6 14 L9 26" stroke-width="2.2"/>
+                    <path d="M0 15 L0 30" stroke-width="1.4" opacity=".7"/>
+                  </g>
+                  <path d="M0 -12 L11 10 L0 5 L-11 10Z" fill="#b4ff39"/>
+                  <path d="M0 -4 L5 8 L0 5.6 L-5 8Z" fill="#f2ffd6" opacity=".85"/>
+                </g>
+                <g stroke="#0b1220" stroke-width="1" opacity=".22">
+                  <path d="M0 4h240M0 12h240M0 20h240M0 28h240M0 36h240M0 44h240M0 52h240M0 60h240M0 68h240M0 76h240M0 84h240M0 92h240M0 100h240M0 108h240M0 116h240M0 124h240M0 132h240"/>
+                </g>
+                <g opacity=".5">
+                  <rect x="146" y="30" width="30" height="2.4" fill="#ff2ec4" opacity=".5"/>
+                  <rect x="150" y="30" width="30" height="2.4" fill="#bffcff"/>
+                  <rect x="14" y="86" width="22" height="1.8" fill="#ff2ec4" opacity=".5"/>
+                  <rect x="17" y="86" width="22" height="1.8" fill="#b4ff39"/>
+                </g>
+                <g opacity=".45">
+                  <rect x="56" y="52" width="20" height="1.8" fill="#ff2ec4" opacity=".5"/>
+                  <rect x="59" y="52" width="20" height="1.8" fill="#bffcff"/>
+                </g>
+              </svg>
