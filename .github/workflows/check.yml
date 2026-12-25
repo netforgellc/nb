@@ -1,5 +1,6 @@
-# Runs on every pull request (and on main after a merge): the same `npm run check`
-# contributors run locally. Lint, tests and the full site build must pass.
+# Runs on every pull request: the same `npm run check` contributors run locally.
+# On main (after a merge, or a manual run) it also publishes the built site as a signed
+# GitHub release.
 name: Check
 
 on:
@@ -8,14 +9,16 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Read-only token. This workflow runs code from forks, so it gets no secrets and no write access.
+# Read-only token by default. This workflow runs code from forks, so it gets no secrets
+# and no write access. Only the deploy job below asks for more, and only runs on main.
 permissions:
   contents: read
 
-# A new push to the same PR cancels the older, now-pointless run.
+# A new push to the same PR cancels the older run. Runs on main are never cancelled,
+# so a deploy can't be interrupted half-way.
 concurrency:
   group: check-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -43,3 +46,68 @@ jobs:
           name: site
           path: dist/
           retention-days: 7
+
+  deploy:
+    name: Publish signed build
+    needs: check
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    # One deploy at a time, in order.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    permissions:
+      contents: write # create the GitHub release
+      id-token: write # sign the build (Sigstore, via GitHub's OIDC token)
+      attestations: write # store the signature
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: games/*/package-lock.json
+
+      # Rebuilt from the same commit the check job just passed, without source maps.
+      - name: Build the site for production
+        run: node scripts/build-site.mjs --strip-maps
+
+      - name: Package
+        run: |
+          # Reproducible tarball: sorted names, fixed owner, timestamps = the commit's time.
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(git log -1 --format=%ct)" \
+            -C dist -czf site.tar.gz .
+          sha256sum site.tar.gz | tee site.tar.gz.sha256
+
+      - name: Sign the build
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: site.tar.gz
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: deploy-${{ github.run_number }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" site.sigstore.json
+          gh release create "$TAG" site.tar.gz site.sigstore.json site.tar.gz.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Deploy #${{ github.run_number }}" \
+            --notes "Signed build of ${GITHUB_SHA::7}."
+
+      - name: Remove old deploy releases (keep the newest 10)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | test("^deploy-[0-9]+$"))] | sort_by(.createdAt) | reverse | .[10:][] | .tagName' |
+          while read -r tag; do
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
+          done
