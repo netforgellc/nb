@@ -101,7 +101,7 @@ Units: world units (wu). Arena is a circle.
 | Length per hot dog          | +1 segment                    | Big/golden hot dogs = +3 / +8            |
 | Size tiers                  | 6                             | See tier table below                     |
 | Head–body self-collision    | OFF                           | You can't kill yourself on your own body |
-| Respawn invulnerability     | 2.0 s                         | Flashing, cannot eat/be eaten            |
+| Respawn invulnerability     | 2.0 s                         | Pulsing; can eat, cannot die             |
 | Food value on death         | 60% of length                 | Rounded, scattered as hot dogs           |
 
 **Size tiers** (girth grows as total eaten crosses thresholds):
@@ -121,7 +121,7 @@ Units: world units (wu). Arena is a circle.
 **Scoring**
 
 - Score accrues **per pickup**: `score += floor(foodValue × sizeTier × comboMult)`, plus a
-  kill bonus when you cut off another dog. `bestLength` is tracked separately.
+  kill bonus of 50 × the victim's tier when you cut off another dog. `bestLength` is tracked separately.
   Leaderboard sorts by score.
 - **Combo:** eating within 1.2 s of the last bite raises a combo meter (×1 → ×5). Missing
   the window decays it.
@@ -394,6 +394,7 @@ frame rate and is O(length) per step. Cap path buffer length to
 - **Head vs pickups:** radius test head vs pickup → apply effect, emit event, remove/respawn.
 - **Head vs body:** query hash cells around head; test head circle vs each nearby foreign
   segment circle. Skip if invuln/Star. On hit → mark victim dead, credit killer.
+- **Protected dogs** (respawn or Star) bounce off the wall instead of dying.
 - **Head vs head:** compare tier then speed then coin-flip; smaller dies.
 - **Wall:** distance from center > `arenaRadius − bodyRadius`. `DEATH` → die; `BOUNCE` →
   reflect heading, small speed penalty.
@@ -403,6 +404,7 @@ frame rate and is O(length) per step. Cap path buffer length to
 - Tick `effects`, drop expired, recompute per-dog modifiers (speed/turn/score/magnet).
 - Apply cancel rules (opposing axis), Sparkler clears debuffs, refresh-not-stack.
 - Magnet (Bacon): pull pickups within radius toward dog each step.
+- Every dog draws in food and positive pickups just beyond its bite, so nobody orbits a snack.
 
 **scoreSystem**
 

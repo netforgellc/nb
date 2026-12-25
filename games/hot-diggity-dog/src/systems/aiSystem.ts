@@ -246,6 +246,24 @@ function nearestPrey(world: World, dog: Dog, range: number): Dog | null {
 }
 
 /**
+ * True when a point is too tight a turn to reach: chasing it would mean circling it forever.
+ * The bot picks something else, and can come back once it has a better angle.
+ */
+function insideTurningCircle(world: World, dog: Dog, x: number, y: number): boolean {
+  const radius = dog.speed / (world.config.turnRateRad * dog.mods.turnMult);
+  const reach = dog.headRadius + world.config.bite.margin;
+  if (radius <= reach) return false;
+
+  const sideX = -Math.sin(dog.heading) * radius;
+  const sideY = Math.cos(dog.heading) * radius;
+  const gap = Math.min(
+    Math.hypot(x - dog.x - sideX, y - dog.y - sideY),
+    Math.hypot(x - dog.x + sideX, y - dog.y + sideY),
+  );
+  return gap < radius - reach;
+}
+
+/**
  * The most attractive nearby pickup.
  *
  * Value is weighted against distance, and hazards score negative so bots steer around the same
@@ -266,6 +284,7 @@ function nearestPickup(world: World, dog: Dog): { x: number; y: number } | null 
     else if (pickup.kind === 'bigdog') value = 3;
     else if (!isFoodKind(pickup.kind)) value = POWER_UPS[pickup.kind].positive ? 4 : -6;
 
+    if (insideTurningCircle(world, dog, pickup.x, pickup.y)) continue;
     const distance = Math.max(40, Math.hypot(pickup.x - dog.x, pickup.y - dog.y));
     const score = value / distance;
     if (score > bestScore) {

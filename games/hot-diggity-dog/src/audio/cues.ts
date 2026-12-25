@@ -60,6 +60,9 @@ export function cueForEvent(event: SimEvent, playerId: number): Cue | null {
     case 'goldenSpawn':
       // A faint chime that a golden dog is on the field, wherever it landed (SPEC §7).
       return { id: 'goldenPing', rate: 1, volume: 0.45 };
+    case 'kill':
+      // The victim's `death` event already plays the kill cue.
+      return null;
     case 'respawn':
     case 'boostDrop':
       // Respawn is silent; the boost loop is driven by boost state, not per-drop events.

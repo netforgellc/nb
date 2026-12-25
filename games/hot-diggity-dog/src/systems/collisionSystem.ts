@@ -1,11 +1,11 @@
 import type { World } from '../core/World';
 import { despawnPickup } from '../core/World';
 import type { Dog } from '../entities/Dog';
-import { changeLength } from '../entities/Dog';
+import { changeLength, isProtected } from '../entities/Dog';
 import { FOOD_LENGTH, isFoodKind } from '../entities/Pickup';
 import { circlesOverlap, distanceSquared } from '../core/math';
 import { killDog } from './deathSystem';
-import { biteScore, registerBite } from './scoreSystem';
+import { awardKill, biteScore, registerBite } from './scoreSystem';
 import { applyPowerUp } from './powerupSystem';
 
 /**
@@ -20,16 +20,13 @@ export function collisionSystem(world: World): void {
 
   for (const dog of world.dogs.values()) {
     if (!dog.alive) continue;
-    // Spawn invulnerability blocks eating too (SPEC §3). Star only blocks dying: an invincible
-    // dog is supposed to be hoovering up the arena, not fasting.
-    const spawnSafe = world.time < dog.invulnUntil;
-    const untouchable = spawnSafe || dog.mods.phasing;
+    // Protection blocks dying, never eating: food sliding through your mouth reads as a bug.
+    const untouchable = isProtected(world, dog);
 
-    if (!spawnSafe) collectPickups(world, dog);
-    if (!dog.alive) continue;
+    collectPickups(world, dog);
     if (!untouchable && resolveHeadContact(world, dog)) continue;
     if (!untouchable && resolveBodyContact(world, dog)) continue;
-    resolveWall(world, dog);
+    resolveWall(world, dog, untouchable);
   }
 }
 
@@ -57,7 +54,7 @@ function rebuildHashes(world: World): void {
 
 /** Eats every pickup touching the head this step. */
 function collectPickups(world: World, dog: Dog): void {
-  const reach = dog.headRadius + 20;
+  const reach = dog.headRadius + world.config.bite.margin;
   const hits = world.pickupHash.query(dog.x, dog.y, reach);
 
   for (let hit = 0; hit < hits; hit += 1) {
@@ -102,7 +99,7 @@ function collectPickups(world: World, dog: Dog): void {
 function resolveHeadContact(world: World, dog: Dog): boolean {
   for (const other of world.dogs.values()) {
     if (other.id === dog.id || !other.alive) continue;
-    if (world.time < other.invulnUntil || other.mods.phasing) continue;
+    if (isProtected(world, other)) continue;
     if (!circlesOverlap(dog.x, dog.y, dog.headRadius, other.x, other.y, other.headRadius)) {
       continue;
     }
@@ -115,6 +112,7 @@ function resolveHeadContact(world: World, dog: Dog): boolean {
     }
     const winner = loser.id === dog.id ? other : dog;
     killDog(world, loser, 'head', winner.id);
+    awardKill(world, winner, loser);
     if (loser.id === dog.id) return true;
   }
   return false;
@@ -141,6 +139,7 @@ function resolveBodyContact(world: World, dog: Dog): boolean {
     }
 
     killDog(world, dog, 'body', other.id);
+    awardKill(world, other, dog);
     return true;
   }
   return false;
@@ -162,13 +161,14 @@ function largestBodyRadius(world: World): number {
   return widest?.bodyRadius ?? 0;
 }
 
-function resolveWall(world: World, dog: Dog): void {
+function resolveWall(world: World, dog: Dog, untouchable: boolean): void {
   const { arenaRadius, wallMode } = world.config;
   const limit = arenaRadius - dog.bodyRadius;
   const distanceFromCentre = Math.sqrt(dog.x * dog.x + dog.y * dog.y);
   if (distanceFromCentre <= limit) return;
 
-  if (wallMode === 'DEATH') {
+  // A protected dog bounces: an "invincible" dog dying on the fence is a broken promise.
+  if (wallMode === 'DEATH' && !untouchable) {
     killDog(world, dog, 'wall', dog.id);
     return;
   }

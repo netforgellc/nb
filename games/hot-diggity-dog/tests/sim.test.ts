@@ -116,15 +116,31 @@ describe('eating', () => {
     expect(world.events.events.some((event) => event.type === 'bite')).toBe(true);
   });
 
-  it('leaves food alone while spawn invulnerability holds', () => {
+  it('lets a dog eat while spawn protection holds', () => {
     const world = createWorld(7);
     const dog = addDog(world, { x: 0, y: 0, heading: 0, isPlayer: true });
     spawnPickup(world, { kind: 'hotdog', x: 2, y: 0, value: 1 });
 
     stepWorld(world);
 
-    expect(dog.totalEaten).toBe(0);
-    expect(world.pickups[0]?.active).toBe(true);
+    expect(world.time).toBeLessThan(dog.invulnUntil);
+    expect(dog.totalEaten).toBe(1);
+  });
+
+  it('never leaves a dog circling a snack it is steering at', () => {
+    const { world, dog } = soloWorld();
+    // The centre of the turning circle: the one spot steering alone can never reach.
+    const snack = spawnPickup(world, {
+      kind: 'hotdog',
+      x: 0,
+      y: DEFAULT_CONFIG.baseSpeed / DEFAULT_CONFIG.turnRateRad,
+      value: 1,
+    });
+    for (let step = 0; step < 60 && snack.active; step += 1) {
+      dog.targetHeading = Math.atan2(snack.y - dog.y, snack.x - dog.x);
+      stepWorld(world);
+    }
+    expect(snack.active).toBe(false);
   });
 
   it('carries body girth into the segment spacing', () => {
@@ -188,6 +204,17 @@ describe('walls', () => {
     expect(death).toMatchObject({ cause: 'wall', dogId: dog.id });
   });
 
+  it('bounces a protected dog instead of killing it', () => {
+    const { world, dog } = soloWorld();
+    dog.x = DEFAULT_CONFIG.arenaRadius - dog.bodyRadius - 1;
+    dog.invulnUntil = 1;
+
+    stepWorld(world);
+
+    expect(dog.alive).toBe(true);
+    expect(Math.abs(dog.heading)).toBeCloseTo(Math.PI, 6);
+  });
+
   it('reflects and stays inside the ring in BOUNCE mode', () => {
     const { world, dog } = soloWorld({ wallMode: 'BOUNCE' });
     dog.x = DEFAULT_CONFIG.arenaRadius - dog.bodyRadius - 1;
@@ -231,6 +258,15 @@ describe('dog collisions', () => {
     expect(wall.alive).toBe(true);
     const death = world.events.events.find((event) => event.type === 'death');
     expect(death).toMatchObject({ cause: 'body', killerId: wall.id });
+
+    const bonus = DEFAULT_CONFIG.killBonusPerTier * victim.tier;
+    expect(wall.score).toBe(bonus);
+    expect(world.events.events).toContainEqual({
+      type: 'kill',
+      dogId: wall.id,
+      victimId: victim.id,
+      bonus,
+    });
   });
 
   it('never kills a dog on its own body', () => {
@@ -282,8 +318,10 @@ describe('dog collisions', () => {
       expect(a.tier).toBe(b.tier);
 
       stepWorld(world);
-      if (!a.alive && !b.alive) mutualKills += 1;
-      else if (!a.alive || !b.alive) decidedKills += 1;
+      if (!a.alive && !b.alive) {
+        mutualKills += 1;
+        expect(a.score + b.score, 'nobody profits from a mutual crash').toBe(0);
+      } else if (!a.alive || !b.alive) decidedKills += 1;
     }
 
     expect(mutualKills, 'tie-break never produced a mutual kill').toBeGreaterThan(0);

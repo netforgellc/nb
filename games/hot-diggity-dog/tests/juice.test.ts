@@ -5,6 +5,7 @@ import {
   EXPRESSION_FRAMES,
   TROT_PHASES,
   bodyStretch,
+  dogOpacity,
   earFlap,
   pawPose,
   resolveExpression,
@@ -197,6 +198,21 @@ describe('bodyStretch', () => {
 
   it('clamps the pop so a stacked trigger cannot balloon the dog', () => {
     expect(bodyStretch(false, 9).across).toBeCloseTo(bodyStretch(false, 1).across, 9);
+  });
+});
+
+describe('dogOpacity', () => {
+  it('pulses a protected spawn, and holds steady with reduced motion', () => {
+    const samples = Array.from({ length: 60 }, (_, i) => dogOpacity(0, true, i / 60, false));
+    expect(Math.min(...samples)).toBeGreaterThan(0.3);
+    expect(Math.max(...samples) - Math.min(...samples)).toBeGreaterThan(0.3);
+    expect(dogOpacity(0, true, 0.1, true)).toBe(dogOpacity(0, true, 0.4, true));
+  });
+
+  it('fades a dead dog out completely', () => {
+    expect(dogOpacity(0, false, 0, false)).toBe(1);
+    expect(dogOpacity(0.2, false, 0, false)).toBeLessThan(1);
+    expect(dogOpacity(1, false, 0, false)).toBe(0);
   });
 });
 

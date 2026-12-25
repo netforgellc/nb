@@ -1,6 +1,6 @@
 import type { DeathCause } from '../core/events';
 import type { World } from '../core/World';
-import { spawnPickup } from '../core/World';
+import { clampToArena, spawnPickup } from '../core/World';
 import type { Dog } from '../entities/Dog';
 
 /**
@@ -24,13 +24,14 @@ export function killDog(world: World, dog: Dog, cause: DeathCause, killerId: num
     const segment = dog.segmentCount > 0 ? Math.floor((index / drops) * dog.segmentCount) : 0;
     const baseX = dog.segments[segment * 2] ?? dog.x;
     const baseY = dog.segments[segment * 2 + 1] ?? dog.y;
-    spawnPickup(world, {
+    const pickup = spawnPickup(world, {
       kind: 'scatter',
       x: baseX + world.rng.spread(spread),
       y: baseY + world.rng.spread(spread),
       value: 1,
       ownerTint: dog.id,
     });
+    clampToArena(world, pickup);
   }
 
   world.events.emit({ type: 'death', dogId: dog.id, killerId, cause, scattered: drops });

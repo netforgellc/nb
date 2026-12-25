@@ -110,6 +110,26 @@ export function bodyStretch(boosting: boolean, tierPop: number): BodyStretch {
   };
 }
 
+/** Seconds a dead rival takes to fade. Short, because its body stopped being solid at once. */
+const DEATH_FADE = 0.35;
+
+/**
+ * Opacity of a whole dog.
+ *
+ * Fresh spawns pulse until they can be hurt, at a gentle rate that is safe for photosensitive
+ * players, or hold steady with reduced motion. The dead fade away.
+ */
+export function dogOpacity(
+  sinceDeath: number,
+  spawnSafe: boolean,
+  time: number,
+  reducedMotion: boolean,
+): number {
+  if (sinceDeath > 0) return clamp(1 - sinceDeath / DEATH_FADE, 0, 1);
+  if (!spawnSafe) return 1;
+  return reducedMotion ? 0.6 : 0.65 + 0.25 * Math.cos(time * Math.PI * 4);
+}
+
 /** Ear deflection from how hard the dog is turning, clamped so ears never spin. */
 export function earFlap(angularVelocity: number, maxDeflection = 0.5): number {
   return clamp(angularVelocity * 0.09, -maxDeflection, maxDeflection);

@@ -27,6 +27,9 @@ export interface GameConfig {
   respawnInvuln: number;
   foodDropRatio: number;
   combo: { window: number; maxMult: number };
+  /** Score for cutting off a rival, multiplied by the victim's tier (and by Pizza). */
+  killBonusPerTier: number;
+  bite: BiteConfig;
   /** Head travel between stored path points. */
   pathSampleDistance: number;
   hash: { segmentCellSize: number; pickupCellSize: number; tableSize: number };
@@ -40,6 +43,18 @@ export interface GameConfig {
     speedMult: number;
     duration: number;
   };
+}
+
+export interface BiteConfig {
+  /** A pickup is eaten when its centre is within head radius + this. */
+  margin: number;
+  /**
+   * Snacks this much further out drift into the mouth. Without it a small dog can circle a hot
+   * dog forever: its turning circle (48) is wider than its bite (34).
+   */
+  pullRange: number;
+  /** Drift speed in world units per second. */
+  pullSpeed: number;
 }
 
 export interface SpawnConfig {
@@ -98,6 +113,8 @@ export const DEFAULT_CONFIG: GameConfig = {
   respawnInvuln: 2,
   foodDropRatio: 0.6,
   combo: { window: 1.2, maxMult: 5 },
+  killBonusPerTier: 50,
+  bite: { margin: 20, pullRange: 40, pullSpeed: 160 },
   pathSampleDistance: 4,
   hash: { segmentCellSize: 96, pickupCellSize: 128, tableSize: 16384 },
   spawn: {

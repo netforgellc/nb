@@ -46,6 +46,7 @@ export class Renderer {
   private readonly particleLayer = new Container();
   private readonly particles = new ParticleFx();
   private renderTime = 0;
+  private reducedMotion = false;
   /** 6. world-space labels — names, combo popups (P4, with rivals to label). */
   private readonly labelLayer = new Container();
   /** 7. screen-space overlay — vignette here, HUD is DOM (P3). */
@@ -85,6 +86,7 @@ export class Renderer {
   }
 
   setReducedMotion(reduced: boolean): void {
+    this.reducedMotion = reduced;
     this.particles.setReducedMotion(reduced);
     if (reduced) this.camera.addTrauma(-1);
   }
@@ -253,6 +255,10 @@ export class Renderer {
         dt,
         wallDistance: world.config.arenaRadius - Math.hypot(dog.x, dog.y),
         dazed: dog.mods.controlsReversed,
+        spawnSafe: dog.alive && world.time < dog.invulnUntil,
+        starred: dog.mods.phasing,
+        fadeWhenDead: dog.id !== target?.id,
+        reducedMotion: this.reducedMotion,
       });
       this.stats.dogsDrawn += 1;
     }

@@ -7,6 +7,7 @@ import type { ModeConfig, ModeId } from '../config/modes';
 import { MODES } from '../config/modes';
 import { addDog, createWorld, leaderboard } from '../core/World';
 import type { World } from '../core/World';
+import { createRng } from '../core/rng';
 import { FIXED_STEP, advanceWorld } from '../core/step';
 import type { Dog } from '../entities/Dog';
 import { POWER_UPS } from '../entities/Effect';
@@ -80,6 +81,8 @@ export class Game {
   private countdownRemaining = 0;
   private countdownLabel = '';
   private boostPuffTimer = 0;
+  /** Particles get their own randomness, so how a round looks never changes how it plays. */
+  private readonly fxRng = createRng(1);
   private comboAnnounced = 0;
   private playerDeathTitle = 'Wiped out';
   private fps = 60;
@@ -341,7 +344,7 @@ export class Game {
             event.kind === 'golden' ? 'biteGolden' : 'bite',
             dog.x,
             dog.y,
-            this.world.rng,
+            this.fxRng,
             dog.bodyRadius / 14,
           );
           if (event.dogId === this.playerId) {
@@ -361,7 +364,7 @@ export class Game {
             def.positive ? 'powerUpGood' : 'powerUpBad',
             dog.x,
             dog.y,
-            this.world.rng,
+            this.fxRng,
             dog.bodyRadius / 14,
           );
           if (event.dogId === this.playerId) {
@@ -375,7 +378,7 @@ export class Game {
           const dog = this.world.dogs.get(event.dogId);
           if (dog === undefined) break;
           this.renderer.viewFor(event.dogId).onTierUp();
-          this.renderer.fx.burst('tierUp', dog.x, dog.y, this.world.rng, dog.bodyRadius / 14);
+          this.renderer.fx.burst('tierUp', dog.x, dog.y, this.fxRng, dog.bodyRadius / 14);
           if (event.dogId === this.playerId) {
             if (!this.settings.value.reduceMotion) this.renderer.camera.addTrauma(TIER_UP_TRAUMA);
             this.hud?.callout(`TIER ${event.tier}!`, 'great');
@@ -385,14 +388,18 @@ export class Game {
         case 'death': {
           const dog = this.world.dogs.get(event.dogId);
           if (dog !== undefined) {
-            this.renderer.fx.burst('death', dog.x, dog.y, this.world.rng, dog.bodyRadius / 14);
+            this.renderer.fx.burst('death', dog.x, dog.y, this.fxRng, dog.bodyRadius / 14);
           }
           if (event.dogId === this.playerId) {
             this.playerDeathTitle = deathTitle(event, this.world.dogs.get(event.killerId)?.name);
             if (!this.settings.value.reduceMotion) this.renderer.camera.addTrauma(DEATH_TRAUMA);
-          } else if (event.killerId === this.playerId) {
-            this.hud?.callout(`CHOMPED ${dog?.name.toUpperCase() ?? 'A RIVAL'}`, 'great');
           }
+          break;
+        }
+        case 'kill': {
+          if (event.dogId !== this.playerId) break;
+          const victim = this.world.dogs.get(event.victimId)?.name.toUpperCase() ?? 'A RIVAL';
+          this.hud?.callout(`CHOMPED ${victim} +${event.bonus}`, 'great');
           break;
         }
         case 'goldenSpawn':
@@ -425,7 +432,7 @@ export class Game {
         'boost',
         player.x + Math.cos(behind) * player.bodyRadius * 1.2,
         player.y + Math.sin(behind) * player.bodyRadius * 1.2,
-        this.world.rng,
+        this.fxRng,
         player.bodyRadius / 14,
       );
     }

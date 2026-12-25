@@ -1,10 +1,11 @@
 import type { World } from '../core/World';
-import { spawnSlick } from '../core/World';
+import { clampToArena, spawnSlick } from '../core/World';
 import type { Dog } from '../entities/Dog';
 import { changeLength } from '../entities/Dog';
 import { POWER_UPS } from '../entities/Effect';
 import type { ActiveEffect, EffectMods } from '../entities/Effect';
-import type { PowerUpKind } from '../entities/Pickup';
+import { isFoodKind } from '../entities/Pickup';
+import type { Pickup, PowerUpKind } from '../entities/Pickup';
 
 /**
  * Applies a power-up to a dog, enforcing the SPEC §4 interaction rules.
@@ -81,6 +82,7 @@ export function powerupSystem(world: World, dt: number): void {
     dog.mods = deriveMods(dog.effects);
     if (dog.mods.leavingTrail) layMustard(world, dog, dt);
     if (dog.mods.magnetRadius !== 0) moveFood(world, dog, dt);
+    else pullSnacks(world, dog, dt);
   }
 
   expireSlicks(world);
@@ -152,27 +154,42 @@ function layMustard(world: World, dog: Dog, dt: number): void {
  */
 function moveFood(world: World, dog: Dog, dt: number): void {
   const radius = Math.abs(dog.mods.magnetRadius);
-  const attract = dog.mods.magnetRadius > 0;
+  const step = (dog.mods.magnetRadius > 0 ? 420 : -420) * dt;
   const hits = world.pickupHash.query(dog.x, dog.y, radius);
-  const speed = 420 * dt;
 
   for (let hit = 0; hit < hits; hit += 1) {
-    const index = world.pickupHash.tag(world.pickupHash.results[hit] ?? 0);
-    const pickup = world.pickups[index];
-    if (pickup === undefined || !pickup.active) continue;
-    if (!isFood(pickup.kind)) continue;
-
-    const dx = dog.x - pickup.x;
-    const dy = dog.y - pickup.y;
-    const distance = Math.hypot(dx, dy) || 1;
-    const step = attract ? speed : -speed;
-    pickup.x += (dx / distance) * step;
-    pickup.y += (dy / distance) * step;
+    const pickup = hitPickup(world, hit);
+    if (pickup !== undefined && isFoodKind(pickup.kind)) movePickup(world, dog, pickup, step);
   }
 }
 
-function isFood(kind: string): boolean {
-  return kind === 'hotdog' || kind === 'bigdog' || kind === 'golden' || kind === 'scatter';
+/** Every dog slurps up snacks just out of reach. Hazards stay put. */
+function pullSnacks(world: World, dog: Dog, dt: number): void {
+  const { margin, pullRange, pullSpeed } = world.config.bite;
+  const hits = world.pickupHash.query(dog.x, dog.y, dog.headRadius + margin + pullRange);
+
+  for (let hit = 0; hit < hits; hit += 1) {
+    const pickup = hitPickup(world, hit);
+    if (pickup === undefined) continue;
+    if (!isFoodKind(pickup.kind) && !POWER_UPS[pickup.kind].positive) continue;
+    movePickup(world, dog, pickup, pullSpeed * dt);
+  }
+}
+
+function hitPickup(world: World, hit: number): Pickup | undefined {
+  const pickup = world.pickups[world.pickupHash.tag(world.pickupHash.results[hit] ?? 0)];
+  return pickup?.active === true ? pickup : undefined;
+}
+
+/** Slide a pickup toward the dog, or away for a negative step, without leaving the arena. */
+function movePickup(world: World, dog: Dog, pickup: Pickup, step: number): void {
+  const dx = dog.x - pickup.x;
+  const dy = dog.y - pickup.y;
+  const distance = Math.hypot(dx, dy) || 1;
+  const travel = Math.min(step, distance);
+  pickup.x += (dx / distance) * travel;
+  pickup.y += (dy / distance) * travel;
+  clampToArena(world, pickup);
 }
 
 function expireSlicks(world: World): void {

@@ -243,6 +243,26 @@ describe('effect modifiers in the sim', () => {
     expect(pushed.x).toBeGreaterThan(200);
   });
 
+  it('never lets vacuum push food out of reach past the fence', () => {
+    const { world, dog } = soloWorld();
+    dog.x = DEFAULT_CONFIG.arenaRadius - 200;
+    dog.heading = dog.targetHeading = Math.PI / 2;
+    const food = spawnPickup(world, { kind: 'golden', x: dog.x + 100, y: 0, value: 0 });
+    applyPowerUp(world, dog, 'vacuum');
+    for (let step = 0; step < 30; step += 1) stepWorld(world);
+    expect(food.x).toBeGreaterThan(dog.x);
+    expect(Math.hypot(food.x, food.y)).toBeLessThanOrEqual(DEFAULT_CONFIG.arenaRadius - 60 + 1e-6);
+  });
+
+  it('leaves hazards where they are instead of slurping them up', () => {
+    const { world, dog } = soloWorld();
+    const hazard = spawnPickup(world, { kind: 'chili', x: 0, y: dog.headRadius + 40, value: 0 });
+    const treat = spawnPickup(world, { kind: 'pizza', x: 0, y: -dog.headRadius - 40, value: 0 });
+    stepWorld(world);
+    expect(hazard.y).toBe(dog.headRadius + 40);
+    expect(treat.y).toBeGreaterThan(-dog.headRadius - 40);
+  });
+
   it('lays mustard slicks that slow other dogs but not the owner', () => {
     const world = createWorld(11);
     const owner = addDog(world, { x: 0, y: 0, heading: 0, isPlayer: true });
