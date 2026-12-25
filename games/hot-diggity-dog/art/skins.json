@@ -1,0 +1,34 @@
+{
+  "classic": {
+    "bodyTint": "#C1440E",
+    "headTint": "#B96737"
+  },
+  "chili": {
+    "bodyTint": "#A92E17",
+    "headTint": "#8D351E"
+  },
+  "chicago": {
+    "bodyTint": "#C1440E",
+    "headTint": "#B96737",
+    "overlay": "dog/pattern-chicago.svg"
+  },
+  "corn": {
+    "bodyTint": "#E8A63B",
+    "headTint": "#B86F26",
+    "overlay": "dog/pattern-corn.svg"
+  },
+  "dalmatian": {
+    "bodyTint": "#FFF6E6",
+    "headTint": "#FFF6E6",
+    "overlay": "dog/pattern-dalmatian.svg"
+  },
+  "neon": {
+    "bodyTint": "#7B2FF7",
+    "headTint": "#FF4D8D",
+    "overlay": "dog/pattern-neon.svg"
+  },
+  "golden": {
+    "bodyTint": "#FFD23F",
+    "headTint": "#E5A617"
+  }
+}

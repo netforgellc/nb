@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scorched Earth</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="panel-player" class="panel">
+      <span id="pname"></span>
+      <div class="bar hp"><div id="phpfill"></div></div>
+    </div>
+    <div id="panel-weapon" class="panel"><span id="wname"></span><span id="wammo"></span></div>
+    <div id="panel-wind" class="panel"><svg id="wsock" viewBox="0 0 56 22" aria-label="wind sock"><line x1="9" y1="2" x2="9" y2="20" stroke="#9fb2c9" stroke-width="2.6" stroke-linecap="round"/><path d="M12 3.5 L46 8.2 L46 13.8 L12 18.5 Z" fill="#ffd05e" stroke="#8a6b1f" stroke-width="1"/><line x1="20" y1="5.2" x2="20" y2="16.8" stroke="#d98d2b" stroke-width="4.6" stroke-linecap="round"/><line x1="29" y1="6.8" x2="29" y2="15.2" stroke="#d98d2b" stroke-width="4.6" stroke-linecap="round"/><line x1="38" y1="8" x2="38" y2="14" stroke="#d98d2b" stroke-width="4.2" stroke-linecap="round"/></svg><span id="warrow"></span><span id="wspeed"></span></div>
+    <div id="turn-toast"></div>
+    <div id="weaponbar"></div>
+    <div id="powerbar"><div id="powerfill"></div><span id="powerpct"></span></div>
+    <div id="readouts"><span id="rangle"></span><span id="rpower"></span><span id="rweapon"></span></div>
+    <div id="log"></div>
+    <div id="chint">A/D move &nbsp;= arrows aim =&nbsp; W/S power =&nbsp; SPACE fire =&nbsp; TAB weapon =&nbsp; mouse: aim &amp; drag for power</div>
+  </div>
+
+  <div id="menu" class="overlay">
+    <h1>SCORCHED<span>EARTH</span></h1>
+    <p class="sub">turn-based artillery &middot; modern graphics &middot; 100% client-side</p>
+    <div id="roster"></div>
+    <div class="row">
+      <button id="addHuman">+ Human</button>
+      <button id="addBot">+ Bot</button>
+      <button id="start" disabled>Start Game</button>
+    </div>
+    <div class="help">
+      <div><b>Aim:</b> &larr; &rarr; arrows &nbsp; (or drag on the battlefield)</div>
+      <div><b>Power:</b> &uarr; &darr; / W S &nbsp; <b>Fire:</b> SPACE</div>
+      <div><b>Move:</b> A D &nbsp; <b>Weapon:</b> TAB or keys 1-6</div>
+      <div><b>Sound:</b> M &nbsp; <b>Main menu:</b> ESC</div>
+    </div>
+  </div>
+
+  <div id="gameover" class="overlay hidden">
+    <h2 id="wintext"></h2>
+    <div class="row">
+      <button id="again">Play Again</button>
+      <button id="tomenu">Main Menu</button>
+    </div>
+  </div>
+
+</div>
+<script src="js/util.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/terrain.js"></script>
+<script src="js/game.js"></script>
+<script src="js/render.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

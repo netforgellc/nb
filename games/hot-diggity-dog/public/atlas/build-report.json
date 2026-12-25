@@ -1,0 +1,279 @@
+{
+  "fontsResolved": true,
+  "report": {
+    "game@1x": {
+      "frames": 65,
+      "width": 1024,
+      "height": 512
+    },
+    "game@2x": {
+      "frames": 65,
+      "width": 2048,
+      "height": 1024
+    },
+    "chip_bacon@1x": {
+      "width": 24,
+      "height": 24
+    },
+    "chip_bacon@2x": {
+      "width": 48,
+      "height": 48
+    },
+    "chip_chili@1x": {
+      "width": 24,
+      "height": 24
+    },
+    "chip_chili@2x": {
+      "width": 48,
+      "height": 48
+    },
+    "chip_coffee@1x": {
+      "width": 24,
+      "height": 24
+    },
+    "chip_coffee@2x": {
+      "width": 48,
+      "height": 48
+    },
+    "chip_dizzy_bone@1x": {
+      "width": 24,
+      "height": 24
+    },
+    "chip_dizzy_bone@2x": {
+      "width": 48,
+      "height": 48
+    },
+    "chip_ice@1x": {
+      "width": 24,
+      "height": 24
+    },
+    "chip_ice@2x": {
+      "width": 48,
+      "height": 48
+    },
+    "chip_mustard@1x": {
+      "width": 24,
+      "height": 24
+    },
+    "chip_mustard@2x": {
+      "width": 48,
+      "height": 48
+    },
+    "chip_pizza@1x": {
+      "width": 24,
+      "height": 24
+    },
+    "chip_pizza@2x": {
+      "width": 48,
+      "height": 48
+    },
+    "chip_rotten_dog@1x": {
+      "width": 24,
+      "height": 24
+    },
+    "chip_rotten_dog@2x": {
+      "width": 48,
+      "height": 48
+    },
+    "chip_star@1x": {
+      "width": 24,
+      "height": 24
+    },
+    "chip_star@2x": {
+      "width": 48,
+      "height": 48
+    },
+    "chip_vacuum@1x": {
+      "width": 24,
+      "height": 24
+    },
+    "chip_vacuum@2x": {
+      "width": 48,
+      "height": 48
+    },
+    "chip_watermelon@1x": {
+      "width": 24,
+      "height": 24
+    },
+    "chip_watermelon@2x": {
+      "width": 48,
+      "height": 48
+    },
+    "dog_eyes_neutral@1x": {
+      "width": 32,
+      "height": 32
+    },
+    "dog_eyes_neutral@2x": {
+      "width": 64,
+      "height": 64
+    },
+    "dog_pattern_chicago@1x": {
+      "width": 64,
+      "height": 64
+    },
+    "dog_pattern_chicago@2x": {
+      "width": 128,
+      "height": 128
+    },
+    "dog_pattern_corn@1x": {
+      "width": 64,
+      "height": 64
+    },
+    "dog_pattern_corn@2x": {
+      "width": 128,
+      "height": 128
+    },
+    "dog_pattern_dalmatian@1x": {
+      "width": 64,
+      "height": 64
+    },
+    "dog_pattern_dalmatian@2x": {
+      "width": 128,
+      "height": 128
+    },
+    "dog_pattern_neon@1x": {
+      "width": 64,
+      "height": 64
+    },
+    "dog_pattern_neon@2x": {
+      "width": 128,
+      "height": 128
+    },
+    "env_grass_tile@1x": {
+      "width": 512,
+      "height": 512
+    },
+    "env_grass_tile@2x": {
+      "width": 1024,
+      "height": 1024
+    },
+    "env_vignette@1x": {
+      "width": 1024,
+      "height": 1024
+    },
+    "env_vignette@2x": {
+      "width": 2048,
+      "height": 2048
+    },
+    "meta_app_icon@1x": {
+      "width": 512,
+      "height": 512
+    },
+    "meta_app_icon@2x": {
+      "width": 1024,
+      "height": 1024
+    },
+    "meta_favicon@1x": {
+      "width": 64,
+      "height": 64
+    },
+    "meta_favicon@2x": {
+      "width": 128,
+      "height": 128
+    },
+    "meta_social_card@1x": {
+      "width": 1200,
+      "height": 630
+    },
+    "meta_social_card@2x": {
+      "width": 2400,
+      "height": 1260
+    },
+    "meta_splash@1x": {
+      "width": 1920,
+      "height": 1080
+    },
+    "meta_splash@2x": {
+      "width": 3840,
+      "height": 2160
+    },
+    "ui_boost_button@1x": {
+      "width": 96,
+      "height": 96
+    },
+    "ui_boost_button@2x": {
+      "width": 192,
+      "height": 192
+    },
+    "ui_joystick@1x": {
+      "width": 160,
+      "height": 160
+    },
+    "ui_joystick@2x": {
+      "width": 320,
+      "height": 320
+    },
+    "ui_loading_bun_bar@1x": {
+      "width": 420,
+      "height": 96
+    },
+    "ui_loading_bun_bar@2x": {
+      "width": 840,
+      "height": 192
+    },
+    "ui_logo@1x": {
+      "width": 720,
+      "height": 260
+    },
+    "ui_logo@2x": {
+      "width": 1440,
+      "height": 520
+    },
+    "ui_minimap_bezel@1x": {
+      "width": 192,
+      "height": 192
+    },
+    "ui_minimap_bezel@2x": {
+      "width": 384,
+      "height": 384
+    },
+    "ui_plate_bar@1x": {
+      "width": 320,
+      "height": 56
+    },
+    "ui_plate_bar@2x": {
+      "width": 640,
+      "height": 112
+    },
+    "ui_plate_button@1x": {
+      "width": 320,
+      "height": 96
+    },
+    "ui_plate_button@2x": {
+      "width": 640,
+      "height": 192
+    },
+    "ui_plate_panel@1x": {
+      "width": 640,
+      "height": 440
+    },
+    "ui_plate_panel@2x": {
+      "width": 1280,
+      "height": 880
+    },
+    "ui_plate_pill@1x": {
+      "width": 256,
+      "height": 80
+    },
+    "ui_plate_pill@2x": {
+      "width": 512,
+      "height": 160
+    },
+    "ui_plate_ribbon@1x": {
+      "width": 420,
+      "height": 120
+    },
+    "ui_plate_ribbon@2x": {
+      "width": 840,
+      "height": 240
+    },
+    "ui_status_chip@1x": {
+      "width": 64,
+      "height": 64
+    },
+    "ui_status_chip@2x": {
+      "width": 128,
+      "height": 128
+    }
+  }
+}

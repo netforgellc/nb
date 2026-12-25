@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="64" viewBox="0 0 128 64" fill="none"><defs>
+  <linearGradient id="bun" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFE0A0"/><stop offset="1" stop-color="#E8B96A"/></linearGradient>
+  <linearGradient id="frank" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#F2834F"/><stop offset=".48" stop-color="#E86A33"/><stop offset="1" stop-color="#C1440E"/></linearGradient>
+  <linearGradient id="mustard" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFE28A"/><stop offset="1" stop-color="#FFB627"/></linearGradient>
+  <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFFDF5"/><stop offset="1" stop-color="#FFF0CB"/></linearGradient>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#3A2A1A" flood-opacity=".24"/></filter>
+  <filter id="glowMint" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="glowDanger" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <style>.ol{stroke:#3A2A1A;stroke-width:2.75;stroke-linejoin:round;stroke-linecap:round}.thin{stroke:#3A2A1A;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.mint{stroke:#38B000;stroke-width:2.5;fill:none}.danger{stroke:#B23A48;stroke-width:2.5;fill:none}.ink{fill:#3A2A1A}.hi{fill:#FFF6E6}.label{font-family:Fredoka, Nunito, sans-serif;font-weight:800;fill:#3A2A1A}</style>
+</defs><path d="M7 36c14-21 24 9 39-3s20-18 36-3 22-4 39 5" stroke="#FFB627" stroke-width="12" stroke-linecap="round" fill="none"/><path d="M8 34c14-20 24 9 39-3s20-18 36-3 22-4 39 5" stroke="#FFE28A" stroke-width="3" stroke-linecap="round" fill="none" opacity=".8"/></svg>

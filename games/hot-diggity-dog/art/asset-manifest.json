@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 2,
+  "$comment": "Build config for tools/build-atlas.ts. Assets are DISCOVERED from the group directories, not listed here, so adding a file to art/src/<group>/ is enough to ship it. Only exceptions and routing live in this file.",
+
+  "style": {
+    "name": "Sunny Cookout Vector System",
+    "perspective": "15-degree near-top-down",
+    "outline": { "color": "#3A2A1A", "widthAt1x": 2.75, "linecap": "round", "linejoin": "round" },
+    "light": { "direction": "upper-left", "shadow": "soft oval, downward" },
+    "positivePickupTreatment": "mint #38B000 rim-light; stable idle bob at runtime",
+    "negativePickupTreatment": "danger #B23A48 rim-light; subtle runtime jitter",
+    "sourceScale": 3
+  },
+
+  "groups": {
+    "dog": { "dir": "src/dog", "keyPrefix": "dog" },
+    "pickups": { "dir": "src/pickups", "keyPrefix": "pickup" },
+    "environment": { "dir": "src/environment", "keyPrefix": "env" },
+    "ui": { "dir": "src/ui", "keyPrefix": "ui" },
+    "meta": { "dir": "src/meta", "keyPrefix": "meta" }
+  },
+
+  "rasterGroups": {
+    "meta": { "dir": "gen/meta", "keyPrefix": "meta" }
+  },
+
+  "scales": [1, 2],
+
+  "packing": {
+    "padding": 4,
+    "maxSize": 4096,
+    "powerOfTwo": true,
+    "allowRotation": false
+  },
+
+  "atlases": {
+    "game": { "groups": ["dog", "pickups", "environment"] }
+  },
+
+  "standaloneGroups": ["meta", "ui"],
+  "standaloneGroupsReason": "The HUD is a DOM overlay (SPEC §8/§15). CSS cannot slice an atlas frame for 9-slice border-image, so every DOM-facing asset ships as its own file.",
+
+  "standaloneTextures": [
+    "src/environment/grass-tile.svg",
+    "src/environment/vignette.svg",
+    "src/dog/pattern-chicago.svg",
+    "src/dog/pattern-corn.svg",
+    "src/dog/pattern-dalmatian.svg",
+    "src/dog/pattern-neon.svg",
+    "src/dog/body-strip.svg"
+  ],
+
+  "standaloneReason": "Seamless tiles need wrap sampling and fullscreen quads are too large to pack; atlas frames cannot repeat.",
+
+  "standaloneCopies": [{ "path": "src/dog/eyes-neutral.svg", "keyPrefix": "dog" }],
+  "standaloneCopiesReason": "The menu preview is DOM, so it needs the neutral eye art as a whole file while gameplay still needs the same frame packed in the Pixi atlas.",
+
+  "exclude": ["src/style-guide.svg"],
+
+  "chips": {
+    "size": 24,
+    "keyPrefix": "chip",
+    "sources": [
+      "src/pickups/watermelon.svg",
+      "src/pickups/pizza.svg",
+      "src/pickups/bacon.svg",
+      "src/pickups/star.svg",
+      "src/pickups/coffee.svg",
+      "src/pickups/mustard.svg",
+      "src/pickups/chili.svg",
+      "src/pickups/ice.svg",
+      "src/pickups/rotten-dog.svg",
+      "src/pickups/dizzy-bone.svg",
+      "src/pickups/vacuum.svg"
+    ]
+  },
+
+  "fonts": {
+    "dir": "../public/fonts",
+    "textBearingAssets": ["src/ui/logo.svg", "src/meta/social-card.svg"],
+    "note": "resvg loads woff2 from this dir. Missing fonts fall back to system faces and the build warns."
+  },
+
+  "output": {
+    "atlasDir": "../public/atlas",
+    "textureDir": "../public/textures",
+    "generatedKeys": "../src/generated/atlas-keys.ts"
+  }
+}

@@ -1,0 +1,54 @@
+# AGENTS.md: instructions for AI coding assistants
+
+You are helping someone who is **learning to program** make a change to one of the games in this
+repo. Favor small, understandable changes and explain what you did in plain language.
+
+## Repo map
+
+- `site/`: the home page (the cartridge shelf). Plain HTML/CSS/JS, no build step.
+- `games/<name>/`: one folder per game, served at `/<name>/` on the site.
+  - `hot-diggity-dog/`: TypeScript, PixiJS 8, Vite. Has unit tests (Vitest), ESLint and Prettier.
+    Read `SPEC.md` (design) and `PLAN.md` (architecture and decisions) before larger changes.
+  - `apache-thunder/`: TypeScript, PixiJS 8, Howler, Vite. Read its `README.md` and `SPEC.md`.
+  - `scorched-earth/`: plain JavaScript in `js/`, loaded with `<script>` tags. No build, no modules.
+    See `README.md` and `HANDOFF.md`.
+  - `neon-drift/`: a single plain-JavaScript file, `game.js`. No build.
+  - `glitch-harvest/prebuilt/`: built output only; the source is lost. **Do not edit these files.**
+    If a change is requested here, explain that the game can't be changed yet.
+- `scripts/build-site.mjs`: builds every game into `dist/`. `scripts/serve.mjs` serves it.
+
+## Commands
+
+From the repo root:
+
+- `npm start`: build everything and serve at http://localhost:8080/
+- `npm run check`: tests, lint and full build. **Must pass before a PR.**
+
+Inside a game folder that has a `package.json`:
+
+- `npm install`, then `npm run dev` (live reload), `npm run build`, `npm run typecheck`
+- Hot Diggity Dog also has `npm test`, `npm run lint` and `npm run format`.
+
+## Rules
+
+1. **Stay inside one game's folder** unless the task is explicitly about the site or the tooling.
+2. **Keep the change small and focused** on what was asked. No drive-by refactors, renames or
+   reformatting of code you weren't asked to touch.
+3. **Never weaken or delete tests to make them pass.** Fix the code, or explain why a test is wrong.
+4. **Add or update tests** in `games/hot-diggity-dog/tests/` when changing Hot Diggity Dog game logic.
+5. **No new dependencies** without saying why in the PR description. Prefer what's already used.
+6. **Don't hardcode deploy paths.** Games are served from a subpath (`/hot-diggity-dog/`). Use
+   `import.meta.env.BASE_URL` (or the existing `assetUrl()` helper in Hot Diggity Dog) for runtime
+   asset URLs, and relative paths in the plain-JS games.
+7. **Don't commit generated output:** `dist/`, `node_modules/`, `test-results/`, `coverage/`.
+8. **Hot Diggity Dog art:** `public/atlas/`, `public/textures/` and `src/generated/` are generated
+   from `art/` but committed on purpose. Only run `npm run atlas` if you changed files in `art/`.
+   The text in the logo and social card renders with the machine's fonts and can come out wrong,
+   so check `public/textures/ui_logo@2x.png` afterwards and don't commit a broken one.
+9. **Never add secrets** (API keys, tokens, passwords) to any file.
+10. Run `npm run check` from the repo root and make sure it passes before saying you're done.
+
+## Pull requests
+
+Start the title with the game folder, e.g. `hot-diggity-dog: add a pickle power-up`. In the
+description, say what changed, why, and how it was tested (commands run, what was played).

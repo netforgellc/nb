@@ -1,0 +1,277 @@
+import { Application, Assets, Container, Sprite, Texture } from 'pixi.js';
+import type { World } from '../core/World';
+import type { Dog } from '../entities/Dog';
+import { ArenaView } from './ArenaView';
+import { Camera } from './Camera';
+import { DecalView } from './DecalView';
+import type { CameraTarget } from './Camera';
+import { DogView } from './DogView';
+import type { DogSnapshot } from './DogView';
+import { dogIntersectsView } from './culling';
+import { PickupView } from './PickupView';
+import { ParticleFx } from './ParticleFx';
+import { assetUrl } from '../assets';
+
+export interface RenderStats {
+  pickupsDrawn: number;
+  fencePostsDrawn: number;
+  dogsDrawn: number;
+  decalsDrawn: number;
+  particlesActive: number;
+}
+
+/**
+ * Pixi stage, camera, and the SPEC §8 layer order.
+ *
+ * `floor` and `overlay` are screen-space; everything between them lives in `world`, which the
+ * camera transforms once per frame. Layers P2 does not populate exist so later phases insert
+ * at the right depth instead of re-parenting the tree.
+ */
+export class Renderer {
+  readonly app = new Application();
+  readonly camera = new Camera();
+
+  /** 1. floor — screen-space grass. */
+  private readonly floorLayer = new Container();
+  /** World-space layers, camera transformed. */
+  private readonly world = new Container();
+  /** 2. ground decals — mustard slicks. */
+  private readonly decalLayer = new Container();
+  private readonly decalView = new DecalView();
+  /** 3. pickups. */
+  private readonly pickupLayer = new Container();
+  /** 4. dogs. */
+  private readonly dogLayer = new Container();
+  /** 5. particles. */
+  private readonly particleLayer = new Container();
+  private readonly particles = new ParticleFx();
+  private renderTime = 0;
+  /** 6. world-space labels — names, combo popups (P4, with rivals to label). */
+  private readonly labelLayer = new Container();
+  /** 7. screen-space overlay — vignette here, HUD is DOM (P3). */
+  private readonly overlayLayer = new Container();
+
+  private arena: ArenaView | undefined;
+  private vignette: Sprite | undefined;
+  private grass: Texture | undefined;
+  private readonly pickupView = new PickupView();
+  private readonly dogViews = new Map<number, DogView>();
+  private readonly snapshots = new Map<number, DogSnapshot>();
+
+  readonly stats: RenderStats = {
+    pickupsDrawn: 0,
+    fencePostsDrawn: 0,
+    dogsDrawn: 0,
+    decalsDrawn: 0,
+    particlesActive: 0,
+  };
+
+  /** Effects layer, so the game can fire bursts at world positions. */
+  get fx(): ParticleFx {
+    return this.particles;
+  }
+
+  /** Rig hook for a dog's view — bites and tier-ups drive its animation state. */
+  viewFor(id: number): DogView {
+    return this.dogViewFor(id);
+  }
+
+  get viewportWidth(): number {
+    return this.app.screen.width;
+  }
+
+  get viewportHeight(): number {
+    return this.app.screen.height;
+  }
+
+  setReducedMotion(reduced: boolean): void {
+    this.particles.setReducedMotion(reduced);
+    if (reduced) this.camera.addTrauma(-1);
+  }
+
+  async init(host: HTMLElement, assetScale: 1 | 2): Promise<void> {
+    await this.app.init({
+      background: '#4e9440',
+      resizeTo: window,
+      antialias: true,
+      resolution: window.devicePixelRatio,
+      autoDensity: true,
+      preference: 'webgl',
+    });
+    host.appendChild(this.app.canvas);
+
+    this.world.addChild(
+      this.decalLayer,
+      this.pickupLayer,
+      this.dogLayer,
+      this.particleLayer,
+      this.labelLayer,
+    );
+    this.app.stage.addChild(this.floorLayer, this.world, this.overlayLayer);
+    this.particleLayer.addChild(this.particles.container);
+    this.pickupLayer.addChild(this.pickupView.container);
+    this.decalLayer.addChild(this.decalView.container);
+
+    const grass: Texture = await Assets.load(
+      assetUrl(`textures/env_grass_tile@${assetScale}x.png`),
+    );
+    grass.source.addressMode = 'repeat';
+    const vignetteTexture: Texture = await Assets.load(
+      assetUrl(`textures/env_vignette@${assetScale}x.png`),
+    );
+
+    this.vignette = new Sprite(vignetteTexture);
+    this.overlayLayer.addChild(this.vignette);
+
+    this.grass = grass;
+  }
+
+  /** Build arena geometry for a round. Safe to call again on restart. */
+  buildArena(arenaRadius: number): void {
+    if (this.grass === undefined) throw new Error('Renderer.init must run before buildArena');
+    if (this.arena !== undefined) {
+      this.floorLayer.removeChildren();
+      this.decalLayer.removeChild(this.arena.fence);
+      this.arena.fence.destroy({ children: true });
+    }
+    this.arena = new ArenaView(
+      arenaRadius,
+      this.grass,
+      Texture.from('env_fence_segment'),
+      Texture.from('env_fence_danger_overlay'),
+    );
+    this.floorLayer.addChild(this.arena.floor);
+    this.decalLayer.addChild(this.arena.fence);
+  }
+
+  /** Capture the outgoing state so the next draw can interpolate from it. */
+  capture(world: World): void {
+    for (const dog of world.dogs.values()) {
+      let snapshot = this.snapshots.get(dog.id);
+      if (snapshot === undefined || snapshot.segments.length < dog.segments.length) {
+        snapshot = {
+          x: dog.x,
+          y: dog.y,
+          heading: dog.heading,
+          segmentCount: dog.segmentCount,
+          segments: new Float32Array(dog.segments.length),
+        };
+        this.snapshots.set(dog.id, snapshot);
+      }
+      snapshot.x = dog.x;
+      snapshot.y = dog.y;
+      snapshot.heading = dog.heading;
+      snapshot.segmentCount = dog.segmentCount;
+      snapshot.segments.set(dog.segments);
+    }
+  }
+
+  /** Drop cached views and snapshots — call between rounds. */
+  reset(): void {
+    for (const view of this.dogViews.values()) view.destroy();
+    this.dogViews.clear();
+    this.snapshots.clear();
+  }
+
+  draw(world: World, alpha: number, dt: number, target: Dog | undefined): void {
+    const { viewportWidth, viewportHeight } = this;
+
+    if (target !== undefined) {
+      const cameraTarget: CameraTarget = {
+        x: target.x,
+        y: target.y,
+        heading: target.heading,
+        speed: target.speed,
+        bodyRadius: target.bodyRadius,
+      };
+      this.camera.follow(cameraTarget, dt, viewportHeight);
+    }
+
+    // One transform for the whole world layer: scale about the viewport centre, then offset.
+    this.world.scale.set(this.camera.zoom);
+    this.world.position.set(
+      viewportWidth / 2 - (this.camera.x + this.camera.shakeX) * this.camera.zoom,
+      viewportHeight / 2 - (this.camera.y + this.camera.shakeY) * this.camera.zoom,
+    );
+
+    const playerDistanceFromEdge =
+      target === undefined
+        ? Number.POSITIVE_INFINITY
+        : world.config.arenaRadius - Math.hypot(target.x, target.y);
+
+    if (this.arena !== undefined) {
+      this.arena.update(this.camera, viewportWidth, viewportHeight);
+      this.stats.fencePostsDrawn = this.arena.cull(
+        this.camera,
+        viewportWidth,
+        viewportHeight,
+        playerDistanceFromEdge,
+      );
+    }
+    if (this.vignette !== undefined) {
+      this.vignette.width = viewportWidth;
+      this.vignette.height = viewportHeight;
+    }
+
+    this.stats.decalsDrawn = this.decalView.update(
+      world,
+      this.camera,
+      viewportWidth,
+      viewportHeight,
+    );
+
+    this.stats.pickupsDrawn = this.pickupView.update(
+      world.pickups,
+      this.camera,
+      viewportWidth,
+      viewportHeight,
+      world.time,
+    );
+
+    this.particles.update(dt);
+    this.stats.particlesActive = this.particles.activeCount;
+
+    this.stats.dogsDrawn = 0;
+    const halfWidth = this.camera.viewHalfWidth(viewportWidth);
+    const halfHeight = this.camera.viewHalfHeight(viewportHeight);
+    this.renderTime += dt;
+
+    for (const dog of world.dogs.values()) {
+      const view = this.dogViewFor(dog.id);
+      const bodyVisible = dogIntersectsView(
+        dog,
+        this.camera.x,
+        this.camera.y,
+        halfWidth,
+        halfHeight,
+      );
+      // Keep a dead dog visible for its death frame; the view hides its own live parts.
+      view.container.visible = bodyVisible;
+      if (!bodyVisible) continue;
+      view.update(dog, this.snapshots.get(dog.id), alpha, {
+        time: this.renderTime,
+        dt,
+        wallDistance: world.config.arenaRadius - Math.hypot(dog.x, dog.y),
+        dazed: dog.mods.controlsReversed,
+      });
+      this.stats.dogsDrawn += 1;
+    }
+
+    for (const [id, view] of this.dogViews) {
+      if (!world.dogs.has(id)) {
+        view.destroy();
+        this.dogViews.delete(id);
+        this.snapshots.delete(id);
+      }
+    }
+  }
+
+  private dogViewFor(id: number): DogView {
+    const existing = this.dogViews.get(id);
+    if (existing !== undefined) return existing;
+    const view = new DogView();
+    this.dogViews.set(id, view);
+    this.dogLayer.addChild(view.container);
+    return view;
+  }
+}

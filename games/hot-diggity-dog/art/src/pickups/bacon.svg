@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44" fill="none"><defs>
+  <linearGradient id="bun" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFE0A0"/><stop offset="1" stop-color="#E8B96A"/></linearGradient>
+  <linearGradient id="frank" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#F2834F"/><stop offset=".48" stop-color="#E86A33"/><stop offset="1" stop-color="#C1440E"/></linearGradient>
+  <linearGradient id="mustard" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFE28A"/><stop offset="1" stop-color="#FFB627"/></linearGradient>
+  <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFFDF5"/><stop offset="1" stop-color="#FFF0CB"/></linearGradient>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#3A2A1A" flood-opacity=".24"/></filter>
+  <filter id="glowMint" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="glowDanger" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <style>.ol{stroke:#3A2A1A;stroke-width:2.75;stroke-linejoin:round;stroke-linecap:round}.thin{stroke:#3A2A1A;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.mint{stroke:#38B000;stroke-width:2.5;fill:none}.danger{stroke:#B23A48;stroke-width:2.5;fill:none}.ink{fill:#3A2A1A}.hi{fill:#FFF6E6}.label{font-family:Fredoka, Nunito, sans-serif;font-weight:800;fill:#3A2A1A}</style>
+</defs><circle cx="22" cy="22" r="20" fill="#38B000" opacity=".18" filter="url(#glowMint)"/><ellipse cx="22" cy="38" rx="15" ry="3" fill="#3A2A1A" opacity=".15"/><g transform="rotate(-20 22 22)"><path d="M12 5c6 2 1 8 7 10s1 8 7 10 1 8 7 10" stroke="#E4572E" stroke-width="9" class="ol" fill="none"/><path d="M12 5c6 2 1 8 7 10s1 8 7 10 1 8 7 10" stroke="#F9A56D" stroke-width="2.5" fill="none"/></g></svg>

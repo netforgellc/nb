@@ -1,0 +1,11 @@
+node_modules
+dist
+coverage
+.vite
+
+# Generated art (public/atlas, public/textures, src/generated) IS committed.
+# `npm run atlas` regenerates it, but text-bearing art (logo, social card) renders with
+# whatever fonts the machine has, so only regenerate on purpose and check the logo.
+
+# Raw generation output, never shipped
+art/gen/inbox

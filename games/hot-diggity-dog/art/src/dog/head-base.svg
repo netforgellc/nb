@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none"><defs>
+  <linearGradient id="bun" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFE0A0"/><stop offset="1" stop-color="#E8B96A"/></linearGradient>
+  <linearGradient id="frank" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#F2834F"/><stop offset=".48" stop-color="#E86A33"/><stop offset="1" stop-color="#C1440E"/></linearGradient>
+  <linearGradient id="mustard" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFE28A"/><stop offset="1" stop-color="#FFB627"/></linearGradient>
+  <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFFDF5"/><stop offset="1" stop-color="#FFF0CB"/></linearGradient>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#3A2A1A" flood-opacity=".24"/></filter>
+  <filter id="glowMint" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="glowDanger" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <style>.ol{stroke:#3A2A1A;stroke-width:2.75;stroke-linejoin:round;stroke-linecap:round}.thin{stroke:#3A2A1A;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.mint{stroke:#38B000;stroke-width:2.5;fill:none}.danger{stroke:#B23A48;stroke-width:2.5;fill:none}.ink{fill:#3A2A1A}.hi{fill:#FFF6E6}.label{font-family:Fredoka, Nunito, sans-serif;font-weight:800;fill:#3A2A1A}</style>
+</defs>
+<ellipse cx="64" cy="111" rx="42" ry="9" fill="#3A2A1A" opacity=".16"/>
+<g filter="url(#shadow)"><path d="M30 63C28 30 43 13 64 13s36 17 34 50l-5 37c-3 15-15 20-29 20s-26-5-29-20z" fill="#B96737" class="ol"/><path d="M39 41C47 20 76 15 89 39" stroke="#E89C62" stroke-width="8" stroke-linecap="round" opacity=".8"/><path d="M38 75C43 63 52 58 64 58s21 5 26 17v19c0 12-11 18-26 18s-26-6-26-18z" fill="url(#cream)" class="ol"/><ellipse cx="64" cy="78" rx="13" ry="10" fill="#3A2A1A"/><ellipse cx="60" cy="75" rx="3.5" ry="2.5" fill="#FFF6E6"/></g>
+</svg>

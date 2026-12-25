@@ -1,0 +1,15 @@
+{
+  "name": "nb",
+  "private": true,
+  "type": "module",
+  "description": "Nate's Box: a browser arcade of small games",
+  "scripts": {
+    "build": "node scripts/build-site.mjs",
+    "start": "node scripts/build-site.mjs && node scripts/serve.mjs",
+    "serve": "node scripts/serve.mjs",
+    "check": "node scripts/build-site.mjs --check"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

@@ -1,0 +1,578 @@
+/*
+ * HUD chrome. Plate art is 9-sliced through `border-image`, which needs whole image files —
+ * the reason UI assets ship standalone instead of packed into an atlas.
+ */
+
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: var(--cocoa);
+  font-family: var(--font-display);
+  zoom: var(--hud-scale, 1);
+  z-index: 2;
+}
+
+.hud-corner {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hud-corner--tl {
+  top: 16px;
+  left: 16px;
+}
+
+.hud-corner--tr {
+  top: 16px;
+  right: 16px;
+}
+
+.hud-row {
+  display: flex;
+  gap: 8px;
+}
+
+.hud-plate {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 20px;
+  border-style: solid;
+  border-width: 36px 36px 36px 36px;
+  border-image: url('/textures/ui_plate_pill@2x.png') 72 fill stretch;
+  min-width: 148px;
+}
+
+.hud-plate--score {
+  min-width: 210px;
+  padding: 14px 24px;
+}
+
+.hud-plate--pill {
+  min-width: 96px;
+}
+
+.hud-label {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.68;
+}
+
+.hud-number {
+  font-family: var(--font-hud);
+  font-size: 30px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.hud-number--small {
+  font-size: 20px;
+}
+
+/* Combo meter: drains as the window lapses, so the pressure is visible. */
+.hud-combo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 6px;
+}
+
+.hud-combo-track {
+  width: 176px;
+  height: 12px;
+  border: 2px solid var(--cocoa);
+  border-radius: 999px;
+  background: #e8b96a;
+  overflow: hidden;
+}
+
+.hud-combo-fill {
+  height: 100%;
+  background: var(--ketchup);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 90ms linear;
+}
+
+.hud-combo-value {
+  font-size: 20px;
+  font-weight: 800;
+  min-width: 40px;
+}
+
+#hud[data-combo='active'] .hud-combo-value {
+  color: var(--ketchup);
+  animation: combo-pop 260ms ease-out;
+}
+
+@keyframes combo-pop {
+  from {
+    transform: scale(1.35);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.hud-minimap {
+  width: 176px;
+  height: 176px;
+  display: grid;
+  place-items: center;
+  background: url('/textures/ui_minimap_bezel@2x.png') center / contain no-repeat;
+}
+
+/* Boost bar sits bottom-centre, on the thumb line for mobile. */
+.hud-boost {
+  position: absolute;
+  bottom: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-boost-track {
+  width: 288px;
+  height: 22px;
+  border: 3px solid var(--cocoa);
+  border-radius: 999px;
+  background: #3a2a1a;
+  overflow: hidden;
+}
+
+.hud-boost-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--ketchup), var(--mustard));
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 120ms linear;
+}
+
+.hud-boost-label {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cream);
+  text-shadow: 0 2px 0 rgb(58 42 26 / 70%);
+}
+
+.hud-boost[data-state='burning'] .hud-boost-fill {
+  background: linear-gradient(90deg, var(--mustard), #fff6e6);
+}
+
+.hud-boost[data-state='empty'] .hud-boost-track {
+  opacity: 0.45;
+}
+
+/* Callouts stack above the boost bar so they never cover the dog. */
+.hud-callouts {
+  position: absolute;
+  bottom: 96px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-callout {
+  padding: 8px 22px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--cocoa);
+  background: var(--mustard);
+  border: 3px solid var(--cocoa);
+  border-radius: 999px;
+  box-shadow: 0 4px 0 rgb(58 42 26 / 30%);
+  animation: callout-rise 1600ms ease-out forwards;
+}
+
+.hud-callout--great {
+  background: #ffd23f;
+  font-size: 26px;
+}
+
+.hud-callout--bad {
+  background: var(--ketchup);
+  color: var(--cream);
+}
+
+@keyframes callout-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.86);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(0) scale(1.06);
+  }
+  30% {
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-26px) scale(1);
+  }
+}
+
+.hud-death {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 34px 60px;
+  text-align: center;
+  border-style: solid;
+  border-width: 36px;
+  border-image: url('/textures/ui_plate_panel@2x.png') 72 fill stretch;
+}
+
+/* A class-level `display` beats the UA `[hidden]` rule, so restate it explicitly. */
+.hud-death[hidden] {
+  display: none;
+}
+
+.hud-death strong {
+  font-size: 40px;
+}
+
+.hud-death span {
+  font-family: var(--font-hud);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-death em {
+  font-size: 15px;
+  opacity: 0.7;
+  font-style: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-callout,
+  #hud[data-combo='active'] .hud-combo-value {
+    animation-duration: 1ms;
+  }
+
+  .hud-combo-fill,
+  .hud-boost-fill {
+    transition: none;
+  }
+}
+
+/* Status chips: a conic gradient is the countdown ring, so no per-frame canvas work. */
+.hud-chips {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hud-chip {
+  --chip-remaining: 360deg;
+
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 3px solid var(--cocoa);
+  background: var(--cream);
+  display: grid;
+  place-items: center;
+}
+
+.hud-chip::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  background: conic-gradient(var(--ring) var(--chip-remaining), transparent 0);
+  mask: radial-gradient(circle, transparent 62%, #000 64%);
+}
+
+.hud-chip[data-tone='good'] {
+  --ring: #38b000;
+}
+
+.hud-chip[data-tone='bad'] {
+  --ring: #b23a48;
+}
+
+.hud-chip-icon {
+  width: 24px;
+  height: 24px;
+  background: center / contain no-repeat;
+}
+
+.hud-status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.hud-mode {
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cream);
+  text-shadow: 0 2px 0 rgb(58 42 26 / 70%);
+}
+
+.hud-clock {
+  padding: 3px 14px;
+  border: 3px solid var(--cocoa);
+  border-radius: 999px;
+  background: var(--cream);
+  font-family: var(--font-hud);
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-clock[data-state='urgent'] {
+  background: var(--ketchup);
+  color: var(--cream);
+  animation: clock-pulse 700ms ease-in-out infinite;
+}
+
+@keyframes clock-pulse {
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+.hud-board {
+  margin: 0;
+  padding: 10px 14px;
+  list-style: none;
+  min-width: 210px;
+  border: 3px solid var(--cocoa);
+  border-radius: 18px;
+  background: rgb(255 246 230 / 88%);
+  font-size: 14px;
+}
+
+.hud-board-row {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  gap: 8px;
+  padding: 3px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-board-row[data-you='true'] {
+  color: var(--ketchup);
+  font-weight: 800;
+}
+
+.hud-board-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-onboarding {
+  position: absolute;
+  left: 50%;
+  bottom: 104px;
+  width: min(520px, 76vw);
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 3px solid var(--cocoa);
+  border-radius: 20px;
+  background: rgb(255 246 230 / 96%);
+  box-shadow: 0 6px 0 rgb(58 42 26 / 24%);
+  pointer-events: auto;
+}
+
+.hud-onboarding[hidden] {
+  display: none;
+}
+
+.hud-onboarding-dog {
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: var(--mustard);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.hud-onboarding strong {
+  font: 800 16px var(--font-hud);
+}
+
+.hud-onboarding button {
+  border: 2px solid var(--cocoa);
+  border-radius: 999px;
+  background: #fffdf5;
+  color: var(--cocoa);
+  font: 800 12px var(--font-hud);
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+/* Visible only on coarse pointers / mobile layouts. */
+.touch-controls {
+  display: none;
+}
+
+@media (pointer: coarse), (width <= 720px) {
+  .touch-controls {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .touch-stick,
+  .touch-boost,
+  .touch-pause {
+    position: absolute;
+    pointer-events: auto;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .touch-stick {
+    left: 28px;
+    bottom: 26px;
+    width: 142px;
+    height: 142px;
+    border-radius: 50%;
+    background: url('/textures/ui_joystick@2x.png') center / contain no-repeat;
+  }
+
+  .touch-stick-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 58px;
+    height: 58px;
+    margin: -29px;
+    border: 4px solid var(--cocoa);
+    border-radius: 50%;
+    background: rgb(255 246 230 / 82%);
+    box-shadow: 0 4px 0 rgb(58 42 26 / 20%);
+    will-change: transform;
+  }
+
+  .touch-boost {
+    right: 30px;
+    bottom: 34px;
+    width: 104px;
+    height: 104px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: url('/textures/ui_boost_button@2x.png') center / contain no-repeat;
+    filter: drop-shadow(0 5px 0 rgb(58 42 26 / 28%));
+  }
+
+  .touch-boost[data-pressed='true'] {
+    transform: translateY(4px) scale(0.94);
+    filter: drop-shadow(0 1px 0 rgb(58 42 26 / 28%));
+  }
+
+  .touch-pause {
+    top: 14px;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translateX(-50%);
+    border: 3px solid var(--cocoa);
+    border-radius: 50%;
+    background: rgb(255 246 230 / 88%);
+    color: var(--cocoa);
+    font: 800 18px var(--font-display);
+  }
+
+  #hud[data-handedness='right'] .touch-stick {
+    right: 28px;
+    left: auto;
+  }
+
+  #hud[data-handedness='right'] .touch-boost {
+    right: auto;
+    left: 30px;
+  }
+}
+
+@media (width <= 720px) {
+  .hud-plate--score {
+    min-width: 150px;
+  }
+
+  .hud-corner--tr {
+    gap: 4px;
+  }
+
+  .hud-minimap {
+    width: 92px;
+    height: 92px;
+  }
+
+  /* Five text rows cover the playfield on a phone; the minimap already carries rivals. */
+  .hud-board {
+    display: none;
+  }
+
+  .hud-mode {
+    max-width: 92px;
+    font-size: 10px;
+    text-align: right;
+  }
+
+  .hud-clock {
+    font-size: 16px;
+    padding-inline: 9px;
+  }
+
+  .hud-boost {
+    bottom: 164px;
+    opacity: 0.78;
+  }
+
+  .hud-boost-track {
+    width: 190px;
+  }
+
+  .touch-pause {
+    top: auto;
+    bottom: 42px;
+  }
+
+  .hud-onboarding {
+    bottom: 205px;
+    grid-template-columns: auto 1fr;
+  }
+
+  .hud-onboarding button {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+}

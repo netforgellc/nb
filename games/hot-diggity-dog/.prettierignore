@@ -1,0 +1,8 @@
+dist
+node_modules
+public/atlas
+public/textures
+art/gen
+art/preview.html
+src/generated
+package-lock.json

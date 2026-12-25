@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nate's Box — browser arcade</title>
+<meta name="description" content="Five games that run straight in the browser. No installs, no accounts, no ads. Pick a cartridge and play.">
+<meta name="theme-color" content="#3a3f37">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+
+<meta property="og:type" content="website">
+<meta property="og:title" content="Nate's Box — browser arcade">
+<meta property="og:description" content="Five games that run straight in the browser. No installs, no accounts, no ads.">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&family=Martian+Mono:wght@400..700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="grain" aria-hidden="true"></div>
+
+<header class="rail">
+  <span class="rail__badge" aria-hidden="true">NB</span>
+  <span class="rail__name">Nate&rsquo;s Box</span>
+  <span class="rail__dot" aria-hidden="true"></span>
+  <span class="rail__meta">Browser arcade</span>
+  <span class="rail__spacer"></span>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <div class="hero__copy">
+      <p class="eyebrow">NB-series &middot; cartridge catalog</p>
+      <h1 class="hero__title">Nate&rsquo;s<br>Box</h1>
+      <p class="hero__lede">
+        Five games, molded straight into the browser. Nothing to install,
+        no account to make, no ads to sit through. Pick a cartridge and go.
+      </p>
+      <p class="hero__hint">
+        <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd>
+        <span>press a number to drop straight in</span>
+      </p>
+    </div>
+
+    <div class="plate" aria-hidden="true">
+      <span class="plate__screw plate__screw--tl"></span>
+      <span class="plate__screw plate__screw--tr"></span>
+      <span class="plate__screw plate__screw--bl"></span>
+      <span class="plate__screw plate__screw--br"></span>
+      <span class="plate__mark">NB</span>
+      <dl class="plate__specs">
+        <div><dt>Model</dt><dd>NB-5</dd></div>
+        <div><dt>Slots</dt><dd>5 of many</dd></div>
+        <div><dt>Runtime</dt><dd>Your browser</dd></div>
+        <div><dt>Server</dt><dd>None required</dd></div>
+      </dl>
+      <span class="plate__molded">Made on a laptop</span>
+    </div>
+  </section>
+
+  <section class="rack" aria-labelledby="rack-title">
+    <div class="rack__sign">
+      <h2 class="rack__title" id="rack-title">Shelf A</h2>
+      <p class="rack__count">5 cartridges &middot; more in production</p>
+    </div>
+
+    <ul class="rack__slots">
+
+      <li class="slot">
+        <a class="cart cart--earth" href="/scorched-earth/" data-launch="1">
+          <span class="cart__key" aria-hidden="true">1</span>
+
+          <span class="cart__label">
+            <span class="cart__art">
+              <svg viewBox="0 0 240 140" role="img" aria-label="A shell arcing over a hillside toward a fresh crater under a night sky.">
+                <defs>
+                  <linearGradient id="se-sky" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#070b22"/>
+                    <stop offset=".55" stop-color="#141a3f"/>
+                    <stop offset="1" stop-color="#2b2a63"/>
+                  </linearGradient>
+                  <radialGradient id="se-flash" cx=".5" cy=".5" r=".5">
+                    <stop offset="0" stop-color="#ffd9a0"/>
+                    <stop offset=".45" stop-color="#ffb35c" stop-opacity=".55"/>
+                    <stop offset="1" stop-color="#ffb35c" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+                <rect width="240" height="140" fill="url(#se-sky)"/>
+                <g fill="#e8ecf7">
+                  <circle cx="26" cy="22" r="1.1" opacity=".8"/>
+                  <circle cx="62" cy="14" r=".8" opacity=".5"/>
+                  <circle cx="104" cy="30" r="1" opacity=".7"/>
+                  <circle cx="152" cy="18" r=".9" opacity=".55"/>
+                  <circle cx="196" cy="34" r="1.2" opacity=".75"/>
+                  <circle cx="222" cy="12" r=".7" opacity=".45"/>
+                  <circle cx="80" cy="44" r=".7" opacity=".35"/>
+                  <circle cx="176" cy="56" r=".7" opacity=".3"/>
+                </g>
+                <path d="M0 96 Q34 78 66 88 Q102 100 134 82 Q170 62 206 76 Q226 84 240 78 L240 140 L0 140Z" fill="#1b2350" opacity=".85"/>
+                <path d="M0 112 Q26 104 48 108 L60 108 Q68 96 82 96 Q96 96 104 108 L150 108 Q168 92 196 98 Q220 103 240 96 L240 140 L0 140Z" fill="#2a3566"/>
+                <path d="M104 108 Q118 122 132 108" fill="#141a3f"/>
+                <path d="M0 112 Q26 104 48 108 L60 108 Q68 96 82 96 Q96 96 104 108 M132 108 L150 108 Q168 92 196 98 Q220 103 240 96" fill="none" stroke="#4a5a9c" stroke-width="1.6" stroke-linecap="round"/>
+                <path d="M30 106 Q90 24 176 74" fill="none" stroke="#ffb35c" stroke-width="1.6" stroke-dasharray="5 6" opacity=".8" stroke-linecap="round"/>
+                <circle cx="176" cy="74" r="16" fill="url(#se-flash)"/>
+                <circle cx="176" cy="74" r="3.4" fill="#fff4e2"/>
+                <g fill="#ffb35c">
+                  <rect x="20" y="101" width="18" height="6" rx="2.4"/>
+                  <rect x="26" y="97" width="9" height="5" rx="2"/>
+                  <rect x="33" y="95" width="11" height="2.2" rx="1.1" transform="rotate(-32 33 96)"/>
+                </g>
+                <g fill="#7fd0ff">
+                  <rect x="196" y="92" width="18" height="6" rx="2.4"/>
+                  <rect x="200" y="88" width="9" height="5" rx="2"/>
+                  <rect x="197" y="87" width="11" height="2.2" rx="1.1" transform="rotate(28 208 88)"/>
+                </g>
+                <g stroke="#7fd0ff" opacity=".6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16 24h26" stroke-width="1.5"/>
+                  <path d="M37 19l5.5 5-5.5 5" fill="none" stroke-width="1.5"/>
+                  <path d="M22 31h14" stroke-width="1.2" opacity=".7"/>
+                </g>
+              </svg>
+            </span>
+
+            <span class="cart__text">
+              <h3 class="cart__name">Scorched<br>Earth</h3>
+              <span class="cart__tag">Read the wind, pick your angle, then flatten their hill.</span>
+            </span>
+          </span>
+
+          <span class="cart__shell">
+            <span class="cart__no">NB-001</span>
+            <span class="cart__specs">
+              <span><b>2&ndash;4</b> players</span>
+              <span><b>6</b> weapons</span>
+              <span>terrain breaks</span>
+            </span>
+            <span class="cart__grip" aria-hidden="true"></span>
+            <span class="cart__push">
+              Push to play
+              <svg class="cart__arrow" viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5h12M9.5 1.5 13 5l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </span>
+        </a>
+        <span class="slot__lip" aria-hidden="true"></span>
+      </li>
+
+      <li class="slot">
+        <a class="cart cart--drift" href="/neon-drift/" data-launch="2">
+          <span class="cart__key" aria-hidden="true">2</span>
+
+          <span class="cart__label">
+            <span class="cart__art">
+              <svg viewBox="0 0 240 140" role="img" aria-label="A banded synthwave sun over a highway receding to the horizon.">
+                <defs>
+                  <linearGradient id="nd-sky" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#04050c"/>
+                    <stop offset=".55" stop-color="#0c1130"/>
+                    <stop offset="1" stop-color="#221042"/>
+                  </linearGradient>
+                  <radialGradient id="nd-sun" cx=".5" cy=".5" r=".5">
+                    <stop offset="0" stop-color="#fff3d6"/>
+                    <stop offset=".22" stop-color="#ffd23f"/>
+                    <stop offset=".45" stop-color="#ff8a3d"/>
+                    <stop offset=".62" stop-color="#ff2ec4"/>
+                    <stop offset=".82" stop-color="#8a1f9e"/>
+                    <stop offset="1" stop-color="#8a1f9e" stop-opacity="0"/>
+                  </radialGradient>
+                  <clipPath id="nd-band">
+                    <rect x="70" y="16" width="100" height="9"/>
+                    <rect x="70" y="29" width="100" height="8"/>
+                    <rect x="70" y="41" width="100" height="7"/>
+                    <rect x="70" y="52" width="100" height="6"/>
+                    <rect x="70" y="62" width="100" height="5"/>
+                    <rect x="70" y="71" width="100" height="4"/>
+                  </clipPath>
+                </defs>
+                <rect width="240" height="140" fill="url(#nd-sky)"/>
+                <g fill="#dce6f3">
+                  <circle cx="18" cy="16" r="1" opacity=".7"/>
+                  <circle cx="44" cy="34" r=".8" opacity=".45"/>
+                  <circle cx="206" cy="20" r="1.1" opacity=".65"/>
+                  <circle cx="228" cy="44" r=".8" opacity=".4"/>
+                  <circle cx="30" cy="56" r=".7" opacity=".3"/>
+                </g>
+                <g clip-path="url(#nd-band)"><circle cx="120" cy="62" r="52" fill="url(#nd-sun)"/></g>
+                <path d="M0 78h240" stroke="#ff6bd6" stroke-width="1.2" opacity=".55"/>
+                <path d="M112 78 L34 140 L206 140 L128 78Z" fill="#0d1322"/>
+                <g stroke="#45e0ff" stroke-width="1.5" opacity=".85" stroke-linecap="round">
+                  <path d="M112 78 L34 140"/><path d="M128 78 L206 140"/>
+                </g>
+                <g fill="#2a3a5c">
+                  <rect x="118.6" y="82" width="2.8" height="7" rx="1.2"/>
+                  <rect x="118.2" y="95" width="3.6" height="9" rx="1.4"/>
+                  <rect x="117.6" y="111" width="4.8" height="12" rx="1.8"/>
+                  <rect x="116.8" y="130" width="6.4" height="10" rx="2"/>
+                </g>
+                <g opacity=".4" stroke="#45e0ff" stroke-width=".7">
+                  <path d="M0 96h240"/><path d="M0 112h240"/><path d="M0 130h240"/>
+                </g>
+                <g transform="translate(96 104)">
+                  <rect x="0" y="0" width="24" height="30" rx="6" fill="#45e0ff"/>
+                  <rect x="3.5" y="4" width="17" height="11" rx="4" fill="#171b3e" opacity=".8"/>
+                  <rect x="1.5" y="25.5" width="7" height="4" rx="2" fill="#ff2ec4"/>
+                  <rect x="15.5" y="25.5" width="7" height="4" rx="2" fill="#ff2ec4"/>
+                </g>
+                <g transform="translate(140 88)">
+                  <rect x="0" y="0" width="17" height="22" rx="5" fill="#ff6379"/>
+                  <rect x="2.5" y="3" width="12" height="8" rx="3" fill="#171b3e" opacity=".75"/>
+                </g>
+              </svg>
+            </span>
+
+            <span class="cart__text">
+              <h3 class="cart__name">Neon<br>Drift</h3>
+              <span class="cart__tag">Endless synthwave highway. Chain the near misses.</span>
+            </span>
+          </span>
+
+          <span class="cart__shell">
+            <span class="cart__no">NB-002</span>
+            <span class="cart__specs">
+              <span><b>1</b> player</span>
+              <span><b>120</b>hz physics</span>
+              <span>no finish line</span>
+            </span>
+            <span class="cart__grip" aria-hidden="true"></span>
+            <span class="cart__push">
+              Push to play
+              <svg class="cart__arrow" viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5h12M9.5 1.5 13 5l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </span>
+        </a>
+        <span class="slot__lip" aria-hidden="true"></span>
+      </li>
+
+      <li class="slot">
+        <a class="cart cart--dog" href="/hot-diggity-dog/" data-launch="3">
+          <span class="cart__key" aria-hidden="true">3</span>
+
+          <span class="cart__label">
+            <span class="cart__art">
+              <svg viewBox="0 0 240 140" role="img" aria-label="A long segmented hot dog with a mustard stripe curving after scattered food.">
+                <defs>
+                  <linearGradient id="hd-bg" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#160f07"/>
+                    <stop offset="1" stop-color="#2b1f11"/>
+                  </linearGradient>
+                  <linearGradient id="hd-body" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#f0703a"/>
+                    <stop offset="1" stop-color="#c1440e"/>
+                  </linearGradient>
+                </defs>
+                <rect width="240" height="140" fill="url(#hd-bg)"/>
+                <g stroke="#4a3722" stroke-width=".8" opacity=".55">
+                  <path d="M0 28h240M0 56h240M0 84h240M0 112h240"/>
+                  <path d="M28 0v140M56 0v140M84 0v140M112 0v140M140 0v140M168 0v140M196 0v140M224 0v140"/>
+                </g>
+                <rect x="4" y="4" width="232" height="132" rx="6" fill="none" stroke="#ffb627" stroke-width="1.6" opacity=".3" stroke-dasharray="7 7"/>
+                <g fill="#fff6e6">
+                  <circle cx="192" cy="56" r="4.6"/>
+                  <circle cx="214" cy="82" r="3.6" opacity=".85"/>
+                  <circle cx="180" cy="96" r="3" opacity=".7"/>
+                </g>
+                <circle cx="204" cy="68" r="5.4" fill="#ffb627"/>
+                <path d="M26 104 C 26 76, 66 74, 88 82 C 112 91, 132 76, 150 62"
+                      fill="none" stroke="#e8a94f" stroke-width="26" stroke-linecap="round"/>
+                <path d="M26 104 C 26 76, 66 74, 88 82 C 112 91, 132 76, 150 62"
+                      fill="none" stroke="url(#hd-body)" stroke-width="18" stroke-linecap="round"/>
+                <g stroke="#8e2f10" stroke-width="1.4" opacity=".5" stroke-linecap="round">
+                  <path d="M44 79.5 l3 -8.5"/>
+                  <path d="M70 76 l1.5 -8.8"/>
+                  <path d="M96 85.5 l4 -8"/>
+                  <path d="M122 82 l5 -7.4"/>
+                </g>
+                <path d="M30 98 q10 -14 21 -10 q10 4 20 -3 q10 -7 20 1 q9 7 19 0 q10 -7 19 -6"
+                      fill="none" stroke="#ffb627" stroke-width="3.4" stroke-linecap="round"/>
+                <g transform="translate(150 62)">
+                  <circle cx="0" cy="0" r="10.6" fill="#f0703a"/>
+                  <circle cx="4" cy="-4.4" r="2.5" fill="#fff6e6"/>
+                  <circle cx="5" cy="-4.4" r="1.2" fill="#241a0f"/>
+                  <path d="M7 4 q6 2 8 -2" fill="none" stroke="#e4572e" stroke-width="3" stroke-linecap="round"/>
+                </g>
+                <g fill="#ffb627" opacity=".9">
+                  <circle cx="24" cy="118" r="2"/>
+                  <circle cx="34" cy="122" r="1.5"/>
+                  <circle cx="16" cy="112" r="1.4"/>
+                </g>
+              </svg>
+            </span>
+
+            <span class="cart__text">
+              <h3 class="cart__name">Hot Diggity<br>Dog</h3>
+              <span class="cart__tag">Eat. Grow. Outrun the pack. Mind the fence.</span>
+            </span>
+          </span>
+
+          <span class="cart__shell">
+            <span class="cart__no">NB-003</span>
+            <span class="cart__specs">
+              <span><b>25</b> rivals</span>
+              <span><b>2</b> modes</span>
+              <span><b>7</b> skins</span>
+            </span>
+            <span class="cart__grip" aria-hidden="true"></span>
+            <span class="cart__push">
+              Push to play
+              <svg class="cart__arrow" viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5h12M9.5 1.5 13 5l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </span>
+        </a>
+        <span class="slot__lip" aria-hidden="true"></span>
+      </li>
+
+      <li class="slot">
+        <a class="cart cart--thunder" href="/apache-thunder/" data-launch="4">
+          <span class="cart__key" aria-hidden="true">4</span>
+
+          <span class="cart__label">
+            <span class="cart__art">
+              <svg viewBox="0 0 240 140" role="img" aria-label="Seen from above: a gunship banking over a desert river crossing while its target burns.">
+                <defs>
+                  <linearGradient id="at-ground" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#c19c62"/>
+                    <stop offset=".5" stop-color="#d8b06f"/>
+                    <stop offset="1" stop-color="#af9f81"/>
+                  </linearGradient>
+                  <radialGradient id="at-blast" cx=".5" cy=".5" r=".5">
+                    <stop offset="0" stop-color="#fff6e0"/>
+                    <stop offset=".28" stop-color="#ffb62a" stop-opacity=".9"/>
+                    <stop offset=".6" stop-color="#e4572e" stop-opacity=".45"/>
+                    <stop offset="1" stop-color="#e4572e" stop-opacity="0"/>
+                  </radialGradient>
+                  <radialGradient id="at-rotor" cx=".5" cy=".5" r=".5">
+                    <stop offset=".5" stop-color="#f4efe2" stop-opacity="0"/>
+                    <stop offset=".86" stop-color="#f4efe2" stop-opacity=".22"/>
+                    <stop offset="1" stop-color="#f4efe2" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+                <rect width="240" height="140" fill="url(#at-ground)"/>
+                <g fill="#9e8551" opacity=".45">
+                  <ellipse cx="30" cy="24" rx="26" ry="13"/>
+                  <ellipse cx="204" cy="118" rx="30" ry="15"/>
+                  <ellipse cx="128" cy="126" rx="20" ry="9"/>
+                  <ellipse cx="16" cy="76" rx="14" ry="8"/>
+                </g>
+                <g fill="#5c564f" opacity=".55">
+                  <ellipse cx="46" cy="18" rx="4.4" ry="3"/>
+                  <ellipse cx="58" cy="28" rx="3" ry="2.2"/>
+                  <ellipse cx="222" cy="106" rx="4" ry="2.8"/>
+                  <ellipse cx="10" cy="60" rx="3.4" ry="2.4"/>
+                </g>
+                <path d="M-12 130 Q42 108 76 78 Q112 46 142 -10" fill="none" stroke="#bc9e73" stroke-width="30"/>
+                <path d="M-12 130 Q42 108 76 78 Q112 46 142 -10" fill="none" stroke="#1096a1" stroke-width="17"/>
+                <path d="M-12 124 Q40 103 72 74 Q107 42 136 -10" fill="none" stroke="#4dc3cb" stroke-width="2.2" opacity=".45"/>
+                <path d="M0 34 Q54 46 104 84 Q140 112 240 122" fill="none" stroke="#7d715f" stroke-width="10"/>
+                <path d="M0 34 Q54 46 104 84 Q140 112 240 122" fill="none" stroke="#928471" stroke-width="7"/>
+                <path d="M0 34 Q54 46 104 84 Q140 112 240 122" fill="none" stroke="#e2d4b8" stroke-width=".9" stroke-dasharray="5 9" opacity=".4"/>
+                <g transform="rotate(33 84 70)">
+                  <rect x="66" y="63.5" width="36" height="13" rx="1.2" fill="#9c8d77"/>
+                  <g stroke="#6b5f4f" stroke-width="1" opacity=".7">
+                    <path d="M75 63.5v13M84 63.5v13M93 63.5v13"/>
+                  </g>
+                  <g fill="#4a4033">
+                    <rect x="64" y="61.4" width="40" height="2.6" rx="1.2"/>
+                    <rect x="64" y="76" width="40" height="2.6" rx="1.2"/>
+                  </g>
+                </g>
+                <g fill="#8a7357" opacity=".65">
+                  <ellipse cx="132" cy="52" rx="8" ry="5.5"/>
+                  <ellipse cx="152" cy="34" rx="5.5" ry="4"/>
+                  <ellipse cx="118" cy="112" rx="6.5" ry="4.5"/>
+                </g>
+                <g transform="translate(186 46)">
+                  <ellipse cx="0" cy="13" rx="30" ry="13" fill="#6b5636" opacity=".3"/>
+                  <rect x="-9" y="12" width="26" height="10" rx="2" fill="#5b6150"/>
+                  <rect x="-9" y="12" width="26" height="3.4" rx="1.6" fill="#727866"/>
+                  <circle cx="-16" cy="0" r="10" fill="#4a5044"/>
+                  <circle cx="-16" cy="0" r="7.4" fill="#6f7563"/>
+                  <circle cx="-16" cy="0" r="2.6" fill="#3b4036"/>
+                  <circle cx="8" cy="-8" r="9" fill="#39362c"/>
+                  <path d="M8 -8 L2 -15 L6 -8 L0 -3 L8 -5 L14 -1 L11 -8 L16 -13Z" fill="#241f18" opacity=".9"/>
+                  <circle cx="8" cy="-8" r="25" fill="url(#at-blast)"/>
+                  <circle cx="8" cy="-8" r="4.4" fill="#fff8e8"/>
+                  <g fill="#cfc9b6" opacity=".28">
+                    <circle cx="20" cy="-22" r="6.5"/>
+                    <circle cx="31" cy="-31" r="4.6"/>
+                    <circle cx="39" cy="-38" r="3"/>
+                  </g>
+                </g>
+                <g transform="translate(150 106) rotate(17)">
+                  <rect x="-7" y="-4" width="14" height="8" rx="1.6" fill="#4c4a36"/>
+                  <rect x="-2" y="-3" width="5" height="6" rx="1.4" fill="#2b2a20"/>
+                </g>
+                <g transform="translate(178 113) rotate(12)">
+                  <rect x="-8" y="-4.4" width="16" height="8.8" rx="1.8" fill="#4c4a36"/>
+                  <rect x="-3" y="-3.2" width="6" height="6.4" rx="1.4" fill="#2b2a20"/>
+                </g>
+                <g fill="#fa0000" opacity=".9">
+                  <path d="M150 94 l3 3.2 -3 3.2 -3 -3.2Z"/>
+                  <path d="M178 101 l3 3.2 -3 3.2 -3 -3.2Z"/>
+                </g>
+                <g stroke="#ffd27a" stroke-width="1.7" stroke-linecap="round">
+                  <path d="M96 90 L172 52" stroke-dasharray="8 9"/>
+                  <path d="M93 96 L166 60" stroke-dasharray="4 12" opacity=".55"/>
+                </g>
+                <g transform="translate(78 118) rotate(-25)" fill="#6b5636" opacity=".26">
+                  <rect x="-34" y="-2.6" width="30" height="5.2" rx="2.4"/>
+                  <rect x="-6" y="-16.5" width="11.5" height="33" rx="3"/>
+                  <path d="M-15 -5.6 L14 -4.6 Q26 -2.6 27 0 Q26 2.6 14 4.6 L-15 5.6Z"/>
+                </g>
+                <g transform="translate(66 102) rotate(-25)">
+                  <rect x="-34" y="-2.2" width="30" height="4.4" rx="2" fill="#3c3a2b"/>
+                  <rect x="-37" y="-8.5" width="5" height="17" rx="2" fill="#343222"/>
+                  <ellipse cx="-33" cy="-9.5" rx="1.6" ry="5.5" fill="#211f18" opacity=".8"/>
+                  <rect x="-6" y="-16.5" width="11.5" height="33" rx="3" fill="#3f3d2b"/>
+                  <g fill="#2d2b20">
+                    <rect x="-5.5" y="-21" width="10" height="6" rx="2"/>
+                    <rect x="-5.5" y="15" width="10" height="6" rx="2"/>
+                  </g>
+                  <g fill="#45432f">
+                    <rect x="-8" y="-9.4" width="13" height="5" rx="2.2"/>
+                    <rect x="-8" y="4.4" width="13" height="5" rx="2.2"/>
+                  </g>
+                  <path d="M-15 -5.6 L14 -4.6 Q26 -2.6 27 0 Q26 2.6 14 4.6 L-15 5.6 Q-19 0 -15 -5.6Z" fill="#5a5740" stroke="#241f18" stroke-width=".9"/>
+                  <rect x="-11" y="-1.8" width="26" height="3" rx="1.4" fill="#a89163" opacity=".8"/>
+                  <rect x="7.5" y="-3.4" width="12" height="6.8" rx="2.8" fill="#245f80" stroke="#1a2c3a" stroke-width=".8"/>
+                  <path d="M10 -2.2 L17 -1" stroke="#bfe9ff" stroke-width="1.3" stroke-linecap="round" opacity=".9"/>
+                  <circle cx="24" cy="0" r="2.4" fill="#211f18"/>
+                  <path d="M29 0 l8 -3.4 -2 3.4 2 3.4Z" fill="#ffd27a"/>
+                  <circle cx="-1" cy="0" r="27" fill="url(#at-rotor)"/>
+                  <g stroke="#2a2620" stroke-width="1.6" opacity=".22" stroke-linecap="round">
+                    <path d="M8 0h18M-10 0h-18"/>
+                    <path d="M-1 8v18M-1 -8v-18"/>
+                    <path d="M4 -5 L18 -19M-6 5 L-20 19"/>
+                    <path d="M4 5 L18 19M-6 -5 L-20 -19"/>
+                  </g>
+                  <circle cx="-1" cy="0" r="27" fill="none" stroke="#f4efe2" stroke-width=".8" opacity=".16"/>
+                  <circle cx="-1" cy="0" r="3.2" fill="#211f18"/>
+                </g>
+                <g stroke="#00fefe" stroke-width="1.5" fill="none" opacity=".85" stroke-linecap="round">
+                  <path d="M170 24h-9v9"/>
+                  <path d="M210 24h9v9"/>
+                  <path d="M170 60h-9v-9"/>
+                  <path d="M210 60h9v-9"/>
+                </g>
+              </svg>
+            </span>
+
+            <span class="cart__text">
+              <h3 class="cart__name">Apache<br>Thunder</h3>
+              <span class="cart__tag">Fly out, flatten their base, fly home rich.</span>
+            </span>
+          </span>
+
+          <span class="cart__shell">
+            <span class="cart__no">NB-004</span>
+            <span class="cart__specs">
+              <span><b>8</b> contracts</span>
+              <span><b>3</b> weapons</span>
+              <span>seeded desert</span>
+            </span>
+            <span class="cart__grip" aria-hidden="true"></span>
+            <span class="cart__push">
+              Push to play
+              <svg class="cart__arrow" viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5h12M9.5 1.5 13 5l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </span>
+        </a>
+        <span class="slot__lip" aria-hidden="true"></span>
+      </li>
+
+      <li class="slot">
+        <a class="cart cart--harvest" href="/glitch-harvest/" data-launch="5">
+          <span class="cart__key" aria-hidden="true">5</span>
+          <span class="cart__flag">New</span>
+
+          <span class="cart__label">
+            <span class="cart__art">
+              <svg viewBox="0 0 240 140" role="img" aria-label="A neon grid running to a glowing horizon, fruit floating over the lane and a skull in the way.">
+                <defs>
+                  <linearGradient id="gh-sky" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#04070f"/>
+                    <stop offset=".5" stop-color="#0a0d18"/>
+                    <stop offset=".82" stop-color="#2c1736"/>
+                    <stop offset="1" stop-color="#381843"/>
+                  </linearGradient>
+                  <linearGradient id="gh-floor" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#1c273c"/>
+                    <stop offset="1" stop-color="#0b0e1a"/>
+                  </linearGradient>
+                  <radialGradient id="gh-horizon" cx=".5" cy=".5" r=".5">
+                    <stop offset="0" stop-color="#bffcff" stop-opacity=".8"/>
+                    <stop offset=".4" stop-color="#7fd6ff" stop-opacity=".28"/>
+                    <stop offset="1" stop-color="#381843" stop-opacity="0"/>
+                  </radialGradient>
+                  <radialGradient id="gh-lime" cx=".5" cy=".5" r=".5">
+                    <stop offset="0" stop-color="#b4ff39" stop-opacity=".65"/>
+                    <stop offset="1" stop-color="#b4ff39" stop-opacity="0"/>
+                  </radialGradient>
+                  <radialGradient id="gh-star" cx=".5" cy=".5" r=".5">
+                    <stop offset="0" stop-color="#fff3c4"/>
+                    <stop offset=".38" stop-color="#ffd23f" stop-opacity=".7"/>
+                    <stop offset="1" stop-color="#ffd23f" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+                <rect width="240" height="140" fill="url(#gh-sky)"/>
+                <rect y="64" width="240" height="76" fill="url(#gh-floor)"/>
+                <g fill="#dff6ff">
+                  <circle cx="26" cy="16" r="1.1" opacity=".7"/>
+                  <circle cx="70" cy="30" r=".8" opacity=".45"/>
+                  <circle cx="118" cy="12" r=".9" opacity=".6"/>
+                  <circle cx="166" cy="26" r="1" opacity=".5"/>
+                  <circle cx="212" cy="14" r=".8" opacity=".55"/>
+                  <circle cx="196" cy="44" r=".7" opacity=".35"/>
+                  <circle cx="48" cy="50" r=".7" opacity=".3"/>
+                </g>
+                <g stroke="#7fd6ff" stroke-width=".7" opacity=".2">
+                  <path d="M120 64 L-30 140"/>
+                  <path d="M120 64 L14 140"/>
+                  <path d="M120 64 L58 140"/>
+                  <path d="M120 64 L92 140"/>
+                  <path d="M120 64 L120 140"/>
+                  <path d="M120 64 L148 140"/>
+                  <path d="M120 64 L182 140"/>
+                  <path d="M120 64 L226 140"/>
+                  <path d="M120 64 L270 140"/>
+                </g>
+                <g stroke="#7fd6ff" stroke-width=".7" opacity=".16">
+                  <path d="M0 68h240"/>
+                  <path d="M0 74h240"/>
+                  <path d="M0 83h240"/>
+                  <path d="M0 96h240"/>
+                  <path d="M0 114h240"/>
+                  <path d="M0 138h240"/>
+                </g>
+                <ellipse cx="120" cy="64" rx="118" ry="26" fill="url(#gh-horizon)"/>
+                <path d="M0 64h240" stroke="#bffcff" stroke-width="1.1" opacity=".65"/>
+                <g opacity=".35">
+                  <circle cx="188" cy="40" r="5" fill="#e0455a"/>
+                  <circle cx="42" cy="34" r="4" fill="#f59a2b"/>
+                  <circle cx="150" cy="52" r="3" fill="#8b5cf6"/>
+                </g>
+                <g transform="translate(112 72)">
+                  <circle r="9" fill="url(#gh-star)"/>
+                  <path d="M0 -4.6 L1.4 -1.4 L4.8 -1.2 L2.2 1.1 L3 4.4 L0 2.6 L-3 4.4 L-2.2 1.1 L-4.8 -1.2 L-1.4 -1.4Z" fill="#ffd23f"/>
+                </g>
+                <g transform="translate(140 79)">
+                  <circle r="6" fill="#f59a2b"/>
+                  <path d="M-1 -6.4 q3 -3 6 -1 q-2 3 -6 1Z" fill="#7bc043"/>
+                  <circle cx="-2" cy="-2" r="1.6" fill="#ffc46b" opacity=".7"/>
+                </g>
+                <g transform="translate(92 90)">
+                  <path d="M0 8.6 C-7 4.4 -7.6 -3 0 -6.4 C7.6 -3 7 4.4 0 8.6Z" fill="#e0455a"/>
+                  <path d="M-4.4 -5.6 q4.4 -3.4 8.8 0 q-4.4 2.4 -8.8 0Z" fill="#7bc043"/>
+                  <g fill="#ffe9a8" opacity=".85">
+                    <circle cx="-2.4" cy="-1" r=".7"/>
+                    <circle cx="2.2" cy="0" r=".7"/>
+                    <circle cx="0" cy="3.4" r=".7"/>
+                    <circle cx="-3" cy="3" r=".6"/>
+                  </g>
+                </g>
+                <g transform="translate(56 104)">
+                  <circle r="9" fill="#6f9a2e"/>
+                  <circle r="6.4" fill="#c9e88a"/>
+                  <circle r="1.8" fill="#eef6d4"/>
+                  <g stroke="#3f5a1c" stroke-width=".8" opacity=".8">
+                    <path d="M0 -5.4v2.4M0 5.4v-2.4M-5.4 0h2.4M5.4 0h-2.4M-3.8 -3.8l1.7 1.7M3.8 3.8l-1.7 -1.7M-3.8 3.8l1.7 -1.7M3.8 -3.8l-1.7 1.7"/>
+                  </g>
+                </g>
+                <g transform="translate(178 92)">
+                  <g fill="#8b5cf6">
+                    <circle cx="-3.4" cy="-2.6" r="2.8"/>
+                    <circle cx="2.6" cy="-3.2" r="2.6"/>
+                    <circle cx="-0.4" cy="1.4" r="2.9"/>
+                    <circle cx="-4.6" cy="3" r="2.6"/>
+                    <circle cx="4" cy="1.8" r="2.5"/>
+                    <circle cx="-1.6" cy="6" r="2.4"/>
+                  </g>
+                  <g fill="#b088ff" opacity=".55">
+                    <circle cx="-4.2" cy="-3.4" r=".9"/>
+                    <circle cx="1.8" cy="-4" r=".8"/>
+                  </g>
+                  <path d="M1 -6.6 q3 -3.4 6 -2.4 q-2.4 3.4 -6 2.4Z" fill="#7bc043"/>
+                </g>
+                <g transform="translate(166 118)">
+                  <ellipse cy="9" rx="12" ry="3.4" fill="#04070f" opacity=".55"/>
+                  <path d="M-9 -2 a9 10 0 0 1 18 0 v4 a5 5 0 0 1 -5 5 h-8 a5 5 0 0 1 -5 -5Z" fill="#e8eef2"/>
+                  <rect x="-4.6" y="6" width="9.2" height="4" rx="1.6" fill="#cfd8de"/>
+                  <g fill="#151a24">
+                    <ellipse cx="-3.8" cy="-1" rx="2.6" ry="3"/>
+                    <ellipse cx="3.8" cy="-1" rx="2.6" ry="3"/>
+                    <path d="M-1.6 4 h3.2 v2 h-3.2Z"/>
+                  </g>
+                  <g stroke="#151a24" stroke-width=".8" opacity=".7">
+                    <path d="M-2.6 6.4v3.2M0 6.4v3.2M2.6 6.4v3.2"/>
+                  </g>
+                </g>
+                <g transform="translate(104 122)">
+                  <ellipse rx="22" ry="9" fill="url(#gh-lime)"/>
+                  <g stroke="#b4ff39" stroke-linecap="round" opacity=".55">
+                    <path d="M-6 14 L-9 26" stroke-width="2.2"/>
+                    <path d="M6 14 L9 26" stroke-width="2.2"/>
+                    <path d="M0 15 L0 30" stroke-width="1.4" opacity=".7"/>
+                  </g>
+                  <path d="M0 -12 L11 10 L0 5 L-11 10Z" fill="#b4ff39"/>
+                  <path d="M0 -4 L5 8 L0 5.6 L-5 8Z" fill="#f2ffd6" opacity=".85"/>
+                </g>
+                <g stroke="#0b1220" stroke-width="1" opacity=".22">
+                  <path d="M0 4h240M0 12h240M0 20h240M0 28h240M0 36h240M0 44h240M0 52h240M0 60h240M0 68h240M0 76h240M0 84h240M0 92h240M0 100h240M0 108h240M0 116h240M0 124h240M0 132h240"/>
+                </g>
+                <g opacity=".5">
+                  <rect x="146" y="30" width="30" height="2.4" fill="#ff2ec4" opacity=".5"/>
+                  <rect x="150" y="30" width="30" height="2.4" fill="#bffcff"/>
+                  <rect x="14" y="86" width="22" height="1.8" fill="#ff2ec4" opacity=".5"/>
+                  <rect x="17" y="86" width="22" height="1.8" fill="#b4ff39"/>
+                </g>
+                <g opacity=".45">
+                  <rect x="56" y="52" width="20" height="1.8" fill="#ff2ec4" opacity=".5"/>
+                  <rect x="59" y="52" width="20" height="1.8" fill="#bffcff"/>
+                </g>
+              </svg>
+            </span>
+
+            <span class="cart__text">
+              <h3 class="cart__name">Glitch<br>Harvest</h3>
+              <span class="cart__tag">Grab the fruit, dodge the skulls, buy back the clock.</span>
+            </span>
+          </span>
+
+          <span class="cart__shell">
+            <span class="cart__no">NB-005</span>
+            <span class="cart__specs">
+              <span><b>1</b> player</span>
+              <span><b>+4s</b> per star</span>
+              <span>boost to survive</span>
+            </span>
+            <span class="cart__grip" aria-hidden="true"></span>
+            <span class="cart__push">
+              Push to play
+              <svg class="cart__arrow" viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5h12M9.5 1.5 13 5l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </span>
+        </a>
+        <span class="slot__lip" aria-hidden="true"></span>
+      </li>
+
+    </ul>
+
+    <div class="open">
+      <span class="open__no">NB-006</span>
+      <span class="open__text">Slot open</span>
+      <span class="open__note">Something is being molded here.</span>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p class="foot__line">Built for fun. Everything above runs client-side &mdash; close the tab and it&rsquo;s gone.</p>
+  <p class="foot__molded">Molded in browser &middot; no server required &middot; NB-series</p>
+</footer>
+
+<script src="app.js" defer></script>
+</body>
+</html>

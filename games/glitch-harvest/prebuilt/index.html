@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#04050d" />
+    <title>GLITCH HARVEST — Emoji Runner</title>
+    <style>
+      html { background: #04050d; }
+      /* Prevent FOUC flash of white before React mounts */
+      body { margin: 0; background: #04050d; overflow: hidden; }
+      @keyframes nhFlarePop {
+        0%   { transform: scale(0.2) translateY(14px); opacity: 0; letter-spacing: 0.1em; }
+        60%  { transform: scale(1.18); opacity: 1; }
+        100% { transform: scale(1); opacity: 1; letter-spacing: 0.42em; }
+      }
+      @keyframes nhFlarePulse {
+        0%, 100% { text-shadow: 0 0 14px rgba(255,176,32,0.95), 0 0 44px rgba(255,176,32,0.5); }
+        50%      { text-shadow: 0 0 22px rgba(255,200,80,1), 0 0 70px rgba(255,176,32,0.75); }
+      }
+    </style>
+    <script type="module" crossorigin src="./assets/index-CjY4mBps.js"></script>
+  </head>
+  <body style="margin:0">
+    <div id="root"></div>
+  </body>
+</html>
