@@ -21,7 +21,11 @@
     <div id="panel-wind" class="panel"><svg id="wsock" viewBox="0 0 56 22" aria-label="wind sock"><line x1="9" y1="2" x2="9" y2="20" stroke="#9fb2c9" stroke-width="2.6" stroke-linecap="round"/><path d="M12 3.5 L46 8.2 L46 13.8 L12 18.5 Z" fill="#ffd05e" stroke="#8a6b1f" stroke-width="1"/><line x1="20" y1="5.2" x2="20" y2="16.8" stroke="#d98d2b" stroke-width="4.6" stroke-linecap="round"/><line x1="29" y1="6.8" x2="29" y2="15.2" stroke="#d98d2b" stroke-width="4.6" stroke-linecap="round"/><line x1="38" y1="8" x2="38" y2="14" stroke="#d98d2b" stroke-width="4.2" stroke-linecap="round"/></svg><span id="warrow"></span><span id="wspeed"></span></div>
     <div id="turn-toast"></div>
     <div id="weaponbar"></div>
-    <button id="fire">Fire</button>
+    <div id="touch">
+      <div id="stick" aria-label="Aim stick: left and right turn the turret, up and down set the power"><span id="knob"></span></div>
+      <button id="fire">Fire</button>
+      <button id="menubtn" aria-label="Menu">&#9776;</button>
+    </div>
     <div id="powerbar"><div id="powerfill"></div><span id="powerpct"></span></div>
     <div id="readouts"><span id="rangle"></span><span id="rpower"></span><span id="rweapon"></span></div>
     <div id="log"></div>
@@ -33,11 +37,16 @@
     <p class="sub">turn-based artillery &middot; modern graphics &middot; 100% client-side</p>
     <div id="roster"></div>
     <div class="row">
+      <button id="resume" class="hidden">Resume</button>
       <button id="addHuman">+ Human</button>
       <button id="addBot">+ Bot</button>
       <button id="start" disabled>Start Game</button>
     </div>
-    <div class="help">
+    <div class="help touch-help">
+      <div><b>Stick:</b> &larr; &rarr; aim, &uarr; &darr; power</div>
+      <div><b>Or drag</b> on the battlefield</div>
+    </div>
+    <div class="help key-help">
       <div><b>Aim:</b> &larr; &rarr; arrows &nbsp; (or drag on the battlefield)</div>
       <div><b>Power:</b> &uarr; &darr; / W S &nbsp; <b>Fire:</b> SPACE</div>
       <div><b>Move:</b> A D &nbsp; <b>Weapon:</b> TAB or keys 1-6</div>

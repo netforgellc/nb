@@ -27,7 +27,10 @@ Then open the printed URL. Opening `index.html` directly from the filesystem
 - **Fire**: **Space**.
 - **Cycle weapon**: **Tab**, or keys **1–6**, or click a weapon in the bottom
   bar (1 missile, 2 napalm, 3 shotgun, 4 nuke, 5 ricochet, 6 cluster).
+- **Menu**: **Esc**. **Resume** goes back to the match.
 - **Mute**: **M**.
+- **Touch screens**: the stick turns the turret (left/right) and sets the power (up/down); push
+  further to go faster. Fire is on the right. You can still drag on the battlefield to aim.
 
 ## Features
 
