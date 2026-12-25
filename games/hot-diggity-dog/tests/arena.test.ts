@@ -321,6 +321,16 @@ describe('spawnSystem', () => {
     expect(activeFood(world)).toBeLessThanOrEqual(target);
   });
 
+  it('keeps Golden Dogs rare', () => {
+    for (let seed = 0; seed < 5; seed += 1) {
+      const world = createWorld(seed);
+      addDog(world, { x: 0, y: 0, heading: 0, isPlayer: true });
+      prefillField(world, MODES.timeAttack);
+      const golden = world.pickups.filter((pickup) => pickup.active && pickup.kind === 'golden');
+      expect(golden.length).toBeLessThanOrEqual(DEFAULT_CONFIG.spawn.goldenMax);
+    }
+  });
+
   it('rate-limits the refill instead of filling instantly', () => {
     const world = createWorld(3);
     addDog(world, { x: 0, y: 0, heading: 0, isPlayer: true });
@@ -469,6 +479,31 @@ describe('bot brains', () => {
     for (let step = 0; step < 30; step += 1) stepWorld(world);
     stepWorld(world);
     expect(world.dogs.size).toBe(2);
+  });
+
+  it('brings bots back clear of bodies, away from the player, with a clean slate', () => {
+    const world = createWorld(43);
+    const player = addDog(world, { x: 0, y: 0, heading: 0, isPlayer: true });
+    const bot = addDog(world, { x: 900, y: 0, heading: 0, brain: createBrain(0, world.rng) });
+    const blocker = addDog(world, { x: 2000, y: 0, heading: Math.PI / 2 });
+    blocker.length = 60;
+    for (let step = 0; step < 60; step += 1) stepWorld(world);
+
+    const { respawnClearance, respawnPlayerDistance } = DEFAULT_CONFIG.ai;
+    for (let round = 0; round < 40; round += 1) {
+      bot.alive = false;
+      bot.score = 500;
+      bot.respawnAt = 0.001;
+      aiSystem(world, 1 / 60);
+      expect(bot.alive).toBe(true);
+      expect(bot.score).toBe(0);
+      expect(Math.hypot(bot.x - player.x, bot.y - player.y)).toBeGreaterThan(respawnPlayerDistance);
+      for (let index = 0; index < blocker.segmentCount; index += 1) {
+        const x = blocker.segments[index * 2] ?? 0;
+        const y = blocker.segments[index * 2 + 1] ?? 0;
+        expect(Math.hypot(bot.x - x, bot.y - y)).toBeGreaterThan(respawnClearance);
+      }
+    }
   });
 
   it('respawns a dead bot after the configured delay', () => {

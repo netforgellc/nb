@@ -94,19 +94,61 @@ export function aiSystem(world: World, dt: number): void {
   }
 }
 
+const RESPAWN_ATTEMPTS = 16;
+
 function respawnBot(world: World, dog: Dog): void {
-  const radius = world.config.arenaRadius * 0.86;
-  const distance = Math.sqrt(world.rng.next()) * radius;
-  const angle = world.rng.next() * Math.PI * 2;
-  respawnDog(
-    world.config,
-    dog,
-    Math.cos(angle) * distance,
-    Math.sin(angle) * distance,
-    world.rng.next() * Math.PI * 2,
-    world.time,
-  );
+  const spot = findRespawnPoint(world);
+  respawnDog(world.config, dog, spot.x, spot.y, world.rng.next() * Math.PI * 2, world.time);
   world.events.emit({ type: 'respawn', dogId: dog.id });
+}
+
+/**
+ * Somewhere clear of every body and out of the player's sight.
+ *
+ * Takes the roomiest of a handful of random spots if none is fully clear, so a crowded arena
+ * still gets its bots back.
+ */
+function findRespawnPoint(world: World): { x: number; y: number } {
+  const { arenaRadius, ai } = world.config;
+  let best = { x: 0, y: 0 };
+  let bestRoom = -1;
+
+  for (let attempt = 0; attempt < RESPAWN_ATTEMPTS && bestRoom < 1; attempt += 1) {
+    const distance = Math.sqrt(world.rng.next()) * arenaRadius * 0.86;
+    const angle = world.rng.next() * Math.PI * 2;
+    const x = Math.cos(angle) * distance;
+    const y = Math.sin(angle) * distance;
+    const room = roomAt(world, x, y, ai.respawnClearance, ai.respawnPlayerDistance);
+    if (room > bestRoom) {
+      best = { x, y };
+      bestRoom = room;
+    }
+  }
+  return best;
+}
+
+/** 1 when a spot meets both distances, less the more it misses the worse of them by. */
+function roomAt(
+  world: World,
+  x: number,
+  y: number,
+  clearance: number,
+  playerDistance: number,
+): number {
+  let room = 1;
+  for (const other of world.dogs.values()) {
+    if (!other.alive) continue;
+    if (other.isPlayer)
+      room = Math.min(room, Math.hypot(other.x - x, other.y - y) / playerDistance);
+  }
+  const { segmentHash } = world;
+  const hits = segmentHash.query(x, y, clearance);
+  for (let hit = 0; hit < hits; hit += 1) {
+    const item = segmentHash.results[hit] ?? 0;
+    const gap = Math.hypot(segmentHash.x(item) - x, segmentHash.y(item) - y);
+    room = Math.min(room, gap / clearance);
+  }
+  return room;
 }
 
 function think(world: World, dog: Dog, brain: BotBrain): void {
@@ -156,7 +198,9 @@ function think(world: World, dog: Dog, brain: BotBrain): void {
   // Wall avoidance always applies: the boundary kills, and a bot that forgets it looks broken.
   if (edgeDistance < dog.bodyRadius * 14) {
     const inward = Math.atan2(-dog.y, -dog.x);
-    const urgency = Math.min(1, 1 - edgeDistance / (dog.bodyRadius * 14)) * traits.caution;
+    // Boldness is about rivals. Scaling this down too is what drove aggro bots into the fence.
+    const caution = Math.max(1, traits.caution);
+    const urgency = Math.min(1, (1 - edgeDistance / (dog.bodyRadius * 14)) * caution);
     goal = wrapAngle(goal + angleDelta(goal, inward) * urgency);
   }
 

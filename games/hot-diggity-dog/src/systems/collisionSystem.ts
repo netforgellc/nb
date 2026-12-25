@@ -1,7 +1,7 @@
 import type { World } from '../core/World';
 import { despawnPickup } from '../core/World';
 import type { Dog } from '../entities/Dog';
-import { changeLength, isProtected } from '../entities/Dog';
+import { changeLength, growthFrom, isProtected } from '../entities/Dog';
 import { FOOD_LENGTH, isFoodKind } from '../entities/Pickup';
 import { circlesOverlap, distanceSquared } from '../core/math';
 import { killDog } from './deathSystem';
@@ -65,7 +65,7 @@ function collectPickups(world: World, dog: Dog): void {
     if (isFoodKind(pickup.kind)) {
       const gained = pickup.value > 0 ? pickup.value : FOOD_LENGTH[pickup.kind];
       const comboMult = registerBite(world, dog);
-      changeLength(world.config, dog, gained);
+      changeLength(world.config, dog, growthFrom(world.config, dog.length, gained));
       dog.totalEaten += gained;
       // Pizza multiplies the score, not the length: the dog grows the same, it just banks more.
       const scored = biteScore(gained, dog.tier, comboMult * dog.mods.scoreMult);

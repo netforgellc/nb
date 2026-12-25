@@ -88,21 +88,21 @@ MVP ships **Solo Romp** + **Time Attack** (no server). Netcode is Phase 2.
 All values are **tunable** via a `GameConfig` object (see [6](#6-code-spec--data-model)).
 Units: world units (wu). Arena is a circle.
 
-| Parameter                   | Value                         | Notes                                    |
-| --------------------------- | ----------------------------- | ---------------------------------------- |
-| Arena radius                | 4000 wu                       | Solo; scales with player count in MP     |
-| Wall behavior               | `DEATH` (default) \| `BOUNCE` | Config per mode                          |
-| Base move speed             | 220 wu/s                      | Size-tier scaled ×0.94 per tier          |
-| Turn rate (max angular vel) | 260°/s                        | Lower at higher tiers (heavier feel)     |
-| Boost speed                 | ×1.9 base                     | Consumes length while held               |
-| Boost cost                  | 1 segment / 0.6 s             | Min length 5 to boost                    |
-| Segment spacing             | 0.55 × body radius            | Overlap for smooth sausage look          |
-| Start length                | 6 segments                    |                                          |
-| Length per hot dog          | +1 segment                    | Big/golden hot dogs = +3 / +8            |
-| Size tiers                  | 6                             | See tier table below                     |
-| Head–body self-collision    | OFF                           | You can't kill yourself on your own body |
-| Respawn invulnerability     | 2.0 s                         | Pulsing; can eat, cannot die             |
-| Food value on death         | 60% of length                 | Rounded, scattered as hot dogs           |
+| Parameter                   | Value                         | Notes                                                                     |
+| --------------------------- | ----------------------------- | ------------------------------------------------------------------------- |
+| Arena radius                | 4000 wu                       | Solo; scales with player count in MP                                      |
+| Wall behavior               | `DEATH` (default) \| `BOUNCE` | Config per mode                                                           |
+| Base move speed             | 220 wu/s                      | Size-tier scaled ×0.94 per tier                                           |
+| Turn rate (max angular vel) | 260°/s                        | Lower at higher tiers (heavier feel)                                      |
+| Boost speed                 | ×1.9 base                     | Consumes length while held                                                |
+| Boost cost                  | 1 segment / 0.6 s             | Min length 5 to boost                                                     |
+| Segment spacing             | 0.55 × body radius            | Overlap for smooth sausage look                                           |
+| Start length                | 6 segments                    |                                                                           |
+| Length per hot dog          | +1 segment                    | Big/golden hot dogs = +3 / +8. Past length 120, scaled by (120 / length)² |
+| Size tiers                  | 6                             | See tier table below                                                      |
+| Head–body self-collision    | OFF                           | You can't kill yourself on your own body                                  |
+| Respawn invulnerability     | 2.0 s                         | Pulsing; can eat, cannot die                                              |
+| Food value on death         | 60% of length                 | Rounded, scattered as hot dogs                                            |
 
 **Size tiers** (girth grows as total eaten crosses thresholds):
 
@@ -387,7 +387,7 @@ frame rate and is O(length) per step. Cap path buffer length to
   per-second budget so it feels organic.
 - Power-up budget: at most `N` active on the field; spawn on Poisson timer with weighted
   table; bias spawns toward mid-density areas (not on top of players, not in safe radius).
-- Golden Dog: low fixed chance per spawn tick, announced with a faint chime + minimap ping.
+- Golden Dog: low fixed chance per spawn, at most 4 on the field, announced with a faint chime + minimap ping.
 
 **collisionSystem** (uses spatial hash; only heads are active queries)
 
@@ -415,7 +415,8 @@ frame rate and is O(length) per step. Cap path buffer length to
 **deathSystem**
 
 - Scatter `floor(length × foodDropRatio)` hot dogs along the dead body path with jitter and
-  owner tint. Emit `death`. Player → show Game Over overlay; bots → schedule respawn.
+  owner tint. Emit `death`. Player → show Game Over overlay; bots → schedule respawn, clear of
+  other bodies and off the player's screen, with their score back to zero.
 
 **Determinism rules:** all randomness through `world.rng`; no `Math.random`, no wall-clock
 in sim; systems never read render state.
