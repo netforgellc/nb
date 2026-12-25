@@ -557,13 +557,14 @@ a:focus-visible {
   }
 }
 
-/* Full screen. The handheld's shell disappears and its parts are pinned around the game.
-   Nothing moves in the HTML, because moving the game's iframe would restart it. */
+/* Full screen. Only the game and a small exit button are left; the games have their own touch
+   controls. Nothing moves in the HTML, because moving the game's iframe would restart it. */
 .full #mat {
   background: #0b0c0d;
   transition: none;
 }
-.full :is(#carts, .slot, .pcb, .led, .brand, .spk, #cap, #eject, #mute) {
+.full
+  :is(#carts, .slot, .pcb, .led, .brand, .spk, #cap, .left, .right, .sh, .mid button:not(#full)) {
   display: none;
 }
 .full :is(#rig, #dev, .body, .lens) {
@@ -586,129 +587,23 @@ a:focus-visible {
   aspect-ratio: auto;
   border-radius: 0;
 }
-.full :is(.left, .right, .sh, .mid button) {
+/* Games keep scores and maps in the corners, and Hot Diggity Dog's pause button can be top middle,
+   so this sits just right of the middle. */
+.full #full {
   position: fixed;
   z-index: 2;
-}
-/* Top middle, because every game keeps its scores and maps in the corners. */
-.full #full {
-  top: 10px;
-  left: 50%;
+  top: 8px;
+  left: 56%;
   translate: -50%;
-  padding: 0 14px;
+  width: 44px;
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  font-size: 18px;
   opacity: 0.55;
 }
 .full #full:is(:hover, :focus-visible) {
   opacity: 1;
-}
-/* With a mouse there's a keyboard too, so only touch screens keep the buttons. */
-@media not (pointer: coarse) {
-  .full :is(.left, .right, .sh, .mid [data-b]) {
-    display: none;
-  }
-}
-@media (pointer: coarse) {
-  .full .sh {
-    width: 72px;
-    height: 44px;
-    padding: 0;
-    border-radius: 12px;
-  }
-  .full .mid button {
-    translate: none;
-    min-width: 0;
-    height: 44px;
-    padding: 0 14px;
-    opacity: 1;
-  }
-  .full .ab {
-    zoom: 1;
-    gap: 10px;
-    padding: 0;
-    background: none;
-    box-shadow: none;
-  }
-  .full .dpad {
-    zoom: 1;
-  }
-}
-@media (pointer: coarse) and (min-aspect-ratio: 1/1) {
-  .full .scr {
-    inset: 0 164px;
-  }
-  .full :is(.left, .right) {
-    width: 164px;
-    bottom: 76px;
-  }
-  .full .left {
-    left: 0;
-  }
-  .full .right {
-    right: 0;
-    bottom: 100px;
-  }
-  .full .sh {
-    top: 12px;
-  }
-  .full .sh.l {
-    left: 46px;
-  }
-  .full .sh.r {
-    right: 46px;
-  }
-  .full .mid button {
-    bottom: 14px;
-  }
-  .full #full {
-    top: auto;
-    left: 12px;
-    translate: none;
-    opacity: 1;
-    width: 140px;
-  }
-  .full .mid [data-b] {
-    right: 46px;
-    width: 72px;
-  }
-}
-@media (pointer: coarse) and (max-aspect-ratio: 1/1) {
-  .full .scr {
-    bottom: 290px;
-  }
-  .full :is(.left, .right) {
-    bottom: 76px;
-    height: 148px;
-    align-items: center;
-  }
-  .full .left {
-    left: 16px;
-  }
-  .full .right {
-    right: 20px;
-  }
-  .full .sh {
-    top: auto;
-    bottom: 236px;
-  }
-  .full .sh.l {
-    left: 54px;
-  }
-  .full .sh.r {
-    right: 54px;
-  }
-  .full .mid button {
-    bottom: 16px;
-  }
-  .full #full {
-    top: auto;
-    left: auto;
-    right: 20px;
-    translate: none;
-    opacity: 1;
-  }
-  .full .mid [data-b] {
-    left: 54px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   * {
