@@ -1,7 +1,7 @@
 import type { SimEvent } from '../core/events';
 import { POWER_UPS } from '../entities/Effect';
 
-/** Every sound the game asks for. The sprite that satisfies these has not been authored yet. */
+/** Every sound the game asks for. `tools/make-sounds.ts` makes a file for each. */
 export type CueId =
   | 'chomp'
   | 'chompBig'
@@ -27,9 +27,7 @@ const MAX_COMBO_STEPS = 4;
 /**
  * Maps a sim event to the cue it should play, from the player's point of view.
  *
- * Pure and exhaustive so the mapping is unit-testable without an audio device: the routing is
- * real logic that must be right the moment sound files land, and it is the part that would
- * otherwise silently rot (SPEC §14, PLAN C11).
+ * Pure and exhaustive so the mapping is unit-testable without an audio device (SPEC §14).
  */
 export function cueForEvent(event: SimEvent, playerId: number): Cue | null {
   switch (event.type) {

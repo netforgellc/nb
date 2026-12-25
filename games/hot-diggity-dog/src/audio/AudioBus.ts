@@ -9,48 +9,52 @@ export interface AudioLevels {
 
 const DEFAULT_LEVELS: AudioLevels = { master: 0.8, sfx: 1, music: 0.5 };
 
-/** Where a cue's audio would live. Nothing here is authored yet (SPEC §14). */
-const CUE_FILES: Record<CueId, string> = {
-  chomp: '/audio/chomp.webm',
-  chompBig: '/audio/chomp-big.webm',
-  chompGolden: '/audio/chomp-golden.webm',
-  tierUp: '/audio/tier-up.webm',
-  powerUpGood: '/audio/powerup-good.webm',
-  powerUpBad: '/audio/powerup-bad.webm',
-  goldenPing: '/audio/golden-ping.webm',
-  kill: '/audio/kill.webm',
-  death: '/audio/death.webm',
-  wallBounce: '/audio/wall-bounce.webm',
+export const CUE_FILES: Record<CueId, string> = {
+  chomp: '/audio/chomp.wav',
+  chompBig: '/audio/chomp-big.wav',
+  chompGolden: '/audio/chomp-golden.wav',
+  tierUp: '/audio/tier-up.wav',
+  powerUpGood: '/audio/power-up-good.wav',
+  powerUpBad: '/audio/power-up-bad.wav',
+  goldenPing: '/audio/golden-ping.wav',
+  kill: '/audio/kill.wav',
+  death: '/audio/death.wav',
+  wallBounce: '/audio/wall-bounce.wav',
 };
+
+/** The same cue twice within this many seconds plays once: a magnet can eat ten snacks at once. */
+const REPEAT_GAP = 0.045;
 
 /**
  * Sound output.
  *
- * The SFX set has not been authored, so `play` resolves to nothing until the files exist —
- * deliberately, per PLAN C11: no placeholder beeps, and no silent failure either. The bus
- * reports its state through `available`, and the cue routing in `cues.ts` is exercised by
- * tests regardless, so the wiring cannot rot while the assets are outstanding.
+ * Files load after the first tap or key press. A missing or broken file only silences its own
+ * cue; the game never waits for sound and never fails because of it.
  */
 export class AudioBus {
   readonly levels: AudioLevels = { ...DEFAULT_LEVELS };
 
   private context: AudioContext | undefined;
   private readonly buffers = new Map<CueId, AudioBuffer>();
-  private missing = false;
-  private warned = false;
+  private readonly lastPlayed = new Map<CueId, number>();
 
   get available(): boolean {
     return this.context !== undefined && this.buffers.size > 0;
   }
 
-  /** Resume on first gesture — browsers start an AudioContext suspended. */
-  async unlock(): Promise<void> {
-    if (this.missing) return;
-    if (this.context === undefined) {
-      this.context = new AudioContext();
-      await this.preload();
-    }
-    if (this.context.state === 'suspended') await this.context.resume();
+  /**
+   * Start audio from inside a tap, click, or key press. Returns true once sound is running.
+   *
+   * `resume` has to be called before anything is awaited: Safari only honours it while the
+   * gesture is still being handled.
+   */
+  async unlock(): Promise<boolean> {
+    const first = this.context === undefined;
+    this.context ??= new AudioContext();
+    const resumed = this.context.state === 'running' ? undefined : this.context.resume();
+    if (first) void this.preload();
+    await resumed;
+    return this.context.state === 'running';
   }
 
   private async preload(): Promise<void> {
@@ -73,19 +77,15 @@ export class AudioBus {
     for (const entry of loaded) {
       if (entry !== null) this.buffers.set(entry[0], entry[1]);
     }
-    if (this.buffers.size === 0) {
-      this.missing = true;
-      if (!this.warned) {
-        this.warned = true;
-        console.info('Audio cues are not authored yet — running silent (see SPEC §14).');
-      }
-    }
   }
 
   play(cue: Cue): void {
     const context = this.context;
     const buffer = this.buffers.get(cue.id);
-    if (context === undefined || buffer === undefined) return;
+    if (context === undefined || buffer === undefined || context.state !== 'running') return;
+    const since = context.currentTime - (this.lastPlayed.get(cue.id) ?? Number.NEGATIVE_INFINITY);
+    if (since < REPEAT_GAP) return;
+    this.lastPlayed.set(cue.id, context.currentTime);
 
     const source = context.createBufferSource();
     source.buffer = buffer;
@@ -100,6 +100,7 @@ export class AudioBus {
     const context = this.context;
     if (context === undefined) return;
     if (suspended && context.state === 'running') void context.suspend();
-    if (!suspended && context.state === 'suspended') void context.resume();
+    // Safari also reports 'interrupted', after a phone call for example.
+    if (!suspended && context.state !== 'running') void context.resume();
   }
 }

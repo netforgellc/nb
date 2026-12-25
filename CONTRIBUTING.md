@@ -90,8 +90,8 @@ Using Claude, ChatGPT, Copilot, Cursor or similar is encouraged. A few tips:
 
 ## Ideas if you're looking for something to do
 
-- **Hot Diggity Dog has no sound yet.** The game is already wired for 10 sound effects
-  (see `games/hot-diggity-dog/src/audio/AudioBus.ts`); it just needs the `.webm` files in
-  `public/audio/`. Make sure you have the rights to any sounds you add.
+- **Hot Diggity Dog has no music yet**, and its sound effects are simple. Tweak the recipes in
+  `games/hot-diggity-dog/tools/make-sounds.ts` and run `npm run sounds`, or record your own chomp
+  and swap the `.wav` in `public/audio/`. Make sure you have the rights to any sounds you add.
 - Read a game's `SPEC.md` or `PLAN.md`. They list features that were planned but never built.
 - Play a game, find something annoying, fix it.

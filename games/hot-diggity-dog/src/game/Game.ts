@@ -119,15 +119,26 @@ export class Game {
     this.settings.subscribe((settings) => this.applySettings(settings));
     this.bindLifecycleKeys();
 
-    // Browsers keep an AudioContext suspended until a gesture.
-    const unlock = (): void => void this.audio.unlock();
-    window.addEventListener('pointerdown', unlock, { once: true });
-    window.addEventListener('keydown', unlock, { once: true });
+    this.unlockAudioOnGesture();
 
     this.renderer.buildArena(this.config.arenaRadius);
     this.hud.setVisible(false);
     this.menus.showMain();
     this.renderer.app.ticker.add(this.tick);
+  }
+
+  /**
+   * Browsers keep sound off until the player does something, and disagree on what counts:
+   * Safari ignores a touch going down but accepts it lifting. Try each until one works.
+   */
+  private unlockAudioOnGesture(): void {
+    const gestures = ['pointerdown', 'pointerup', 'click', 'keydown'] as const;
+    const unlock = async (): Promise<void> => {
+      if (!(await this.audio.unlock().catch(() => false))) return;
+      for (const gesture of gestures) window.removeEventListener(gesture, onGesture);
+    };
+    const onGesture = (): void => void unlock();
+    for (const gesture of gestures) window.addEventListener(gesture, onGesture);
   }
 
   private bindLifecycleKeys(): void {

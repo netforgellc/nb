@@ -186,7 +186,7 @@ aura and a distinct silhouette. Some are thrown by/left behind opponents.
 - **State/UI shell:** lightweight — plain TS + a small reactive store for menus/HUD
   (no React required; may use `lit` or hand-rolled). HUD overlays as DOM on top of the
   Pixi canvas for crisp text and accessibility.
-- **Audio:** `Howler.js`.
+- **Audio:** Web Audio directly; effects are generated WAVs (`tools/make-sounds.ts`).
 - **Physics:** custom (no physics engine). Spatial hashing for broad-phase.
 - **Testing:** `Vitest` (unit for math/systems), Playwright (smoke/perf).
 - **Lint/format:** ESLint + Prettier.
@@ -820,5 +820,5 @@ bun!"). Keep copy short and warm.
   `meta`, and chips therefore ship under `public/textures/`.
 - **Other never-packed assets.** Seamless tiles (`env_grass_tile`, `dog_strip_*`) and fullscreen quads (`env_vignette`) ship standalone — atlas frames cannot
   wrap-repeat, and fullscreen art blows the page budget.
-- One gameplay atlas; standalone DOM/tiling/meta textures; lazy audio sprite
-  (`sfx.json`/`sfx.webm/.mp3`).
+- One gameplay atlas; standalone DOM/tiling/meta textures; one WAV per sound cue in
+  `public/audio/`, loaded on the first gesture.

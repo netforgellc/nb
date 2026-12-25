@@ -12,6 +12,7 @@
     "build": "tsx tools/build-atlas.ts --if-missing && npm run typecheck && vite build",
     "preview": "vite preview",
     "atlas": "tsx tools/build-atlas.ts",
+    "sounds": "tsx tools/make-sounds.ts",
     "bench": "tsx tools/bench-step.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . && prettier --check .",
