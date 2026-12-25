@@ -164,6 +164,31 @@ body {
   letter-spacing: 0.3px;
 }
 
+/* Fire button, for touch screens only. The weapon buttons wrap to leave room for it. */
+#fire { display: none; }
+@media (pointer: coarse) {
+  #fire {
+    display: block;
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    width: 92px;
+    height: 92px;
+    border: 0;
+    border-radius: 50%;
+    background: #c5361f;
+    color: #fff;
+    font-size: 20px;
+    font-weight: 800;
+    pointer-events: auto;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #fire:active { background: #e8604a; }
+  #weaponbar { right: 122px; flex-wrap: wrap; }
+  #log, #chint { display: none; }
+}
+
 /* ---------- overlays ---------- */
 .overlay {
   position: absolute;
