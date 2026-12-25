@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
 import { MaxRectsPacker, type IRectangle } from 'maxrects-packer';
 import sharp from 'sharp';
+import type { OverlayOptions } from 'sharp';
 import { toAtlasKey } from './atlas-keys';
 import {
   EAR_ANCHOR,
@@ -320,7 +321,7 @@ async function packAtlas(
 
   const imageName = `${name}@${scale}x.png`;
   const frames: Record<string, PixiFrame> = {};
-  const composites: sharp.OverlayOptions[] = [];
+  const composites: OverlayOptions[] = [];
 
   for (const rect of bin.rects) {
     const { asset } = rect.data;
