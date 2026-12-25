@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 240 140" role="img" aria-label="A long segmented hot dog with a mustard stripe curving after scattered food.">
+                <defs>
+                  <linearGradient id="hd-bg" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#160f07"/>
+                    <stop offset="1" stop-color="#2b1f11"/>
+                  </linearGradient>
+                  <linearGradient id="hd-body" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#f0703a"/>
+                    <stop offset="1" stop-color="#c1440e"/>
+                  </linearGradient>
+                </defs>
+                <rect width="240" height="140" fill="url(#hd-bg)"/>
+                <g stroke="#4a3722" stroke-width=".8" opacity=".55">
+                  <path d="M0 28h240M0 56h240M0 84h240M0 112h240"/>
+                  <path d="M28 0v140M56 0v140M84 0v140M112 0v140M140 0v140M168 0v140M196 0v140M224 0v140"/>
+                </g>
+                <rect x="4" y="4" width="232" height="132" rx="6" fill="none" stroke="#ffb627" stroke-width="1.6" opacity=".3" stroke-dasharray="7 7"/>
+                <g fill="#fff6e6">
+                  <circle cx="192" cy="56" r="4.6"/>
+                  <circle cx="214" cy="82" r="3.6" opacity=".85"/>
+                  <circle cx="180" cy="96" r="3" opacity=".7"/>
+                </g>
+                <circle cx="204" cy="68" r="5.4" fill="#ffb627"/>
+                <path d="M26 104 C 26 76, 66 74, 88 82 C 112 91, 132 76, 150 62"
+                      fill="none" stroke="#e8a94f" stroke-width="26" stroke-linecap="round"/>
+                <path d="M26 104 C 26 76, 66 74, 88 82 C 112 91, 132 76, 150 62"
+                      fill="none" stroke="url(#hd-body)" stroke-width="18" stroke-linecap="round"/>
+                <g stroke="#8e2f10" stroke-width="1.4" opacity=".5" stroke-linecap="round">
+                  <path d="M44 79.5 l3 -8.5"/>
+                  <path d="M70 76 l1.5 -8.8"/>
+                  <path d="M96 85.5 l4 -8"/>
+                  <path d="M122 82 l5 -7.4"/>
+                </g>
+                <path d="M30 98 q10 -14 21 -10 q10 4 20 -3 q10 -7 20 1 q9 7 19 0 q10 -7 19 -6"
+                      fill="none" stroke="#ffb627" stroke-width="3.4" stroke-linecap="round"/>
+                <g transform="translate(150 62)">
+                  <circle cx="0" cy="0" r="10.6" fill="#f0703a"/>
+                  <circle cx="4" cy="-4.4" r="2.5" fill="#fff6e6"/>
+                  <circle cx="5" cy="-4.4" r="1.2" fill="#241a0f"/>
+                  <path d="M7 4 q6 2 8 -2" fill="none" stroke="#e4572e" stroke-width="3" stroke-linecap="round"/>
+                </g>
+                <g fill="#ffb627" opacity=".9">
+                  <circle cx="24" cy="118" r="2"/>
+                  <circle cx="34" cy="122" r="1.5"/>
+                  <circle cx="16" cy="112" r="1.4"/>
+                </g>
+              </svg>

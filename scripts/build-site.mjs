@@ -9,10 +9,11 @@
 //   - has package.json  -> `npm ci` (first time), `npm run build`, its dist/ is copied
 //   - has prebuilt/     -> copied as-is (we only have the built files for these)
 //   - anything else     -> plain HTML/JS, copied as-is (README.md is skipped)
+// The home page in site/ is built like a game with a package.json, and served at /.
 
 import { execSync } from 'node:child_process';
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
 const out = join(root, 'dist');
@@ -20,8 +21,36 @@ const stripMaps = process.argv.includes('--strip-maps');
 const check = process.argv.includes('--check');
 const skip = new Set(['README.md', 'HANDOFF.md', 'package.json', 'node_modules']);
 
+/** Install (first time), check and build one folder that has a package.json. Leaves the result in its dist/. */
+function buildPackage(name, dir) {
+  const run = (cmd) => {
+    try {
+      execSync(cmd, { cwd: dir, stdio: 'inherit' });
+    } catch {
+      console.error(`\n✗ ${name}: \`${cmd}\` failed (see the output above). Fix it in ${relative(root, dir)}/ and run again.`);
+      process.exit(1);
+    }
+  };
+  const scripts = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).scripts ?? {};
+  if (!existsSync(join(dir, 'node_modules'))) {
+    console.log(`• ${name}: installing dependencies (first run only)`);
+    run('npm ci --no-fund --no-audit');
+  }
+  if (check) {
+    for (const script of ['lint', 'test']) {
+      if (scripts[script]) {
+        console.log(`• ${name}: npm run ${script}`);
+        run(`npm run ${script}`);
+      }
+    }
+  }
+  console.log(`• ${name}: building`);
+  run('npm run build');
+}
+
 rmSync(out, { recursive: true, force: true });
-cpSync(join(root, 'site'), out, { recursive: true });
+buildPackage('site', join(root, 'site'));
+cpSync(join(root, 'site', 'dist'), out, { recursive: true });
 
 const games = readdirSync(join(root, 'games')).filter((name) =>
   statSync(join(root, 'games', name)).isDirectory(),
@@ -31,29 +60,7 @@ for (const game of games) {
   const dir = join(root, 'games', game);
   const target = join(out, game);
   if (existsSync(join(dir, 'package.json'))) {
-    const run = (cmd) => {
-      try {
-        execSync(cmd, { cwd: dir, stdio: 'inherit' });
-      } catch {
-        console.error(`\n✗ ${game}: \`${cmd}\` failed (see the output above). Fix it in games/${game}/ and run again.`);
-        process.exit(1);
-      }
-    };
-    const scripts = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).scripts ?? {};
-    if (!existsSync(join(dir, 'node_modules'))) {
-      console.log(`• ${game}: installing dependencies (first run only)`);
-      run('npm ci --no-fund --no-audit');
-    }
-    if (check) {
-      for (const script of ['lint', 'test']) {
-        if (scripts[script]) {
-          console.log(`• ${game}: npm run ${script}`);
-          run(`npm run ${script}`);
-        }
-      }
-    }
-    console.log(`• ${game}: building`);
-    run('npm run build');
+    buildPackage(game, dir);
     cpSync(join(dir, 'dist'), target, { recursive: true });
   } else if (existsSync(join(dir, 'prebuilt'))) {
     console.log(`• ${game}: copying prebuilt files`);

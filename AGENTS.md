@@ -5,7 +5,12 @@ repo. Favor small, understandable changes and explain what you did in plain lang
 
 ## Repo map
 
-- `site/`: the home page (the cartridge shelf). Plain HTML/CSS/JS, no build step.
+- `site/`: the home page, a console you plug the games into. Plain JavaScript bundled with esbuild.
+  - `src/games.js`: the list of cartridges. **Start here to add or change one.**
+  - `src/room.js`: the 3D living room (Three.js), used on computers. `src/pocket.js`: the handheld,
+    used on phones and tablets. Add `?console=tv` or `?console=pocket` to the address to force one.
+  - `src/player.js`: runs a game in the screen. `src/crt.js`: static, boot logo. `src/sound.js`: noises.
+  - `public/`: HTML, CSS, fonts and label art, copied as-is.
 - `games/<name>/`: one folder per game, served at `/<name>/` on the site.
   - `hot-diggity-dog/`: TypeScript, PixiJS 8, Vite. Has unit tests (Vitest), ESLint and Prettier.
     Read `SPEC.md` (design) and `PLAN.md` (architecture and decisions) before larger changes.
