@@ -295,6 +295,11 @@ persisted at 15 s; interrupted onboarding correctly returned next round.
 Playwright: lifecycle smoke passed; **25-bot arena held ≥55 FPS for all twelve 5-second samples
 over 60 seconds**, zero browser errors. **154 unit/integration tests pass across nine files.**
 
+**Later change, D18 — the body is a ribbon, not sprites (replaces C3 and D15).** Overlapping
+sprites each brought an outline and a highlight, so a dog read as a caterpillar and its shading
+swung round with the head. One ribbon per dog follows the spine, keeps toppings continuous, and
+costs one draw per dog instead of one sprite per segment.
+
 **External ship blockers:** no authored SFX/music files exist (AudioBus/cue routing/settings are
 complete but deliberately silent), and ART-N4 boundary-ring art has not been delivered; the
 current danger-glowing radial fence remains the verified fallback.

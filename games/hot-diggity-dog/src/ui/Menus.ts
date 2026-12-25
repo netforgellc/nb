@@ -45,6 +45,7 @@ export class Menus {
   private readonly summaryScore: HTMLElement;
   private readonly summaryStats: HTMLElement;
   private readonly previewBody: HTMLElement;
+  private readonly previewHead: HTMLImageElement;
   private readonly cosmeticsGrid: HTMLElement;
   private readonly settingsStore: SettingsStore;
 
@@ -72,6 +73,7 @@ export class Menus {
     this.summaryScore = this.require('[data-menu="summary-score"]');
     this.summaryStats = this.require('[data-menu="summary-stats"]');
     this.previewBody = this.require('[data-menu="preview-body"]');
+    this.previewHead = this.require<HTMLImageElement>('[data-menu="preview-head"]');
     this.cosmeticsGrid = this.require('[data-menu="skins"]');
 
     this.buildSkins();
@@ -185,14 +187,12 @@ export class Menus {
       button.dataset.action = 'skin';
       button.dataset.skin = skin.id;
       button.innerHTML =
-        '<span class="skin-swatch"><span class="skin-swatch-pattern"></span></span><strong></strong><span>Use skin</span>';
+        '<span class="skin-swatch"><img alt="" /></span><strong></strong><span>Use skin</span>';
       const swatch = button.querySelector<HTMLElement>('.skin-swatch');
-      const pattern = button.querySelector<HTMLElement>('.skin-swatch-pattern');
+      const portrait = button.querySelector('img');
       const name = button.querySelector('strong');
-      if (swatch !== null) swatch.style.backgroundColor = skin.bodyTint;
-      if (pattern !== null && skin.patternKey !== null) {
-        pattern.style.backgroundImage = `url('${assetUrl(`textures/${skin.patternKey}@2x.png`)}')`;
-      }
+      if (swatch !== null) swatch.style.backgroundImage = textureCss(skin.stripKey);
+      if (portrait !== null) portrait.src = assetUrl(`textures/${skin.portraitKey}@2x.png`);
       if (name !== null) name.textContent = skin.name;
       fragment.appendChild(button);
     }
@@ -218,13 +218,8 @@ export class Menus {
     }
 
     const skin = SKINS[settings.skinId];
-    this.previewBody.style.backgroundColor = skin.bodyTint;
-    this.previewBody.style.setProperty(
-      '--preview-pattern',
-      skin.patternKey === null
-        ? 'none'
-        : `url('${assetUrl(`textures/${skin.patternKey}@2x.png`)}')`,
-    );
+    this.previewBody.style.backgroundImage = textureCss(skin.stripKey);
+    this.previewHead.src = assetUrl(`textures/${skin.portraitKey}@2x.png`);
   }
 
   private selectMode(mode: ModeId): void {
@@ -278,6 +273,10 @@ export class Menus {
   }
 }
 
+function textureCss(key: string): string {
+  return `url('${assetUrl(`textures/${key}@2x.png`)}')`;
+}
+
 const TEMPLATE = `
 <section class="menu-screen menu-main" data-screen="main" aria-labelledby="game-title">
   <h1 id="game-title" class="sr-only">Hot Diggity Dog</h1>
@@ -305,10 +304,7 @@ const TEMPLATE = `
   <div class="dog-preview" aria-hidden="true">
     <div class="dog-preview-track"></div>
     <div class="dog-preview-body" data-menu="preview-body"></div>
-    <div class="dog-preview-head">
-      <img class="dog-preview-face" src="${assetUrl('textures/meta_app_icon@1x.png')}" alt="" />
-      <img class="dog-preview-eyes" src="${assetUrl('textures/dog_eyes_neutral@2x.png')}" alt="" />
-    </div>
+    <img class="dog-preview-head" data-menu="preview-head" alt="" />
     <span class="dog-preview-shadow"></span>
   </div>
 </section>

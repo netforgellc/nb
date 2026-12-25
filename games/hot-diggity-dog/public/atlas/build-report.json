@@ -2,14 +2,14 @@
   "fontsResolved": true,
   "report": {
     "game@1x": {
-      "frames": 65,
+      "frames": 92,
       "width": 1024,
-      "height": 512
+      "height": 1024
     },
     "game@2x": {
-      "frames": 65,
+      "frames": 92,
       "width": 2048,
-      "height": 1024
+      "height": 2048
     },
     "chip_bacon@1x": {
       "width": 24,
@@ -99,44 +99,60 @@
       "width": 48,
       "height": 48
     },
-    "dog_eyes_neutral@1x": {
-      "width": 32,
-      "height": 32
-    },
-    "dog_eyes_neutral@2x": {
-      "width": 64,
+    "dog_strip_chicago@1x": {
+      "width": 256,
       "height": 64
     },
-    "dog_pattern_chicago@1x": {
-      "width": 64,
-      "height": 64
-    },
-    "dog_pattern_chicago@2x": {
-      "width": 128,
+    "dog_strip_chicago@2x": {
+      "width": 512,
       "height": 128
     },
-    "dog_pattern_corn@1x": {
-      "width": 64,
+    "dog_strip_chili@1x": {
+      "width": 256,
       "height": 64
     },
-    "dog_pattern_corn@2x": {
-      "width": 128,
+    "dog_strip_chili@2x": {
+      "width": 512,
       "height": 128
     },
-    "dog_pattern_dalmatian@1x": {
-      "width": 64,
+    "dog_strip_classic@1x": {
+      "width": 256,
       "height": 64
     },
-    "dog_pattern_dalmatian@2x": {
-      "width": 128,
+    "dog_strip_classic@2x": {
+      "width": 512,
       "height": 128
     },
-    "dog_pattern_neon@1x": {
-      "width": 64,
+    "dog_strip_corn@1x": {
+      "width": 256,
       "height": 64
     },
-    "dog_pattern_neon@2x": {
-      "width": 128,
+    "dog_strip_corn@2x": {
+      "width": 512,
+      "height": 128
+    },
+    "dog_strip_dalmatian@1x": {
+      "width": 256,
+      "height": 64
+    },
+    "dog_strip_dalmatian@2x": {
+      "width": 512,
+      "height": 128
+    },
+    "dog_strip_golden@1x": {
+      "width": 256,
+      "height": 64
+    },
+    "dog_strip_golden@2x": {
+      "width": 512,
+      "height": 128
+    },
+    "dog_strip_neon@1x": {
+      "width": 256,
+      "height": 64
+    },
+    "dog_strip_neon@2x": {
+      "width": 512,
       "height": 128
     },
     "env_grass_tile@1x": {
@@ -274,6 +290,62 @@
     "ui_status_chip@2x": {
       "width": 128,
       "height": 128
+    },
+    "dog_portrait_classic@1x": {
+      "width": 160,
+      "height": 160
+    },
+    "dog_portrait_classic@2x": {
+      "width": 320,
+      "height": 320
+    },
+    "dog_portrait_chili@1x": {
+      "width": 160,
+      "height": 160
+    },
+    "dog_portrait_chili@2x": {
+      "width": 320,
+      "height": 320
+    },
+    "dog_portrait_chicago@1x": {
+      "width": 160,
+      "height": 160
+    },
+    "dog_portrait_chicago@2x": {
+      "width": 320,
+      "height": 320
+    },
+    "dog_portrait_corn@1x": {
+      "width": 160,
+      "height": 160
+    },
+    "dog_portrait_corn@2x": {
+      "width": 320,
+      "height": 320
+    },
+    "dog_portrait_dalmatian@1x": {
+      "width": 160,
+      "height": 160
+    },
+    "dog_portrait_dalmatian@2x": {
+      "width": 320,
+      "height": 320
+    },
+    "dog_portrait_neon@1x": {
+      "width": 160,
+      "height": 160
+    },
+    "dog_portrait_neon@2x": {
+      "width": 320,
+      "height": 320
+    },
+    "dog_portrait_golden@1x": {
+      "width": 160,
+      "height": 160
+    },
+    "dog_portrait_golden@2x": {
+      "width": 320,
+      "height": 320
     }
   }
 }

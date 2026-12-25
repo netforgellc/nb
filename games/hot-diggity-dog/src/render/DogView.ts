@@ -3,7 +3,20 @@ import type { Dog } from '../entities/Dog';
 import { ART_METRICS } from '../generated/art-metrics';
 import { lerpAngle } from './Camera';
 import { isSkinId } from '../config/skins';
-import { angleDelta, lerp } from '../core/math';
+import type { SkinId } from '../config/skins';
+import { angleDelta, clamp, lerp } from '../core/math';
+import { BodyMesh } from './BodyMesh';
+import type { Gulp } from './bodyRibbon';
+import {
+  EAR_ANCHOR,
+  EAR_JOINT,
+  EAR_SCALE,
+  EAR_SPLAY,
+  EYE_OFFSET_Y,
+  EYE_SPAN_RATIO,
+  HEAD_ART_SIZE,
+  HEAD_PIVOT,
+} from './headRig';
 import {
   EXPRESSION_FRAMES,
   TROT_PHASES,
@@ -17,46 +30,28 @@ import type { Expression } from './rigAnimation';
 import { TAIL_BASE_ANCHOR, computeTailPose, createTailWagState, stepTailWag } from './tailRig';
 import type { TailWagState } from './tailRig';
 
-/**
- * Rig geometry in head-art pixels, from the 128×128 `dog_head_base` master.
- *
- * The pivot is the skull centre (64, 57), not the art-box centre and not the snout: the
- * collision head is a circle at the dog's position, so the drawn skull has to sit on it or the
- * dog appears to eat with its forehead. Everything else is an offset from that pivot, scaled by
- * one art-to-world factor, so proportions stay as drawn.
- */
-const HEAD_PIVOT_X = 64;
-const HEAD_PIVOT_Y = 57;
-const HEAD_ART_SIZE = 128;
-/** Ears just outside the skull edges (skull spans art x 30–98). */
-const EAR_ART_X = 40;
-const EAR_ART_Y = -22;
-/** Eyes above the muzzle, which starts at art y 58. */
-const EYE_ART_Y = -8;
-/** Tongue past the snout tip at art y 93. */
-const TONGUE_ART_Y = 44;
-
-/**
- * Eyes and tongue are standalone icons, not drawn to head scale, so their size is set as a
- * fraction of the head rather than inherited — otherwise they render at icon proportions.
- */
-const EYE_SPAN_RATIO = 0.5;
-const TONGUE_SPAN_RATIO = 0.34;
+/** Tongue root, under the nose, in head-art pixels from the pivot. */
+const TONGUE_ART_Y = 40;
+/** The tongue is an icon, so it is sized as a fraction of head width like the eyes. */
+const TONGUE_SPAN_RATIO = 0.26;
+/** Extra ear angle while boosting: they stream out behind. */
+const EAR_BOOST_SPLAY = 0.7;
 
 /** Head art faces +Y; world heading 0 is +X. */
 const HEAD_FACING_OFFSET = -Math.PI / 2;
 
-/**
- * Legs ride the front of the body: a dachshund's frame, with the sausage trailing behind.
- * Values are segment indices for the front and rear pairs.
- */
-const FRONT_LEG_SEGMENT = 1;
-const REAR_LEG_SEGMENT = 4;
-/** Paw centres sit on the body edge, so they read as legs attached at the sides. */
-const LEG_SPREAD = 0.5;
-const PAW_SWING = 0.5;
-const PAW_LIFT = 0.34;
-const PAW_SIZE_RATIO = 0.62;
+/** Front legs sit just behind the head, rear legs at the far end: a proper dachshund. */
+const FRONT_LEG_POINT = 2;
+const REAR_LEG_FROM_END = 1;
+/** Paw centres sit just past the body edge, so half of each pokes out from under it. */
+const LEG_SPREAD = 0.52;
+const PAW_SWING = 0.36;
+const PAW_LIFT = 0.2;
+const PAW_SIZE_RATIO = 0.56;
+
+/** How fast a swallowed snack travels down the body, in world units per second. */
+const GULP_SPEED = 900;
+const MAX_GULPS = 6;
 
 /** Further than any dog travels in one step. */
 const MAX_BLEND_DISTANCE = 100;
@@ -105,10 +100,9 @@ export interface DogViewContext {
 export class DogView {
   readonly container = new Container();
 
-  private readonly bodyLayer = new Container();
+  private readonly mesh = new BodyMesh('classic');
   private readonly legLayer = new Container();
   private readonly headGroup = new Container();
-  private readonly body: Sprite[] = [];
   private readonly paws: Sprite[] = [];
   private readonly head: Sprite;
   private readonly earLeft: Sprite;
@@ -116,13 +110,20 @@ export class DogView {
   private readonly eyes: Sprite;
   private readonly tongue: Sprite;
   private readonly tail: Sprite;
+  /** Rounded back end, tucked under the last bit of ribbon. */
+  private readonly rump: Sprite;
   /** Glow behind the head while a Star is active. */
   private readonly halo: Sprite;
 
   private travelled = 0;
   private lastX: number | undefined;
   private lastY: number | undefined;
-  private bodyFrame = 'dog_body_segment_classic';
+  private skin: SkinId | undefined;
+  /** Interpolated spine for this frame: head first, then every segment, xy interleaved. */
+  private spine = new Float32Array(0);
+  private spineCount = 0;
+  private readonly gulps: Gulp[] = [];
+  private boostEase = 0;
   private lastHeading = 0;
   private angularVelocity = 0;
   private sinceBite = Number.POSITIVE_INFINITY;
@@ -134,23 +135,24 @@ export class DogView {
   private readonly tailWagState: TailWagState = createTailWagState();
 
   constructor() {
-    this.tail = new Sprite(Texture.from('dog_tail'));
+    this.tail = new Sprite();
     this.tail.anchor.set(TAIL_BASE_ANCHOR.x, TAIL_BASE_ANCHOR.y);
+    this.rump = new Sprite();
+    this.rump.anchor.set(0.5);
 
     for (let index = 0; index < 4; index += 1) {
-      const paw = new Sprite(Texture.from('dog_paw'));
-      paw.anchor.set(0.5, 0.35);
+      const paw = new Sprite();
+      paw.anchor.set(0.5);
       this.paws.push(paw);
       this.legLayer.addChild(paw);
     }
 
-    this.head = new Sprite(Texture.from('dog_head_base'));
-    this.head.anchor.set(HEAD_PIVOT_X / HEAD_ART_SIZE, HEAD_PIVOT_Y / HEAD_ART_SIZE);
-
-    this.earLeft = new Sprite(Texture.from('dog_ear_left'));
-    this.earLeft.anchor.set(0.5, 0.2);
-    this.earRight = new Sprite(Texture.from('dog_ear_right'));
-    this.earRight.anchor.set(0.5, 0.2);
+    this.head = new Sprite();
+    this.head.anchor.set(HEAD_PIVOT.x / HEAD_ART_SIZE, HEAD_PIVOT.y / HEAD_ART_SIZE);
+    this.earLeft = new Sprite();
+    this.earLeft.anchor.set(EAR_ANCHOR.x, EAR_ANCHOR.y);
+    this.earRight = new Sprite();
+    this.earRight.anchor.set(EAR_ANCHOR.x, EAR_ANCHOR.y);
 
     this.eyes = new Sprite(Texture.from('dog_eyes_neutral'));
     this.eyes.anchor.set(0.5);
@@ -159,22 +161,41 @@ export class DogView {
     this.tongue.anchor.set(0.5, 0);
     this.tongue.visible = false;
 
-    // Ears behind the skull; tongue under the skull so it reads as lolling out; eyes on top.
-    this.headGroup.addChild(this.earLeft, this.earRight, this.tongue, this.head, this.eyes);
-    // Legs and tail above the body: top-down, both have to clear the sausage to read at all.
     this.halo = new Sprite(Texture.from('env_golden_ping'));
     this.halo.anchor.set(0.5);
     this.halo.visible = false;
-    this.container.addChild(this.halo, this.bodyLayer, this.tail, this.legLayer, this.headGroup);
+
+    // Tongue under the skull so it lolls out; ears on top, as seen from above.
+    this.headGroup.addChild(this.tongue, this.head, this.earLeft, this.earRight, this.eyes);
+    this.container.addChild(
+      this.mesh.shadow,
+      this.halo,
+      this.legLayer,
+      this.tail,
+      this.rump,
+      this.mesh.body,
+      this.headGroup,
+    );
+  }
+
+  /** Where the head was last drawn, between simulation steps. */
+  get headX(): number {
+    return this.headGroup.x;
+  }
+
+  get headY(): number {
+    return this.headGroup.y;
   }
 
   destroy(): void {
     this.container.destroy({ children: true });
+    this.mesh.destroy();
   }
 
-  /** Called when the dog bites — drives the happy face, tail burst, and tongue. */
+  /** Called when the dog bites — drives the happy face, tail burst, tongue, and gulp. */
   onBite(): void {
     this.sinceBite = 0;
+    if (this.gulps.length < MAX_GULPS) this.gulps.push({ distance: 0 });
   }
 
   /** Called on tier-up — drives the squash pop. */
@@ -186,7 +207,6 @@ export class DogView {
     // A respawn moves the dog across the arena in one step; blending would smear it.
     const from =
       previous !== undefined &&
-      previous.segmentCount === dog.segmentCount &&
       Math.hypot(previous.x - dog.x, previous.y - dog.y) < MAX_BLEND_DISTANCE
         ? previous
         : undefined;
@@ -194,17 +214,15 @@ export class DogView {
     const headY = from ? lerp(from.y, dog.y, alpha) : dog.y;
     const heading = from ? lerpAngle(from.heading, dog.heading, alpha) : dog.heading;
 
-    this.advanceTimers(headX, headY, heading, ctx);
+    this.advanceTimers(headX, headY, heading, dog.boosting, ctx);
+    this.layOutSpine(dog, from, alpha, headX, headY);
+    this.applySkin(isSkinId(dog.skinId) ? dog.skinId : 'classic');
 
     const girth = dog.bodyRadius * 2;
     const stretch = bodyStretch(dog.boosting, this.tierPop);
-    const bodyScale = girth / contentWidth('dog_body_segment', 62);
-    this.applySkin(dog.skinId);
-
-    this.drawBody(dog, from, alpha, headX, headY, heading, bodyScale, stretch);
+    this.drawBody(dog, stretch.across);
     this.drawLegs(dog, girth);
-    this.drawHead(dog, headX, headY, heading, ctx);
-    // Tail uses the just-updated final two body segments to derive the local spine direction.
+    this.drawHead(dog, headX, headY, heading, stretch, ctx);
     this.drawTail(dog, girth, heading, ctx);
     this.drawProtection(dog, headX, headY, ctx);
   }
@@ -223,7 +241,13 @@ export class DogView {
     this.halo.height = size;
   }
 
-  private advanceTimers(x: number, y: number, heading: number, ctx: DogViewContext): void {
+  private advanceTimers(
+    x: number,
+    y: number,
+    heading: number,
+    boosting: boolean,
+    ctx: DogViewContext,
+  ): void {
     if (this.lastX !== undefined && this.lastY !== undefined) {
       this.travelled += Math.hypot(x - this.lastX, y - this.lastY);
       const turn = angleDelta(this.lastHeading, heading);
@@ -237,6 +261,8 @@ export class DogView {
 
     this.sinceBite += ctx.dt;
     this.tierPop = Math.max(0, this.tierPop - ctx.dt / 0.4);
+    this.boostEase += ((boosting ? 1 : 0) - this.boostEase) * Math.min(1, ctx.dt * 10);
+    for (const gulp of this.gulps) gulp.distance += GULP_SPEED * ctx.dt;
 
     if (ctx.time >= this.nextBlink) {
       this.blinkUntil = ctx.time + BLINK_DURATION;
@@ -244,34 +270,65 @@ export class DogView {
     }
   }
 
-  private drawBody(
+  /**
+   * Blend the body between simulation steps.
+   *
+   * Length is fractional but segments are whole, so the last point slides along the final gap;
+   * the tail then grows and shrinks smoothly instead of popping a segment at a time.
+   */
+  private layOutSpine(
     dog: Dog,
     from: DogSnapshot | undefined,
     alpha: number,
     headX: number,
     headY: number,
-    heading: number,
-    bodyScale: number,
-    stretch: { along: number; across: number },
   ): void {
-    const alongX = Math.cos(heading);
-    const alongY = Math.sin(heading);
+    const count = dog.segmentCount;
+    if (this.spine.length < (count + 1) * 2) this.spine = new Float32Array((count + 1) * 4);
+    const { spine } = this;
+    spine[0] = headX;
+    spine[1] = headY;
 
-    for (let index = dog.segmentCount - 1; index >= 0; index -= 1) {
-      const sprite = this.bodySpriteAt(index);
-      const currentX = dog.segments[index * 2] ?? headX;
-      const currentY = dog.segments[index * 2 + 1] ?? headY;
-      sprite.visible = true;
-      sprite.x = from ? lerp(from.segments[index * 2] ?? currentX, currentX, alpha) : currentX;
-      sprite.y = from ? lerp(from.segments[index * 2 + 1] ?? currentY, currentY, alpha) : currentY;
-      // Orient each segment along travel so the stretch axis follows the body, not the screen.
-      sprite.rotation = Math.atan2(alongY, alongX);
-      sprite.scale.set(bodyScale * stretch.along, bodyScale * stretch.across);
+    for (let index = 0; index < count; index += 1) {
+      const blend = from !== undefined && index < from.segmentCount;
+      for (const axis of [0, 1]) {
+        const now = dog.segments[index * 2 + axis] ?? 0;
+        const before = blend ? (from.segments[index * 2 + axis] ?? now) : now;
+        spine[(index + 1) * 2 + axis] = lerp(before, now, alpha);
+      }
     }
-    for (let index = dog.segmentCount; index < this.body.length; index += 1) {
-      const sprite = this.body[index];
-      if (sprite !== undefined) sprite.visible = false;
+
+    const reach = clamp(dog.length - (count - 1), 0, 1);
+    for (const axis of [0, 1]) {
+      const before = spine[Math.max(0, count - 1) * 2 + axis] ?? 0;
+      spine[count * 2 + axis] = lerp(before, spine[count * 2 + axis] ?? before, reach);
     }
+    this.spineCount = count + 1;
+
+    const length = count * Math.hypot((spine[2] ?? 0) - headX, (spine[3] ?? 0) - headY);
+    while ((this.gulps[0]?.distance ?? 0) > length) this.gulps.shift();
+  }
+
+  private spineX(point: number): number {
+    return this.spine[clamp(point, 0, this.spineCount - 1) * 2] ?? 0;
+  }
+
+  private spineY(point: number): number {
+    return this.spine[clamp(point, 0, this.spineCount - 1) * 2 + 1] ?? 0;
+  }
+
+  private drawBody(dog: Dog, widen: number): void {
+    const radius = dog.bodyRadius * widen;
+    this.mesh.update(this.spine, this.spineCount, radius, this.gulps);
+
+    const last = this.spineCount - 1;
+    this.rump.position.set(this.spineX(last), this.spineY(last));
+    this.rump.rotation = Math.atan2(
+      this.spineY(last - 2) - this.spineY(last),
+      this.spineX(last - 2) - this.spineX(last),
+    );
+    this.rump.width = radius * 2;
+    this.rump.height = radius * 2;
   }
 
   private drawLegs(dog: Dog, girth: number): void {
@@ -281,18 +338,12 @@ export class DogView {
       const paw = this.paws[index];
       if (paw === undefined) continue;
 
-      const front = index < 2;
-      const segment = Math.min(dog.segmentCount - 1, front ? FRONT_LEG_SEGMENT : REAR_LEG_SEGMENT);
-      const anchor = this.body[Math.max(0, segment)];
-      const ahead = this.body[Math.max(0, segment - 1)];
-      if (anchor === undefined) {
-        paw.visible = false;
-        continue;
-      }
+      const rear = Math.max(FRONT_LEG_POINT + 2, this.spineCount - 1 - REAR_LEG_FROM_END);
+      const hip = Math.min(index < 2 ? FRONT_LEG_POINT : rear, this.spineCount - 1);
 
       // Body direction at the hip, so paws splay sideways from the spine.
-      const dirX = ahead === undefined ? 1 : anchor.x - ahead.x;
-      const dirY = ahead === undefined ? 0 : anchor.y - ahead.y;
+      const dirX = this.spineX(hip) - this.spineX(hip - 1);
+      const dirY = this.spineY(hip) - this.spineY(hip - 1);
       const length = Math.hypot(dirX, dirY) || 1;
       const forwardX = -dirX / length;
       const forwardY = -dirY / length;
@@ -304,8 +355,8 @@ export class DogView {
       const side = sideSign * girth * LEG_SPREAD - pose.lift * girth * PAW_LIFT * sideSign;
 
       paw.visible = dog.alive;
-      paw.x = anchor.x + forwardX * swing - forwardY * side;
-      paw.y = anchor.y + forwardY * swing + forwardX * side;
+      paw.x = this.spineX(hip) + forwardX * swing - forwardY * side;
+      paw.y = this.spineY(hip) + forwardY * swing + forwardX * side;
       paw.rotation = Math.atan2(forwardY, forwardX) + Math.PI / 2;
       paw.scale.set(pawScale, pawScale * pose.squash);
     }
@@ -316,20 +367,24 @@ export class DogView {
     headX: number,
     headY: number,
     heading: number,
+    stretch: { along: number; across: number },
     ctx: DogViewContext,
   ): void {
     const rigScale = (dog.headRadius * 2) / contentWidth('dog_head_base', 84);
     this.headGroup.position.set(headX, headY);
     this.headGroup.rotation = heading + HEAD_FACING_OFFSET;
 
+    this.headGroup.scale.set(stretch.across, stretch.along);
     this.head.scale.set(rigScale);
+
     const flap = earFlap(this.angularVelocity);
-    this.earLeft.scale.set(rigScale);
-    this.earLeft.position.set(-EAR_ART_X * rigScale, EAR_ART_Y * rigScale);
-    this.earLeft.rotation = flap;
-    this.earRight.scale.set(rigScale);
-    this.earRight.position.set(EAR_ART_X * rigScale, EAR_ART_Y * rigScale);
-    this.earRight.rotation = flap;
+    const splay = EAR_SPLAY + this.boostEase * EAR_BOOST_SPLAY;
+    this.earLeft.scale.set(rigScale * EAR_SCALE);
+    this.earLeft.position.set(-EAR_JOINT.x * rigScale, EAR_JOINT.y * rigScale);
+    this.earLeft.rotation = splay + flap;
+    this.earRight.scale.set(rigScale * EAR_SCALE);
+    this.earRight.position.set(EAR_JOINT.x * rigScale, EAR_JOINT.y * rigScale);
+    this.earRight.rotation = -splay + flap;
 
     const expression = resolveExpression({
       alive: dog.alive,
@@ -346,7 +401,7 @@ export class DogView {
     const headSpan = dog.headRadius * 2;
     const eyeFrame = EXPRESSION_FRAMES[expression];
     this.eyes.scale.set((headSpan * EYE_SPAN_RATIO) / contentWidth(eyeFrame, 26));
-    this.eyes.position.set(0, EYE_ART_Y * rigScale);
+    this.eyes.position.set(0, EYE_OFFSET_Y * rigScale);
 
     // Tongue lolls while boosting or just after a bite.
     this.tongue.visible = dog.alive && (dog.boosting || this.sinceBite < 0.5);
@@ -355,19 +410,16 @@ export class DogView {
   }
 
   private drawTail(dog: Dog, girth: number, heading: number, ctx: DogViewContext): void {
-    const tailIndex = Math.max(0, dog.segmentCount - 1);
-    const rear = this.body[tailIndex];
-    const towardHead = this.body[Math.max(0, tailIndex - 1)];
-    if (rear === undefined) return;
-
+    const last = this.spineCount - 1;
     const wagAngle = dog.alive
       ? stepTailWag(this.tailWagState, ctx.dt, this.sinceBite, this.angularVelocity / 6)
       : 0;
     const pose = computeTailPose(
-      rear.x,
-      rear.y,
-      towardHead?.x ?? rear.x,
-      towardHead?.y ?? rear.y,
+      this.spineX(last),
+      this.spineY(last),
+      // Two points back: the final gap can be almost nothing on a dog that is mid-growth.
+      this.spineX(last - 2),
+      this.spineY(last - 2),
       heading,
       girth,
       wagAngle,
@@ -379,32 +431,15 @@ export class DogView {
     this.tail.scale.set(pose.scale);
   }
 
-  private applySkin(skinId: string): void {
-    const next = `dog_body_segment_${isSkinId(skinId) ? skinId : 'classic'}`;
-    if (next === this.bodyFrame) return;
-    this.bodyFrame = next;
-    const texture = Texture.from(next);
-    for (const sprite of this.body) sprite.texture = texture;
-  }
-
-  private bodySpriteAt(index: number): Sprite {
-    const existing = this.body[index];
-    if (existing !== undefined) return existing;
-
-    for (let fill = this.body.length; fill <= index; fill += 1) {
-      const sprite = new Sprite(Texture.from(this.bodyFrame));
-      sprite.anchor.set(0.5);
-      sprite.visible = false;
-      this.body.push(sprite);
-    }
-    // Rebuild back-to-front so the tail draws first and the neck ends up nearest the head.
-    this.bodyLayer.removeChildren();
-    for (let order = this.body.length - 1; order >= 0; order -= 1) {
-      const sprite = this.body[order];
-      if (sprite !== undefined) this.bodyLayer.addChild(sprite);
-    }
-    const created = this.body[index];
-    if (created === undefined) throw new Error(`Body sprite ${index} missing after fill`);
-    return created;
+  private applySkin(skin: SkinId): void {
+    if (skin === this.skin) return;
+    this.skin = skin;
+    this.mesh.setSkin(skin);
+    this.head.texture = Texture.from(`dog_head_base_${skin}`);
+    this.earLeft.texture = Texture.from(`dog_ear_left_${skin}`);
+    this.earRight.texture = Texture.from(`dog_ear_right_${skin}`);
+    this.tail.texture = Texture.from(`dog_tail_${skin}`);
+    this.rump.texture = Texture.from(`dog_rump_${skin}`);
+    for (const paw of this.paws) paw.texture = Texture.from(`dog_paw_${skin}`);
   }
 }

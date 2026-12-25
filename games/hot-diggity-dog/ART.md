@@ -130,6 +130,9 @@ distortion and no visible seam in the middle bands.
 
 ### ART-F3 — Make skin overlays seamlessly tileable
 
+> **Superseded.** Each skin now has one `art/src/dog/strip-<skin>.svg` (256×64, repeating
+> left to right, ink outline in the top and bottom 4 px) that covers colour and pattern.
+
 `LANE: vector` · Fixes PLAN.md **C8** · Blocks P5 cosmetics
 
 `skins.json` references `skin-chicago.svg`, `skin-dalmatian.svg`, `skin-neon.svg`, and
@@ -330,18 +333,18 @@ render falls back silently.
 Do not generate or author these. They are derived at build time or produced procedurally,
 and adding files would create a second source of truth.
 
-| Item                                     | Why                            | Where it comes from                                                              |
-| ---------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------- |
-| Power-up HUD chips (`chip_*`)            | PLAN.md **C2**                 | Build script rasterizes the 11 power-up SVGs at 24 px into the `ui` atlas        |
-| Four paw sprites                         | PLAN.md **C5**                 | One `dog_paw` frame, mirrored via `scale.x = -1` with per-leg offsets            |
-| Ear flap poses                           | §13.1 allows skeletal rotation | `DogView` rotates `dog_ear_left` / `dog_ear_right` from heading angular velocity |
-| Trot, wag, squash, stretch, blink frames | §13.1 prefers procedural       | Driven by distance travelled and sim state in `DogView`                          |
-| Death pose                               | Composed, not drawn            | `dog_eyes_dead` + `dog_tongue` + limp body tween                                 |
-| Idle bob, pickup jitter, glow pulse      | Runtime motion, not baked art  | `PickupView` animates position and tint                                          |
-| Speed lines, dust, confetti motion       | Emitter behaviour              | `ParticleFx` using `env_boost_particle` and `env_death_confetti`                 |
-| Minimap dots and player marker           | Live data                      | Drawn by `Minimap` from world state over `ui_minimap_bezel`                      |
-| All UI text and numbers                  | Live, localizable DOM          | `Hud` and `Menus` over the ART-F2 plates                                         |
-| Skin colour variants                     | Tint, not texture              | `skins.json` tints applied to shared frames                                      |
+| Item                                                        | Why                            | Where it comes from                                                                    |
+| ----------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------- |
+| Power-up HUD chips (`chip_*`)                               | PLAN.md **C2**                 | Build script rasterizes the 11 power-up SVGs at 24 px into the `ui` atlas              |
+| Four paw sprites                                            | PLAN.md **C5**                 | One `dog_paw` frame, mirrored via `scale.x = -1` with per-leg offsets                  |
+| Ear flap poses                                              | §13.1 allows skeletal rotation | `DogView` rotates `dog_ear_left` / `dog_ear_right` from heading angular velocity       |
+| Trot, wag, squash, stretch, blink frames                    | §13.1 prefers procedural       | Driven by distance travelled and sim state in `DogView`                                |
+| Death pose                                                  | Composed, not drawn            | `dog_eyes_dead` + `dog_tongue` + limp body tween                                       |
+| Idle bob, pickup jitter, glow pulse                         | Runtime motion, not baked art  | `PickupView` animates position and tint                                                |
+| Speed lines, dust, confetti motion                          | Emitter behaviour              | `ParticleFx` using `env_boost_particle` and `env_death_confetti`                       |
+| Minimap dots and player marker                              | Live data                      | Drawn by `Minimap` from world state over `ui_minimap_bezel`                            |
+| All UI text and numbers                                     | Live, localizable DOM          | `Hud` and `Menus` over the ART-F2 plates                                               |
+| Skin colour variants of the head, ears, paws, tail and rump | One master, many skins         | `build-atlas` swaps the master's fur and sausage colours for the tints in `skins.json` |
 
 ---
 

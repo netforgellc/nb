@@ -19,11 +19,25 @@ import { Resvg } from '@resvg/resvg-js';
 import { MaxRectsPacker, type IRectangle } from 'maxrects-packer';
 import sharp from 'sharp';
 import { toAtlasKey } from './atlas-keys';
+import {
+  EAR_ANCHOR,
+  EAR_JOINT,
+  EAR_SCALE,
+  EAR_SPLAY,
+  EYE_OFFSET_Y,
+  EYE_SPAN_RATIO,
+  HEAD_ART_SIZE,
+  HEAD_PIVOT,
+} from '../src/render/headRig';
 
 const ART_DIR = fileURLToPath(new URL('../art/', import.meta.url));
 const MANIFEST_PATH = path.join(ART_DIR, 'asset-manifest.json');
 const SKINS_PATH = path.join(ART_DIR, 'skins.json');
-const BODY_SOURCE_PATH = path.join(ART_DIR, 'src', 'dog', 'body-segment.svg');
+const DOG_DIR = path.join(ART_DIR, 'src', 'dog');
+
+/** Dog parts redrawn once per skin. The body itself is a hand-drawn `strip-<skin>.svg`. */
+const SKIN_PARTS = ['head-base', 'ear-left', 'ear-right', 'paw', 'tail', 'rump'];
+const PORTRAIT_SIZE = 160;
 
 interface GroupConfig {
   dir: string;
@@ -186,45 +200,81 @@ async function renderAsset(
 
 interface SkinSource {
   bodyTint: string;
-  overlay?: string;
+  headTint: string;
 }
 
-/** Derived body textures keep one draw per segment while applying skin tint and pattern. */
-async function renderSkinBodies(scale: number, fontDirs: string[]): Promise<RenderedAsset[]> {
+async function readSkins(): Promise<[string, SkinSource][]> {
   // Checked-in first-party JSON: its shape is maintained beside this build script.
   const skins = JSON.parse(await readFile(SKINS_PATH, 'utf8')) as Record<string, SkinSource>;
-  const source = await readFile(BODY_SOURCE_PATH, 'utf8');
+  return Object.entries(skins);
+}
+
+/**
+ * Swap the masters' fur and sausage colours for a skin's.
+ *
+ * Recolouring the source keeps outlines and noses their own colour; a runtime tint would
+ * multiply everything and turn green or blue skins muddy.
+ */
+function recolour(svg: string, skin: SkinSource): string {
+  const swaps: Record<string, string> = {
+    '#B96737': skin.headTint,
+    '#D98F5C': mixHex(skin.headTint, '#ffffff', 0.3),
+    '#8F4B26': mixHex(skin.headTint, '#000000', 0.24),
+    '#C1440E': skin.bodyTint,
+    '#E86A33': mixHex(skin.bodyTint, '#ffffff', 0.24),
+    '#F2834F': mixHex(skin.bodyTint, '#ffffff', 0.32),
+    '#8A2F08': mixHex(skin.bodyTint, '#000000', 0.3),
+  };
+  // One pass, so a colour that was just swapped in is never swapped again.
+  return svg.replace(/#[0-9A-F]{6}/g, (hex) => swaps[hex] ?? hex);
+}
+
+async function renderSkinParts(scale: number, fontDirs: string[]): Promise<RenderedAsset[]> {
   const rendered: RenderedAsset[] = [];
-
-  for (const [skinId, skin] of Object.entries(skins)) {
-    const top = mixHex(skin.bodyTint, '#ffffff', 0.32);
-    const middle = mixHex(skin.bodyTint, '#ffffff', 0.14);
-    const shadow = mixHex(skin.bodyTint, '#000000', 0.24);
-    const variantSvg = source
-      .replaceAll('#F2834F', top)
-      .replaceAll('#E86A33', middle)
-      .replaceAll('#C1440E', skin.bodyTint)
-      .replaceAll('#A43B13', shadow);
-
-    let png = renderSvg(variantSvg, scale, fontDirs);
-    if (skin.overlay !== undefined) {
-      const overlaySvg = await readFile(path.join(ART_DIR, 'src', skin.overlay), 'utf8');
-      const overlay = renderSvg(overlaySvg, scale, fontDirs);
-      // Clip pattern marks to the rounded body alpha, so no dot escapes a segment corner.
-      png = await sharp(png)
-        .composite([
-          { input: overlay, blend: 'over' },
-          { input: png, blend: 'dest-in' },
-        ])
-        .png({ compressionLevel: 9 })
-        .toBuffer();
+  for (const part of SKIN_PARTS) {
+    const file = path.join(DOG_DIR, `${part}.svg`);
+    const source = await readFile(file, 'utf8');
+    for (const [skinId, skin] of await readSkins()) {
+      const png = renderSvg(recolour(source, skin), scale, fontDirs);
+      const { width, height } = await measure(png);
+      rendered.push({ key: `${toAtlasKey('dog', file)}_${skinId}`, width, height, png });
     }
-
-    const { width, height } = await measure(png);
-    rendered.push({ key: `dog_body_segment_${skinId}`, width, height, png });
   }
   return rendered;
 }
+
+/** The head assembled as the game draws it, facing right, for menus that cannot run the rig. */
+async function renderPortrait(
+  skin: SkinSource,
+  scale: number,
+  fontDirs: string[],
+): Promise<Buffer> {
+  // Parts go in as finished images, because separate SVGs reuse the same gradient ids.
+  const part = async (name: string): Promise<string> => {
+    const svg = recolour(await readFile(path.join(DOG_DIR, `${name}.svg`), 'utf8'), skin);
+    return `data:image/png;base64,${renderSvg(svg, scale * 2, fontDirs).toString('base64')}`;
+  };
+  const ear = async (name: string, side: -1 | 1): Promise<string> => {
+    const degrees = (-side * EAR_SPLAY * 180) / Math.PI;
+    return (
+      `<g transform="translate(${side * EAR_JOINT.x} ${EAR_JOINT.y}) rotate(${degrees}) scale(${EAR_SCALE})">` +
+      `<image href="${await part(name)}" x="${-64 * EAR_ANCHOR.x}" y="${-96 * EAR_ANCHOR.y}" width="64" height="96"/></g>`
+    );
+  };
+  // The eye icon's drawing fills 26 of its 32 px; the skull is 72 px wide.
+  const eyes = ((72 * EYE_SPAN_RATIO) / 26) * 32;
+  const half = PORTRAIT_SIZE / 2;
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${PORTRAIT_SIZE}" height="${PORTRAIT_SIZE}">` +
+    `<g transform="translate(${half - 14} ${half}) rotate(-90)">` +
+    `<image href="${await part('head-base')}" x="${-HEAD_PIVOT.x}" y="${-HEAD_PIVOT.y}" width="${HEAD_ART_SIZE}" height="${HEAD_ART_SIZE}"/>` +
+    (await ear('ear-left', -1)) +
+    (await ear('ear-right', 1)) +
+    `<image href="${await part('eyes-neutral')}" x="${-eyes / 2}" y="${EYE_OFFSET_Y - eyes / 2}" width="${eyes}" height="${eyes}"/>` +
+    `</g></svg>`;
+  return renderSvg(svg, scale, fontDirs);
+}
+
 function mixHex(from: string, to: string, amount: number): string {
   const mixed = [0, 1, 2].map((index) => {
     const offset = 1 + index * 2;
@@ -443,7 +493,7 @@ async function main(): Promise<void> {
       const rendered = await Promise.all(
         sources.map((source) => renderAsset(source, scale, fontDirs)),
       );
-      if (atlasName === 'game') rendered.push(...(await renderSkinBodies(scale, fontDirs)));
+      if (atlasName === 'game') rendered.push(...(await renderSkinParts(scale, fontDirs)));
 
       if (scale === 1) {
         for (const asset of rendered) {
@@ -464,6 +514,18 @@ async function main(): Promise<void> {
       report[`${source.key}@${scale}x`] = { width: rendered.width, height: rendered.height };
     }
     textureKeys.push(source.key);
+  }
+
+  for (const [skinId, skin] of await readSkins()) {
+    const key = `dog_portrait_${skinId}`;
+    for (const scale of manifest.scales) {
+      await writeFile(
+        path.join(textureDir, `${key}@${scale}x.png`),
+        await renderPortrait(skin, scale, fontDirs),
+      );
+      report[`${key}@${scale}x`] = { width: PORTRAIT_SIZE * scale, height: PORTRAIT_SIZE * scale };
+    }
+    textureKeys.push(key);
   }
 
   const banner = '// GENERATED by tools/build-atlas.ts — do not edit. Run `npm run atlas`.';

@@ -43,17 +43,18 @@
   "standaloneTextures": [
     "src/environment/grass-tile.svg",
     "src/environment/vignette.svg",
-    "src/dog/pattern-chicago.svg",
-    "src/dog/pattern-corn.svg",
-    "src/dog/pattern-dalmatian.svg",
-    "src/dog/pattern-neon.svg",
-    "src/dog/body-strip.svg"
+    "src/dog/strip-classic.svg",
+    "src/dog/strip-chili.svg",
+    "src/dog/strip-chicago.svg",
+    "src/dog/strip-corn.svg",
+    "src/dog/strip-dalmatian.svg",
+    "src/dog/strip-neon.svg",
+    "src/dog/strip-golden.svg"
   ],
 
   "standaloneReason": "Seamless tiles need wrap sampling and fullscreen quads are too large to pack; atlas frames cannot repeat.",
 
-  "standaloneCopies": [{ "path": "src/dog/eyes-neutral.svg", "keyPrefix": "dog" }],
-  "standaloneCopiesReason": "The menu preview is DOM, so it needs the neutral eye art as a whole file while gameplay still needs the same frame packed in the Pixi atlas.",
+  "standaloneCopies": [],
 
   "exclude": ["src/style-guide.svg"],
 
