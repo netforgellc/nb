@@ -473,7 +473,7 @@ texture atlas. Cap particles with pooled emitter. Target < 4 ms/frame render on 
 - **Mouse/trackpad (desktop):** `targetHeading` = angle from screen-center (player head) to
   cursor. **Left-click / Space** = boost.
 - **Touch (mobile):** floating **virtual joystick** (drag anywhere on left/lower area) sets
-  heading; **hold** past a threshold or a dedicated right-side **BOOST** button = boost.
+  heading; a dedicated right-side **BOOST** button (or a second finger) = boost.
 - **Keyboard (optional):** WASD/arrows set a discrete heading (smoothed), Shift = boost.
 - **Gamepad (optional):** left stick heading, A/RT boost.
 - Input is sampled each frame, fed into sim as `targetHeading` + `boostHeld`.
