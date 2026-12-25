@@ -42,6 +42,8 @@
 
   "standaloneTextures": [
     "src/environment/grass-tile.svg",
+    "src/environment/boundary-band.svg",
+    "src/environment/boundary-glow.svg",
     "src/environment/vignette.svg",
     "src/dog/strip-classic.svg",
     "src/dog/strip-chili.svg",

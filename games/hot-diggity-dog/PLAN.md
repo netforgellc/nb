@@ -255,7 +255,7 @@ tests passed**, including every cancel/refresh rule,
 Star clearing, score ×2, reversed controls, phasing, magnet/repel, lingering slick slow, spawn
 budgets, all AI states, respawn, and multi-step event delivery.
 
-### P5 — Shell and polish (M3 code complete; two external asset blockers)
+### P5 — Shell and polish (M3 code complete; one external asset blocker)
 
 - `ui/Menus.ts`, `menu.css` — boot splash, main menu, name entry, mode cards, settings,
   cosmetics, countdown, pause, game-over summary, replay/menu flow.
@@ -301,8 +301,7 @@ swung round with the head. One ribbon per dog follows the spine, keeps toppings 
 costs one draw per dog instead of one sprite per segment.
 
 **External ship blockers:** no authored SFX/music files exist (AudioBus/cue routing/settings are
-complete but deliberately silent), and ART-N4 boundary-ring art has not been delivered; the
-current danger-glowing radial fence remains the verified fallback.
+complete but deliberately silent).
 
 ---
 

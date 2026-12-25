@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { toAtlasKey } from '../tools/atlas-keys';
 import { SKINS, SKIN_IDS } from '../src/config/skins';
@@ -137,6 +138,39 @@ describe.runIf(built)('atlas output', () => {
         }
       }
     }
+  });
+
+  it.each([
+    ['env_grass_tile', true],
+    ['env_boundary_band', false],
+    ...SKIN_IDS.map((id): [string, boolean] => [SKINS[id].stripKey, false]),
+  ])('%s repeats without a visible seam', async (key, vertical) => {
+    const { data, info } = await sharp(path.join(TEXTURE_DIR, `${key}@1x.png`))
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const { width, height, channels } = info;
+    const at = (x: number, y: number, c: number): number =>
+      data[(y * width + x) * channels + c] ?? 0;
+    /** Average colour change stepping from one line of pixels to another. */
+    const step = (length: number, a: (i: number, c: number) => number, b: typeof a): number => {
+      let total = 0;
+      for (let i = 0; i < length; i += 1) {
+        for (let c = 0; c < 3; c += 1) total += Math.abs(a(i, c) - b(i, c));
+      }
+      return total / (length * 3);
+    };
+    const column = (x: number) => (i: number, c: number) => at(x, i, c);
+    const row = (y: number) => (i: number, c: number) => at(i, y, c);
+
+    // Crossing the edge should look like crossing any other pair of neighbouring pixels.
+    const inside = (steps: number[]): number => Math.max(...steps) + 1;
+    const columns = Array.from({ length: width - 1 }, (_, x) =>
+      step(height, column(x), column(x + 1)),
+    );
+    expect(step(height, column(width - 1), column(0))).toBeLessThanOrEqual(inside(columns));
+    if (!vertical) return;
+    const rows = Array.from({ length: height - 1 }, (_, y) => step(width, row(y), row(y + 1)));
+    expect(step(width, row(height - 1), row(0))).toBeLessThanOrEqual(inside(rows));
   });
 
   it('keeps frame keys unique across atlases', () => {

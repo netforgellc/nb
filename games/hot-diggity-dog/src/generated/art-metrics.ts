@@ -435,17 +435,11 @@ export const ART_METRICS: Record<string, ArtMetric> = {
     "centreOffsetX": -2,
     "centreOffsetY": -1.5
   },
-  "env_fence_danger_overlay": {
-    "width": 128,
-    "height": 16,
-    "centreOffsetX": 0,
-    "centreOffsetY": 28
-  },
-  "env_fence_segment": {
-    "width": 128,
-    "height": 86,
-    "centreOffsetX": 0,
-    "centreOffsetY": 2
+  "env_flower_patch": {
+    "width": 75,
+    "height": 71,
+    "centreOffsetX": 0.5,
+    "centreOffsetY": -1.5
   },
   "env_golden_ping": {
     "width": 84,

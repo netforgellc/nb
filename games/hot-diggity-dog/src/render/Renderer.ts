@@ -1,7 +1,9 @@
-import { Application, Assets, Container, Sprite, Text, Texture } from 'pixi.js';
+import { Application, Assets, Container, Sprite, Text } from 'pixi.js';
+import type { Texture } from 'pixi.js';
 import type { World } from '../core/World';
 import type { Dog } from '../entities/Dog';
 import { ArenaView } from './ArenaView';
+import type { ArenaTextures } from './ArenaView';
 import { Camera } from './Camera';
 import { DecalView } from './DecalView';
 import type { CameraTarget } from './Camera';
@@ -21,7 +23,6 @@ const LABEL_FONT_SIZE = 30;
 
 export interface RenderStats {
   pickupsDrawn: number;
-  fencePostsDrawn: number;
   dogsDrawn: number;
   decalsDrawn: number;
   particlesActive: number;
@@ -42,7 +43,7 @@ export class Renderer {
   private readonly floorLayer = new Container();
   /** World-space layers, camera transformed. */
   private readonly world = new Container();
-  /** 2. ground decals — mustard slicks. */
+  /** 2. ground: park scenery and fence, then mustard slicks. */
   private readonly decalLayer = new Container();
   private readonly decalView = new DecalView();
   /** 3. pickups. */
@@ -61,7 +62,7 @@ export class Renderer {
 
   private arena: ArenaView | undefined;
   private vignette: Sprite | undefined;
-  private grass: Texture | undefined;
+  private arenaTextures: ArenaTextures | undefined;
   private readonly pickupView = new PickupView();
   private readonly dogViews = new Map<number, DogView>();
   private readonly snapshots = new Map<number, DogSnapshot>();
@@ -69,7 +70,6 @@ export class Renderer {
 
   readonly stats: RenderStats = {
     pickupsDrawn: 0,
-    fencePostsDrawn: 0,
     dogsDrawn: 0,
     decalsDrawn: 0,
     particlesActive: 0,
@@ -137,6 +137,13 @@ export class Renderer {
       assetUrl(`textures/env_grass_tile@${assetScale}x.png`),
     );
     grass.source.addressMode = 'repeat';
+    const band: Texture = await Assets.load({
+      src: assetUrl(`textures/env_boundary_band@${assetScale}x.png`),
+      data: { addressModeU: 'repeat', autoGenerateMipmaps: true },
+    });
+    const glow: Texture = await Assets.load(
+      assetUrl(`textures/env_boundary_glow@${assetScale}x.png`),
+    );
     const vignetteTexture: Texture = await Assets.load(
       assetUrl(`textures/env_vignette@${assetScale}x.png`),
     );
@@ -144,25 +151,19 @@ export class Renderer {
     this.vignette = new Sprite(vignetteTexture);
     this.overlayLayer.addChild(this.vignette);
 
-    this.grass = grass;
+    this.arenaTextures = { grass, band, glow };
   }
 
   /** Build arena geometry for a round. Safe to call again on restart. */
   buildArena(arenaRadius: number): void {
-    if (this.grass === undefined) throw new Error('Renderer.init must run before buildArena');
-    if (this.arena !== undefined) {
-      this.floorLayer.removeChildren();
-      this.decalLayer.removeChild(this.arena.fence);
-      this.arena.fence.destroy({ children: true });
+    if (this.arenaTextures === undefined) {
+      throw new Error('Renderer.init must run before buildArena');
     }
-    this.arena = new ArenaView(
-      arenaRadius,
-      this.grass,
-      Texture.from('env_fence_segment'),
-      Texture.from('env_fence_danger_overlay'),
-    );
+    this.arena?.destroy();
+    this.arena = new ArenaView(arenaRadius, this.arenaTextures);
     this.floorLayer.addChild(this.arena.floor);
-    this.decalLayer.addChild(this.arena.fence);
+    // Under the mustard, which is a hazard and has to stay visible.
+    this.decalLayer.addChildAt(this.arena.scenery, 0);
   }
 
   /** Capture the outgoing state so the next draw can interpolate from it. */
@@ -226,12 +227,7 @@ export class Renderer {
 
     if (this.arena !== undefined) {
       this.arena.update(this.camera, viewportWidth, viewportHeight);
-      this.stats.fencePostsDrawn = this.arena.cull(
-        this.camera,
-        viewportWidth,
-        viewportHeight,
-        playerDistanceFromEdge,
-      );
+      this.arena.warn(playerDistanceFromEdge);
     }
     if (this.vignette !== undefined) {
       this.vignette.width = viewportWidth;

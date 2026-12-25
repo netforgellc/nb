@@ -2,12 +2,12 @@
   "fontsResolved": true,
   "report": {
     "game@1x": {
-      "frames": 92,
+      "frames": 91,
       "width": 1024,
       "height": 1024
     },
     "game@2x": {
-      "frames": 92,
+      "frames": 91,
       "width": 2048,
       "height": 2048
     },
@@ -154,6 +154,22 @@
     "dog_strip_neon@2x": {
       "width": 512,
       "height": 128
+    },
+    "env_boundary_band@1x": {
+      "width": 256,
+      "height": 96
+    },
+    "env_boundary_band@2x": {
+      "width": 512,
+      "height": 192
+    },
+    "env_boundary_glow@1x": {
+      "width": 16,
+      "height": 128
+    },
+    "env_boundary_glow@2x": {
+      "width": 32,
+      "height": 256
     },
     "env_grass_tile@1x": {
       "width": 512,

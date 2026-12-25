@@ -281,6 +281,9 @@ register in `art/asset-manifest.json` under the `meta` group.
 
 `LANE: vector` · Raised by P2/P3 verification · Blocks nothing; improves arena readability
 
+> **Done.** Shipped as `boundary-band.svg` (kerb and hedge) with `boundary-glow.svg` for the
+> danger warning. The picket and its overlay are gone.
+
 `environment/fence-segment.svg` is drawn for a 15° tilted view, with pickets standing up
 behind a rail. Instanced around the ring and rotated tangentially it is geometrically correct
 for a top-down camera, but the pickets then radiate outward like arrows and fight the tilt the
