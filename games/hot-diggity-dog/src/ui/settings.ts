@@ -9,6 +9,8 @@ export interface UserSettings {
   masterVolume: number;
   sfxVolume: number;
   musicVolume: number;
+  /** Sound effects on or off. Kept apart from the volume, so turning them back on restores it. */
+  sfxEnabled: boolean;
   reduceMotion: boolean;
   highContrast: boolean;
   hudScale: number;
@@ -28,6 +30,7 @@ export function defaultSettings(prefersReducedMotion = false): UserSettings {
     masterVolume: 0.8,
     sfxVolume: 1,
     musicVolume: 0.5,
+    sfxEnabled: true,
     reduceMotion: prefersReducedMotion,
     highContrast: false,
     hudScale: 1,
@@ -57,6 +60,7 @@ export function parseSettings(
     masterVolume: finiteRange(source.masterVolume, 0, 1, defaults.masterVolume),
     sfxVolume: finiteRange(source.sfxVolume, 0, 1, defaults.sfxVolume),
     musicVolume: finiteRange(source.musicVolume, 0, 1, defaults.musicVolume),
+    sfxEnabled: booleanOr(source.sfxEnabled, defaults.sfxEnabled),
     reduceMotion: booleanOr(source.reduceMotion, defaults.reduceMotion),
     highContrast: booleanOr(source.highContrast, defaults.highContrast),
     hudScale: finiteRange(source.hudScale, 0.8, 1.35, defaults.hudScale),
