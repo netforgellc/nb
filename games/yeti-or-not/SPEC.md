@@ -1,6 +1,7 @@
 # Yeti or Not: game concept and spec
 
-**Status:** design agreed with the maintainer in five question rounds. Nothing is built yet.
+**Status:** design agreed with the maintainer. Step 1 of the build order (the test slope) is playable and waiting for
+feedback: simple shapes, placeholder sound, no cartridge yet. Run `npm install` and `npm run dev` in this folder.
 **Tagline:** "Ready or not, here he comes." **[assumed]**
 **Cartridge:** NB-007 (after Skyburst's NB-006) · **Folder and address:** `games/yeti-or-not/`, `/yeti-or-not/`
 **Look:** see [`docs/style-toy-diorama.jpg`](docs/style-toy-diorama.jpg), a Blender concept picture, not a screenshot
@@ -75,6 +76,10 @@ score more.
 | Roughly upright (within about 35° **[assumed]**) | Clean: combo goes up, small speed boost |
 | Sloppy (about 35 to 75° **[assumed]**) | Wobble: points kept, combo lost, a little slower |
 | Clearly bad | Tumble |
+
+Only keys pressed **after** take-off do tricks. A tuck or turn still held from the ground does nothing in the
+air until it is let go and pressed again; otherwise every hop out of a turn would end in a crash. Let go
+near upright and the skier straightens up alone.
 
 ### Crashes
 
@@ -197,7 +202,7 @@ show how close he is.
 | Pause | Esc | Pause button | START |
 
 The swipe up is **[assumed]**. In the air, holding a side spins. One thumb steers while the other presses
-Jump and Grab, so the two buttons sit in the bottom corner and never count as steering.
+Jump. There is a Jump button in both bottom corners, so either thumb can steer; they never count as steering.
 
 **Comfort settings [assumed]:** camera shake off, reduced flashing, larger buttons, left-handed layout.
 

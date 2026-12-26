@@ -1,0 +1,320 @@
+// Draws the simulation. World axes: x across the slope, y up, z downhill.
+import * as THREE from 'three';
+import { CELL, height, type Kind } from './mountain';
+import { makeSkier, makeYeti, shapeMat, shapes } from './models';
+import type { Sim } from './sim';
+
+const TRACK = 500;
+const PUFFS = 160;
+const KINDS: Kind[] = ['tree', 'sapling', 'rock'];
+const ease = (dt: number, rate: number) => 1 - Math.exp(-rate * dt);
+
+export class View {
+  readonly renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(30, 1, 5, 200);
+  private sun = new THREE.DirectionalLight(0xffdfb8, 2.7);
+  private skier = makeSkier();
+  private yeti = makeYeti();
+  private batches: Record<Kind, THREE.InstancedMesh>;
+  private ramps: THREE.InstancedMesh;
+  private tiles: THREE.Mesh[] = [];
+  private shown = '';
+  private mountain: Sim['mountain'] | null = null;
+
+  private tracks: THREE.Mesh[] = [];
+  private trackAt = 0;
+  private trackLast: [number, number] | null = null;
+  private puffs: THREE.InstancedMesh;
+  private puff = Array.from({ length: PUFFS }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: 0, t: 1 }));
+  private puffNext = 0;
+
+  private focus = new THREE.Vector3();
+  private back = 0;
+  private lift = 1;
+  private shake = 0;
+  private tumble = 0;
+  private endFor = 0;
+  /** Radians the camera is turned off the fall line. */
+  private angle = 0.3;
+  private tall = 26;
+
+  constructor(host: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = true;
+    host.append(this.renderer.domElement);
+    const s = this.scene;
+    s.background = new THREE.Color(0xdce9fb);
+    s.add(new THREE.HemisphereLight(0xbcd4ff, 0xeef2ff, 2.0), this.sun, this.sun.target);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.05;
+
+    const batch = (g: THREE.BufferGeometry, n: number) => {
+      const m = new THREE.InstancedMesh(g, shapeMat, n);
+      m.castShadow = true;
+      m.frustumCulled = false;
+      m.count = 0;
+      s.add(m);
+      return m;
+    };
+    this.batches = { tree: batch(shapes.tree, 900), sapling: batch(shapes.sapling, 300), rock: batch(shapes.rock, 300) };
+    this.ramps = batch(shapes.ramp, 8);
+
+    const snow = new THREE.MeshLambertMaterial({ color: 0xf4f7ff });
+    for (let i = 0; i < 16; i++) {
+      const t = new THREE.Mesh(new THREE.PlaneGeometry(CELL, CELL, 20, 20).rotateX(-Math.PI / 2), snow);
+      t.receiveShadow = true;
+      t.frustumCulled = false;
+      this.tiles.push(t);
+      s.add(t);
+    }
+
+    const groove = new THREE.MeshLambertMaterial({ color: 0xbcd0ee, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+    for (let k = 0; k < 2; k++) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRACK * 12), 3).setUsage(THREE.DynamicDrawUsage));
+      g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(TRACK * 12).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+      g.setIndex(Array.from({ length: TRACK }, (_, i) => [0, 1, 2, 2, 1, 3].map((n) => i * 4 + n)).flat());
+      const m = new THREE.Mesh(g, groove);
+      m.receiveShadow = true;
+      m.frustumCulled = false;
+      this.tracks.push(m);
+      s.add(m);
+    }
+    this.puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), PUFFS);
+    this.puffs.frustumCulled = false;
+    s.add(this.puffs, this.skier.root, this.yeti.root);
+    this.skier.root.scale.setScalar(1.25);
+    this.yeti.root.scale.setScalar(1.15);
+    this.resize();
+  }
+
+  resize(): void {
+    const w = innerWidth;
+    const h = innerHeight;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    // Upright phones look more directly down the hill, so the way ahead stays on the screen.
+    this.angle = THREE.MathUtils.clamp((w / h - 0.45) * 0.34, 0.05, 0.36);
+    this.tall = THREE.MathUtils.clamp(17 / (w / h), h < 480 ? 21 : 25, 33);
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Forget the last run. */
+  reset(sim: Sim): void {
+    this.mountain = sim.mountain;
+    this.shown = '';
+    this.trackLast = null;
+    this.trackAt = 0;
+    for (const m of this.tracks) {
+      (m.geometry.attributes.position.array as Float32Array).fill(0);
+      m.geometry.attributes.position.needsUpdate = true;
+    }
+    for (const p of this.puff) p.t = 1;
+    this.endFor = this.tumble = this.back = 0;
+    this.focus.set(sim.x, 0, sim.y);
+  }
+
+  hit(power: number): void {
+    this.shake = Math.max(this.shake, power);
+  }
+
+  burst(x: number, y: number, z: number, n: number, power: number): void {
+    for (let i = 0; i < n; i++) {
+      const p = this.puff[(this.puffNext = (this.puffNext + 1) % PUFFS)];
+      const a = Math.random() * 6.28;
+      p.p.set(x, height(x, y) + z + 0.1, y);
+      p.v.set(Math.cos(a) * power * Math.random(), power * (0.4 + Math.random() * 0.8), Math.sin(a) * power * Math.random());
+      p.r = 0.08 + Math.random() * 0.17;
+      p.t = 0;
+    }
+  }
+
+  draw(sim: Sim, dt: number): void {
+    this.fill(sim);
+    this.poseSkier(sim, dt);
+    this.poseYeti(sim, dt);
+    this.drawTracks(sim);
+    this.drawPuffs(sim, dt);
+    this.aim(sim, dt);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Put trees, rocks, ramps and snow in the cells around the camera, only when it enters a new one. */
+  private fill(sim: Sim): void {
+    const cx = Math.floor(sim.x / CELL + 0.5);
+    const cy = Math.floor(sim.y / CELL + 0.25);
+    const key = cx + ',' + cy;
+    if (key === this.shown) return;
+    this.shown = key;
+    const m = this.mountain!;
+    const n: Record<Kind, number> = { tree: 0, sapling: 0, rock: 0 };
+    const M = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    let t = 0;
+    let ramps = 0;
+    for (let j = cy - 2; j < cy + 2; j++) {
+      const r = m.ramp(j);
+      if (r) this.ramps.setMatrixAt(ramps++, M.makeTranslation(r.x, height(r.x, r.y), r.y));
+      for (let i = cx - 2; i < cx + 2; i++) {
+        for (const o of m.cell(i, j)) {
+          q.setFromAxisAngle(up, o.turn);
+          M.compose(new THREE.Vector3(o.x, height(o.x, o.y), o.y), q, new THREE.Vector3(o.size, o.size, o.size));
+          this.batches[o.kind].setMatrixAt(n[o.kind]++, M);
+        }
+        const tile = this.tiles[t++];
+        tile.position.set((i + 0.5) * CELL, 0, (j + 0.5) * CELL);
+        const p = tile.geometry.attributes.position as THREE.BufferAttribute;
+        for (let k = 0; k < p.count; k++) p.setY(k, height(p.getX(k) + tile.position.x, p.getZ(k) + tile.position.z));
+        p.needsUpdate = true;
+        tile.geometry.computeVertexNormals();
+      }
+    }
+    for (const k of KINDS) {
+      this.batches[k].count = n[k];
+      this.batches[k].instanceMatrix.needsUpdate = true;
+    }
+    this.ramps.count = ramps;
+    this.ramps.instanceMatrix.needsUpdate = true;
+  }
+
+  private poseSkier(sim: Sim, dt: number): void {
+    const { root, body, top, skis } = this.skier;
+    const k = ease(dt, 12);
+    root.visible = sim.state !== 'caught' || this.endFor < 0.5;
+    root.position.set(sim.x, height(sim.x, sim.y) + sim.z, sim.y);
+    root.rotation.y = sim.heading + sim.spin;
+    const lean = sim.state === 'ski' ? (sim.going - sim.heading) * 1.6 : 0;
+    const wobble = sim.wobbling ? Math.sin(sim.time * 22) * 0.3 * sim.wobbling : 0;
+    if (sim.state === 'down') {
+      this.tumble += dt * sim.speed * 1.1;
+      body.rotation.set(sim.speed > 0.5 ? this.tumble : -1.35, 0, 0.35);
+      body.position.y += (0.35 - body.position.y) * k;
+    } else {
+      this.tumble = 0;
+      body.rotation.set(sim.flip, 0, body.rotation.z + (THREE.MathUtils.clamp(lean, -0.6, 0.6) + wobble - body.rotation.z) * k);
+      body.position.y += (0.95 - body.position.y) * k;
+    }
+    top.rotation.x += ((sim.tucked ? 0.75 : sim.state === 'air' ? 0.25 : 0) - top.rotation.x) * k;
+    skis.forEach((s, i) => {
+      const side = i ? 1 : -1;
+      const loose = sim.state === 'down';
+      s.rotation.y += ((loose ? side * 1.1 : 0) - s.rotation.y) * k;
+      s.position.x += (side * (loose ? 0.9 : 0.19) - s.position.x) * k;
+    });
+  }
+
+  private poseYeti(sim: Sim, dt: number): void {
+    const { root, arms, legs } = this.yeti;
+    const b = sim.yeti;
+    root.visible = b.state === 'hunt' || b.state === 'sulk';
+    if (!root.visible) return;
+    if (sim.state === 'caught') this.endFor += dt;
+    const running = b.state === 'hunt' && sim.state !== 'caught';
+    const t = sim.time * 13;
+    const hop = running ? Math.abs(Math.sin(t)) * 0.35 : sim.state === 'caught' ? Math.abs(Math.sin(this.endFor * 9)) * 0.5 : 0;
+    root.position.set(b.x, height(b.x, b.y) + hop, b.y);
+    root.rotation.y = running ? Math.atan2(sim.x - b.x, sim.y - b.y) : 0.2;
+    root.rotation.x = running ? (b.stagger ? -0.35 : 0.18) : 0;
+    legs.forEach((l, i) => (l.rotation.x = running ? Math.sin(t + i * Math.PI) * 0.9 : 0));
+    // Arms up while running, stretched out when he is close, and drooping when he gives up.
+    arms.forEach((a, i) => {
+      a.rotation.x = running ? (sim.gap < 7 ? 0.9 : 0) + Math.sin(t + i * Math.PI) * 0.3 : 0;
+      a.rotation.z = b.state === 'sulk' ? (i ? -1 : 1) * (1.7 + Math.sin(sim.time * 8) * 0.2) : 0;
+    });
+  }
+
+  private drawTracks(sim: Sim): void {
+    if (sim.state !== 'ski') {
+      this.trackLast = null;
+      return;
+    }
+    const a = this.trackLast;
+    if (a && Math.hypot(sim.x - a[0], sim.y - a[1]) < 0.35) return;
+    this.trackLast = [sim.x, sim.y];
+    if (!a) return;
+    const d = Math.atan2(sim.x - a[0], sim.y - a[1]);
+    const slip = Math.abs(sim.heading - sim.going) * 0.5;
+    this.tracks.forEach((m, i) => {
+      const p = m.geometry.attributes.position as THREE.BufferAttribute;
+      const mid = (i ? 1 : -1) * 0.24;
+      const w = 0.09 + slip * 0.5;
+      let n = this.trackAt * 4;
+      for (const [x, y] of [a, [sim.x, sim.y]])
+        for (const e of [mid - w, mid + w]) {
+          const px = x + Math.cos(d) * e;
+          const py = y - Math.sin(d) * e;
+          p.setXYZ(n++, px, height(px, py) + 0.025, py);
+        }
+      p.needsUpdate = true;
+    });
+    this.trackAt = (this.trackAt + 1) % TRACK;
+  }
+
+  private drawPuffs(sim: Sim, dt: number): void {
+    const slide = Math.abs(sim.heading - sim.going) * sim.speed;
+    if (sim.state === 'ski' && dt && Math.random() < slide * 0.35 * dt * 60) {
+      const p = this.puff[(this.puffNext = (this.puffNext + 1) % PUFFS)];
+      const out = Math.sign(sim.going - sim.heading);
+      p.p.set(sim.x, height(sim.x, sim.y) + 0.1, sim.y);
+      p.v.set(out * (2 + Math.random() * 3) + Math.sin(sim.going) * sim.speed * 0.5, 1.5 + Math.random() * 2.5, Math.cos(sim.going) * sim.speed * 0.5);
+      p.r = 0.07 + Math.random() * 0.15;
+      p.t = 0;
+    }
+    const M = new THREE.Matrix4();
+    this.puff.forEach((p, i) => {
+      p.t = Math.min(1, p.t + dt / 0.8);
+      p.v.y -= 9 * dt;
+      p.p.addScaledVector(p.v, dt);
+      const r = p.r * (1 - p.t);
+      this.puffs.setMatrixAt(i, M.makeScale(r, r, r).setPosition(p.p));
+    });
+    this.puffs.instanceMatrix.needsUpdate = true;
+  }
+
+  private aim(sim: Sim, dt: number): void {
+    const hunted = sim.yeti.state === 'hunt';
+    // During a hunt, pull back and make room behind the skier.
+    this.lift += ((hunted ? 1.25 : 1 + sim.speed * 0.003) - this.lift) * ease(dt, 1.5);
+    this.back += ((hunted ? 1 : 0) - this.back) * ease(dt, 1.5);
+    const tall = this.tall * this.lift;
+    const tilt = 0.84;
+    // How far down the slope the middle of the picture lies.
+    const lead = (tall / Math.sin(tilt)) * THREE.MathUtils.lerp(0.25, 0.04, this.back);
+    this.focus.x += (sim.x + Math.sin(sim.going) * 2 - this.focus.x) * ease(dt, 5);
+    this.focus.z = sim.y;
+    const g = new THREE.Vector3(this.focus.x, sim.z * 0.35, this.focus.z + lead);
+    const dist = tall / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+    this.shake = Math.max(0, this.shake - dt * 1.6);
+    const j = this.shake ** 2 * 0.8;
+    this.camera.position.set(
+      g.x + Math.sin(this.angle) * Math.cos(tilt) * dist + (Math.random() - 0.5) * j,
+      g.y + Math.sin(tilt) * dist + (Math.random() - 0.5) * j,
+      g.z + Math.cos(this.angle) * Math.cos(tilt) * dist,
+    );
+    this.camera.lookAt(g);
+    // The shadow map covers just what can be seen, and moves in whole steps so edges don't crawl.
+    const half = tall * Math.max(0.8, this.camera.aspect * 0.62);
+    const c = this.sun.shadow.camera;
+    if (Math.abs(c.right - half) > 1) {
+      c.left = c.bottom = -half;
+      c.right = c.top = half;
+      c.near = 1;
+      c.far = 150;
+      c.updateProjectionMatrix();
+    }
+    const snap = (v: number) => Math.round(v / 2) * 2;
+    this.sun.target.position.set(snap(g.x), 0, snap(g.z));
+    this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(-38, 40, -34));
+  }
+
+  /** Where a point on the slope lands on the screen, in pixels. */
+  project(x: number, y: number, up: number): { x: number; y: number } {
+    const v = new THREE.Vector3(x, height(x, y) + up, y).project(this.camera);
+    return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
+  }
+}
