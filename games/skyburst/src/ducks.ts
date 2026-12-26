@@ -34,6 +34,10 @@ export class Ducks {
       this.ducks.push({ body, head, home, goal: home.clone(), panic: 0, stare: 0, wait: i, phase: i * 1.7 });
     }
   }
+  /** Is anything this close to a duck? */
+  near(at: Vec, reach: number): boolean {
+    return this.ducks.some((d) => Math.hypot(d.body.position.x - at[0], d.body.position.y - at[1], d.body.position.z - at[2]) < reach);
+  }
   /** Something loud happened at `from`. */
   startle(from: Vec, reach: number): boolean {
     let any = false;

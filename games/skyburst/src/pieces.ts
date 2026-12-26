@@ -8,6 +8,7 @@ import {
   describe,
   EFFECTS,
   LAYOUTS,
+  PLAIN,
   recognise,
   sillyName,
   SLOTS,
@@ -401,7 +402,7 @@ export function randomStand(type: Stand['type'], id: string, chaos: boolean, rnd
   const colors = COLORS.map((_, i) => i).sort(() => rnd() - 0.5);
   const to = () => (rnd() < 0.4 ? pick(colors) : -1);
   const full = () => rnd() < (chaos ? 0.6 : 1);
-  const base = { id, name: sillyName(), named: true, wrap: Math.floor(rnd() * WRAPS.length) };
+  const base = { id, name: sillyName(), named: true, wrap: Math.floor(rnd() * PLAIN) };
   if (type === 'fountain') {
     const one = (i: number) => (full() ? stage(colors[i], { to: to(), effect: pick(STAGE_EFFECTS), power: chaos ? between(1, 10) : between(4 + i, 7 + i * 1.5), burn: chaos ? between(1, 8) : between(3, 5), stars: rnd() < 0.4 ? colors[i + 3] : -1 }) : null);
     return cleanPiece({ ...blankFountain(id), ...base, size: pick([0, 1, 1, 2]), nozzle: between(0, 10), top: one(0), middle: one(1), bottom: one(2) }) as Fountain;

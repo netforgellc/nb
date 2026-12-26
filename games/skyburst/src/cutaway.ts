@@ -1,7 +1,8 @@
 // The shell on the bench, sliced in half so you can see what is packed inside.
 // The open side faces -z, towards the player.
 import * as THREE from 'three';
-import { COLORS, SLOTS, WRAPS, type Recipe, type Slot } from './recipe';
+import { COLORS, SLOTS, type Recipe, type Slot } from './recipe';
+import { wrapping } from './wraps';
 import { random } from './sim';
 
 export type Part = 'tail' | 'wrap' | Slot | 'burst' | 'fuse' | 'lift';
@@ -120,7 +121,7 @@ export class Cutaway implements Model<Recipe> {
     this.group.scale.setScalar([0.82, 1, 1.12][r.size]);
     const rnd = random(5);
     const kraft = lambert(0xb48a58, { side: THREE.DoubleSide });
-    const paper = lambert(WRAPS[r.wrap], { side: THREE.DoubleSide });
+    const paper = wrapping(r.wrap, 'shell', { side: THREE.DoubleSide });
     const rim = lambert(0xe3c28e, { side: THREE.DoubleSide });
 
     // Casing and wrapper

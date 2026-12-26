@@ -1,7 +1,7 @@
 # Skyburst: game concept and spec
 
 **Status:** approved by the maintainer. Steps 1 (proof), 2 (bench) and 3 (outside) of the build order are
-playable, and so are step 4 (all five types) and step 5 (the world). Extras (step 6) are next.
+playable, and so are step 4 (all five types) and step 5 (the world). Of step 6, the request notes and the discovery book are in. Sharing, star placement and the drone are next.
 Measured on the maintainer's iPhone after step 1: 60 frames per second, 55 during a Gold Willow.
 **Tagline:** "Build it, light it, and run!"
 **Cartridge:** NB-006 · **Folder and address:** `games/skyburst/`, `/skyburst/`
@@ -203,19 +203,24 @@ No people or animals are hurt. Ducks are indignant, never injured.
 
 ## 7. Request notes
 
-Challenges are notes pinned to the corkboard, with a few up at a time. There is no timer and no fail
-state, and ignoring them is fine. Drafts:
+Notes from people around the lake hang on the corkboard in the shed, four at a time. There is no timer and no
+fail state, and ignoring them is fine.
 
-1. "Something purple that droops. - Mabel, across the lake"
-2. "Anniversary. She likes hearts. Please don't get it upside down again. - Walt"
-3. "Loud. Just loud. - Gus"
-4. "Quiet, please. The baby just went down. - Gus's neighbour"
-5. "Can you make one that changes its mind? - Priya, age 9"
-6. "Three bangs from one shell. I say it can't be done. - Harold"
-7. "The mayor would like something tasteful. Good luck. - Town Hall"
-8. "Wake up the ducks. They know what they did. - Anonymous"
+- **You take a note off the board and hold it up to read it.** Then you pin it back. Any note on the board can
+  be done, whether you have read it or not.
+- **A note is done by what goes up,** not by which parts were used, wherever that is possible. The rules are in
+  `src/orders.ts`, and a test builds an answer to every note.
+- **When one is done,** a message says so once the sky is quiet. The note is stamped, with a thank-you and a new
+  wrapper on it. Keeping the wrapper takes the note down and another goes up.
+- Twelve notes: changes its mind, a heart, loud, quiet, purple and droopy, six bangs from one shell, tasteful,
+  wake the ducks, an all-pink cake, green above 100 m, Saturn, and eight at the same time.
 
-Notes and discoveries earn wrappers, labels, shed decorations and, later, new places.
+**The discovery book** lies on the crates in the shed. You page through it in your hands. Effects are listed in
+the order they were found, each with a small picture in the colors of the firework that first showed it, and that
+firework's name. The rest are question marks, with no hints.
+
+**Rewards** are patterned wrappers: one for each note, and one each at 7, 14 and 21 effects. They show on the
+finished firework, on the sliced model and on the shelf. Shed decorations and new places can come later.
 
 ## 8. First visit
 

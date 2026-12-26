@@ -42,6 +42,7 @@ import {
 import { MOST, newId, type Shelf } from './shelf';
 import { CakeCut, RocketCut } from './rackcut';
 import { CandleCut, FountainCut } from './standcut';
+import { tile, wrapName } from './wraps';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 interface PartInfo {
@@ -163,6 +164,8 @@ export interface BenchHooks {
   load(r: Piece): boolean;
   /** How many pieces are in the wheelbarrow. */
   carried(): number;
+  /** The wrapping papers the player has. */
+  wraps(): number[];
   changed(): void;
   clink(up: boolean): void;
 }
@@ -476,6 +479,16 @@ export class Bench {
     if (none) add(-1, none);
     list.forEach((c, i) => add(i, c.name, c.hex));
   }
+  /** The wrappers you own. One on a borrowed design shows too, even if you have not earned it yet. */
+  private papers(r: Piece): void {
+    const own = [...new Set([...this.hooks.wraps(), r.wrap])].sort((a, b) => a - b);
+    this.swatches('Wrapper', own.map((i) => ({ name: wrapName(i), hex: WRAPS[i] })), own.indexOf(r.wrap), (n) => (r.wrap = own[n]));
+    const dots = this.tune.lastElementChild!.querySelectorAll<HTMLElement>('.dots button');
+    own.forEach((i, n) => {
+      const t = tile(i);
+      if (t) dots[n].style.background = `url(${t.toDataURL()}) center / 34px`;
+    });
+  }
   private slider(label: string, lo: number, hi: number, step: number, now: number, say: (v: number) => string, set: (v: number) => void): void {
     const d = this.row(label);
     d.className = 'slide';
@@ -510,7 +523,7 @@ export class Bench {
     this.swatches('Changes color to', COLORS, f.to, (to) => (f.to = to === f.color ? -1 : to), 'Same');
   }
   private wrapper(r: Piece): void {
-    this.swatches('Wrapper', WRAPS.map((hex, i) => ({ name: `Paper ${i + 1}`, hex })), r.wrap, (wrap) => (r.wrap = wrap));
+    this.papers(r);
   }
   private drawFountain(r: Extract<Piece, { type: 'fountain' }>, part: string): void {
     if (part === 'nozzle') return this.slider('Opening', 0, 10, 0.5, r.nozzle, width, (v) => (r.nozzle = v));
@@ -655,7 +668,7 @@ export class Bench {
     if (p === 'wrap') {
       this.choice('Size', [[0, 'Small'], [1, 'Medium'], [2, 'Large']], r.size, (size) => (r.size = size));
       this.choice('Shape', [['ball', 'Round'], ['can', 'Tube']], r.shape, (shape) => (r.shape = shape));
-      this.swatches('Wrapper', WRAPS.map((hex, i) => ({ name: `Paper ${i + 1}`, hex })), r.wrap, (wrap) => (r.wrap = wrap));
+      this.papers(r);
     }
   }
   private drawShelf(): void {

@@ -14,7 +14,12 @@ export const COLORS = [
   { name: 'Pink', hex: 0xff3aa8 },
   { name: 'White', hex: 0xe8efff },
 ];
-export const WRAPS = [0xb3261e, 0xd98a1f, 0x2f7d4f, 0x2a5ba8, 0x6b3fa0, 0xc9527f, 0x3a3a42, 0xd8c49a];
+/** Wrapper colors. The first ones are plain paper. The rest are earned, and have a pattern (see wraps.ts). */
+export const WRAPS = [
+  0xb3261e, 0xd98a1f, 0x2f7d4f, 0x2a5ba8, 0x6b3fa0, 0xc9527f, 0x3a3a42, 0xd8c49a,
+  0xe8a03a, 0xd9546e, 0x26262e, 0x24365e, 0x5a3a86, 0xb8431f, 0xe9e2cf, 0x4f8fa0, 0xf0b9cc, 0x1f6f7a, 0x2b2350, 0xc23b3b, 0x355c3a, 0x20201f, 0x8a1a1a,
+];
+export const PLAIN = 8;
 export const SLOTS = ['outer', 'middle', 'core'] as const;
 export const LAYOUTS: Layout[] = ['sphere', 'ring', 'heart', 'spiral'];
 export const EFFECTS = ['plain', 'strobe', 'crackle'] as const;

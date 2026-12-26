@@ -190,6 +190,21 @@ kbd {
 .touch #act {
   min-height: 72px;
 }
+/* What you are reading, in words, for screen readers */
+#read {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.reading :is(#dot, #tools, #say) {
+  display: none;
+}
+body:not(.touch) .reading #does {
+  bottom: calc(16px + env(safe-area-inset-bottom));
+}
 #soot {
   position: absolute;
   inset: 0;
@@ -452,6 +467,7 @@ kbd {
   font-size: 16px;
 }
 fieldset {
+  min-width: 0; /* or a long row of dots would push the whole panel wider */
   margin: 0 0 10px;
   padding: 0;
   border: 0;

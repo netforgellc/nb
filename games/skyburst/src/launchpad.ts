@@ -2,7 +2,7 @@
 // No drawing in here, so it can all be tested.
 import { DOCK, floorAt, groundAt, inShed } from './land';
 import { cleanPiece, isStand, jetHeight, lasts, randomStand, rocketTop, SPARK_DRAG, STANDS, toJets, toRocket, toShots, wobbleOf, type Piece, type PieceType } from './pieces';
-import { blank, clean, CLASSICS, COLORS, EFFECTS, LAYOUTS, mostShells, sillyName, SLOTS, stars, TAILS, toShell, weigh, WRAPS, type Filling, type Recipe, type Slot } from './recipe';
+import { blank, clean, CLASSICS, COLORS, EFFECTS, LAYOUTS, mostShells, PLAIN, sillyName, SLOTS, stars, TAILS, toShell, weigh, type Filling, type Recipe, type Slot } from './recipe';
 import { flightAt, fly, GRAVITY, landing, pathAt, SHELL_DRAG, type ShellDesign, type Vec } from './sim';
 
 /** The most pieces the wheelbarrow holds. */
@@ -282,7 +282,7 @@ export function randomShell(id: string, chaos: boolean, rnd: () => number = Math
         count: between(1, mostShells(slot), 1),
       });
     };
-    const r: Recipe = { ...blank(id), name: sillyName(), named: true, wrap: between(0, WRAPS.length - 1, 1), size: pick([0, 1, 1, 2]) };
+    const r: Recipe = { ...blank(id), name: sillyName(), named: true, wrap: between(0, PLAIN - 1, 1), size: pick([0, 1, 1, 2]) };
     r.shape = pick(['ball', 'can']);
     r.tail = pick(TAILS);
     for (const slot of SLOTS) r[slot] = rnd() < (slot === 'outer' && !chaos ? 1 : 0.65) ? filling(slot) : null;

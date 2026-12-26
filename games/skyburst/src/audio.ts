@@ -208,6 +208,12 @@ export class Sound {
     s.start();
     s.stop(c.currentTime + 60);
   }
+  /** Paper in your hands. */
+  rustle(): void {
+    if (!this.ctx) return;
+    const at = this.ctx.currentTime;
+    for (let i = 0; i < 4; i++) this.rush(at + i * 0.05 + Math.random() * 0.03, 0.07, 0.05 + Math.random() * 0.05, 'bandpass', 3200 + Math.random() * 2500, 1800, 0.012);
+  }
   /** A little clink for picking up and placing parts. */
   clink(up: boolean): void {
     if (!this.ctx) return;

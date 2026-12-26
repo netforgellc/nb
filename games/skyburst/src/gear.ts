@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { floorAt } from './land';
 import { model } from './models';
 import { FALLEN, LEANS, packBarrow, setOf, sizeOf, slotName, STACK, standing, type Spot, type Tube, type Yard } from './launchpad';
-import { colorsOf, isStand, type Piece } from './pieces';
-import { COLORS, WRAPS } from './recipe';
+import { colorsOf, isStand, type Piece, type PieceType } from './pieces';
+import { COLORS } from './recipe';
 import type { Vec } from './sim';
+import { wrapping } from './wraps';
 
 const lambert = (color: number, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
 const PIPE = new THREE.CylinderGeometry(0.13, 0.13, 0.95, 24, 1, true).translate(0, 0.45, 0);
@@ -15,7 +16,13 @@ const GOLD = lambert(0xe0ad3c);
 const WOOD = lambert(0x8a6a44);
 const CORD = lambert(0xd9cfae);
 const STRIPE = new THREE.TorusGeometry(0.128, 0.017, 8, 28).rotateX(Math.PI / 2);
-const paper = WRAPS.map((c) => lambert(c, { side: THREE.DoubleSide }));
+const papers = new Map<string, THREE.Material>();
+/** Wrapping paper, made once for each type it is used on. */
+function paper(i: number, type: PieceType): THREE.Material {
+  const k = i + type;
+  if (!papers.has(k)) papers.set(k, wrapping(i, type, { side: THREE.DoubleSide }));
+  return papers.get(k)!;
+}
 
 const inks = COLORS.map((c) => lambert(c.hex, { emissive: c.hex, emissiveIntensity: 0.18 }));
 const ROD = new THREE.CylinderGeometry(1, 1, 1, 20);
@@ -34,7 +41,7 @@ const HOLE = new THREE.Color(0x15110f);
 export function pieceMesh(p: Piece, spent = false): THREE.Group {
   const g = new THREE.Group();
   if (p.type === 'shell') {
-    g.add(new THREE.Mesh(BALL, paper[p.wrap]));
+    g.add(new THREE.Mesh(BALL, paper(p.wrap, p.type)));
     const first = colorsOf(p)[0];
     if (first !== undefined) g.add(new THREE.Mesh(STRIPE, inks[first]));
     return g;
@@ -47,7 +54,7 @@ export function pieceMesh(p: Piece, spent = false): THREE.Group {
       o.scale.set(w, h, w);
       g.add(o);
     };
-    slab(paper[p.wrap], 0, long, radius * 2);
+    slab(paper(p.wrap, p.type), 0, long, radius * 2);
     slab(GOLD, -long * 0.28, 0.03, radius * 2 + 0.006);
     // The mouths of the tubes, in the colors inside
     const dots = new THREE.InstancedMesh(DISC, GRID, p.rows.length * p.across);
@@ -72,7 +79,7 @@ export function pieceMesh(p: Piece, spent = false): THREE.Group {
       g.add(o);
     };
     bit(p.nose === 'pointed' ? TIP : p.nose === 'round' ? DOME : ROD, CLAY, top - (p.nose === 'pointed' ? 0.05 : p.nose === 'round' ? 0.1 : 0.09), p.nose === 'pointed' ? 0.1 : p.nose === 'round' ? 0.07 : 0.02, radius);
-    bit(ROD, paper[p.wrap], top - 0.19, 0.18, radius);
+    bit(ROD, paper(p.wrap, p.type), top - 0.19, 0.18, radius);
     colorsOf(p).forEach((c, i) => bit(ROD, inks[c], top - 0.15 - i * 0.07, 0.03, radius + 0.004));
     bit(ROD, CORD, top - 0.36, 0.16, 0.034);
     bit(BOX, WOOD, -0.12, long - 0.24, 0.016, 0.042);
@@ -85,7 +92,7 @@ export function pieceMesh(p: Piece, spent = false): THREE.Group {
     g.add(o);
   };
   const cap = p.type === 'fountain' ? 0.06 : 0.02;
-  rod(paper[p.wrap], -cap / 2, long - cap, radius);
+  rod(paper(p.wrap, p.type), -cap / 2, long - cap, radius);
   rod(spent ? BURNT : p.type === 'fountain' ? CLAY : GOLD, long / 2 - cap / 2, cap, radius, p.type === 'fountain' ? CONE : ROD);
   const colors = colorsOf(p);
   colors.forEach((c, i) => rod(inks[c], long * (0.3 - (0.6 * (i + 0.5)) / colors.length), long * (p.type === 'fountain' ? 0.09 : 0.05), radius + 0.004));

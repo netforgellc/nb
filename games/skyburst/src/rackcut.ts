@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { onFace, type Model } from './cutaway';
 import { ROWS, stickNeeded, toShots, type Cake, type Piece, type Rocket } from './pieces';
 import { COLORS, SLOTS, WRAPS, type Filling } from './recipe';
+import { wrapping } from './wraps';
 import { random } from './sim';
 
 const lambert = (color: number, more: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, ...more });
@@ -95,7 +96,7 @@ export class CakeCut extends Bench3D<Cake> {
     const high = ROWS * TALL;
     const mid = TOP - high / 2;
     this.put(new THREE.BoxGeometry(wide, high, 0.03), lambert(0x4a3524), 0, mid, 0.1);
-    const paper = () => lambert(WRAPS[p.wrap]);
+    const paper = () => wrapping(p.wrap, 'cake');
     for (const s of [-1, 1]) {
       this.put(new THREE.BoxGeometry(0.03, high + 0.06, 0.2), paper(), s * (wide / 2 + 0.012), mid, 0.02);
       this.put(new THREE.BoxGeometry(wide, 0.03, 0.2), paper(), 0, mid + s * (high / 2 + 0.015), 0.02);
@@ -206,7 +207,7 @@ export class RocketCut extends Bench3D<Rocket> {
     const rnd = random(4);
     // Payload case, split into the outer stars and a core
     this.half(0.115, 0.26, 0.15, lambert(kraft, dbl));
-    this.half(0.12, 0.262, 0.15, lambert(WRAPS[p.wrap], dbl));
+    this.half(0.12, 0.262, 0.15, wrapping(p.wrap, 'rocket', dbl));
     this.put(new THREE.PlaneGeometry(0.22, 0.26), lambert(0x7a5a3a, dbl), 0, 0.15, 0.03);
     this.put(new THREE.PlaneGeometry(0.095, 0.13), lambert(0x57402a, dbl), 0, 0.165, 0.014);
     for (const s of [-1, 1]) {

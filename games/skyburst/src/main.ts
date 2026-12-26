@@ -39,6 +39,9 @@ import {
 } from './launchpad';
 import { colorsOf, describePiece, isStand, lasts, READY, recognisePiece, toJets, toRocket, toShots, type Piece, type Stand } from './pieces';
 import { CLASSICS, COLORS, KNOWN, toShell, WRAPS, type Recipe } from './recipe';
+import { BOOK_GIFTS, Orders, type Show } from './orders';
+import { BoardView, BOOK, bookMesh, Reader, type Reading } from './paper';
+import { wrapName } from './wraps';
 import { OFF, RemoteView, type RemoteKey } from './remote';
 import { read, Shelf, write } from './shelf';
 import { flightAt, type Flight, type Vec } from './sim';
@@ -110,6 +113,7 @@ function boot(): void {
   const fx = new Fireworks({
     splash(at) {
       sound.splash(away(at));
+      if (ducks.near(at, 12)) note({ woke: true });
       ducks.startle(at, 14);
       world.ring(at[0], at[2], 1);
     },
@@ -122,6 +126,7 @@ function boot(): void {
       sound.boom(away(at), size);
       if (crackles) sound.crackle(away(at), crackleIn / speed);
       if (size === 1) shake = Math.max(shake, 14 / (6 + away(at)));
+      if (size > 0.5 && ducks.near(at, 22)) note({ woke: true });
       ducks.startle(at, 42 * size);
       crowd.burst(size);
       const land = landAt(at[0], at[2]);
@@ -196,6 +201,20 @@ function boot(): void {
 
   // ---------- state ----------
   const shelf = new Shelf();
+  const orders = new Orders();
+  const board = new BoardView(orders);
+  world.inner.add(board.group, bookMesh());
+  const reader = new Reader(shelf, touch);
+  cam.add(reader.group);
+  /** The note or book in your hands. */
+  let reading: Reading | null = null;
+  /** Things to say once the sky is quiet. */
+  const news: string[] = [];
+  /** See whether this is what somebody asked for. */
+  function note(s: Show): void {
+    for (const n of orders.check(s)) news.push(`${n.from.split(',')[0]} got what they asked for!\nThere is a thank-you on the corkboard.`);
+    board.refresh();
+  }
   let speed = 1;
   let playing = false;
   interface Watched {
@@ -278,6 +297,8 @@ function boot(): void {
   let spot: Spot | null = null;
   let faced: TubeView | null = null;
   let eyed = -1;
+  /** The note you look at on the corkboard, or -1. */
+  let pinned = -1;
   /** The number that what you hold will get, and the empty it replaces. */
   let room: ReturnType<typeof roomFor> = null;
   const roomNow = (needsTube: boolean) => roomFor(yard, needsTube, tubes.filter((t) => t.state === 'burning').map((t) => t.tube));
@@ -285,8 +306,9 @@ function boot(): void {
   /** Work out what E and Q do from where you stand, what you face and what you hold. */
   function deeds(): { act?: Deed; alt?: Deed } {
     spot = faced = room = null;
-    eyed = -1;
+    eyed = pinned = -1;
     if (down >= 0) return {};
+    if (reading) return pages(reading);
     const wire: Deed = { label: 'Remote', go: toggleRemote };
     if (remoteOpen) return { act: chosenDeed(), alt: { label: 'Put away', go: toggleRemote } };
     const b = yard.barrow;
@@ -321,6 +343,14 @@ function boot(): void {
       };
     }
     const piece = holding('shell');
+    if (hands === 'free' && Math.abs(feet.x - SHED.x) < 3 && Math.abs(feet.z - SHED.z) < 3) {
+      const i = board.aimedAt(cam);
+      const n = i === null ? undefined : orders.at(i);
+      pinned = i ?? -1;
+      if (n) return { act: { label: orders.done.has(n.id) ? 'Read the thank-you' : 'Read the note', go: () => pickNote(i!) }, alt: wire };
+      if (i !== null) return { act: { label: 'No more notes. You did them all!' }, alt: wire };
+      if (facing(BOOK.x, BOOK.z, 2.4) < 0.75) return { act: { label: 'Open the discovery book', go: () => readUp({ kind: 'book', page: 0 }) }, alt: wire };
+    }
     if (atBench()) return { act: { label: 'Build at the bench', go: openBench }, alt: wire };
     if (hands === 'barrow') return { act: { label: 'Let go', go: letGo }, alt: wire };
     let best = Math.min(facing(b.x, b.z, 3), piece ? Infinity : toStack);
@@ -357,6 +387,36 @@ function boot(): void {
     deeds()[which]?.go?.();
     now = deeds();
   };
+
+  // ---------- notes and the discovery book ----------
+  function readUp(r: Reading | null): void {
+    reading = r;
+    board.refresh(r?.kind === 'note' ? orders.up.indexOf(r.note.id) : -1);
+    $('#hud').classList.toggle('reading', !!r);
+    $('#read').textContent = r ? reader.words(r) : '';
+    sound.rustle();
+  }
+  function pickNote(i: number): void {
+    const n = orders.at(i);
+    if (n) readUp({ kind: 'note', note: n, done: orders.done.has(n.id) });
+  }
+  function pages(r: Reading): { act?: Deed; alt?: Deed } {
+    if (r.kind === 'book') {
+      const next = reader.after(r.page);
+      return {
+        act: { label: next === null ? 'Back to the front' : 'Turn the page', go: () => readUp({ kind: 'book', page: next ?? 0 }) },
+        alt: { label: 'Close the book', go: () => readUp(null) },
+      };
+    }
+    const back: Deed = { label: 'Pin it back', go: () => readUp(null) };
+    if (!r.done) return { act: back };
+    const keep = () => {
+      orders.collect(r.note.id);
+      readUp(null);
+      tell(`New wrapper: ${wrapName(r.note.wrap)}.\nIt is with the others at the bench.`, 6);
+    };
+    return { act: { label: 'Keep the wrapper', go: keep }, alt: back };
+  }
 
   // ---------- the wheelbarrow ----------
   function changed(): void {
@@ -551,6 +611,7 @@ function boot(): void {
     if (down >= 0) return;
     if (hands === 'barrow') hands = 'free';
     if (remoteOpen) toggleRemote();
+    if (reading) readUp(null);
     down = 0;
     sound.ring();
     sound.thump(0);
@@ -613,6 +674,7 @@ function boot(): void {
     sound.clink(!k.off);
   }
   function toggleRemote(): void {
+    if (reading) readUp(null);
     if (!remoteOpen && hands === 'barrow') letGo();
     remoteOpen = !remoteOpen;
     pick = Math.max(0, keys().findIndex((k) => !k.off));
@@ -644,8 +706,12 @@ function boot(): void {
     if (flight?.dud) return tell(flight.lands?.wet ? 'Plop. No burst powder in that one.' : 'Thud. No burst powder in that one.', 5);
     if (flight?.lands?.wet) return tell('Splash. It hit the lake before the timer ran out.', 5);
     const what = describePiece(recipe);
-    const fresh = shelf.discover(recognisePiece(recipe)).map((k) => KNOWN[k]);
+    const known = recognisePiece(recipe);
+    const had = shelf.found.size;
     const saved = shelf.mine.find((m) => m.id === recipe.id);
+    const fresh = shelf.discover(known, { name: recipe.named ? recipe.name : what, colors: colorsOf(recipe) }).map((k) => KNOWN[k]);
+    for (const g of BOOK_GIFTS) if (had < g.at && shelf.found.size >= g.at) news.push(`${g.at} effects in your discovery book!\nNew wrapper: ${wrapName(g.wrap)}.`);
+    note({ piece: recipe, known, volley, height: flight ? flightAt(flight, flight.fuse)[1] : 0 });
     if (saved && !saved.named) {
       saved.name = what;
       shelf.save(saved);
@@ -696,6 +762,7 @@ function boot(): void {
       return true;
     },
     carried: () => yard.barrow.load.length,
+    wraps: () => orders.wraps(shelf.found.size),
     changed: stock,
     clink: (up) => sound.clink(up),
   });
@@ -820,7 +887,7 @@ function boot(): void {
     cam.fov = innerWidth < innerHeight ? 82 : 70;
     controls.nods = !remoteOpen;
     const steer = controls.update(dt);
-    const want = bench.active || down >= 0 ? { x: 0, z: 0 } : steer;
+    const want = bench.active || down >= 0 || reading ? { x: 0, z: 0 } : steer;
     const ease = 1 - Math.exp(-dt * 11);
     walk.x += (want.x - walk.x) * ease;
     walk.y += (want.z - walk.y) * ease;
@@ -880,7 +947,8 @@ function boot(): void {
       }
     }
     flying = flying.filter((w) => w.t <= w.over + 1.5);
-    if (down >= 0 || holding('tube') || bench.active || performance.now() - controls.steeredAt < 1200) return;
+    if (news.length && !flying.length && sayFor <= 0) tell(news.shift()!, 6);
+    if (reading || down >= 0 || holding('tube') || bench.active || performance.now() - controls.steeredAt < 1200) return;
     const first = flying.find((w) => w.at(w.t));
     const p = first?.at(first.t);
     if (!p) return;
@@ -948,6 +1016,7 @@ function boot(): void {
     stack.show(Math.max(3, 10 - tubes.filter((t) => !t.own).length - (moving && !isStand(moving.shell) ? 1 : 0)));
     hold(piece);
     nameTag(barrow.outline(eyed), load[eyed]);
+    board.outline(pinned);
     aimLine(piece);
   }
   /** The shell in your hand, low on the right. */
@@ -963,7 +1032,7 @@ function boot(): void {
     const side = Math.min(0.34, 0.5 * cam.aspect);
     palm.position.set(side, -0.36 + Math.sin(step * 4.2) * 0.008, -0.72);
     palm.rotation.set(0.5, 0, -0.35);
-    palm.visible = !remoteOpen;
+    palm.visible = !remoteOpen && !reading;
   }
   /** What the shell you look at is called, and the colors inside it. */
   function nameTag(at: THREE.Vector3 | null, r: Piece | undefined): void {
@@ -1010,6 +1079,8 @@ function boot(): void {
       if (!spot && faced) plan = `${slotName(faced.tube.slot)}: ${(faced.state === 'ready' ? faced.tube.shell?.name : '') || 'empty'}\n${plan}`;
     } else if (faced?.state === 'empty') plan = `${slotName(faced.tube.slot)} is ${faced.own ? (faced.tube.shell?.type === 'rocket' ? 'an empty stand.' : 'burnt out.') : 'empty. Bring it a shell from the wheelbarrow.'}`;
     if (now.act && now.act.label === full().label) plan = 'Fire something first, or choose another set on the remote.';
+    if (pinned >= 0 && !reading) plan = `From ${orders.at(pinned)?.from}`;
+    if (reading) plan = '';
     put('#plan', plan);
   }
 
@@ -1047,6 +1118,7 @@ function boot(): void {
       move(0);
     }
     remote.update(dt, remoteOpen && !bench.active, cam.fov, calm.matches);
+    reader.update(dt, reading, cam.fov, calm.matches);
     if (bench.active || !playing) palm.visible = false;
     bench.update(dt, waves, cam, calm.matches);
     cam.updateProjectionMatrix();
@@ -1101,6 +1173,9 @@ function boot(): void {
       },
       setSpeed: (n: number) => (speed = n),
       shelf,
+      orders,
+      note,
+      reading: () => reading,
       bench,
       status: () => ({ hands: typeof hands === 'string' ? hands : `${hands.kind}:${hands.shell?.name ?? ''}`, remoteOpen, eyed, down, act: now.act?.label, alt: now.alt?.label, playing, quality, speed, live: fx.busy, atBench: bench.active, locked: controls.locked }),
     },
