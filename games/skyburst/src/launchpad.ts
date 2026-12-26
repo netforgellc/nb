@@ -1,10 +1,10 @@
 // The launch area's rules: tubes, the wheelbarrow, where things may stand and what goes wrong.
 // No drawing in here, so it can all be tested.
 import { DOCK, floorAt, groundAt, inShed } from './land';
-import { clean, CLASSICS, weigh, type Recipe } from './recipe';
-import { landing, pathAt, SHELL_DRAG, type ShellDesign, type Vec } from './sim';
+import { blank, clean, CLASSICS, COLORS, EFFECTS, LAYOUTS, mostShells, sillyName, SLOTS, stars, TAILS, toShell, weigh, WRAPS, type Filling, type Recipe, type Slot } from './recipe';
+import { GRAVITY, landing, pathAt, SHELL_DRAG, type ShellDesign, type Vec } from './sim';
 
-/** The most pieces the wheelbarrow holds, and the most tubes that can stand outside. */
+/** The most shells the wheelbarrow holds, and how many tubes there are. */
 export const MOST_TUBES = 10;
 export const LEANS = [
   { name: 'none', angle: 0 },
@@ -25,10 +25,13 @@ export interface Spot {
   lean: number;
 }
 export interface Tube extends Spot {
-  shell: Recipe;
-  /** Already fired. */
+  /** The shell inside, or the last one fired from here. null = never loaded. */
+  shell: Recipe | null;
+  /** Already fired. "Reload" puts the same shell back. */
   spent: boolean;
 }
+/** Where the spare tubes are stacked. */
+export const STACK = { x: 2.7, z: 13 };
 export interface Yard {
   barrow: { x: number; z: number; yaw: number; load: Recipe[] };
   tubes: Tube[];
@@ -60,7 +63,7 @@ export const tips = (r: Recipe, lean: number) => lean >= 4 || (lean === 3 && wei
 export function blocked(x: number, z: number, yard: Yard): string | null {
   if (inShed(x, z, 0.8)) return 'Not in the shed!';
   if (floorAt(x, z) === null) return 'Too wet here';
-  if (yard.tubes.length >= MOST_TUBES) return `${MOST_TUBES} tubes is plenty`;
+  if (Math.hypot(STACK.x - x, STACK.z - z) < 1.3) return 'Too close to the stack';
   if (yard.tubes.some((t) => Math.hypot(t.x - x, t.z - z) < 1.1)) return 'Too close to another tube';
   if (Math.hypot(yard.barrow.x - x, yard.barrow.z - z) < 1.1) return 'The wheelbarrow is in the way';
   return null;
@@ -131,12 +134,54 @@ export function cleanYard(raw: unknown): Yard {
   if (Array.isArray(tubes)) {
     yard.tubes = [];
     for (const t of tubes.slice(0, MOST_TUBES) as (Record<string, unknown> | null)[]) {
-      const shell = clean(t?.shell);
-      if (!t || !shell || !real(t.x) || !real(t.z) || !real(t.yaw)) continue;
+      if (!t || typeof t !== 'object') continue;
+      const shell = clean(t.shell);
+      if (!real(t.x) || !real(t.z) || !real(t.yaw)) continue;
       if (inShed(t.x, t.z, 0.8) || floorAt(t.x, t.z) === null) continue;
       const lean = real(t.lean) && LEANS[t.lean] ? t.lean : 2;
-      yard.tubes.push({ x: t.x, z: t.z, yaw: t.yaw, lean, shell, spent: t.spent === true });
+      yard.tubes.push({ x: t.x, z: t.z, yaw: t.yaw, lean, shell, spent: !!shell && t.spent === true });
     }
   }
   return yard;
+}
+
+// ---------- random shells ----------
+/**
+ * A made-up shell. A good one always opens high in the sky, whatever is in it.
+ * With `chaos` anything goes, including duds and shells that land in the lake.
+ */
+export function randomShell(id: string, chaos: boolean, rnd: () => number = Math.random): Recipe {
+  const pick = <V>(list: readonly V[]) => list[Math.floor(rnd() * list.length)];
+  const between = (lo: number, hi: number, step: number) => Math.min(hi, lo + Math.floor(rnd() * ((hi - lo) / step + 1)) * step);
+  for (let tries = 0; ; tries++) {
+    const colors = COLORS.map((_, i) => i).sort(() => rnd() - 0.5);
+    const filling = (slot: Slot): Filling => {
+      const shells = rnd() < (slot === 'outer' ? 0.12 : 0.28);
+      return stars(colors.pop()!, {
+        kind: shells ? 'shells' : 'stars',
+        to: rnd() < 0.45 ? colors[0] : -1,
+        trail: between(0, 3, 1),
+        burn: chaos ? between(1, 5, 0.1) : between(1.6, 4.4, 0.1),
+        effect: rnd() < 0.5 ? 'plain' : pick(EFFECTS),
+        layout: shells || rnd() < 0.4 ? 'sphere' : pick(LAYOUTS),
+        size: pick([0, 1, 1, 2]),
+        count: between(1, mostShells(slot), 1),
+      });
+    };
+    const r: Recipe = { ...blank(id), name: sillyName(), named: true, wrap: between(0, WRAPS.length - 1, 1), size: pick([0, 1, 1, 2]) };
+    r.shape = pick(['ball', 'can']);
+    r.tail = pick(TAILS);
+    for (const slot of SLOTS) r[slot] = rnd() < (slot === 'outer' && !chaos ? 1 : 0.65) ? filling(slot) : null;
+    if (chaos) {
+      Object.assign(r, { burst: rnd() < 0.1 ? 0 : between(0.5, 10, 0.5), lift: between(1, 10, 0.5), fuse: between(1, 6, 0.1) });
+      return clean(r)!;
+    }
+    r.burst = between(3, 9, 0.5);
+    // Enough powder for its weight, and a timer that runs out at the top
+    r.lift = Math.min(10, Math.ceil((57 * Math.sqrt(weigh(r))) / 4.75) / 2 + between(0, 1, 0.5));
+    r.fuse = Math.log(1 + (toShell(r).lift * AIM[1] * SHELL_DRAG) / GRAVITY) / SHELL_DRAG;
+    const done = clean(r)!;
+    const f = forecast(toShell(done));
+    if (tries > 50 || (f.when === 'top' && f.height > 45)) return done;
+  }
 }

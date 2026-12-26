@@ -10,7 +10,7 @@ import { Sound } from './audio';
 import { Bench } from './bench';
 import { floorAt, groundAt, SHED } from './land';
 import { Ducks } from './ducks';
-import { BarrowView, Ghost, TubeView } from './gear';
+import { BarrowView, Ghost, shellMesh, StackView, TubeView } from './gear';
 import {
   AIM,
   aimOf,
@@ -25,10 +25,12 @@ import {
   MOST_TUBES,
   MOUTH,
   mouthOf,
+  STACK,
   tips,
   type Spot,
 } from './launchpad';
-import { CLASSICS, describe, KNOWN, recognise, toShell, WRAPS, type Recipe } from './recipe';
+import { CLASSICS, COLORS, describe, KNOWN, recognise, SLOTS, toShell, WRAPS, type Recipe } from './recipe';
+import { OFF, RemoteView, type RemoteKey } from './remote';
 import { read, Shelf, write } from './shelf';
 import { pathAt, SHELL_DRAG, type Flight, type Vec } from './sim';
 import { makeWorld } from './world';
@@ -120,16 +122,26 @@ function boot(): void {
 
   // ---------- the launch area ----------
   const yard = cleanYard(read('skyburst-yard'));
-  const keep = () => write('skyburst-yard', yard);
+  /** Save the set-up. Whatever is in your hands is saved in the wheelbarrow. */
+  const keep = () => {
+    const held = typeof hands === 'object' ? hands.shell : null;
+    const load = held ? [...yard.barrow.load, held] : yard.barrow.load;
+    write('skyburst-yard', { ...yard, barrow: { ...yard.barrow, load } });
+  };
   const barrow = new BarrowView();
   const ghost = new Ghost();
+  const stack = new StackView();
+  const remote = new RemoteView();
+  // What you hold is attached to your view
+  const palm = new THREE.Group();
+  cam.add(remote.group, palm);
   const ducks = new Ducks((at) => sound.quack(away(at)));
-  scene.add(barrow.group, ghost.group, ducks.group);
+  scene.add(cam, barrow.group, stack.group, ghost.group, ducks.group);
   let tubes: TubeView[] = [];
-  function addTube(v: TubeView): void {
-    tubes.push(v);
+  function addTube(v: TubeView, at = tubes.length): void {
+    tubes.splice(at, 0, v);
     scene.add(v.group);
-    v.number(tubes.length);
+    tubes.forEach((t, n) => t.number(n + 1));
   }
   yard.tubes.forEach((t) => addTube(new TubeView(t)));
   barrow.stock(yard);
@@ -177,8 +189,19 @@ function boot(): void {
   /** Everything in the air. The view follows the first one until it is over. */
   let flying: Watched[] = [];
   let volley = 0;
-  /** What you are holding: nothing, the wheelbarrow's handles, or a tube with a shell in it. */
-  let hands: 'free' | 'barrow' | Recipe = 'free';
+  interface HeldShell {
+    kind: 'shell';
+    shell: Recipe;
+  }
+  /** A tube on the move keeps its shell and its number. */
+  interface HeldTube {
+    kind: 'tube';
+    shell: Recipe | null;
+    spent: boolean;
+    at: number;
+  }
+  /** What you are holding. 'barrow' means its handles. */
+  let hands: 'free' | 'barrow' | HeldShell | HeldTube = 'free';
   let lean = 2;
   /** Seconds since you were knocked over, or -1. */
   let down = -1;
@@ -213,7 +236,8 @@ function boot(): void {
     /** Missing when it can't be done right now. */
     go?: () => void;
   }
-  const carrying = () => (typeof hands === 'object' ? hands : null);
+  const holding = <K extends 'shell' | 'tube'>(kind: K) =>
+    (typeof hands === 'object' && hands.kind === kind ? hands : null) as (K extends 'shell' ? HeldShell : HeldTube) | null;
   const ahead = (d: number): [number, number] => [feet.x - Math.sin(controls.yaw) * d, feet.z - Math.cos(controls.yaw) * d];
   /** How well something at x, z is lined up with where you face. Lower is better, Infinity is out of reach. */
   function facing(x: number, z: number, reach: number): number {
@@ -223,16 +247,21 @@ function boot(): void {
     const off = Math.abs(Math.atan2(Math.sin(want - controls.yaw), Math.cos(want - controls.yaw)));
     return off > 0.9 && d > 0.9 ? Infinity : off + d * 0.15;
   }
+  /** Where the tube in your hands would stand, the tube you face, and the shell you look at in the wheelbarrow. */
   let spot: Spot | null = null;
+  let faced: TubeView | null = null;
+  let eyed = -1;
   /** Work out what E and Q do from where you stand, what you face and what you hold. */
   function deeds(): { act?: Deed; alt?: Deed } {
-    spot = null;
+    spot = faced = null;
+    eyed = -1;
     if (down >= 0) return {};
-    const remote: Deed = { label: remoteOpen ? 'Close remote' : 'Remote', go: toggleRemote };
-    const piece = carrying();
+    const wire: Deed = { label: 'Remote', go: toggleRemote };
+    if (remoteOpen) return { act: chosenDeed(), alt: { label: 'Put away', go: toggleRemote } };
     const b = yard.barrow;
-    if (piece) {
-      if (facing(b.x, b.z, 2.2) < 0.75) return { act: { label: 'Put it back', go: putBack } };
+    const toStack = facing(STACK.x, STACK.z, 2.8);
+    if (holding('tube')) {
+      if (toStack < 0.8) return { act: { label: 'Put it on the stack', go: stackIt } };
       const [x, z] = ahead(2.3);
       spot = { x, z, yaw: controls.yaw, lean };
       const why = blocked(x, z, yard);
@@ -241,27 +270,35 @@ function boot(): void {
         alt: { label: `Lean: ${LEANS[lean].name}`, go: () => void (lean = (lean + 1) % LEANS.length) },
       };
     }
-    if (remoteOpen) return { act: panelDeed(), alt: remote };
-    if (atBench()) return { act: { label: 'Build at the bench', go: openBench }, alt: remote };
-    if (hands === 'barrow') return { act: { label: 'Let go', go: letGo }, alt: remote };
-    let best = facing(b.x, b.z, 5);
-    let found: TubeView | null = null;
+    const piece = holding('shell');
+    if (atBench()) return { act: { label: 'Build at the bench', go: openBench }, alt: wire };
+    if (hands === 'barrow') return { act: { label: 'Let go', go: letGo }, alt: wire };
+    let best = Math.min(facing(b.x, b.z, 3), piece ? Infinity : toStack);
     for (const t of tubes) {
       const f = facing(t.tube.x, t.tube.z, 2.8);
-      if (f < best) [best, found] = [f, t];
+      if (f < best) [best, faced] = [f, t];
     }
-    if (best === Infinity) return { alt: remote };
-    if (found) {
-      const t = found;
+    if (faced) {
+      const t = faced;
       if (t.state === 'burning') return {};
-      const away: Deed = { label: 'Pick up', go: () => pickUp(t) };
-      if (t.state === 'spent') return { act: { label: `Reload ${t.tube.shell.name}`, go: () => refill([t]) }, alt: away };
-      return { act: { label: 'Light the fuse', go: () => light(t) }, alt: away };
+      const inside = t.state === 'ready' ? t.tube.shell : null;
+      if (piece) return { act: { label: inside ? `Swap with ${inside.name}` : 'Load the tube', go: () => loadTube(t, piece.shell) }, alt: wire };
+      const move: Deed = { label: 'Move or aim', go: () => pickUp(t) };
+      if (inside) return { act: { label: 'Light the fuse', go: () => light(t) }, alt: move };
+      if (t.tube.shell) return { act: { label: `Reload ${t.tube.shell.name}`, go: () => refill([t]) }, alt: move };
+      return { act: move, alt: wire };
     }
-    const close = Math.hypot(b.x - feet.x, b.z - feet.z) < 2.4;
-    const push: Deed | undefined = close ? { label: 'Push the wheelbarrow', go: grab } : undefined;
-    if (!b.load.length) return { act: push, alt: remote };
-    return { act: { label: `Take ${b.load[0].name}`, go: take }, alt: push ?? remote };
+    if (best === Infinity) return piece ? { act: { label: tubes.length ? 'Take it to a tube' : 'Set up a tube first' }, alt: wire } : { alt: wire };
+    if (best === toStack && !piece) {
+      const left = MOST_TUBES - tubes.length;
+      return { act: left ? { label: 'Take a tube', go: takeTube } : { label: 'All ten tubes are out' }, alt: wire };
+    }
+    if (piece) return { act: { label: 'Put it back', go: putBack }, alt: wire };
+    const push: Deed | undefined = Math.hypot(b.x - feet.x, b.z - feet.z) < 2.4 ? { label: 'Push the wheelbarrow', go: grab } : undefined;
+    eyed = barrow.aimedAt(cam);
+    if (!b.load[eyed]) return { act: push, alt: wire };
+    const i = eyed;
+    return { act: { label: `Take ${b.load[i].name}`, go: () => take(i) }, alt: push ?? wire };
   }
   let now: ReturnType<typeof deeds> = {};
   const does = (which: 'act' | 'alt') => {
@@ -284,66 +321,97 @@ function boot(): void {
     sound.clink(false);
     keep();
   }
-  function take(): void {
-    hands = yard.barrow.load.shift() ?? 'free';
-    lean = 2;
+  function take(i: number): void {
+    const [shell] = yard.barrow.load.splice(i, 1);
+    if (!shell) return;
+    hands = { kind: 'shell', shell };
     sound.clink(true);
     changed();
   }
-  function putBack(): void {
-    const piece = carrying();
-    if (!piece) return;
-    if (yard.barrow.load.length >= MOST_TUBES) return tell('The wheelbarrow is full.');
-    yard.barrow.load.push(piece);
+  /** Put a shell in the wheelbarrow. False if there is no room. */
+  function stow(shell: Recipe): boolean {
+    if (yard.barrow.load.length >= MOST_TUBES) {
+      tell('The wheelbarrow is full.');
+      return false;
+    }
+    yard.barrow.load.push(shell);
     hands = 'free';
     sound.clink(false);
     changed();
+    return true;
   }
-  /** Bring another shell to the top of the pile. */
-  function nextShell(): void {
-    const { load } = yard.barrow;
-    if (load.length > 1) load.push(load.shift()!);
-    changed();
+  function putBack(): void {
+    const piece = holding('shell');
+    if (piece) stow(piece.shell);
   }
 
   // ---------- tubes ----------
-  function setDown(): void {
-    const piece = carrying();
-    if (!piece || !spot) return;
-    const tube = { ...spot, shell: piece, spent: false };
-    yard.tubes.push(tube);
-    addTube(new TubeView(tube));
+  function takeTube(): void {
+    hands = { kind: 'tube', shell: null, spent: false, at: tubes.length };
+    lean = 2;
+    sound.clink(true);
+  }
+  /** Back on the stack. A shell still inside goes to the wheelbarrow. */
+  function stackIt(): void {
+    const held = holding('tube');
+    if (!held) return;
+    if (held.shell && !held.spent && !stow(held.shell)) return;
     hands = 'free';
     sound.thump(1);
-    if (tips(piece, tube.lean)) tell('That looks wobbly.');
+    keep();
+  }
+  function setDown(): void {
+    const held = holding('tube');
+    if (!held || !spot) return;
+    const tube = { ...spot, shell: held.shell, spent: held.spent };
+    yard.tubes.splice(held.at, 0, tube);
+    addTube(new TubeView(tube), held.at);
+    hands = 'free';
+    sound.thump(1);
     keep();
   }
   function pickUp(t: TubeView): void {
-    const i = tubes.indexOf(t);
-    if (i < 0) return;
+    const at = tubes.indexOf(t);
+    if (at < 0) return;
     t.dispose();
-    tubes.splice(i, 1);
-    yard.tubes.splice(i, 1);
+    tubes.splice(at, 1);
+    yard.tubes.splice(at, 1);
     tubes.forEach((v, n) => v.number(n + 1));
-    // An empty tube just goes away. A loaded one ends up in your hands.
-    if (!t.tube.spent) hands = t.tube.shell;
+    hands = { kind: 'tube', shell: t.tube.shell, spent: t.tube.spent, at };
     lean = t.tube.lean;
     sound.clink(true);
     keep();
   }
+  /** Slide a shell into a tube. If one is in there already, it ends up in your hands. */
+  function loadTube(t: TubeView, shell: Recipe): void {
+    const old = t.state === 'ready' ? t.tube.shell : null;
+    Object.assign(t.tube, { shell, spent: false });
+    t.refresh();
+    hands = old ? { kind: 'shell', shell: old } : 'free';
+    sound.thump(1);
+    sound.clink(false);
+    if (tips(shell, t.tube.lean)) tell('That looks wobbly.');
+    keep();
+  }
   function light(t: TubeView): void {
+    if (!t.tube.shell) return;
     t.light(4.5, tips(t.tube.shell, t.tube.lean));
     sound.fuse(true);
     tell('Lit! Back away!');
   }
   function refill(list: TubeView[]): void {
-    for (const t of list) if (t.state === 'spent') t.refill();
+    for (const t of list) {
+      if (t.state !== 'empty' || !t.tube.shell) continue;
+      t.tube.spent = false;
+      t.refresh();
+    }
     sound.clink(true);
     keep();
   }
   function fire(t: TubeView): void {
     if (!tubes.some((x) => x.state === 'burning')) sound.fuse(false);
     const { x, z, yaw, lean, shell } = t.tube;
+    if (!shell) return;
     const aim = aimOf(yaw, t.tipping ? FALLEN : LEANS[lean].angle);
     const mouth = mouthOf(x, z, aim);
     if (t.tipping) mouth[1] += 0.2;
@@ -361,11 +429,8 @@ function boot(): void {
   /** Too close! Over you go, and up again. */
   function knock(): void {
     if (down >= 0) return;
-    if (carrying()) {
-      yard.barrow.load.unshift(carrying()!);
-      changed();
-    }
-    hands = 'free';
+    if (hands === 'barrow') hands = 'free';
+    if (remoteOpen) toggleRemote();
     down = 0;
     sound.ring();
     sound.thump(0);
@@ -377,11 +442,8 @@ function boot(): void {
   }
 
   // ---------- the remote ----------
-  interface Key {
-    text: string;
-    n?: number;
+  interface Key extends RemoteKey {
     go: () => void;
-    off?: boolean;
   }
   const byWire = (t: TubeView, wait: number) => queue.push({ tube: t, wait });
   const ready = () => tubes.filter((t) => t.state === 'ready' && !queue.some((q) => q.tube === t));
@@ -391,53 +453,56 @@ function boot(): void {
     byWire(t, 0);
     sound.clink(true);
   }
+  /** The remote's buttons, always the same thirteen in the same places. */
   function keys(): Key[] {
     const set = ready();
-    const list: Key[] = tubes.map((t, n) => ({ text: String(n + 1), n, go: () => press(n), off: !set.includes(t) }));
-    if (set.length > 1) {
-      list.push({ text: 'All at once', go: () => set.forEach((t) => byWire(t, Math.random() * 0.25)) });
-      list.push({ text: 'One by one', go: () => set.forEach((t, i) => byWire(t, i * 1.3)) });
-    }
-    if (tubes.some((t) => t.state === 'spent')) list.push({ text: 'Reload all', go: () => refill(tubes) });
+    const list: Key[] = Array.from({ length: MOST_TUBES }, (_, n) => {
+      const t = tubes[n];
+      const shell = t?.tube.shell;
+      const color = shell && !t.tube.spent ? '#' + WRAPS[shell.wrap].toString(16).padStart(6, '0') : undefined;
+      return { text: String(n + 1), go: () => press(n), off: !t || !set.includes(t), color, hot: t?.state === 'burning' };
+    });
+    list.push({ text: 'All at once', off: !set.length, go: () => set.forEach((t) => byWire(t, Math.random() * 0.25)) });
+    list.push({ text: 'One by one', off: !set.length, go: () => set.forEach((t, i) => byWire(t, i * 1.3)) });
+    list.push({ text: 'Reload all', off: !tubes.some((t) => t.state === 'empty' && t.tube.shell), go: () => refill(tubes) });
     return list;
   }
-  function panelDeed(): Deed {
-    const list = keys();
-    const k = list[Math.min(pick, list.length - 1)];
-    if (!k) return { label: 'No tubes set up' };
-    const name = k.n === undefined ? k.text : `Fire ${k.text}`;
-    return k.off ? { label: name } : { label: name, go: k.go };
+  function chosenDeed(): Deed {
+    const k = keys()[pick];
+    return k.off ? { label: k.text } : { label: k.text, go: () => pushKey(pick) };
+  }
+  /** A button on the remote goes in, whether it does anything or not. */
+  function pushKey(i: number): void {
+    remote.push(i);
+    if (i === OFF) return toggleRemote();
+    pick = i;
+    const k = keys()[i];
+    if (!k.off) k.go();
+    sound.clink(!k.off);
   }
   function toggleRemote(): void {
+    if (!remoteOpen && hands === 'barrow') letGo();
     remoteOpen = !remoteOpen;
     pick = Math.max(0, keys().findIndex((k) => !k.off));
+    // The mouse is for pressing buttons while the remote is out, and for looking around otherwise
+    controls.free = remoteOpen;
+    if (remoteOpen) document.exitPointerLock?.();
+    else {
+      gl.domElement.style.cursor = '';
+      controls.lock();
+    }
     sound.clink(remoteOpen);
   }
-  let drawn = '';
-  function drawPanel(): void {
-    const panel = $('#panel');
-    panel.hidden = !remoteOpen;
+  function drawRemote(): void {
     $('#remote').setAttribute('aria-pressed', String(remoteOpen));
-    put('#remote b', `${ready().length} ready`);
-    if (!remoteOpen) return void (drawn = '');
-    const list = keys();
-    const look = JSON.stringify([list, pick, tubes.map((t) => t.tube.shell.wrap)]);
-    if (look === drawn) return;
-    drawn = look;
-    panel.replaceChildren(
-      ...list.map((k, i) => {
-        const b = document.createElement('button');
-        b.textContent = k.text;
-        b.disabled = !!k.off;
-        b.className = i === pick && !touch ? 'on' : '';
-        if (k.n !== undefined) {
-          b.dataset.n = k.text;
-          b.setAttribute('aria-label', `Fire ${k.text}: ${tubes[k.n].tube.shell.name}`);
-          b.style.setProperty('--c', '#' + WRAPS[tubes[k.n].tube.shell.wrap].toString(16).padStart(6, '0'));
-        }
-        b.onclick = k.go;
-        return b;
-      }),
+    put('#remote b', remoteOpen ? 'Put away' : `${ready().length} ready`);
+    if (!remoteOpen) return;
+    const t = tubes[pick];
+    const line = pick < MOST_TUBES ? (t ? `${pick + 1}: ${t.state === 'ready' ? t.tube.shell!.name : t.state === 'burning' ? 'Firing!' : 'Empty'}` : 'No tube') : `${ready().length} ready`;
+    remote.draw(
+      keys().map(({ go: _, ...k }) => k),
+      line,
+      pick,
     );
   }
 
@@ -452,7 +517,7 @@ function boot(): void {
       saved.name = what;
       shelf.save(saved);
       bench.renamed(saved);
-      for (const r of [...yard.barrow.load, ...yard.tubes.map((t) => t.shell)]) if (r.id === saved.id) r.name = what;
+      for (const r of [...yard.barrow.load, ...yard.tubes.map((t) => t.shell)]) if (r?.id === saved.id) r.name = what;
       keep();
     }
     const count = `${shelf.found.size} of ${Object.keys(KNOWN).length}`;
@@ -461,6 +526,20 @@ function boot(): void {
   }
 
   // ---------- input ----------
+  // Presses on the remote come first, before they can turn the view
+  const canPress = () => playing && remoteOpen && !bench.active;
+  gl.domElement.addEventListener('pointerdown', (e) => {
+    const i = canPress() ? remote.hit(e.clientX, e.clientY, cam) : null;
+    if (i === null) return;
+    e.stopImmediatePropagation();
+    if (i >= 0) pushKey(i);
+  });
+  gl.domElement.addEventListener('pointermove', (e) => {
+    if (!canPress() || e.pointerType !== 'mouse' || e.buttons) return;
+    const i = remote.hit(e.clientX, e.clientY, cam);
+    gl.domElement.style.cursor = i === null ? 'grab' : i >= 0 && (i === OFF || !keys()[i].off) ? 'pointer' : 'default';
+    if (i !== null && i >= 0 && i !== OFF) pick = i;
+  });
   const controls = new Controls(gl.domElement, touch);
   controls.pitch = 0.06;
   const bench = new Bench(world.inner, world.bench, gl.domElement, shelf, {
@@ -489,8 +568,10 @@ function boot(): void {
   });
   let packed = false;
   function openBench(): void {
+    const piece = holding('shell');
+    if (piece && !stow(piece.shell)) return;
     packed = false;
-    remoteOpen = false;
+    if (remoteOpen) toggleRemote();
     if (hands === 'barrow') Object.assign(yard.barrow, { x: SHED.x - 1.9, z: SHED.z + 0.3, yaw: 0.2 });
     hands = 'free';
     keep();
@@ -536,18 +617,18 @@ function boot(): void {
   button('#act', () => does('act'));
   button('#alt', () => does('alt'));
   button('#remote', toggleRemote);
-  button('#shell', nextShell);
   button('#slow', slowMotion);
   let unlockedAt = 0;
   document.addEventListener('pointerlockchange', () => {
     // Esc releases the mouse without telling the page a key was pressed, so treat it as "pause"
-    if (!controls.locked && playing && !bench.active) {
+    if (!controls.locked && playing && !bench.active && !remoteOpen) {
       unlockedAt = performance.now();
       play(false);
     }
   });
   addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'Escape' && playing && remoteOpen) return toggleRemote();
     if (e.code === 'Escape' && performance.now() - unlockedAt > 300) {
       if (!playing) sound.start();
       play(!playing);
@@ -555,11 +636,19 @@ function boot(): void {
     if (!playing) return;
     if (e.code === 'KeyE') does('act');
     if (e.code === 'KeyQ') does('alt');
-    if (e.code === 'KeyC') nextShell();
-    if (/^Digit\d$/.test(e.code) && down < 0) press((Number(e.code.slice(5)) + 9) % 10);
+    if (/^Digit\d$/.test(e.code) && down < 0) {
+      const n = (Number(e.code.slice(5)) + 9) % 10;
+      if (remoteOpen) pushKey(n);
+      else press(n);
+    }
     if (remoteOpen && (e.code === 'KeyF' || e.code === 'KeyR')) {
-      const n = keys().length;
-      if (n) pick = (Math.min(pick, n - 1) + (e.code === 'KeyR' ? 1 : n - 1)) % n;
+      // On to the next button that does something
+      const list = keys();
+      const by = e.code === 'KeyR' ? 1 : list.length - 1;
+      for (let i = 0; i < list.length; i++) {
+        pick = (pick + by) % list.length;
+        if (!list[pick].off) break;
+      }
     }
     if (e.code === 'KeyT') slowMotion();
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
@@ -608,6 +697,7 @@ function boot(): void {
         return d < r && d < Math.hypot(feet.x - ox, feet.z - oz);
       };
       if (tubes.some((t) => into(t.tube.x, t.tube.z, 0.7))) return;
+      if (into(STACK.x, STACK.z, 0.95)) return;
       if (hands !== 'barrow' && into(yard.barrow.x, yard.barrow.z, 0.75)) return;
       feet.x = x;
       feet.z = z;
@@ -654,7 +744,7 @@ function boot(): void {
     }
     flying = flying.filter(({ flight, t }) => t <= (flight.lands?.wet ? flight.lands.time : flight.fuse) + 1.5);
     const first = flying[0];
-    if (!first || down >= 0 || carrying() || bench.active || performance.now() - controls.steeredAt < 1200) return;
+    if (!first || down >= 0 || holding('tube') || bench.active || performance.now() - controls.steeredAt < 1200) return;
     const { flight, t } = first;
     const p = pathAt(flight.start, flight.velocity, SHELL_DRAG, Math.min(t, flight.lands?.time ?? flight.fuse));
     const d = new THREE.Vector3(...p).sub(cam.position);
@@ -670,6 +760,7 @@ function boot(): void {
   function tick(dt: number): void {
     for (const q of queue) q.wait -= dt;
     for (const { tube } of queue.filter((q) => q.wait <= 0)) {
+      if (!tube.tube.shell) continue;
       const wobbly = tips(tube.tube.shell, tube.tube.lean);
       if (tube.state === 'ready' && tubes.includes(tube)) tube.light(wobbly ? 1 : 0.12, wobbly);
     }
@@ -703,26 +794,76 @@ function boot(): void {
     now = deeds();
     for (const which of ['act', 'alt'] as const) {
       const b = $<HTMLButtonElement>(`#${which}`);
-      const d = now[which];
+      const d = remoteOpen ? undefined : now[which]; // the remote has its own buttons
       b.hidden = !d;
       if (!d) continue;
       b.disabled = !d.go;
       put(`#${which} span`, d.label);
     }
-    const piece = carrying();
     const { load } = yard.barrow;
-    put('#shell span', piece ? 'In your hands' : `Barrow ${load.length}/${MOST_TUBES}`);
-    put('#shell b', piece?.name ?? load[0]?.name ?? 'Empty');
-    drawPanel();
+    const piece = holding('shell')?.shell ?? null;
+    put('#shell small', piece ? 'In your hand' : 'Wheelbarrow');
+    put('#shell b', piece?.name ?? (load.length === 1 ? '1 shell' : `${load.length} shells`));
+    drawRemote();
+    stack.show(MOST_TUBES - tubes.length - (holding('tube') ? 1 : 0));
+    hold(piece);
+    nameTag(barrow.outline(eyed), load[eyed]);
+    aimLine(piece);
+  }
+  /** The shell in your hand, low on the right. */
+  let held: Recipe | null = null;
+  function hold(piece: Recipe | null): void {
+    if (piece !== held) {
+      held = piece;
+      palm.clear();
+      if (piece) palm.add(shellMesh(piece));
+      palm.traverse((o) => o.layers.set(1));
+      palm.scale.setScalar(0.62);
+    }
+    const side = Math.min(0.34, 0.5 * cam.aspect);
+    palm.position.set(side, -0.36 + Math.sin(step * 4.2) * 0.008, -0.72);
+    palm.rotation.set(0.5, 0, -0.35);
+    palm.visible = !remoteOpen;
+  }
+  /** What the shell you look at is called, and the colors inside it. */
+  function nameTag(at: THREE.Vector3 | null, r: Recipe | undefined): void {
+    const el = $('#tag');
+    el.hidden = !at || !r;
+    if (!at || !r) return;
+    put('#tag b', r.name);
+    const dots = SLOTS.flatMap((s) => (r[s] ? [COLORS[r[s].color].hex.toString(16).padStart(6, '0')] : [])).join();
+    if (el.dataset.dots !== dots) {
+      el.dataset.dots = dots;
+      $('#tag span').replaceChildren(
+        ...dots.split(',').map((c) => {
+          const i = document.createElement('i');
+          i.style.background = c ? `#${c}` : 'none';
+          return i;
+        }),
+      );
+    }
+    cam.updateMatrixWorld();
+    at.project(cam);
+    const half = el.offsetWidth / 2 + 8;
+    el.style.left = `${THREE.MathUtils.clamp(((at.x + 1) / 2) * innerWidth, half, innerWidth - half)}px`;
+    el.style.top = `${((1 - at.y) / 2) * innerHeight}px`;
+  }
+  /** The dotted line: where a shell goes from the tube you are placing or facing. */
+  function aimLine(piece: Recipe | null): void {
+    const tube = holding('tube');
+    const at = spot ?? faced?.tube;
     ghost.group.visible = false;
     let plan = '';
-    if (piece && spot) {
-      const aim = aimOf(spot.yaw, LEANS[spot.lean].angle);
-      const f = forecast(toShell(piece), mouthOf(spot.x, spot.z, aim), aim);
-      const risky = tips(piece, spot.lean) || f.when === 'ground';
-      ghost.show(spot, f.points, now.act?.go ? (risky ? 'risky' : 'fine') : 'wrong');
-      if (now.act?.go) plan = tips(piece, spot.lean) ? 'Wobbly! It will tip over and fire sideways.' : inWords(f);
-    }
+    if (at && (spot || piece || faced?.state === 'ready')) {
+      const shell = piece ?? (tube ? tube.shell : faced?.tube.shell) ?? null;
+      const aim = aimOf(at.yaw, LEANS[at.lean].angle);
+      const f = forecast(toShell(shell ?? CLASSICS[0]), mouthOf(at.x, at.z, aim), aim);
+      const wobbly = tips(shell ?? CLASSICS[0], at.lean);
+      const ok = !spot || !!now.act?.go;
+      ghost.show(at, f.points, ok ? (wobbly || f.when === 'ground' ? 'risky' : 'fine') : 'wrong', !!spot);
+      if (ok) plan = wobbly ? 'Wobbly! It will tip over and fire sideways.' : shell ? inWords(f) : 'The dots show where an ordinary shell would go.';
+      if (!spot && faced) plan = `Tube ${tubes.indexOf(faced) + 1}: ${(faced.state === 'ready' ? faced.tube.shell?.name : '') || 'empty'}\n${plan}`;
+    } else if (faced?.state === 'empty') plan = `Tube ${tubes.indexOf(faced) + 1} is empty. Bring it a shell from the wheelbarrow.`;
     put('#plan', plan);
   }
 
@@ -759,6 +900,8 @@ function boot(): void {
     } else {
       move(0);
     }
+    remote.update(dt, remoteOpen && !bench.active, cam.fov, calm.matches);
+    if (bench.active || !playing) palm.visible = false;
     bench.update(dt, waves, cam, calm.matches);
     cam.updateProjectionMatrix();
     world.inner.visible = Math.hypot(feet.x - SHED.x, feet.z - SHED.z) < 16;
@@ -778,7 +921,8 @@ function boot(): void {
       feet,
       controls,
       does,
-      nextShell,
+      remote,
+      pushKey,
       yard,
       deeds,
       tubes: () => tubes,
@@ -806,7 +950,7 @@ function boot(): void {
       setSpeed: (n: number) => (speed = n),
       shelf,
       bench,
-      status: () => ({ hands: carrying()?.name ?? hands, down, act: now.act?.label, alt: now.alt?.label, playing, quality, speed, live: fx.busy, atBench: bench.active, locked: controls.locked }),
+      status: () => ({ hands: typeof hands === 'string' ? hands : `${hands.kind}:${hands.shell?.name ?? ''}`, remoteOpen, eyed, down, act: now.act?.label, alt: now.alt?.label, playing, quality, speed, live: fx.busy, atBench: bench.active, locked: controls.locked }),
     },
   });
 }

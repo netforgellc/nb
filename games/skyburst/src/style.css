@@ -107,7 +107,7 @@ kbd {
   gap: 8px;
   max-width: 100%;
 }
-#tools button {
+#tools > * {
   min-width: 0;
   padding: 4px 12px;
   text-align: left;
@@ -115,7 +115,8 @@ kbd {
   white-space: nowrap;
 }
 #tools #shell {
-  flex: 0 1 230px;
+  flex: 0 1 auto;
+  text-shadow: 0 1px 5px #000;
 }
 #tools :is(#remote, #slow) {
   flex: none;
@@ -134,28 +135,27 @@ kbd {
   border-color: #ffc64a;
   background: #7a4a20;
 }
-/* The remote: one button for each tube */
-#panel {
+/* The name of the shell you are looking at */
+#tag {
+  position: absolute;
+  translate: -50% -100%;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  max-width: 660px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  color: #3a2413;
+  background: #f0dfba;
+  border-radius: 8px;
+  white-space: nowrap;
 }
-#panel button {
-  min-width: 48px;
-  padding: 0 12px;
+#tag span {
+  display: flex;
+  gap: 3px;
 }
-#panel [data-n] {
-  padding: 0;
-  font-weight: 800;
-  border-bottom: 6px solid var(--c);
-}
-#panel [data-n]:disabled {
-  opacity: 0.4;
-}
-#panel .on {
-  outline: 3px solid #ffc64a;
+#tag i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
 }
 #does {
   position: absolute;
@@ -520,6 +520,31 @@ legend {
   width: 110px;
   flex-shrink: 0;
 }
+.now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.now p {
+  flex: 1;
+}
+#bench #watch {
+  flex-shrink: 0;
+  min-height: 40px;
+  padding: 0 10px;
+}
+.sheet footer {
+  gap: 4px;
+}
+#bench .sheet footer button {
+  padding: 0 8px;
+}
+@media (max-width: 400px) {
+  #bench .sheet footer button {
+    padding: 0 6px;
+    font-size: 14px;
+  }
+}
 .flight p {
   margin: 0;
   font-size: 15px;
@@ -658,7 +683,7 @@ legend {
   #top {
     align-items: flex-start;
   }
-  #tools button {
+  #tools > * {
     padding: 4px 9px;
   }
   #say,

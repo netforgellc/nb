@@ -15,11 +15,10 @@
       <output id="fps" hidden></output>
       <div id="top">
         <div id="tools">
-          <button id="shell"><small><span></span> <kbd>C</kbd></small><b></b></button>
-          <button id="remote" aria-pressed="false"><small>Remote</small><b></b></button>
+          <div id="shell"><small></small><b></b></div>
+          <button id="remote" aria-pressed="false"><small>Remote <kbd>Q</kbd></small><b></b></button>
           <button id="slow" aria-pressed="false"><small>Slow-mo <kbd>T</kbd></small><b>Off</b></button>
         </div>
-        <div id="panel" role="group" aria-label="Remote" hidden></div>
         <p id="say" aria-live="polite"></p>
         <p id="plan"></p>
       </div>
@@ -27,6 +26,7 @@
         <button id="alt" hidden><span></span> <kbd>Q</kbd></button>
         <button id="act" hidden><span></span> <kbd>E</kbd></button>
       </div>
+      <div id="tag" hidden><span></span><b></b></div>
       <div id="soot" hidden></div>
       <div id="stick" hidden><i></i></div>
     </div>
@@ -44,7 +44,10 @@
           <button id="redo" aria-label="Redo" title="Redo">↷</button>
           <button id="leave" aria-label="Leave the bench" title="Leave the bench">✕</button>
         </header>
-        <p id="hint" aria-live="polite"></p>
+        <div class="now">
+          <p id="hint" aria-live="polite"></p>
+          <button id="watch">▶ Preview</button>
+        </div>
         <div id="tune"></div>
         <div class="flight">
           <svg viewBox="0 0 120 72" aria-hidden="true">
@@ -57,7 +60,8 @@
         <footer>
           <button data-part="shelf" id="shelf">Shelf</button>
           <button id="fresh">New</button>
-          <button id="watch">Preview</button>
+          <button id="random">Random</button>
+          <button id="chaos">Chaos</button>
           <button id="load">Load</button>
         </footer>
       </div>

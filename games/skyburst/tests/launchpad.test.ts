@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { floorAt, SHED } from '../src/land';
-import { AIM, aimOf, barrowReach, blocked, cleanYard, FALLEN, forecast, freshYard, LEANS, MOST_TUBES, MOUTH, mouthOf, tips } from '../src/launchpad';
-import { blank, CLASSICS, describe as nameOf, recognise, stars, toShell } from '../src/recipe';
-import { fly } from '../src/sim';
+import { AIM, aimOf, barrowReach, blocked, cleanYard, FALLEN, forecast, freshYard, LEANS, MOST_TUBES, MOUTH, mouthOf, randomShell, STACK, tips } from '../src/launchpad';
+import { blank, CLASSICS, clean, describe as nameOf, recognise, stars, toShell } from '../src/recipe';
+import { fly, random } from '../src/sim';
 
 const peony = CLASSICS[0];
 
@@ -60,10 +60,9 @@ describe('placing', () => {
     expect(blocked(yard.tubes[0].x + 0.4, yard.tubes[0].z, yard)).not.toBeNull();
     expect(blocked(yard.barrow.x, yard.barrow.z, yard)).not.toBeNull();
   });
-  it('stops at ten tubes', () => {
-    const yard = freshYard();
-    yard.tubes = Array.from({ length: MOST_TUBES }, (_, i) => ({ ...yard.tubes[0], x: i * 2 - 20 }));
-    expect(blocked(6, 14, yard)).toMatch(/plenty/);
+  it('keeps the spare tubes where you can reach them', () => {
+    expect(floorAt(STACK.x, STACK.z)).not.toBeNull();
+    expect(blocked(STACK.x, STACK.z, freshYard())).toMatch(/stack/);
   });
   it('never pushes the wheelbarrow through a wall', () => {
     for (let yaw = 0; yaw < 6.3; yaw += 0.2) {
@@ -88,5 +87,34 @@ describe('a saved yard', () => {
     expect(y.barrow.x).toBe(freshYard().barrow.x);
     expect(y.tubes).toHaveLength(1);
     expect(y.tubes[0].lean).toBe(2);
+  });
+});
+
+describe('empty tubes', () => {
+  it('never number more than ten', () => {
+    const tube = { x: 6, z: 10, yaw: 1, lean: 1, shell: null, spent: false };
+    expect(cleanYard({ tubes: Array(30).fill(tube) }).tubes).toHaveLength(MOST_TUBES);
+  });
+  it('are saved, and are never marked as fired', () => {
+    const tube = { x: 6, z: 10, yaw: 1, lean: 1, shell: null, spent: true };
+    expect(cleanYard({ tubes: [tube] }).tubes).toEqual([{ ...tube, spent: false }]);
+  });
+});
+
+describe('random shells', () => {
+  const rnd = random(5);
+  it('always open high in the sky', () => {
+    for (let i = 0; i < 400; i++) {
+      const r = randomShell('r', false, rnd);
+      const f = forecast(toShell(r));
+      expect(f.when).toBe('top');
+      expect(f.height).toBeGreaterThan(45);
+      expect(r.outer).not.toBeNull();
+      expect(clean(r)).toEqual(r);
+    }
+  });
+  it('go wrong in every way when it is chaos', () => {
+    const seen = new Set(Array.from({ length: 400 }, () => forecast(toShell(randomShell('r', true, rnd))).when));
+    for (const w of ['rising', 'top', 'falling', 'lake', 'dud']) expect(seen).toContain(w);
   });
 });

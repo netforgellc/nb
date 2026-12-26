@@ -87,6 +87,7 @@ The first version was hard to read, so these rules came out of the maintainer's 
   for outside.
 - **Plain words first:** Timer and Launch on the labels, not time fuse and lift charge.
 - A shell without a name is named after its first launch, from the effects the game recognised.
+- **Random** makes a wild shell that always opens high in the sky. **Chaos** promises nothing. Both can be undone.
 - Loading a shell into the wheelbarrow saves it to the shelf. The classics can be taken apart as a copy.
 
 ### Limits **[assumed]**
@@ -128,14 +129,19 @@ It shows what you have found and how many remain, but does not list goals.
 ## 6. Outside
 
 - **Wheelbarrow:** carries about 10 pieces, and about 10 can be set up at once. A cake counts as one.
-- **Placing:** a ghost outline shows where the piece will go. Turn it, tilt it, confirm.
+- **Tubes and shells are separate**, as with real ones. Ten empty tubes are stacked by the shore. Take one,
+  set it down where the outline shows, and choose its lean. Then bring it a shell. A tube can be moved, aimed
+  again, given a different shell, or put back on the stack at any time, and it keeps its number.
+- **Choosing a shell:** the one you look at in the wheelbarrow is outlined and named, and that is the one you
+  take. Taking it uses it up. More come from the bench.
 - **Lighting by hand:** walk up, light the fuse, retreat while it burns.
-- **Lighting by remote:** every tube you set up gets the next number and is on the remote straight away.
-  Fire one number, all at once, or one by one.
+- **The remote:** you hold it up in one hand and press its real buttons. Numbers 1 to 10, All at once, One by
+  one, and Reload all, always in the same places. On a computer the mouse is freed to press them, dragging
+  looks around, and walking still works.
 - **Watching:** after lighting, the view tilts up gently if you are not steering **[assumed]**. Slow motion
   is one button.
 - **Drone view:** optional. Fly around the burst, then drop back to where you were standing.
-- **Launch again:** "Reload all" on the remote puts the same shells back in every empty tube.
+- **Launch again:** "Reload all" puts the same shell back in every fired tube, without using up the wheelbarrow.
 - **Two buttons do everything:** what they do depends on what you face and what you hold, and they say so.
 - **Leaving the bench** after loading puts the wheelbarrow in your hands, facing the door.
 - The set-up and the wheelbarrow are saved on the device.
@@ -199,10 +205,9 @@ The game always fills the window (section 12), so the console's own on-screen bu
 |---|---|---|---|
 | Walk | WASD, Shift to run | Left thumb | D-pad or stick, up and down |
 | Look | Mouse, or drag | Right thumb | Left and right to turn; L and R to look down and up |
-| Main action (take, set down, light, build, let go) | E | Big button | A |
-| Second action (push, lean, pick up, remote) | Q | Smaller button | B |
-| Fire by number | 1 to 9, 0 | Tap the number | Open the remote, L and R choose, A fires |
-| Next shell in the wheelbarrow | C | Tap its name | Put it back and take the next |
+| Main action (take, load, set down, light, build) | E | Big button | A |
+| Second action (push, lean, move, remote) | Q | Smaller button | B |
+| Remote buttons | Click, or 1 to 9 and 0 | Tap | L and R choose, A presses, B puts it away |
 | Slow motion | T | Button | |
 | Menu | Esc | Button | Start |
 | Build | Click or drag | Tap a part, tap its spot, swipe to spin | D-pad moves, A picks, B goes back, L and R change layer |

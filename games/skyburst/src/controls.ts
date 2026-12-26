@@ -10,6 +10,8 @@ export class Controls {
   enabled = false;
   /** False while L and R are busy choosing a button on the remote. */
   nods = true;
+  /** True while the mouse is needed for pressing buttons: dragging looks around instead. */
+  free = false;
   private keys = new Set<string>();
   private stick = { id: -1, x0: 0, y0: 0, x: 0, y: 0 };
   private look = { id: -1, x: 0, y: 0 };
@@ -70,7 +72,7 @@ export class Controls {
     return document.pointerLockElement === this.el;
   }
   lock(): void {
-    if (this.touch) return;
+    if (this.touch || this.free) return;
     try {
       // Refused (for example, straight after pressing Esc) is fine: dragging still works.
       const p = this.el.requestPointerLock() as unknown as Promise<void> | undefined;

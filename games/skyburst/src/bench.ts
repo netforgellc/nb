@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Cutaway, type Part } from './cutaway';
 import { Preview } from './fx';
-import { forecast, inWords, MOST_TUBES } from './launchpad';
+import { forecast, inWords, MOST_TUBES, randomShell } from './launchpad';
 import {
   blank,
   CLASSICS,
@@ -205,7 +205,7 @@ export class Bench {
     $('#hint').textContent = text;
   }
   private count(): void {
-    $('#load').textContent = `Load · ${this.hooks.carried()}/${MOST_TUBES}`;
+    $('#load').textContent = `Load ${this.hooks.carried()}/${MOST_TUBES}`;
   }
   private load(r: Recipe): void {
     if (!this.hooks.load(r)) return this.hint('The wheelbarrow is full. Time to go outside!');
@@ -466,6 +466,15 @@ export class Bench {
       this.start(blank(newId()));
       this.hint('An empty shell. Pick a color for the outer layer to begin.');
     });
+    for (const [id, chaos] of [
+      ['#random', false],
+      ['#chaos', true],
+    ] as const)
+      click(id, () => {
+        this.start(randomShell(newId(), chaos));
+        this.hooks.clink(true);
+        this.hint(chaos ? 'No promises. Stand well back.' : `Meet "${this.r.name}". Press again for another.`);
+      });
     click('#load', () => {
       if (this.save()) this.load(this.r);
     });
