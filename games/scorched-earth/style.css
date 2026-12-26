@@ -164,29 +164,80 @@ body {
   letter-spacing: 0.3px;
 }
 
-/* Fire button, for touch screens only. The weapon buttons wrap to leave room for it. */
-#fire { display: none; }
+/* ---------- touch controls ---------- */
+/* Same places as Hot Diggity Dog: stick bottom left, action bottom right, menu in the middle. */
+#touch { display: none; }
 @media (pointer: coarse) {
-  #fire {
-    display: block;
+  #touch { display: block; }
+  #stick, #fire, #menubtn {
     position: absolute;
-    right: 14px;
-    bottom: 14px;
-    width: 92px;
-    height: 92px;
-    border: 0;
+    padding: 0;
     border-radius: 50%;
-    background: #c5361f;
-    color: #fff;
-    font-size: 20px;
-    font-weight: 800;
     pointer-events: auto;
-    touch-action: manipulation;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
   }
+  #stick {
+    left: 20px;
+    bottom: 20px;
+    width: 136px;
+    height: 136px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 2px solid rgba(255, 255, 255, 0.28);
+  }
+  #knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 58px;
+    height: 58px;
+    margin: -29px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+  }
+  #fire {
+    right: 24px;
+    bottom: 34px;
+    width: 104px;
+    height: 104px;
+    border: 0;
+    background: #c5361f;
+    color: #fff;
+    font-size: 22px;
+    font-weight: 800;
+  }
   #fire:active { background: #e8604a; }
-  #weaponbar { right: 122px; flex-wrap: wrap; }
-  #log, #chint { display: none; }
+  #menubtn {
+    top: 14px;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    margin-left: -22px;
+    background: var(--glass);
+    font-size: 18px;
+  }
+  /* Make room at the bottom: readouts go under the player's name, weapons between the controls. */
+  #readouts { top: 98px; bottom: auto; }
+  #powerbar { top: 124px; bottom: auto; }
+  #weaponbar { left: 176px; right: 148px; bottom: 20px; flex-wrap: wrap; justify-content: center; }
+  #weaponbar .wbtn { padding: 11px 14px; }
+  #weaponbar .k, #log, #chint, #menu .key-help { display: none; }
+}
+@media (pointer: coarse) and (max-width: 720px) {
+  #menubtn { top: auto; bottom: 42px; }
+  #weaponbar { left: 12px; right: 12px; bottom: 176px; }
+}
+@media (pointer: coarse) and (max-width: 480px) {
+  #panel-weapon { display: none; } /* no room, and the weapon buttons show the same thing */
+  #menu.overlay h1 { font-size: 40px; letter-spacing: 5px; }
+  #menu.overlay h1 span { letter-spacing: 14px; }
+  #menu.overlay .sub { text-align: center; }
+}
+@media not (pointer: coarse) {
+  #menu .touch-help { display: none; }
 }
 
 /* ---------- overlays ---------- */
@@ -253,7 +304,7 @@ body {
 .chip .x { cursor: pointer; color: var(--dim); padding: 0 3px; font-weight: 700; }
 .chip .x:hover { color: #ff8080; }
 
-.row { display: flex; gap: 12px; }
+.row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 button {
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid var(--glass-line);
@@ -268,8 +319,8 @@ button {
 }
 button:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-2px); background: rgba(255, 179, 92, 0.12); }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
-#start { background: linear-gradient(180deg, #ffb35c, #d97a2a); color: #241505; border: none; }
-#start:hover:not(:disabled) { filter: brightness(1.08); }
+#start, #resume { background: linear-gradient(180deg, #ffb35c, #d97a2a); color: #241505; border: none; }
+#start:hover:not(:disabled), #resume:hover { filter: brightness(1.08); }
 
 #gameover h2 {
   font-size: 46px;
