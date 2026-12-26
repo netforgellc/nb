@@ -5,8 +5,11 @@ export const STEP = 1 / 120;
 
 /** Numbers to tune by playing. Metres, seconds, radians. */
 export const T = {
-  cruise: 14,
-  tuck: 20,
+  /** Speeds without and with full momentum. */
+  cruise: [13, 15],
+  tuck: [17, 24],
+  /** Seconds of clean tucking to build full momentum. */
+  build: 8,
   brake: 3,
   push: 7, // speeding up, m/s per second
   turn: 2.7,
@@ -26,6 +29,9 @@ export const T = {
   firstHunt: 500,
   huntEvery: 600,
   warn: 140,
+  /** His speed in the first hunt, and the most he ever reaches. */
+  yeti: 23.4,
+  yetiMax: 25,
   huntGap: 24,
   escapeGap: 40,
 };
@@ -67,6 +73,8 @@ export class Sim {
   going = 0;
   speed = 0;
   boost = 0;
+  /** Momentum, 0 to 1. Builds in a tuck and with clean tricks; hard turns, braking and crashes spend it. */
+  flow = 0;
   state: 'ski' | 'air' | 'down' | 'caught' = 'ski';
   tucked = false;
   spin = 0;
@@ -104,7 +112,7 @@ export class Sim {
   }
 
   get yetiSpeed(): number {
-    return Math.min(22, 20.6 + this.escapes * 0.25);
+    return Math.min(T.yetiMax, T.yeti + this.escapes * 0.3);
   }
 
   step(input: Input): void {
@@ -138,8 +146,12 @@ export class Sim {
     } else if (input.aim === undefined) this.heading = toward(this.heading, 0, 0.5 * dt);
     this.going += (this.heading - this.going) * Math.min(1, 8 * dt);
 
+    const hard = Math.abs(this.heading) > 0.75;
+    const gain = input.brake ? -0.7 : hard ? -0.15 : this.tucked ? 1 / T.build : this.flow > 0.4 ? -0.05 : 0.05;
+    this.flow = Math.max(0, Math.min(1, this.flow + gain * dt));
+    const [low, high] = this.tucked ? T.tuck : T.cruise;
     const steep = Math.cos(this.heading) ** 0.7;
-    const want = input.brake ? T.brake : (this.tucked ? T.tuck : T.cruise) * steep * (this.wobbling ? 0.75 : 1) + this.boost;
+    const want = input.brake ? T.brake : (low + (high - low) * this.flow) * steep * (this.wobbling ? 0.75 : 1) + this.boost;
     this.speed = toward(this.speed, want, (this.speed < want ? T.push * (this.boost ? 2 : 1) : input.brake ? 15 : 5) * dt);
 
     const jump = input.jump && !this.last.jump;
@@ -202,10 +214,14 @@ export class Sim {
     this.points += points;
     if (off > T.clean) {
       this.wobbling = 0.8;
+      this.flow *= 0.6;
       this.speed *= 0.8;
       this.events.push({ type: 'wobble' });
     } else {
-      if (points) this.boost = Math.min(9, T.boost + (spins + flips - 1) * 1.5);
+      if (points) {
+        this.boost = Math.min(9, T.boost + (spins + flips - 1) * 1.5);
+        this.flow = Math.min(1, this.flow + 0.25);
+      }
       this.events.push({ type: 'land', trick: names.join(' + '), points });
     }
     this.spin = this.flip = 0;
@@ -233,6 +249,7 @@ export class Sim {
     this.downTime = 0;
     this.speed *= 0.45;
     this.boost = this.wobbling = 0;
+    this.flow *= 0.35;
     this.vz = 3;
     this.spin = this.flip = 0;
     this.tucked = false;

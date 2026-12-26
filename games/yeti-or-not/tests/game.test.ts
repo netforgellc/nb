@@ -76,6 +76,19 @@ test('pressing quickly gets you up sooner, but never instantly', () => {
   expect(time(true)).toBeGreaterThanOrEqual(T.downMin - STEP);
 });
 
+test('speed keeps building through a tuck, and hard turns spend it', () => {
+  const sim = new Sim(1);
+  sim.mountain.around = () => {}; // an empty slope
+  sim.mountain.ramp = () => null;
+  run(sim, 3, { tuck: true });
+  const early = sim.speed;
+  run(sim, 6, { tuck: true });
+  expect(sim.speed).toBeGreaterThan(early + 3);
+  expect(sim.speed).toBeCloseTo(T.tuck[1], 0);
+  run(sim, 2, { aim: 1.2 });
+  expect(sim.flow).toBeLessThan(0.8);
+});
+
 test('skiing without tucking never escapes the yeti', () => {
   for (const seed of seeds) expect(play(seed, { tuck: false, tricks: false, seconds: 200 }).sim.state).toBe('caught');
 }, 30000);

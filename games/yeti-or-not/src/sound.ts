@@ -47,8 +47,8 @@ export class Sound {
     const c = this.ctx;
     if (!c) return;
     const t = c.currentTime;
-    this.wind.gain.gain.setTargetAtTime(0.02 + (speed / 22) ** 2 * 0.22, t, 0.15);
-    this.wind.tone.frequency.setTargetAtTime(220 + speed * 35, t, 0.15);
+    this.wind.gain.gain.setTargetAtTime(0.015 + (speed / 24) ** 3 * 0.32, t, 0.15);
+    this.wind.tone.frequency.setTargetAtTime(180 + (speed / 24) ** 2 * 1100, t, 0.15);
     this.carve.gain.gain.setTargetAtTime(Math.min(0.2, slide * 0.045), t, 0.04);
     if (near > 0 && t > this.stepAt) {
       this.stepAt = t + 0.24;

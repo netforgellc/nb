@@ -59,7 +59,11 @@ Always in this order. After zone 4 it loops, harder and at a different time of d
 | Up | Brake |
 | Jump | Hop on flat snow; more height with speed or off a ramp |
 
-**Speeds [assumed]:** cruise 14 m/s, tuck 20 m/s, after a crash 0.
+**Speed builds.** A tuck starts at about 17 m/s and climbs to 24 over 8 seconds. Clean tricks add momentum; hard
+turns, braking, wobbles and crashes spend it. Without tucking you do 13 to 15 m/s. The yeti's first hunt is at
+23.4 m/s. Going faster also shows: the snow has faint marks that rush past, the skis throw plumes, wind lines
+appear, the wind gets louder and higher, and the camera pulls back so there is still time to react. Devices set to
+reduce motion get no wind lines or camera shake.
 
 **Camera:** fixed high angle, only about 5° off the fall line, never rotates. (At 20° "straight on" drifted sideways
 and the maintainer found the keys felt backwards.) The skier sits in the upper part of the picture so

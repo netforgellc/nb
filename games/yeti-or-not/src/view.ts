@@ -1,19 +1,53 @@
 // Draws the simulation. World axes: x across the slope, y up, z downhill.
 import * as THREE from 'three';
-import { CELL, height, type Kind } from './mountain';
+import { CELL, height, rng, type Kind } from './mountain';
 import { makeSkier, makeYeti, shapeMat, shapes } from './models';
 import type { Sim } from './sim';
 
 const TRACK = 500;
-const PUFFS = 160;
+const PUFFS = 280;
+const STREAKS = 36;
+/** The snow picture covers this many metres, and must divide CELL. */
+const SNOW = 10;
 const KINDS: Kind[] = ['tree', 'sapling', 'rock'];
 const ease = (dt: number, rate: number) => 1 - Math.exp(-rate * dt);
+
+/** Faint clumps and dimples. On plain white snow nothing seems to move, however fast you go. */
+function snowPicture(): THREE.Texture {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, size, size);
+  const random = rng(3);
+  const blob = (x: number, y: number, r: number, color: string) => {
+    // Drawn on both sides of each edge, so the repeats don't show a seam.
+    for (const dx of [-size, 0, size])
+      for (const dy of [-size, 0, size]) {
+        g.fillStyle = color;
+        g.beginPath();
+        g.ellipse(x + dx, y + dy, r, r * 0.55, 0, 0, 7);
+        g.fill();
+      }
+  };
+  for (let i = 0; i < 95; i++) {
+    const [x, y, r] = [random() * size, random() * size, 2 + random() ** 3 * 13];
+    blob(x, y, r, `rgba(120,155,215,${0.16 + random() * 0.2})`);
+    blob(x - r * 0.15, y + r * 0.35, r * 0.9, '#fff');
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(30, 1, 5, 200);
-  private sun = new THREE.DirectionalLight(0xffdfb8, 2.7);
+  private sun = new THREE.DirectionalLight(0xffecc8, 2.7);
   private skier = makeSkier();
   private yeti = makeYeti();
   private batches: Record<Kind, THREE.InstancedMesh>;
@@ -28,6 +62,12 @@ export class View {
   private puffs: THREE.InstancedMesh;
   private puff = Array.from({ length: PUFFS }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: 0, t: 1 }));
   private puffNext = 0;
+
+  private streaks: THREE.InstancedMesh;
+  private streak = Array.from({ length: STREAKS }, () => ({ x: 0, y: -1e9, up: 0, long: 1 }));
+  /** How fast it should look, 0 to 1, following the real speed with a little delay. */
+  private rush = 0;
+  private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   private focus = new THREE.Vector3();
   private back = 0;
@@ -45,7 +85,7 @@ export class View {
     host.append(this.renderer.domElement);
     const s = this.scene;
     s.background = new THREE.Color(0xdce9fb);
-    s.add(new THREE.HemisphereLight(0xbcd4ff, 0xeef2ff, 2.0), this.sun, this.sun.target);
+    s.add(new THREE.HemisphereLight(0xc4e0ff, 0xeef4ff, 2.0), this.sun, this.sun.target);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0006;
@@ -62,9 +102,11 @@ export class View {
     this.batches = { tree: batch(shapes.tree, 900), sapling: batch(shapes.sapling, 300), rock: batch(shapes.rock, 300) };
     this.ramps = batch(shapes.ramp, 8);
 
-    const snow = new THREE.MeshLambertMaterial({ color: 0xf4f7ff });
+    const snow = new THREE.MeshLambertMaterial({ color: 0xf4f7ff, map: snowPicture() });
     for (let i = 0; i < 16; i++) {
       const t = new THREE.Mesh(new THREE.PlaneGeometry(CELL, CELL, 20, 20).rotateX(-Math.PI / 2), snow);
+      const uv = t.geometry.attributes.uv as THREE.BufferAttribute;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) * CELL) / SNOW, (uv.getY(k) * CELL) / SNOW);
       t.receiveShadow = true;
       t.frustumCulled = false;
       this.tiles.push(t);
@@ -83,9 +125,11 @@ export class View {
       this.tracks.push(m);
       s.add(m);
     }
-    this.puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), PUFFS);
+    this.puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x33435c }), PUFFS);
     this.puffs.frustumCulled = false;
-    s.add(this.puffs, this.skier.root, this.yeti.root);
+    this.streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.05, 1), new THREE.MeshBasicMaterial({ color: 0x86a9dc, transparent: true, depthWrite: false }), STREAKS);
+    this.streaks.frustumCulled = false;
+    s.add(this.streaks, this.puffs, this.skier.root, this.yeti.root);
     this.skier.root.scale.setScalar(1.25);
     this.yeti.root.scale.setScalar(1.15);
     this.resize();
@@ -115,7 +159,8 @@ export class View {
       m.geometry.attributes.position.needsUpdate = true;
     }
     for (const p of this.puff) p.t = 1;
-    this.endFor = this.tumble = this.back = 0;
+    this.endFor = this.tumble = this.back = this.rush = 0;
+    for (const k of this.streak) k.y = -1e9;
     this.focus.set(sim.x, 0, sim.y);
   }
 
@@ -139,7 +184,9 @@ export class View {
     this.poseSkier(sim, dt);
     this.poseYeti(sim, dt);
     this.drawTracks(sim);
+    this.rush += (THREE.MathUtils.clamp((sim.speed - 13) / 11, 0, 1.2) - this.rush) * ease(dt, 2.5);
     this.drawPuffs(sim, dt);
+    this.drawStreaks(sim);
     this.aim(sim, dt);
     this.renderer.render(this.scene, this.camera);
   }
@@ -200,7 +247,7 @@ export class View {
       body.rotation.set(sim.flip, 0, body.rotation.z + (THREE.MathUtils.clamp(lean, -0.6, 0.6) + wobble - body.rotation.z) * k);
       body.position.y += (0.95 - body.position.y) * k;
     }
-    top.rotation.x += ((sim.tucked ? 0.75 : sim.state === 'air' ? 0.25 : 0) - top.rotation.x) * k;
+    top.rotation.x += ((sim.tucked ? 0.6 + this.rush * 0.35 : sim.state === 'air' ? 0.25 : 0) - top.rotation.x) * k;
     skis.forEach((s, i) => {
       const side = i ? 1 : -1;
       const loose = sim.state === 'down';
@@ -266,6 +313,17 @@ export class View {
       p.r = 0.07 + Math.random() * 0.15;
       p.t = 0;
     }
+    // Two plumes off the backs of the skis, longer and thicker the faster you go.
+    if (sim.state === 'ski' && this.rush > 0.15)
+      for (let n = this.rush * dt * 95 + Math.random(); n >= 1; n--) {
+        const p = this.puff[(this.puffNext = (this.puffNext + 1) % PUFFS)];
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const back = Math.random() * sim.speed * dt + 0.8;
+        p.p.set(sim.x - Math.sin(sim.going) * back + side * 0.25, height(sim.x, sim.y) + 0.08, sim.y - Math.cos(sim.going) * back);
+        p.v.set(side * (0.6 + Math.random() * 2.4), 1.4 + Math.random() * 3 * this.rush, sim.speed * 0.3);
+        p.r = 0.12 + Math.random() * 0.3 * this.rush;
+        p.t = 0;
+      }
     const M = new THREE.Matrix4();
     this.puff.forEach((p, i) => {
       p.t = Math.min(1, p.t + dt / 0.8);
@@ -277,10 +335,33 @@ export class View {
     this.puffs.instanceMatrix.needsUpdate = true;
   }
 
+  /** Thin lines of wind that hang in the air, so they rush past as you do. */
+  private drawStreaks(sim: Sim): void {
+    const show = this.calm ? 0 : THREE.MathUtils.clamp((this.rush - 0.35) * 1.5, 0, 1);
+    this.streaks.visible = show > 0.01;
+    if (!this.streaks.visible) return;
+    (this.streaks.material as THREE.MeshBasicMaterial).opacity = show * 0.55;
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), sim.going);
+    const M = new THREE.Matrix4();
+    this.streak.forEach((k, i) => {
+      if (k.y < sim.y - 22 || k.y > sim.y + 60) {
+        const first = k.y < -1e8 || k.y > sim.y + 60;
+        k.y = sim.y + (first ? Math.random() * 55 - 20 : 24 + Math.random() * 14);
+        // Never right in front of the skier, where they would hide what is coming.
+        k.x = sim.x + Math.tan(sim.going) * (k.y - sim.y) + (Math.random() < 0.5 ? -1 : 1) * (2.2 + Math.random() * 16);
+        k.up = 0.6 + Math.random() * 3;
+        k.long = 2 + Math.random() * 3.5;
+      }
+      M.compose(new THREE.Vector3(k.x, height(k.x, k.y) + k.up, k.y), q, new THREE.Vector3(1, 1, k.long * (0.5 + this.rush)));
+      this.streaks.setMatrixAt(i, M);
+    });
+    this.streaks.instanceMatrix.needsUpdate = true;
+  }
+
   private aim(sim: Sim, dt: number): void {
     const hunted = sim.yeti.state === 'hunt';
     // During a hunt, pull back and make room behind the skier.
-    this.lift += ((hunted ? 1.25 : 1 + sim.speed * 0.003) - this.lift) * ease(dt, 1.5);
+    this.lift += (((hunted ? 1.14 : 0.92) + this.rush * 0.13) - this.lift) * ease(dt, 1.5);
     this.back += ((hunted ? 1 : 0) - this.back) * ease(dt, 1.5);
     const tall = this.tall * this.lift;
     const tilt = 0.84;
@@ -291,7 +372,7 @@ export class View {
     const g = new THREE.Vector3(this.focus.x, sim.z * 0.35, this.focus.z + lead);
     const dist = tall / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
     this.shake = Math.max(0, this.shake - dt * 1.6);
-    const j = this.shake ** 2 * 0.8;
+    const j = this.calm ? 0 : this.shake ** 2 * 0.8 + Math.max(0, this.rush - 0.75) * 0.09;
     this.camera.position.set(
       g.x + Math.sin(this.angle) * Math.cos(tilt) * dist + (Math.random() - 0.5) * j,
       g.y + Math.sin(tilt) * dist + (Math.random() - 0.5) * j,

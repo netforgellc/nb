@@ -98,6 +98,9 @@ function react(e: Event): void {
       view.hit(0.7);
       if (sim.yeti.state === 'hunt') say(controls.touch ? 'Tap fast to get up!' : 'Press fast to get up!', 1.2);
       return;
+    case 'up':
+      sayUntil = 0;
+      return;
     case 'warn':
       return say('Something is following you…', 2.5);
     case 'hunt':
@@ -158,7 +161,7 @@ function tick(seconds: number): void {
 
 function hud(): void {
   $('#score b').textContent = String(sim.score);
-  $('#score small').textContent = Math.max(0, Math.floor(sim.y)) + ' m';
+  $('#score small').textContent = `${Math.max(0, Math.floor(sim.y))} m · ${Math.round(sim.speed * 3.6)} km/h`;
   if (performance.now() > sayUntil) $('#say').classList.remove('on');
   const hunted = sim.yeti.state === 'hunt' && sim.state !== 'caught';
   const near = hunted ? Math.max(0, 1 - sim.gap / 32) : 0;
