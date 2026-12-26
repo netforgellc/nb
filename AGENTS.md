@@ -18,6 +18,11 @@ repo. Favor small, understandable changes and explain what you did in plain lang
   - `scorched-earth/`: plain JavaScript in `js/`, loaded with `<script>` tags. No build, no modules.
     See `README.md` and `HANDOFF.md`.
   - `neon-drift/`: a single plain-JavaScript file, `game.js`. No build.
+  - `skyburst/`: TypeScript, Three.js, Vite. A fireworks workshop, still being built; read `SPEC.md` first.
+    `src/recipe.ts` (shells), `src/pieces.ts` (everything that stands on its own), `src/sim.ts` (flight) and `src/launchpad.ts` (tubes, wheelbarrow)
+    hold the rules and are unit tested.
+    `src/fx.ts` draws the bursts, `src/bench.ts` is the building screen. Runs full window (`fill` in
+    `site/src/games.js`).
   - `glitch-harvest/prebuilt/`: built output only; the source is lost. **Do not edit these files.**
     If a change is requested here, explain that the game can't be changed yet.
 - `scripts/build-site.mjs`: builds every game into `dist/`. `scripts/serve.mjs` serves it.

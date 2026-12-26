@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <link rel="icon" href="data:," />
+    <title>Skyburst</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="hud" hidden>
+      <i id="dot"></i>
+      <button id="menu" aria-label="Menu">☰</button>
+      <output id="fps" hidden></output>
+      <div id="top">
+        <div id="tools">
+          <div id="shell"><small></small><b></b></div>
+          <button id="remote" aria-pressed="false"><small>Remote <kbd>Q</kbd></small><b></b></button>
+          <button id="slow" aria-pressed="false"><small>Slow-mo <kbd>T</kbd></small><b>Off</b></button>
+        </div>
+        <p id="say" aria-live="polite"></p>
+        <p id="plan"></p>
+      </div>
+      <div id="does">
+        <button id="alt" hidden><span></span> <kbd>Q</kbd></button>
+        <button id="act" hidden><span></span> <kbd>E</kbd></button>
+      </div>
+      <div id="tag" hidden><span></span><b></b></div>
+      <p id="read" aria-live="polite"></p>
+      <div id="soot" hidden></div>
+      <div id="stick" hidden><i></i></div>
+    </div>
+    <section id="bench" aria-label="Workbench" hidden>
+      <svg id="lines" aria-hidden="true"></svg>
+      <nav id="parts" aria-label="Parts">
+        <div class="left"></div>
+        <div class="right"></div>
+      </nav>
+      <div class="sheet">
+        <header>
+          <input id="name" maxlength="32" aria-label="Shell name" autocomplete="off" spellcheck="false" />
+          <button id="dice" aria-label="Silly name" title="Silly name">🎲</button>
+          <button id="undo" aria-label="Undo" title="Undo">↶</button>
+          <button id="redo" aria-label="Redo" title="Redo">↷</button>
+          <button id="leave" aria-label="Leave the bench" title="Leave the bench">✕</button>
+        </header>
+        <div class="now">
+          <nav id="types" class="seg" aria-label="What to build"></nav>
+          <button id="watch" aria-label="Preview" title="Preview">▶</button>
+        </div>
+        <p id="hint" aria-live="polite"></p>
+        <div id="tune"></div>
+        <div class="flight">
+          <svg viewBox="0 0 120 72" aria-hidden="true">
+            <path d="M0 66H120" stroke="#2a5ba8" stroke-width="3" />
+            <path id="arc" fill="none" stroke="#7a4a20" stroke-width="1.6" stroke-dasharray="3 2.5" />
+            <g id="pop"><path d="M0-7V7M-7 0H7M-5-5 5 5M5-5-5 5" stroke="#c0241b" stroke-width="2" stroke-linecap="round" /></g>
+          </svg>
+          <p id="guess"></p>
+        </div>
+        <footer>
+          <button id="fresh">New</button>
+          <button id="random">Random</button>
+          <button id="chaos">Chaos</button>
+          <button id="load">Load</button>
+        </footer>
+      </div>
+    </section>
+    <div id="card">
+      <div class="paper">
+        <h1>Skyburst</h1>
+        <p class="tag">Build it, light it, and run!</p>
+        <p id="how"></p>
+        <button id="go" disabled>Loading…</button>
+        <label><input type="checkbox" id="soft" /> Reduce flashing</label>
+        <label><input type="checkbox" id="rate" /> Show frame rate</label>
+        <button id="exit">Back to the console</button>
+        <p class="fine">This game is make-believe. Leave real fireworks to the professionals.</p>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
