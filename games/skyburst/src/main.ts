@@ -1,4 +1,4 @@
-// Skyburst, step 1: the proof. Walk a plain shore, light one shell, look up.
+// Skyburst: build a shell in the shed, carry it to the tube, light it, look up.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -7,9 +7,13 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { Controls } from './controls';
 import { Fireworks } from './fx';
 import { Sound } from './audio';
-import { SHELLS } from './shells';
+import { Bench } from './bench';
+import { floorAt, groundAt, SHED } from './land';
+import { AIM, MOUTH, SPOT, TILT } from './launchpad';
+import { CLASSICS, describe, KNOWN, recognise, toShell, WRAPS, type Recipe } from './recipe';
+import { Shelf } from './shelf';
 import { pathAt, SHELL_DRAG, type Flight, type Vec } from './sim';
-import { floorAt, groundAt, makeWorld } from './world';
+import { makeWorld } from './world';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const params = new URLSearchParams(location.search);
@@ -25,8 +29,8 @@ function leave(): void {
 }
 $('#exit').onclick = leave;
 $('#how').textContent = touch
-  ? 'Left thumb walks, right thumb looks.\nFind the red tube by the water and light it.'
-  : 'WASD to walk, mouse to look, Shift to run.\nFind the red tube by the water and press E.';
+  ? 'Left thumb walks, right thumb looks.\nBuild a shell in the shed, or light the one waiting in the red tube.'
+  : 'WASD to walk, mouse to look, Shift to run, E to use things.\nBuild a shell in the shed, or light the one waiting in the red tube.';
 
 function boot(): void {
   const view = $('#view');
@@ -75,18 +79,19 @@ function boot(): void {
   const sound = new Sound();
   const away = (p: Vec) => cam.position.distanceTo(new THREE.Vector3(...p));
   const fx = new Fireworks({
+    splash(at) {
+      sound.splash(away(at));
+    },
     burst(at, size, crackles, crackleIn) {
       sound.boom(away(at), size);
       if (crackles) sound.crackle(away(at), crackleIn / speed);
+      if (size === 1) shake = Math.max(shake, 14 / (6 + away(at)));
     },
-  });
+  }, groundAt);
   scene.add(fx.group);
 
   // The mortar: a red tube in a sandbox, leaning out over the lake
-  const TILT = 0.5;
-  const aim: Vec = [0, Math.cos(TILT), -Math.sin(TILT)];
-  const spot = new THREE.Vector3(2.5, 0, 8);
-  spot.y = groundAt(spot.x, spot.z);
+  const spot = new THREE.Vector3(...SPOT);
   const mortar = new THREE.Group();
   mortar.position.copy(spot);
   const red = new THREE.MeshLambertMaterial({ color: 0xc02a20, side: THREE.DoubleSide });
@@ -112,8 +117,6 @@ function boot(): void {
   lanternLight.position.set(0.8, 0.6, 0.35);
   mortar.add(lantern, lanternLight);
   scene.add(mortar);
-  const mouth: Vec = [spot.x, spot.y + 0.12 + 0.92 * aim[1], spot.z + 0.92 * aim[2]];
-
   // The fuse, and the sparks running along it
   const FUSE = 4.5;
   const curve = new THREE.CatmullRomCurve3([
@@ -148,12 +151,14 @@ function boot(): void {
   mortar.add(sparks);
 
   // ---------- state ----------
-  let shell = 0;
+  const shelf = new Shelf();
+  let loaded: Recipe = CLASSICS[0];
+  let burning: Recipe = loaded; // what is really in the tube once the fuse is lit
   let speed = 1;
   let state: 'ready' | 'burning' | 'empty' = 'ready';
   let clock = 0; // time in the current state
   let playing = false;
-  let watching: { flight: Flight; t: number } | null = null;
+  let watching: { flight: Flight; t: number; recipe: Recipe; told: boolean } | null = null;
   let shake = 0;
   const feet = new THREE.Vector3(1, groundAt(1, 17), 17);
   const walk = new THREE.Vector2();
@@ -163,28 +168,41 @@ function boot(): void {
   const say = (s: string) => {
     $('#say').textContent = s;
   };
+  let sayFor = 0;
   const near = () => Math.hypot(feet.x - spot.x, feet.z - spot.z) < 2.6;
-  const shellName = () => {
-    $('#shell b').textContent = SHELLS[shell].name;
-  };
-  shellName();
-  function nextShell(): void {
-    if (state === 'burning') return say('Too late to swap it now. Back up!');
-    shell = (shell + 1) % SHELLS.length;
-    shellName();
+  const atBench = () => Math.abs(feet.x - SHED.x) < 2.7 && feet.z > SHED.z + 0.3 && feet.z < SHED.z + 3;
+  function load(r: Recipe): void {
+    loaded = structuredClone(r);
+    $('#shell b').textContent = r.name;
   }
+  load(loaded);
+  function nextShell(): void {
+    if (state === 'burning') return tell('Too late to swap it now. Back up!');
+    const all = [...CLASSICS, ...shelf.mine];
+    load(all[(all.findIndex((r) => r.id === loaded.id) + 1) % all.length]);
+  }
+  function tell(text: string, seconds = 4): void {
+    say(text);
+    sayFor = seconds;
+  }
+  const stock = () => world.stock([...CLASSICS, ...shelf.mine].map((r) => WRAPS[r.wrap]));
+  stock();
   function slowMotion(): void {
     speed = speed === 1 ? 0.25 : 1;
     $('#slow').setAttribute('aria-pressed', String(speed !== 1));
     $('#slow b').textContent = speed === 1 ? 'Off' : 'On';
   }
-  function light(): void {
+  /** E, or the big button: whatever makes sense where you are standing. */
+  function use(): void {
+    if (bench.active) return;
+    if (atBench()) return openBench();
     if (state !== 'ready' || !near()) return;
+    burning = loaded;
     state = 'burning';
     clock = 0;
     sparks.visible = true;
     sound.fuse(true);
-    say('Lit! Back away!');
+    tell('Lit! Back away!');
   }
   function fire(): void {
     state = 'empty';
@@ -192,27 +210,68 @@ function boot(): void {
     sparks.visible = false;
     cord.visible = false;
     sound.fuse(false);
-    say('');
-    const flight = fx.launch(SHELLS[shell], mouth, aim);
-    watching = { flight, t: 0 };
-    sound.lift(away(mouth));
-    shake = Math.max(shake, 0.5 / (1 + away(mouth) * 0.3));
+    const design = toShell(burning);
+    const flight = fx.launch(design, MOUTH, AIM);
+    watching = { flight, t: 0, recipe: burning, told: false };
+    sound.lift(away(MOUTH));
+    if (design.tail?.whistle) sound.whistle(away(MOUTH), Math.min(flight.fuse, flight.lands?.time ?? 9) / speed);
+    shake = Math.max(shake, 0.5 / (1 + away(MOUTH) * 0.3));
+  }
+  /** After the burst, say what it was. Shells without a name of their own get one now. */
+  function review(recipe: Recipe, flight: Flight): void {
+    if (flight.lands?.wet) return tell('Splash. It hit the lake before the fuse ran out.', 5);
+    const what = describe(recipe);
+    const fresh = shelf.discover(recognise(recipe)).map((k) => KNOWN[k]);
+    const saved = shelf.mine.find((m) => m.id === recipe.id);
+    if (saved && !saved.named) {
+      saved.name = what;
+      shelf.save(saved);
+      bench.renamed(saved);
+      if (loaded.id === saved.id) load(saved);
+    }
+    const count = `${shelf.found.size} of ${Object.keys(KNOWN).length}`;
+    tell(fresh.length ? `${what}!\nNew effect: ${fresh.join(', ')} (${count})` : `${what}!`, 5);
   }
 
   // ---------- input ----------
   const controls = new Controls(gl.domElement, touch);
   controls.pitch = 0.06;
+  const bench = new Bench(world.inner, world.bench, gl.domElement, shelf, {
+    closed() {
+      $('#hud').hidden = false;
+      controls.enabled = playing;
+      controls.lock();
+    },
+    load(r) {
+      load(r);
+      tell(state === 'burning' ? `${r.name} goes in next.` : `${r.name} is in the tube. Go and light it!`, 6);
+    },
+    changed: stock,
+    clink: (up) => sound.clink(up),
+  });
+  function openBench(): void {
+    feet.set(SHED.x, SHED.floor, SHED.z + 1.3);
+    walk.set(0, 0);
+    controls.yaw = Math.PI;
+    controls.pitch = 0;
+    controls.enabled = false;
+    controls.release();
+    $('#hud').hidden = true;
+    bench.open();
+    document.exitPointerLock?.();
+  }
   function play(on: boolean): void {
     playing = on;
-    controls.enabled = on;
+    controls.enabled = on && !bench.active;
     controls.release();
     $('#card').hidden = on;
-    $('#hud').hidden = !on;
+    $('#hud').hidden = !on || bench.active;
+    $('#bench').inert = !on;
     $('#go').textContent = 'Resume';
     sound.pause(!on);
     if (on) {
       last = performance.now();
-      controls.lock();
+      if (!bench.active) controls.lock();
     } else {
       document.exitPointerLock?.();
       $('#go').focus();
@@ -230,13 +289,13 @@ function boot(): void {
     };
   };
   button('#menu', () => play(false));
-  button('#act', light);
+  button('#act', use);
   button('#shell', nextShell);
   button('#slow', slowMotion);
   let unlockedAt = 0;
   document.addEventListener('pointerlockchange', () => {
     // Esc releases the mouse without telling the page a key was pressed, so treat it as "pause"
-    if (!controls.locked && playing) {
+    if (!controls.locked && playing && !bench.active) {
       unlockedAt = performance.now();
       play(false);
     }
@@ -248,7 +307,7 @@ function boot(): void {
       play(!playing);
     }
     if (!playing) return;
-    if (e.code === 'KeyE') light();
+    if (e.code === 'KeyE') use();
     if (e.code === 'KeyQ') nextShell();
     if (e.code === 'KeyT') slowMotion();
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
@@ -278,7 +337,8 @@ function boot(): void {
 
   // ---------- loop ----------
   function move(dt: number): void {
-    const want = controls.update(dt);
+    cam.fov = innerWidth < innerHeight ? 82 : 70;
+    const want = bench.active ? { x: 0, z: 0 } : controls.update(dt);
     const ease = 1 - Math.exp(-dt * 11);
     walk.x += (want.x - walk.x) * ease;
     walk.y += (want.z - walk.y) * ease;
@@ -308,15 +368,21 @@ function boot(): void {
   }
   /** Tilt the view towards the shell unless the player is steering. */
   function helpLook(dt: number): void {
+    if (sayFor > 0 && (sayFor -= dt) <= 0) say('');
     if (!watching) return;
     watching.t += dt * speed;
-    const { flight, t } = watching;
-    if (t > flight.fuse + 1.5) {
+    const { flight, t, recipe } = watching;
+    const over = flight.lands?.wet ? flight.lands.time : flight.fuse;
+    if (t > over + 0.7 && !watching.told) {
+      watching.told = true;
+      review(recipe, flight);
+    }
+    if (t > over + 1.5) {
       watching = null;
       return;
     }
-    if (performance.now() - controls.steeredAt < 1200) return;
-    const p = pathAt(flight.start, flight.velocity, SHELL_DRAG, Math.min(t, flight.fuse));
+    if (bench.active || performance.now() - controls.steeredAt < 1200) return;
+    const p = pathAt(flight.start, flight.velocity, SHELL_DRAG, Math.min(t, flight.lands?.time ?? flight.fuse));
     const d = new THREE.Vector3(...p).sub(cam.position);
     const yaw = Math.atan2(-d.x, -d.z);
     // Aim a little low, to keep the lake and its reflection in the picture when there is room
@@ -383,10 +449,15 @@ function boot(): void {
       helpLook(dt);
       burnFuse(dt);
       fx.update(dt * speed);
-      $('#act').hidden = !(state === 'ready' && near());
+      const canLight = state === 'ready' && near();
+      $('#act').hidden = !(canLight || atBench());
+      $('#act span').textContent = atBench() ? 'Build at the bench' : 'Light the fuse';
     } else {
       move(0);
     }
+    bench.update(dt, waves, cam, calm.matches);
+    cam.updateProjectionMatrix();
+    world.inner.visible = Math.hypot(feet.x - SHED.x, feet.z - SHED.z) < 16;
     fx.glints(world.glintAt, world.glint);
     world.update(waves);
     if (composer) composer.render();
@@ -401,21 +472,22 @@ function boot(): void {
     __sky: {
       feet,
       controls,
-      light,
+      use,
       nextShell,
       slowMotion,
       sim: () => fx.age,
       world,
-      /** Launch shell number i and jump straight to t seconds after launch, frozen there. */
-      show(i: number, t: number) {
+      /** Launch ready-made shell number r (or a recipe) and jump straight to t seconds after launch, frozen there. */
+      show(r: number | Recipe, t: number) {
         speed = 1e-4;
-        shell = i;
-        shellName();
         fx.update(60);
-        fx.launch(SHELLS[i], mouth, aim);
+        fx.launch(toShell(typeof r === 'number' ? CLASSICS[r] : r), MOUTH, AIM);
         for (let done = 0; done < t; done += 0.05) fx.update(0.05);
       },
-      status: () => ({ state, playing, quality, speed, live: fx.busy, shell: SHELLS[shell].name, locked: controls.locked }),
+      setSpeed: (n: number) => (speed = n),
+      shelf,
+      bench,
+      status: () => ({ state, playing, quality, speed, live: fx.busy, shell: loaded.name, atBench: bench.active, locked: controls.locked }),
     },
   });
 }

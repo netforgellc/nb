@@ -40,6 +40,7 @@ void main() {
     size *= .6;
     vCore = .5;
   }
+  if (p.y < .02) a = 0.; // the lake puts stars out
   vec4 mv = modelViewMatrix * vec4(p, 1.);
   if (a < .004 || mv.z > -.5) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; return; }
   gl_Position = projectionMatrix * mv;
@@ -158,9 +159,11 @@ interface Live {
   parts: Part[];
   smoke: Smoke[];
   next: number;
+  wet: boolean;
 }
 
 export interface FxEvents {
+  splash(at: Vec): void;
   burst(at: Vec, size: number, crackles: boolean, crackleIn: number): void;
 }
 
@@ -173,7 +176,10 @@ export class Fireworks {
   private live: Live[] = [];
   private lights: { light: THREE.PointLight; power: number; fade: number }[] = [];
 
-  constructor(private events: FxEvents) {
+  constructor(
+    private events: FxEvents,
+    private ground: (x: number, z: number) => number,
+  ) {
     // A fixed set of lights: adding lights later would make the browser rebuild every material.
     for (let i = 0; i < 3; i++) {
       const light = new THREE.PointLight(0xffffff, 0, 0, 2);
@@ -200,19 +206,20 @@ export class Fireworks {
   }
 
   launch(design: ShellDesign, start: Vec, aim: Vec): Flight {
-    const flight = fly(design, start, aim, (Math.random() * 2 ** 32) >>> 0);
-    const l: Live = { flight, t: 0, parts: [], smoke: [], next: 0 };
+    const flight = fly(design, start, aim, (Math.random() * 2 ** 32) >>> 0, this.ground);
+    const l: Live = { flight, t: 0, parts: [], smoke: [], next: 0, wet: false };
+    const t = design.tail;
     const tail: StarLayer = {
       count: 1,
       layout: 'sphere',
       speed: 0,
       drag: SHELL_DRAG,
       burn: flight.fuse,
-      color: 0xffb24a,
-      trail: 1.3,
-      size: 0.6,
+      color: t?.color ?? 0x8a5a30,
+      trail: t ? (t.size > 1 ? 1.9 : 1.3) : 0.12,
+      size: t?.size ?? 0.22,
     };
-    this.add(l, starPoints(start, [flight.velocity], tail, Math.round(420 * this.detail), 0.55), 0);
+    this.add(l, starPoints(start, [flight.velocity], tail, Math.round((t ? (t.size > 1 ? 620 : 420) : 60) * this.detail), t && t.size > 1 ? 0.95 : 0.55), 0);
     this.puff(l, start, 0, 14, 2, 3, 0xffa040);
     this.flash(start, 0xffa040, 900, 7);
     this.live.push(l);
@@ -270,14 +277,17 @@ export class Fireworks {
   }
 
   private open(l: Live, b: Burst): void {
+    // A wildly packed shell gets fewer sparks behind each star, so it still runs smoothly
+    const wanted = b.layers.reduce((n, x) => n + x.velocities.length * Math.min(110, 28 * x.layer.burn), 0);
+    const share = Math.min(1, (b.size === 1 ? 17000 : 7000) / Math.max(1, wanted));
     for (const { layer, velocities } of b.layers) {
       // Even a star with no trail leaves a short streak, the way eyes and cameras see fast lights
       const shown = { ...layer, strobe: !!layer.strobe && !this.soft, trail: layer.trail || 0.16 };
-      const sparks = layer.strobe ? 0 : Math.round(Math.min(110, 28 * layer.burn) * this.detail);
+      const sparks = layer.strobe ? 0 : Math.round(Math.min(110, 28 * layer.burn) * this.detail * share);
       this.add(l, starPoints(b.at, velocities, shown, sparks, layer.trail ? 0.12 + layer.trail * 0.22 : 0.04), b.time);
       if (layer.crackle) this.add(l, starPoints(b.at, velocities, { ...layer, size: 0.5 }, 0, 0, true), b.time);
     }
-    const main = b.layers[0].layer;
+    const main = b.layers[0]?.layer ?? { color: 0xfff0d0, burn: 1 };
     this.puff(l, b.at, b.time, 26, 15 * b.size, 17 * b.size, main.color);
     this.flash(b.at, main.color, 42000 * b.size, 1.5 / main.burn + 0.35);
     const crackling = b.layers.find((x) => x.layer.crackle);
@@ -290,6 +300,13 @@ export class Fireworks {
       l.t += dt;
       const { bursts } = l.flight;
       while (l.next < bursts.length && l.t >= bursts[l.next].time) this.open(l, bursts[l.next++]);
+      const { lands } = l.flight;
+      if (lands?.wet && !l.wet && l.t >= lands.time) {
+        l.wet = true;
+        this.puff(l, [lands.at[0], 0.4, lands.at[2]], l.t, 16, 3.5, 4, 0xffa040);
+        this.flash([lands.at[0], 0.6, lands.at[2]], 0xff8a30, 260, 2.5);
+        this.events.splash(lands.at);
+      }
       for (const p of l.parts) p.material.uniforms.uT.value = l.t - p.start;
       for (const s of l.smoke) {
         const age = l.t - s.start;
@@ -301,7 +318,7 @@ export class Fireworks {
       l.parts = l.parts.filter((p) => this.keep(p, l.t));
       l.smoke = l.smoke.filter((p) => this.keep(p, l.t));
     }
-    this.live = this.live.filter((l) => l.next < l.flight.bursts.length || l.parts.length || l.smoke.length);
+    this.live = this.live.filter((l) => l.t < l.flight.fuse || l.next < l.flight.bursts.length || l.parts.length || l.smoke.length);
   }
 
   private keep(p: Part, t: number): boolean {

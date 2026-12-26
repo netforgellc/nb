@@ -6,9 +6,10 @@ export const GRAVITY = 9.81;
 /** How strongly air slows the whole shell on its way up. */
 export const SHELL_DRAG = 0.35;
 
+export type Layout = 'sphere' | 'ring' | 'heart' | 'spiral';
 export interface StarLayer {
   count: number;
-  layout: 'sphere' | 'ring';
+  layout: Layout;
   /** Speed out of the burst, metres per second. */
   speed: number;
   /** Air drag. High values stop stars quickly and give a crisp, round ball. */
@@ -32,7 +33,8 @@ export interface ShellDesign {
   fuse: number;
   layers: StarLayer[];
   /** Smaller shells packed inside, which burst a moment later. */
-  inserts?: { count: number; delay: number; speed: number; layers: StarLayer[] };
+  inserts: { count: number; delay: number; speed: number; layers: StarLayer[] }[];
+  tail: { color: number; size: number; whistle: boolean } | null;
 }
 export interface Burst {
   time: number;
@@ -45,6 +47,8 @@ export interface Flight {
   velocity: Vec;
   fuse: number;
   bursts: Burst[];
+  /** Set when the shell comes back down before its fuse runs out. In the lake, it never bursts. */
+  lands: { time: number; at: Vec; wet: boolean } | null;
   /** Seconds from launch until the last spark is gone. */
   end: number;
 }
@@ -75,7 +79,18 @@ function directions(layer: StarLayer, rnd: () => number): Vec[] {
   const spin = rnd() * Math.PI * 2;
   const tilt = 0.5 + rnd() * 0.7;
   for (let i = 0; i < layer.count; i++) {
-    if (layer.layout === 'ring') {
+    const u = i / layer.count;
+    if (layer.layout === 'heart') {
+      // Drawn upright and facing the shore, so it reads as a heart from where people stand
+      const a = u * Math.PI * 2;
+      const y = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a);
+      out.push([Math.sin(a) ** 3, (y + 2.5) / 16, 0]);
+    } else if (layer.layout === 'spiral') {
+      // Two turns, with the stars evenly spaced along the line
+      const r = 0.1 + 0.9 * Math.sqrt(u);
+      const a = r * Math.PI * 4 + spin;
+      out.push([Math.cos(a) * r, Math.sin(a) * r * 0.94, Math.sin(a) * r * 0.34]);
+    } else if (layer.layout === 'ring') {
       const a = (i / layer.count) * Math.PI * 2;
       const x = Math.cos(a);
       const y = Math.sin(a) * Math.sin(tilt);
@@ -105,29 +120,46 @@ function pack(layers: StarLayer[], rnd: () => number): Burst['layers'] {
 
 /** Longest time any star, trail or crackle in these layers can still be glowing. */
 const lasting = (layers: StarLayer[]) =>
-  Math.max(...layers.map((l) => l.burn * 1.12 + Math.max(l.trail * 1.5, l.crackle ? 1.3 : 0)));
+  Math.max(0.5, ...layers.map((l) => l.burn * 1.12 + Math.max(l.trail * 1.5, l.crackle ? 1.3 : 0)));
 
-/** Work out a whole flight. `aim` is the direction the tube points and must have length 1. */
-export function fly(design: ShellDesign, start: Vec, aim: Vec, seed: number): Flight {
+/**
+ * Work out a whole flight. `aim` is the direction the tube points and must have length 1.
+ * `ground` gives the height of the land, with anything below 0 being lake.
+ */
+export function fly(
+  design: ShellDesign,
+  start: Vec,
+  aim: Vec,
+  seed: number,
+  ground: (x: number, z: number) => number = () => -Infinity,
+): Flight {
   const rnd = random(seed);
   const velocity = aim.map((a) => a * design.lift) as Vec;
-  const at = pathAt(start, velocity, SHELL_DRAG, design.fuse);
+  let at = pathAt(start, velocity, SHELL_DRAG, design.fuse);
+  let lands: Flight['lands'] = null;
+  for (let t = 0.1; t < design.fuse; t += 0.02) {
+    const p = pathAt(start, velocity, SHELL_DRAG, t);
+    const land = ground(p[0], p[2]);
+    if (p[1] > (land === -Infinity ? land : Math.max(0, land))) continue;
+    lands = { time: t, at: p, wet: land < 0 };
+    at = [p[0], p[1] + 0.3, p[2]];
+    break;
+  }
+  if (lands?.wet) return { start, velocity, fuse: design.fuse, bursts: [], lands, end: lands.time + 3 };
   const bursts: Burst[] = [{ time: design.fuse, at, size: 1, layers: pack(design.layers, rnd) }];
   let end = design.fuse + lasting(design.layers);
-  const ins = design.inserts;
-  if (ins) {
+  for (const ins of design.inserts) {
     for (let i = 0; i < ins.count; i++) {
       const a = (i / ins.count) * Math.PI * 2 + rnd();
       const v: Vec = [Math.cos(a) * ins.speed, 6, Math.sin(a) * ins.speed];
       const time = ins.delay + i * 0.28;
-      bursts.push({
-        time: design.fuse + time,
-        at: pathAt(at, v, 0.8, time),
-        size: 0.6,
-        layers: pack(ins.layers, rnd),
-      });
+      const p = pathAt(at, v, 0.8, time);
+      const land = ground(p[0], p[2]);
+      if (land !== -Infinity) p[1] = Math.max(p[1], Math.max(0, land) + 0.3);
+      bursts.push({ time: design.fuse + time, at: p, size: 0.6, layers: pack(ins.layers, rnd) });
       end = Math.max(end, design.fuse + time + lasting(ins.layers));
     }
   }
-  return { start, velocity, fuse: design.fuse, bursts, end };
+  bursts.sort((a, b) => a.time - b.time);
+  return { start, velocity, fuse: design.fuse, bursts, lands, end };
 }

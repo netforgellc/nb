@@ -1,31 +1,19 @@
 // The lakeside. Plain shapes for now: Blender models for the shed, dock and shore come later.
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { DOCK, groundAt, inShed, SHED, wobble } from './land';
+import { COLORS } from './recipe';
 import { random } from './sim';
 
 const rnd = random(11);
-const wobble = (x: number, z: number) =>
-  Math.sin(x * 0.21 + z * 0.13) * 0.5 + Math.sin(x * 0.09 - z * 0.31 + 2) * 0.35 + Math.sin(x * 0.63 + z * 0.5) * 0.15;
-/** Height of the ground. The lake surface is at 0 and lies towards negative z. */
-export function groundAt(x: number, z: number): number {
-  const shore = z + wobble(x, 0) * 2;
-  const rise = shore < 0 ? shore * 0.25 : 1.7 * (1 - Math.exp(-shore * 0.09));
-  return Math.max(-4, rise) + wobble(x * 1.7, z * 1.7) * 0.09;
-}
-export const DOCK = { x: -7, half: 1.3, from: 6, to: -16, y: 0.95 };
-const onDock = (x: number, z: number) => Math.abs(x - DOCK.x) < DOCK.half && z < DOCK.from && z > DOCK.to;
-/** Height of whatever you would stand on here, or null for deep water, the shed and the edge of the world. */
-export function floorAt(x: number, z: number): number | null {
-  if (onDock(x, z)) return Math.max(DOCK.y, groundAt(x, z));
-  if (Math.abs(x) > 42 || z > 36) return null;
-  if (x > 7.3 && x < 14.7 && z > 19.3 && z < 26.7) return null;
-  const y = groundAt(x, z);
-  return y > 0.06 ? y : null;
-}
-
 export interface World {
   scene: THREE.Scene;
   water: Reflector;
+  inner: THREE.Group;
+  /** Where the shell sits on the bench. */
+  bench: THREE.Vector3;
+  /** Put shells with these wrapper colors on the shelf. */
+  stock(wraps: number[]): void;
   /** Position and color of up to three lights that shine on the lake. */
   glintAt: THREE.Vector3[];
   glint: THREE.Color[];
@@ -191,7 +179,7 @@ export function makeWorld(reflection: number): World {
       const x = (rnd() - 0.5) * 70;
       const z = 3 + rnd() * 32;
       const y = groundAt(x, z);
-      return y > 0.72 + rnd() * 0.3 ? { x, z, s: 0.7 + rnd() * 0.9 } : null;
+      return y > 0.72 + rnd() * 0.3 && !inShed(x, z, 0.15) ? { x, z, s: 0.7 + rnd() * 0.9 } : null;
     },
     true,
   );
@@ -211,10 +199,14 @@ export function makeWorld(reflection: number): World {
     return edge ? { x, z, s, sy: s * (0.9 + rnd() * 0.5), sink: 0.3 } : null;
   });
 
+  /** Everything in the shed. Hidden while you are down by the water. */
+  const inner = new THREE.Group();
+  scene.add(inner);
+  let into: THREE.Object3D = scene;
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material) => {
     const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
     o.position.set(x, y, z);
-    scene.add(o);
+    into.add(o);
     return o;
   };
   // Dock
@@ -228,20 +220,78 @@ export function makeWorld(reflection: number): World {
       post.position.set(DOCK.x + s * DOCK.half, DOCK.y - 1.5, z);
       scene.add(post);
     }
-  // Shed, with lamplight in the doorway
-  const wall = lambert(0x57392a);
-  const warm = new THREE.MeshBasicMaterial({ color: 0xffb35a });
-  const sy = groundAt(11, 23);
-  box(6, 3.4, 6, 11, sy + 1.6, 23, wall);
-  box(1.6, 2.4, 0.1, 10, sy + 1.2, 19.97, warm);
-  box(1, 0.9, 0.1, 12.6, sy + 1.8, 19.97, warm);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(5.2, 2.2, 4), lambert(0x2b2f38, { flatShading: true }));
-  roof.position.set(11, sy + 4.35, 23);
+  // Shed: plain boards for now, but you can walk in
+  const wall = lambert(0x6e4a35);
+  const F = SHED.floor;
+  const { x: SX, z: SZ, half: H } = SHED;
+  const T = 0.14;
+  box(H * 2, 0.5, H * 2, SX, F - 0.25, SZ, lambert(0x6a4e38));
+  for (let i = 1; i < 12; i++) box(0.015, 0.012, H * 2 - 0.1, SX - H + i * 0.5, F, SZ, lambert(0x2f2118));
+  box(H * 2, 3.3, T, SX, F + 1.6, SZ + H, wall);
+  box(T, 3.3, H * 2, SX - H, F + 1.6, SZ, wall);
+  box(T, 3.3, H * 2, SX + H, F + 1.6, SZ, wall);
+  const front = SZ - H;
+  const [d0, d1] = [SHED.door - SHED.doorHalf, SHED.door + SHED.doorHalf];
+  const span = (x0: number, x1: number, y0: number, y1: number) =>
+    box(x1 - x0, y1 - y0, T, (x0 + x1) / 2, F + (y0 + y1) / 2, front, wall);
+  span(SX - H, d0, 0, 3.25);
+  span(d0, d1, 2.35, 3.25);
+  span(d1, SX + H, 0, 1.1);
+  span(d1, 11.7, 1.1, 2.1);
+  span(13.2, SX + H, 1.1, 2.1);
+  span(d1, SX + H, 2.1, 3.25);
+  const trim = lambert(0xc9a878);
+  box(0.09, 2.4, 0.2, d0, F + 1.2, front, trim);
+  box(0.09, 2.4, 0.2, d1, F + 1.2, front, trim);
+  box(d1 - d0 + 0.18, 0.09, 0.2, SHED.door, F + 2.4, front, trim);
+  box(1.6, 0.07, 0.2, 12.45, F + 1.08, front, trim);
+  box(0.05, 1, 0.08, 12.45, F + 1.6, front, trim);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(5.2, 2.2, 4), lambert(0x3a3f4a, { flatShading: true }));
+  roof.position.set(SX, F + 4.33, SZ);
   roof.rotation.y = Math.PI / 4;
   scene.add(roof);
-  const lamp = new THREE.PointLight(0xffa24d, 26, 16, 2);
-  lamp.position.set(10, sy + 1.9, 18.4);
+  // The bench and its shelf
+  into = inner;
+  const top = F + 0.92;
+  const back = SZ + H;
+  box(5, 0.08, 1.15, SX, top - 0.04, back - 0.65, lambert(0x9a7448));
+  for (const x of [-2.3, 2.3]) for (const z of [0.2, 1.05]) box(0.1, 0.9, 0.1, SX + x, F + 0.45, back - z, wall);
+  const shelfY = F + 1.95;
+  box(4.6, 0.05, 0.32, SX, shelfY, back - 0.24, lambert(0x9a7448));
+  box(4.6, 0.05, 0.32, SX, shelfY + 0.45, back - 0.24, lambert(0x9a7448));
+  // Jars of stars, one for each color
+  const glass = new THREE.MeshLambertMaterial({ color: 0xbfd4d8, transparent: true, opacity: 0.22, depthWrite: false });
+  const jar = new THREE.CylinderGeometry(0.075, 0.075, 0.2, 16);
+  COLORS.forEach(({ hex }, i) => {
+    const x = SX + (i < 5 ? -2.2 + i * 0.24 : 1.24 + (i - 5) * 0.24);
+    const fill = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, 0.13, 14), lambert(hex, { emissive: hex, emissiveIntensity: 0.12 }));
+    fill.position.set(x, top + 0.07, back - 0.35);
+    const g = new THREE.Mesh(jar, glass);
+    g.position.set(x, top + 0.1, back - 0.35);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 16), trim);
+    lid.position.set(x, top + 0.215, back - 0.35);
+    inner.add(fill, g, lid);
+  });
+  // Your shells, on the shelf
+  const ball = new THREE.SphereGeometry(0.13, 18, 12);
+  const shelf = new THREE.Group();
+  inner.add(shelf);
+  const stock = (wraps: number[]) => {
+    shelf.clear();
+    wraps.slice(-18).forEach((color, i) => {
+      const o = new THREE.Mesh(ball, lambert(color));
+      o.position.set(SX + 1.95 - (i % 9) * 0.49, shelfY + 0.155 + Math.floor(i / 9) * 0.45, back - 0.25);
+      shelf.add(o);
+    });
+  };
+  // One lamp for the whole shed. Its light also spills out over the grass by the door.
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffc98a }));
+  bulb.position.set(SX, F + 2.75, SZ + 0.4);
+  scene.add(bulb);
+  const lamp = new THREE.PointLight(0xffdcb4, 17, 15, 1.7);
+  lamp.position.set(SX, F + 2.6, SZ + 0.2);
   scene.add(lamp);
+  const bench = new THREE.Vector3(SX, top + 0.52, back - 0.75);
 
   // Water: a mirror picture of the scene, stretched and broken up by ripples
   const glintAt = [0, 1, 2].map(() => new THREE.Vector3(0, 1, 0));
@@ -309,5 +359,5 @@ export function makeWorld(reflection: number): World {
   live.uAt.value = glintAt;
   live.uGlint.value = glint;
   const time = live.uTime;
-  return { scene, water, glintAt, glint, update: (t) => void (time.value = t) };
+  return { scene, inner, water, bench, stock, glintAt, glint, update: (t) => void (time.value = t) };
 }

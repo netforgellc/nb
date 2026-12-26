@@ -129,6 +129,42 @@ export class Sound {
     s.start();
     s.stop(c.currentTime + 12);
   }
+  /** A little clink for picking up and placing parts. */
+  clink(up: boolean): void {
+    if (!this.ctx) return;
+    const at = this.ctx.currentTime;
+    this.thud(at, 0.09, 0.1, up ? 1900 : 1250, up ? 2300 : 900);
+    this.rush(at, 0.05, 0.12, 'bandpass', 4200, 2400);
+  }
+  splash(distance: number): void {
+    if (!this.ctx) return;
+    const at = this.ctx.currentTime + distance / 343;
+    this.rush(at, 0.7, 0.5, 'bandpass', 900, 300, 0.02);
+    this.rush(at + 0.15, 1.8, 0.14, 'highpass', 3000, 5000, 0.1);
+  }
+  whistle(distance: number, seconds: number): void {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    const at = c.currentTime + distance / 343;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    const lfo = c.createOscillator();
+    const wob = c.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(2900, at);
+    o.frequency.linearRampToValueAtTime(1500, at + seconds);
+    lfo.frequency.value = 17;
+    wob.gain.value = 70;
+    lfo.connect(wob).connect(o.frequency);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.1, at + 0.15);
+    g.gain.exponentialRampToValueAtTime(0.012, at + seconds);
+    o.connect(g).connect(this.out);
+    for (const x of [o, lfo]) {
+      x.start(at);
+      x.stop(at + seconds);
+    }
+  }
   lift(distance: number): void {
     if (!this.ctx) return;
     const at = this.ctx.currentTime + distance / 343;

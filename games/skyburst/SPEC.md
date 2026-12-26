@@ -1,6 +1,7 @@
 # Skyburst: game concept and spec
 
-**Status:** approved by the maintainer. Step 1 of the build order (the proof) is playable.
+**Status:** approved by the maintainer. Steps 1 (proof) and 2 (bench) of the build order are playable.
+Measured on the maintainer's iPhone after step 1: 60 frames per second, 55 during a Gold Willow.
 **Tagline:** "Build it, light it, and run!"
 **Cartridge:** NB-006 · **Folder and address:** `games/skyburst/`, `/skyburst/`
 
@@ -68,6 +69,15 @@ Undo and redo are always available.
 | **Fountain** | A tube with stacked layers that burn from top to bottom. The nozzle sets height and spread. |
 | **Roman candle** | A tube of repeating star, delay and lift. You set the number of shots and what each one is. |
 | **Cake** | A grid of small tubes. You set the angle and firing order, and can load mini versions of your own shells. |
+
+### How the bench works (built for shells)
+
+- Take stars from a jar, then tap the layer they go in, or drag them there. Three layers: outer, middle
+  and core. Any layer can hold small shells instead.
+- Tapping any part shows its settings. The outlook line says where the shell will burst, but not what it
+  will look like: that is found out by launching it.
+- A shell without a name is named after its first launch, from the effects the game recognised.
+- Loading a shell into the tube saves it to the shelf. The classics can be taken apart as a copy.
 
 ### Limits **[assumed]**
 

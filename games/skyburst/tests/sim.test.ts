@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fly, pathAt, type Vec } from '../src/sim';
-import { SHELLS } from '../src/shells';
+import { CLASSICS, toShell } from '../src/recipe';
 
+const SHELLS = CLASSICS.map(toShell);
 const START: Vec = [0, 0, 0];
 const UP: Vec = [0, 1, 0];
 
@@ -40,10 +41,19 @@ describe('fly', () => {
     expect(late).toBeLessThan(fly(shell, START, UP, 1).bursts[0].at[1]);
   });
   it('bursts every insert after the main shell', () => {
-    const multi = SHELLS.find((s) => s.inserts)!;
+    const multi = SHELLS.find((s) => s.inserts.length)!;
     const f = fly(multi, START, UP, 1);
-    expect(f.bursts).toHaveLength(1 + multi.inserts!.count);
+    expect(f.bursts).toHaveLength(1 + multi.inserts[0].count);
     for (const b of f.bursts.slice(1)) expect(b.time).toBeGreaterThan(f.fuse);
+  });
+  it('fizzles in the lake, but still bursts after landing on the shore', () => {
+    const slow = { ...shell, lift: 20, fuse: 6 };
+    const lake = fly(slow, START, UP, 1, () => -1);
+    expect(lake.lands?.wet).toBe(true);
+    expect(lake.bursts).toHaveLength(0);
+    const shore = fly(slow, START, UP, 1, () => 0.5);
+    expect(shore.lands?.wet).toBe(false);
+    expect(shore.bursts[0].at[1]).toBeLessThan(2);
   });
   it('keeps every ready-made shell well above the water', () => {
     for (const s of SHELLS) expect(fly(s, START, [0, 0.87, -0.5], 1).bursts[0].at[1]).toBeGreaterThan(45);
