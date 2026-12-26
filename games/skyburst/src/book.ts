@@ -29,6 +29,7 @@ const SAYS: Record<Known, string> = {
   corkscrew: 'The stick was too short. Everybody saw.',
 };
 const ALL = Object.keys(KNOWN).length;
+export const TITLE = 'The Big Book of Booms';
 /** Page 0 is the title page. `per` is how many effects go on each page after that. */
 export const pagesFor = (per: number) => 1 + Math.ceil(ALL / per);
 
@@ -126,9 +127,9 @@ export function page(g: Pen, n: number, w: number, h: number, shelf: Shelf, per:
     // Sized to fit the height too, because pages are wider on small phones
     const u = Math.min(w, h * 0.72);
     g.font = `800 ${u * 0.115}px Georgia, serif`;
-    let y = flow(g, 'Things That Went Up', w / 2, h * 0.17, w * 0.8, u * 0.125);
+    let y = flow(g, TITLE, w / 2, h * 0.17, w * 0.8, u * 0.125);
     g.font = `italic ${u * 0.052}px Georgia, serif`;
-    y = flow(g, 'and what they did when they got there', w / 2, y - u * 0.03, w * 0.8, u * 0.065);
+    y = flow(g, 'What went up, and how it went', w / 2, y - u * 0.03, w * 0.8, u * 0.065);
     g.font = `800 ${u * 0.2}px Georgia, serif`;
     g.fillStyle = '#a3211b';
     g.fillText(`${found.length} of ${ALL}`, w / 2, y + u * 0.23);
@@ -140,13 +141,13 @@ export function page(g: Pen, n: number, w: number, h: number, shelf: Shelf, per:
     if (next) flow(g, `A new wrapper when you reach ${next.at}.`, w / 2, y + u * 0.05, w * 0.8, u * 0.07);
     return;
   }
-  const row = (h * 0.92) / per;
+  const row = h / per;
   const s = Math.min(row * 0.8, w * 0.29);
   for (let i = 0; i < per; i++) {
     const at = (n - 1) * per + i;
     if (at >= ALL) break;
     const k = found[at];
-    const y = h * 0.02 + i * row;
+    const y = i * row;
     g.save();
     g.translate(edge, y + (row - s) / 2);
     const x = s + w * 0.045;
@@ -180,15 +181,11 @@ export function page(g: Pen, n: number, w: number, h: number, shelf: Shelf, per:
     }
     g.restore();
   }
-  g.fillStyle = '#8a6a3c';
-  g.textAlign = 'center';
-  g.font = `${w * 0.045}px Georgia, serif`;
-  g.fillText(String(n), w / 2, h * 0.988);
 }
 /** The same page in words, for people who can't see it. */
 export function inWords(n: number, shelf: Shelf, per: number): string {
   const found = [...shelf.found];
-  if (n === 0) return `Things That Went Up. ${found.length} of ${ALL} found.`;
+  if (n === 0) return `${TITLE}. ${found.length} of ${ALL} found.`;
   const list = found.slice((n - 1) * per, n * per).map((k) => `${KNOWN[k]}: ${SAYS[k]}`);
   return `Page ${n}. ${list.join(' ') || 'Nothing here yet.'}`;
 }

@@ -374,11 +374,11 @@ export class Bench {
     if (!this.hooks.load(r)) return this.hint('The wheelbarrow is full. Time to go outside!');
     this.count();
     $('#leave').textContent = 'Out →';
-    this.hint(`In the wheelbarrow (${this.hooks.carried()} of ${LOAD}) and saved in the catalogue.`);
+    this.hint(`In the wheelbarrow (${this.hooks.carried()} of ${LOAD}) and saved in the catalog.`);
   }
   private save(): boolean {
     const ok = this.shelf.save(this.r);
-    if (!ok) this.hint(`The catalogue is full (${MOST} fireworks). Remove one there first.`);
+    if (!ok) this.hint(`The catalog is full (${MOST} fireworks). Remove one there first.`);
     this.hooks.changed();
     return ok;
   }

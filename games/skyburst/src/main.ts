@@ -44,8 +44,9 @@ import {
 import { colorsOf, describePiece, isStand, lasts, READY, recognisePiece, toJets, toRocket, toShots, type Piece, type Stand } from './pieces';
 import { CLASSICS, COLORS, KNOWN, toShell, WRAPS, type Recipe } from './recipe';
 import { BOOK_GIFTS, Orders, type Show } from './orders';
-import { CatalogueView } from './catalogue';
-import { BoardView, BooksView, CATALOGUE, Reader, type Reading } from './paper';
+import { CatalogView } from './catalog';
+import { DiscoveryView } from './discoveries';
+import { BoardView, BooksView, CATALOG, Reader, type Reading } from './paper';
 import { wrapName } from './wraps';
 import { OFF, RemoteView, type RemoteKey } from './remote';
 import { newId, read, Shelf, write } from './shelf';
@@ -211,10 +212,10 @@ function boot(): void {
   const books = new BooksView();
   const wall = new WallView();
   world.inner.add(board.group, books.group, wall.group);
-  const reader = new Reader(shelf, touch);
+  const reader = new Reader(touch);
   const stock = () => wall.stock(shelf.wall.map((id) => (id && shelf.get(id)) || null));
   stock();
-  const catalogue = new CatalogueView(shelf, touch, {
+  const catalog = new CatalogView(shelf, touch, {
     load: (p) => fetch(p),
     carried: () => `${yard.barrow.load.length} of ${LOAD}`,
     apart(p, mine) {
@@ -225,7 +226,8 @@ function boot(): void {
     changed: stock,
     click: (ok) => sound.clink(ok),
   });
-  cam.add(reader.group, catalogue.group);
+  const discoveries = new DiscoveryView(shelf, touch, { close: () => readUp(null), click: () => sound.rustle() });
+  cam.add(reader.group, catalog.group, discoveries.group);
   // The clean-up lever, on the wall by the door
   const LEVER = new THREE.Vector3(SHED.x + 0.23, SHED.floor + 1.32, SHED.z - 2.88);
   const lever = model('lever');
@@ -241,6 +243,8 @@ function boot(): void {
   let tidied: Tidied | null = null;
   /** The note or book in your hands. */
   let reading: Reading | null = null;
+  /** The open book in your hands, if it is one. */
+  const bookOf = (r: Reading | null) => (r?.kind === 'catalog' ? catalog : r?.kind === 'book' ? discoveries : null);
   /** Things to say once the sky is quiet. */
   const news: string[] = [];
   /** See whether this is what somebody asked for. */
@@ -347,8 +351,8 @@ function boot(): void {
     levered = false;
     if (down >= 0) return {};
     if (reading) return pages(reading);
-    const wire: Deed = { label: 'Remote', go: toggleRemote };
-    if (remoteOpen) return { act: chosenDeed(), alt: { label: 'Put away', go: toggleRemote } };
+    const wire: Deed = { label: 'Remote', go: () => toggleRemote() };
+    if (remoteOpen) return { act: chosenDeed(), alt: { label: 'Put away', go: () => toggleRemote() } };
     const b = yard.barrow;
     const toStack = facing(STACK.x, STACK.z, 2.8);
     const load = holding('tube');
@@ -394,8 +398,8 @@ function boot(): void {
         return { act: leverDeed(), alt: wire };
       }
       booked = books.aimedAt(cam);
-      if (booked === CATALOGUE) return { act: { label: 'Open the catalogue', go: () => readUp({ kind: 'catalogue' }) }, alt: wire };
-      if (booked >= 0) return { act: { label: 'Open the discovery book', go: () => readUp({ kind: 'book', page: 0 }) }, alt: wire };
+      if (booked === CATALOG) return { act: { label: 'Open the catalog', go: () => readUp({ kind: 'catalog' }) }, alt: wire };
+      if (booked >= 0) return { act: { label: 'Open the Big Book of Booms', go: () => readUp({ kind: 'book' }) }, alt: wire };
       liked = wall.aimedAt(cam, 0.24);
       const p = shelf.get(shelf.wall[liked] ?? '');
       if (p) return { act: b.load.length < LOAD ? { label: `Load ${p.name}`, go: () => void fromWall(p) } : { label: 'The wheelbarrow is full' }, alt: wire };
@@ -438,23 +442,24 @@ function boot(): void {
   };
 
   // ---------- notes and the discovery book ----------
-  function readUp(r: Reading | null): void {
+  function readUp(r: Reading | null, relock = true): void {
     if (r && hands === 'barrow') letGo();
-    const was = reading?.kind === 'catalogue';
+    const was = bookOf(reading);
+    const book = bookOf(r);
     reading = r;
-    // The mouse presses what is printed in the catalogue, like the buttons on the remote
-    if (r?.kind === 'catalogue') {
-      catalogue.show();
+    // The mouse presses what is printed in a book, like the buttons on the remote
+    if (book) {
+      book.show();
       controls.free = true;
       document.exitPointerLock?.();
     } else if (was) {
       controls.free = false;
       gl.domElement.style.cursor = '';
-      controls.lock();
+      if (relock) controls.lock();
     }
     board.refresh(r?.kind === 'note' ? orders.up.indexOf(r.note.id) : -1);
     $('#hud').classList.toggle('reading', !!r);
-    $('#read').textContent = !r ? '' : r.kind === 'catalogue' ? catalogue.words : reader.words(r);
+    $('#read').textContent = !r ? '' : r.kind === 'note' ? reader.words(r) : book!.words;
     sound.rustle();
   }
   function pickNote(i: number): void {
@@ -462,14 +467,7 @@ function boot(): void {
     if (n) readUp({ kind: 'note', note: n, done: orders.done.has(n.id) });
   }
   function pages(r: Reading): { act?: Deed; alt?: Deed } {
-    if (r.kind === 'catalogue') return { act: { label: catalogue.chosen, go: () => turnTo() }, alt: { label: 'Close', go: () => readUp(null) } };
-    if (r.kind === 'book') {
-      const next = reader.after(r.page);
-      return {
-        act: { label: next === null ? 'Back to the front' : 'Turn the page', go: () => readUp({ kind: 'book', page: next ?? 0 }) },
-        alt: { label: 'Close the book', go: () => readUp(null) },
-      };
-    }
+    if (r.kind !== 'note') return { act: { label: bookOf(r)!.chosen, go: () => turnTo() }, alt: { label: 'Close', go: () => readUp(null) } };
     const back: Deed = { label: 'Pin it back', go: () => readUp(null) };
     if (!r.done) return { act: back };
     const keep = () => {
@@ -480,10 +478,11 @@ function boot(): void {
     return { act: { label: 'Keep the wrapper', go: keep }, alt: back };
   }
 
-  /** Press something in the catalogue. */
+  /** Press something in the open book. */
   function turnTo(id?: string): void {
-    catalogue.press(id);
-    if (reading) put('#read', catalogue.words);
+    const book = bookOf(reading);
+    book?.press(id);
+    if (book && reading) put('#read', book.words);
   }
   /** A copy for the wheelbarrow. False when it is full. */
   function fetch(p: Piece): boolean {
@@ -789,7 +788,7 @@ function boot(): void {
     if (!k.off) k.go();
     sound.clink(!k.off);
   }
-  function toggleRemote(): void {
+  function toggleRemote(relock = true): void {
     if (reading) readUp(null);
     if (!remoteOpen && hands === 'barrow') letGo();
     remoteOpen = !remoteOpen;
@@ -799,7 +798,7 @@ function boot(): void {
     if (remoteOpen) document.exitPointerLock?.();
     else {
       gl.domElement.style.cursor = '';
-      controls.lock();
+      if (relock) controls.lock();
     }
     sound.clink(remoteOpen);
   }
@@ -826,7 +825,7 @@ function boot(): void {
     const had = shelf.found.size;
     const saved = shelf.mine.find((m) => m.id === recipe.id);
     const fresh = shelf.discover(known, { name: recipe.named ? recipe.name : what, colors: colorsOf(recipe) }).map((k) => KNOWN[k]);
-    for (const g of BOOK_GIFTS) if (had < g.at && shelf.found.size >= g.at) news.push(`${g.at} effects in your discovery book!\nNew wrapper: ${wrapName(g.wrap)}.`);
+    for (const g of BOOK_GIFTS) if (had < g.at && shelf.found.size >= g.at) news.push(`${g.at} effects in the Big Book of Booms!\nNew wrapper: ${wrapName(g.wrap)}.`);
     note({ piece: recipe, known, volley, height: flight ? flightAt(flight, flight.fuse)[1] : 0 });
     if (saved && !saved.named) {
       saved.name = what;
@@ -842,18 +841,19 @@ function boot(): void {
 
   // ---------- input ----------
   // Presses on the remote come first, before they can turn the view
-  const reads = () => playing && reading?.kind === 'catalogue';
+  const reads = () => (playing ? bookOf(reading) : null);
   gl.domElement.addEventListener('pointerdown', (e) => {
-    const id = reads() ? catalogue.hit(e.clientX, e.clientY) : null;
+    const id = reads()?.hit(e.clientX, e.clientY) ?? null;
     if (id === null) return;
     e.stopImmediatePropagation();
     if (id !== -1) turnTo(id);
   });
   gl.domElement.addEventListener('pointermove', (e) => {
-    if (!reads() || e.pointerType !== 'mouse' || e.buttons) return;
-    const id = catalogue.hit(e.clientX, e.clientY);
+    const book = reads();
+    if (!book || e.pointerType !== 'mouse' || e.buttons) return;
+    const id = book.hit(e.clientX, e.clientY);
     gl.domElement.style.cursor = typeof id === 'string' ? 'pointer' : 'default';
-    if (typeof id === 'string') catalogue.hover(id);
+    if (typeof id === 'string') book.hover(id);
   });
   const canPress = () => playing && remoteOpen && !bench.active;
   gl.domElement.addEventListener('pointerdown', (e) => {
@@ -945,20 +945,36 @@ function boot(): void {
   button('#menu', () => play(false));
   button('#act', () => does('act'));
   button('#alt', () => does('alt'));
-  button('#remote', toggleRemote);
+  button('#remote', () => toggleRemote());
   button('#slow', slowMotion);
   let unlockedAt = 0;
+  let escapedAt = -1e9;
+  /** Esc puts away whatever you hold up, and only pauses when your hands are free. False if there was nothing. */
+  function putAway(): boolean {
+    if (!reading && !remoteOpen) return false;
+    escapedAt = performance.now();
+    // The mouse is caught again once Esc is released. Any earlier, and the browser lets go of it for the same press.
+    if (reading) readUp(null, false);
+    else toggleRemote(false);
+    return true;
+  }
+  addEventListener('keyup', (e) => {
+    if (e.code !== 'Escape' || performance.now() - escapedAt > 3000) return;
+    setTimeout(() => {
+      if (playing && !bench.active && !reading && !remoteOpen) controls.lock();
+    }, 120);
+  });
   document.addEventListener('pointerlockchange', () => {
     // Esc releases the mouse without telling the page a key was pressed, so treat it as "pause"
     if (!controls.locked && playing && !bench.active && !remoteOpen && !reads()) {
+      if (performance.now() - escapedAt < 600 || putAway()) return;
       unlockedAt = performance.now();
       play(false);
     }
   });
   addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === 'Escape' && playing && remoteOpen) return toggleRemote();
-    if (e.code === 'Escape' && reads()) return readUp(null);
+    if (e.code === 'Escape' && playing && (performance.now() - escapedAt < 300 || putAway())) return;
     if (e.code === 'Escape' && performance.now() - unlockedAt > 300) {
       if (!playing) sound.start();
       play(!playing);
@@ -966,7 +982,7 @@ function boot(): void {
     if (!playing) return;
     if (e.code === 'KeyE') does('act');
     if (e.code === 'KeyQ') does('alt');
-    if (reads() && (e.code === 'KeyF' || e.code === 'KeyR')) catalogue.next(e.code === 'KeyR' ? 1 : -1);
+    if (e.code === 'KeyF' || e.code === 'KeyR') reads()?.next(e.code === 'KeyR' ? 1 : -1);
     if (/^Digit\d$/.test(e.code) && down < 0 && !reading) {
       const n = (Number(e.code.slice(5)) + 9) % 10;
       if (remoteOpen) pushKey(n);
@@ -1016,7 +1032,7 @@ function boot(): void {
   // ---------- loop ----------
   function move(dt: number): void {
     cam.fov = innerWidth < innerHeight ? 82 : 70;
-    controls.nods = !remoteOpen && reading?.kind !== 'catalogue';
+    controls.nods = !remoteOpen && !bookOf(reading);
     const steer = controls.update(dt);
     const want = bench.active || down >= 0 || reading ? { x: 0, z: 0 } : steer;
     const ease = 1 - Math.exp(-dt * 11);
@@ -1131,7 +1147,7 @@ function boot(): void {
     now = deeds();
     for (const which of ['act', 'alt'] as const) {
       const b = $<HTMLButtonElement>(`#${which}`);
-      const d = remoteOpen || reading?.kind === 'catalogue' ? undefined : now[which]; // these have their own buttons
+      const d = remoteOpen || bookOf(reading) ? undefined : now[which]; // these have their own buttons
       b.hidden = !d;
       if (!d) continue;
       b.disabled = !d.go;
@@ -1216,7 +1232,7 @@ function boot(): void {
     } else if (faced?.state === 'empty') plan = `${slotName(faced.tube.slot)} is ${faced.own ? (faced.tube.shell?.type === 'rocket' ? 'an empty stand.' : 'burnt out.') : 'empty. Bring it a shell from the wheelbarrow.'}`;
     if (now.act && now.act.label === full().label) plan = 'Fire something first, or choose another set on the remote.';
     if (pinned >= 0 && !reading) plan = `From ${orders.at(pinned)?.from}`;
-    if (booked === CATALOGUE) plan = `Every firework you have: ${shelf.mine.length + READY.length}`;
+    if (booked === CATALOG) plan = `Every firework you have: ${shelf.mine.length + READY.length}`;
     else if (booked >= 0) plan = `${shelf.found.size} of ${Object.keys(KNOWN).length} effects found`;
     if (levered && tubes.length && now.act?.go) plan = 'Clears everything that is set out. You can put it back.';
     if (reading) plan = '';
@@ -1262,8 +1278,9 @@ function boot(): void {
     const lift = (tidied ? 2.65 : 0.45) - leverArm.rotation.x;
     leverArm.rotation.x += calm.matches ? lift : lift * (1 - Math.exp(-dt * 9));
     remote.update(dt, remoteOpen && !bench.active, cam.fov, calm.matches);
-    reader.update(dt, reading?.kind === 'catalogue' ? null : reading, cam.fov, calm.matches);
-    catalogue.update(dt, reading?.kind === 'catalogue', cam.fov, calm.matches);
+    reader.update(dt, reading?.kind === 'note' ? reading : null, cam.fov, calm.matches);
+    catalog.update(dt, reading?.kind === 'catalog', cam.fov, calm.matches);
+    discoveries.update(dt, reading?.kind === 'book', cam.fov, calm.matches);
     if (bench.active || !playing) palm.visible = false;
     bench.update(dt, waves, cam, calm.matches);
     cam.updateProjectionMatrix();
@@ -1321,7 +1338,8 @@ function boot(): void {
       orders,
       note,
       reading: () => reading,
-      catalogue,
+      catalog,
+      discoveries,
       wall,
       soot: () => soot,
       bench,

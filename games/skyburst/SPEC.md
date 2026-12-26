@@ -35,7 +35,7 @@ Aim: a new player launches something within one minute, using a ready-made firew
 One continuous first-person space, with no loading between the shed and the shore.
 
 - **The shed:** cozy, cluttered, warm lamplight. Holds the bench, a wall of favourites, the wheelbarrow, a
-  corkboard of request notes, two books (discoveries and catalogue), a clean-up lever and a radio (optional soft music). The open door shows
+  corkboard of request notes, two books (discoveries and catalog), a clean-up lever and a radio (optional soft music). The open door shows
   the launch area.
 - **Outside:** grass, a pebble shore, a wooden dock, dark water that reflects the bursts, a small town
   across the lake and some ducks. It is dusk in the shed and settles into night outside.
@@ -88,8 +88,8 @@ The first version was hard to read, so these rules came out of the maintainer's 
 - **Plain words first:** Timer and Launch on the labels, not time fuse and lift charge.
 - A shell without a name is named after its first launch, from the effects the game recognised.
 - **Random** makes a wild shell that always opens high in the sky. **Chaos** promises nothing. Both can be undone.
-- Loading a firework at the bench saves it to the catalogue. The ready-made ones can be taken apart as a copy.
-- **The catalogue** is a blue book on the bench with everything in it: a tab for each type, and for each firework a
+- Loading a firework at the bench saves it to the catalog. The ready-made ones can be taken apart as a copy.
+- **The catalog** is a blue book on the bench with everything in it: a tab for each type, and for each firework a
   picture of its burst, its name and colors. You press what is printed on the pages: Load, Take apart, the star, or
   the bin for your own. It holds 40 of yours. The pictures come from the flight sums (`src/portrait.ts`).
 - **The wall over the bench** has ten places for favourites, chosen with the star. One press loads a copy and the
@@ -223,12 +223,12 @@ fail state, and ignoring them is fine.
 - Twelve notes: changes its mind, a heart, loud, quiet, purple and droopy, six bangs from one shell, tasteful,
   wake the ducks, an all-pink cake, green above 100 m, Saturn, and eight at the same time.
 
-**The discovery book** is the red one next to the catalogue on the bench. You page through it in your hands. Effects are listed in
+**The discovery book** is the red one next to the catalog on the bench. It is called The Big Book of Booms, and its pages turn like the catalog's (`src/openbook.ts`). Effects are listed in
 the order they were found, each with a small picture in the colors of the firework that first showed it, and that
 firework's name. The rest are question marks, with no hints.
 
 **Rewards** are patterned wrappers: one for each note, and one each at 7, 14 and 21 effects. They show on the
-finished firework, on the sliced model, on the wall and in the catalogue. Shed decorations and new places can come later.
+finished firework, on the sliced model, on the wall and in the catalog. Shed decorations and new places can come later.
 
 ## 8. First visit
 
@@ -273,7 +273,7 @@ The game always fills the window (section 12), so the console's own on-screen bu
   handheld in the same way. Any game can ask for this with `fill: true` in `site/src/games.js`.
 - **Leaving:** the game's menu has "Back to the console". It sends the page the message `nb:exit`, and the
   console takes the cartridge out.
-- **Mouse-look:** `Esc` releases the mouse and opens the game's menu. If the browser refuses to lock the
+- **Mouse-look:** `Esc` puts away a book, note or remote if you hold one. Otherwise it releases the mouse and opens the game's menu. If the browser refuses to lock the
   mouse, dragging to look works instead.
 - **Menu buttons:** the console's A and START buttons click any visible button whose label begins with
   Play, Start, Resume, Again, Retry or Restart. Avoid those words except where that is wanted.

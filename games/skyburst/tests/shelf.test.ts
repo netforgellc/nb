@@ -22,7 +22,7 @@ describe('the wall over the bench', () => {
     const left = READY.find((p) => !s.wall.includes(p.id))!;
     expect(s.star(left.id)).toBe(false);
   });
-  it('takes one down when it is removed from the catalogue', () => {
+  it('takes one down when it is removed from the catalog', () => {
     const s = new Shelf();
     const mine = { ...blank('mine'), outer: stars(0) };
     s.save(mine);
@@ -32,7 +32,7 @@ describe('the wall over the bench', () => {
     expect(s.wall).not.toContain('mine');
   });
 });
-describe('the pictures in the catalogue', () => {
+describe('the pictures in the catalog', () => {
   it('can be drawn for anything, even with nothing inside', () => {
     for (const p of [...READY, blank('empty'), { ...blank('dud'), burst: 0 }, { ...STANDS[6], outer: null, core: null } as (typeof STANDS)[number]]) {
       const marks = marksOf(p);

@@ -1,4 +1,4 @@
-// A picture of what a firework looks like in the sky, for the catalogue. It is worked out with the same sums as the real
+// A picture of what a firework looks like in the sky, for the catalog. It is worked out with the same sums as the real
 // thing, so the picture and the launch agree.
 import { SPARK_DRAG, toJets, toRocket, toShots, type Piece } from './pieces';
 import { toShell } from './recipe';

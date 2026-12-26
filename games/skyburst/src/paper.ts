@@ -1,9 +1,8 @@
 // Paper things you can pick up: the notes on the corkboard and the discovery book on the crates.
 import * as THREE from 'three';
-import { flow, inWords, page, pagesFor } from './book';
+import { flow } from './book';
 import { SHED } from './land';
 import type { Note, Orders } from './orders';
-import type { Shelf } from './shelf';
 import { tile, wrapName } from './wraps';
 
 const HAND = '"Segoe Print", "Bradley Hand", Noteworthy, "Comic Sans MS", cursive';
@@ -145,10 +144,10 @@ export class BoardView {
 
 /** The books lying on the bench, near its front edge: x and z of their middles. */
 export const BOOKS = [
-  { x: SHED.x + 0.92, z: SHED.z + 1.98, turn: 0.1, cover: '#7a1a16', ink: '#ffd25e', title: ['Things', 'That', 'Went Up'] },
-  { x: SHED.x + 0.55, z: SHED.z + 1.98, turn: -0.08, cover: '#1d3f78', ink: '#f0dfba', title: ['Catalogue', 'of', 'Fireworks'] },
+  { x: SHED.x + 0.92, z: SHED.z + 1.98, turn: 0.1, cover: '#7a1a16', ink: '#ffd25e', title: ['Big Book', 'of', 'Booms'] },
+  { x: SHED.x + 0.55, z: SHED.z + 1.98, turn: -0.08, cover: '#1d3f78', ink: '#f0dfba', title: ['Catalog', 'of', 'Fireworks'] },
 ] as const;
-export const [DISCOVERIES, CATALOGUE] = [0, 1];
+export const [DISCOVERIES, CATALOG] = [0, 1];
 const SLOPE = 0.3;
 /** Two books on little stands, tilted towards you. Each gets a bright edge when you look at it. */
 export class BooksView {
@@ -227,7 +226,13 @@ export class BooksView {
   }
 }
 
-export type Reading = { kind: 'note'; note: Note; done: boolean } | { kind: 'book'; page: number } | { kind: 'catalogue' };
+interface NoteUp {
+  kind: 'note';
+  note: Note;
+  done: boolean;
+}
+/** What is in your hands: a note, the discovery book or the catalog. */
+export type Reading = NoteUp | { kind: 'book' } | { kind: 'catalog' };
 const AWAY = 0.2;
 /** A place on screen, in pixels. */
 export interface Box {
@@ -289,79 +294,35 @@ export class Held {
     this.sheet.material.needsUpdate = true;
   }
 }
-type Page = Exclude<Reading, { kind: 'catalogue' }>;
-/** The note or the discovery book you are reading. */
+/** The note you are reading. */
 export class Reader extends Held {
   private drawn = '';
-  private last: Page | null = null;
-  constructor(
-    private shelf: Shelf,
-    private touch: boolean,
-  ) {
+  private last: NoteUp | null = null;
+  constructor(private touch: boolean) {
     super();
   }
-  /** Two pages side by side, unless the window is too narrow. */
-  get pagesShown(): number {
-    return innerWidth > innerHeight ? 2 : 1;
-  }
-  /** Upright phones get fewer effects on a page, in bigger letters. */
-  private get per(): number {
-    return this.pagesShown === 2 ? 4 : 3;
-  }
-  /** The book opens at page 0. Two at a time, the last pair may have an empty right side. */
-  after(p: number): number | null {
-    const next = p + this.pagesShown;
-    return next < pagesFor(this.per) ? next : null;
-  }
-  update(dt: number, now: Page | null, fov: number, calm: boolean): void {
+  update(dt: number, now: NoteUp | null, fov: number, calm: boolean): void {
     if (now) this.last = now;
     if (!this.lift(dt, !!now, calm) || !this.last) return;
     const r = this.last;
     const [W, H] = [innerWidth, innerHeight];
-    const tall = H > W;
     // Keep clear of the action buttons: below on a computer or upright phone, to the right on a phone held sideways
-    const box = this.touch ? (tall ? [10, 66, W - 20, H - 66 - 176] : [12, 10, W - 24 - 236, H - 20]) : [20, 14, W - 40, H - 14 - 78];
-    const both = r.kind === 'book' && this.pagesShown === 2;
-    const shape = r.kind === 'note' ? W_H : both ? 1.42 : Math.min(0.92, box[2] / box[3]);
-    const h = Math.min(box[3], box[2] / shape, r.kind === 'note' ? 560 : 680);
-    const w = h * shape;
-    this.draw(r, w, h, both);
-    this.place({ x: box[0] + (box[2] - w) / 2, y: box[1] + (box[3] - h) / 2, w, h }, fov, r.kind === 'note' ? 0.015 : 0, r.kind === 'book');
-  }
-  private draw(r: Page, w: number, h: number, both: boolean): void {
+    const box = this.touch ? (H > W ? [10, 66, W - 20, H - 66 - 176] : [12, 10, W - 24 - 236, H - 20]) : [20, 14, W - 40, H - 14 - 78];
+    const h = Math.min(box[3], box[2] / W_H, 560);
+    const w = h * W_H;
     const px = Math.min(2, Math.max(1, devicePixelRatio));
-    const look = [r.kind, r.kind === 'note' ? r.note.id + r.done : r.page, this.shelf.found.size, Math.round(w * px), both].join();
-    if (look === this.drawn) return;
-    this.drawn = look;
-    const c = this.canvas;
-    c.width = Math.round(w * px);
-    c.height = Math.round(h * px);
-    if (r.kind === 'note') write(c, r.note, r.done);
-    else {
-      const g = c.getContext('2d')!;
-      g.fillStyle = '#f0dfba';
-      g.fillRect(0, 0, c.width, c.height);
-      const one = both ? c.width / 2 : c.width;
-      for (let i = 0; i < (both ? 2 : 1); i++) {
-        g.save();
-        g.translate(i * one, 0);
-        if (r.page + i < pagesFor(this.per)) page(g, r.page + i, one, c.height, this.shelf, this.per);
-        g.restore();
-      }
-      // The fold
-      const mid = both ? one : 0;
-      const fold = g.createLinearGradient(mid - one * 0.09, 0, mid + one * 0.09, 0);
-      fold.addColorStop(0, '#3a241300');
-      fold.addColorStop(0.5, '#3a241366');
-      fold.addColorStop(1, '#3a241300');
-      g.fillStyle = fold;
-      g.fillRect(mid - one * 0.09, 0, one * 0.18, c.height);
+    const look = [r.note.id, r.done, Math.round(w * px)].join();
+    if (look !== this.drawn) {
+      this.drawn = look;
+      this.canvas.width = Math.round(w * px);
+      this.canvas.height = Math.round(h * px);
+      write(this.canvas, r.note, r.done);
+      this.printed();
     }
-    this.printed();
+    this.place({ x: box[0] + (box[2] - w) / 2, y: box[1] + (box[3] - h) / 2, w, h }, fov, 0.015, false);
   }
-  words(r: Page): string {
-    if (r.kind === 'note') return `${r.note.text} From ${r.note.from}.${r.done ? ` Done! ${r.note.thanks} New wrapper: ${wrapName(r.note.wrap)}.` : ''}`;
-    return Array.from({ length: this.pagesShown }, (_, i) => (r.page + i < pagesFor(this.per) ? inWords(r.page + i, this.shelf, this.per) : '')).join(' ');
+  words(r: NoteUp): string {
+    return `${r.note.text} From ${r.note.from}.${r.done ? ` Done! ${r.note.thanks} New wrapper: ${wrapName(r.note.wrap)}.` : ''}`;
   }
 }
 const W_H = W / H;
