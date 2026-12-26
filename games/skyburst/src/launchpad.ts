@@ -301,3 +301,28 @@ export function randomShell(id: string, chaos: boolean, rnd: () => number = Math
 }
 export const randomPiece = (type: PieceType, id: string, chaos: boolean, rnd: () => number = Math.random): Piece =>
   type === 'shell' ? randomShell(id, chaos, rnd) : randomStand(type, id, chaos, rnd);
+
+// ---------- the clean-up lever ----------
+export interface Tidied {
+  tubes: Tube[];
+  /** Went back in the wheelbarrow. */
+  moved: Piece[];
+  /** Did not fit, so they were put away. */
+  away: number;
+}
+export const unfired = (yard: Yard): Tube[] => yard.tubes.filter((t) => t.shell && !t.spent).sort((a, b) => a.slot - b.slot);
+/** Clear everything that is set out. What was not fired goes back in the wheelbarrow, as far as it fits. */
+export function tidy(yard: Yard): Tidied {
+  const { tubes } = yard;
+  const left = unfired(yard).map((t) => t.shell!);
+  const moved = left.slice(0, Math.max(0, LOAD - yard.barrow.load.length));
+  yard.barrow.load.push(...moved);
+  yard.tubes = [];
+  return { tubes, moved, away: left.length - moved.length };
+}
+/** Put it all back where it stood, except what has been taken out of the wheelbarrow since. */
+export function untidy(yard: Yard, { tubes, moved }: Tidied): void {
+  const gone = new Set(moved.filter((p) => !yard.barrow.load.includes(p)));
+  yard.barrow.load = yard.barrow.load.filter((p) => !moved.includes(p));
+  yard.tubes = tubes.flatMap((t) => (!t.shell || t.spent || !gone.has(t.shell) ? [t] : isStand(t.shell) ? [] : [{ ...t, shell: null }]));
+}

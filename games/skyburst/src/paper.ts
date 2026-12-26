@@ -143,61 +143,109 @@ export class BoardView {
   }
 }
 
-/** Where the discovery book lies: on top of the crates. */
-export const BOOK = { x: SHED.x + 2.53, z: SHED.z - 1.58 };
-export function bookMesh(): THREE.Group {
-  const g = new THREE.Group();
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 340;
-  const p = c.getContext('2d')!;
-  p.fillStyle = '#7a1a16';
-  p.fillRect(0, 0, 256, 340);
-  p.strokeStyle = p.fillStyle = '#ffd25e';
-  p.lineWidth = 6;
-  p.strokeRect(16, 16, 224, 308);
-  p.textAlign = 'center';
-  p.font = '800 40px Georgia, serif';
-  ['Things', 'That', 'Went Up'].forEach((t, i) => p.fillText(t, 128, 84 + i * 46));
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * 6.283;
-    p.beginPath();
-    p.moveTo(128 + Math.cos(a) * 14, 258 + Math.sin(a) * 14);
-    p.lineTo(128 + Math.cos(a) * 42, 258 + Math.sin(a) * 42);
-    p.stroke();
+/** The books lying on the bench, near its front edge: x and z of their middles. */
+export const BOOKS = [
+  { x: SHED.x + 0.92, z: SHED.z + 1.98, turn: 0.1, cover: '#7a1a16', ink: '#ffd25e', title: ['Things', 'That', 'Went Up'] },
+  { x: SHED.x + 0.55, z: SHED.z + 1.98, turn: -0.08, cover: '#1d3f78', ink: '#f0dfba', title: ['Catalogue', 'of', 'Fireworks'] },
+] as const;
+export const [DISCOVERIES, CATALOGUE] = [0, 1];
+const SLOPE = 0.3;
+/** Two books on little stands, tilted towards you. Each gets a bright edge when you look at it. */
+export class BooksView {
+  readonly group = new THREE.Group();
+  private rims: THREE.Mesh[] = [];
+  private mid: THREE.Vector3[] = [];
+  constructor() {
+    for (const b of BOOKS) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 340;
+      const p = c.getContext('2d')!;
+      p.fillStyle = b.cover;
+      p.fillRect(0, 0, 256, 340);
+      p.strokeStyle = p.fillStyle = b.ink;
+      p.lineWidth = 6;
+      p.strokeRect(16, 16, 224, 308);
+      p.textAlign = 'center';
+      p.font = '800 38px Georgia, serif';
+      b.title.forEach((t, i) => p.fillText(t, 128, 84 + i * 46, 188));
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * 6.283;
+        p.beginPath();
+        p.moveTo(128 + Math.cos(a) * 14, 258 + Math.sin(a) * 14);
+        p.lineTo(128 + Math.cos(a) * 42, 258 + Math.sin(a) * 42);
+        p.stroke();
+      }
+      const cloth = new THREE.MeshLambertMaterial({ color: b.cover });
+      const part = (w: number, h: number, d: number, x: number, y: number, m: THREE.Material | THREE.Material[]) => {
+        const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+        o.position.set(x, y, 0);
+        return o;
+      };
+      const rim = part(0.285, 0.09, 0.375, 0, 0.033, new THREE.MeshBasicMaterial({ color: 0xffc64a, side: THREE.BackSide }));
+      rim.visible = false;
+      const book = new THREE.Group();
+      book.add(
+        part(0.235, 0.05, 0.325, 0, 0.033, new THREE.MeshLambertMaterial({ color: 0xe9dcb8 })),
+        part(0.25, 0.008, 0.34, 0, 0.004, cloth),
+        part(0.25, 0.008, 0.34, 0, 0.062, [cloth, cloth, new THREE.MeshLambertMaterial({ map: picture(c) }), cloth, cloth, cloth]),
+        part(0.008, 0.066, 0.34, -0.125, 0.033, cloth),
+        rim,
+      );
+      book.rotation.x = SLOPE;
+      book.position.y = Math.sin(SLOPE) * 0.17 + 0.012;
+      const wood = new THREE.MeshLambertMaterial({ color: 0x6b4c31 });
+      const back = part(0.2, 0.085, 0.02, 0, 0.042, wood);
+      back.position.z = -0.14;
+      const lip = part(0.24, 0.03, 0.015, 0, 0.015, wood);
+      lip.position.z = 0.175;
+      const g = new THREE.Group();
+      g.add(book, back, lip);
+      g.position.set(b.x, SHED.floor + 0.92, b.z);
+      g.rotation.y = Math.PI + b.turn; // the titles face whoever stands at the bench
+      this.group.add(g);
+      this.rims.push(rim);
+      this.mid.push(new THREE.Vector3(b.x, SHED.floor + 1.0, b.z));
+    }
+    this.group.traverse((o) => o.layers.set(1));
   }
-  const red = new THREE.MeshLambertMaterial({ color: 0x7a1a16 });
-  const pages = new THREE.Mesh(new THREE.BoxGeometry(0.235, 0.05, 0.325), new THREE.MeshLambertMaterial({ color: 0xe9dcb8 }));
-  pages.position.y = 0.033;
-  const back = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.008, 0.34), red);
-  back.position.y = 0.004;
-  const front = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.008, 0.34), [red, red, new THREE.MeshLambertMaterial({ map: picture(c) }), red, red, red]);
-  front.position.y = 0.062;
-  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.066, 0.34), red);
-  spine.position.set(-0.125, 0.033, 0);
-  g.add(pages, back, front, spine);
-  g.position.set(BOOK.x, SHED.floor + 1.045, BOOK.z);
-  g.rotation.y = -Math.PI / 2 - 0.15; // the title faces whoever stands in the shed
-  g.traverse((o) => o.layers.set(1));
-  return g;
+  /** Which book you look at, or -1. */
+  aimedAt(cam: THREE.Camera): number {
+    const eye = cam.getWorldPosition(new THREE.Vector3());
+    const dir = cam.getWorldDirection(new THREE.Vector3());
+    let best = -1;
+    let least = 0.27;
+    this.mid.forEach((m, i) => {
+      const to = m.clone().sub(eye);
+      const off = to.angleTo(dir);
+      if (to.length() < 2.4 && off < least) [least, best] = [off, i];
+    });
+    return best;
+  }
+  outline(i: number): void {
+    this.rims.forEach((r, n) => (r.visible = n === i));
+  }
 }
 
-export type Reading = { kind: 'note'; note: Note; done: boolean } | { kind: 'book'; page: number };
+export type Reading = { kind: 'note'; note: Note; done: boolean } | { kind: 'book'; page: number } | { kind: 'catalogue' };
 const AWAY = 0.2;
-/** Whatever you are reading, held up in front of you. Its group belongs to the camera. */
-export class Reader {
+/** A place on screen, in pixels. */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** Paper held up in front of you, in one or two gloved hands. Its group belongs to the camera. */
+export class Held {
   readonly group = new THREE.Group();
-  private canvas = document.createElement('canvas');
+  protected canvas = document.createElement('canvas');
   private sheet: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private thumbs: THREE.Mesh[] = [];
-  private up = 0;
-  private drawn = '';
-  private last: Reading | null = null;
-  constructor(
-    private shelf: Shelf,
-    private touch: boolean,
-  ) {
-    this.sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xc0c0c0, toneMapped: false }));
+  /** 0 = put away, 1 = held up. */
+  protected up = 0;
+  constructor() {
+    this.sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xc0c0c0, toneMapped: false, transparent: true }));
     this.group.add(this.sheet);
     const glove = new THREE.MeshLambertMaterial({ color: 0x7d5529, emissive: 0x7d5529, emissiveIntensity: 0.12 });
     for (const s of [-1, 1]) {
@@ -208,6 +256,49 @@ export class Reader {
     }
     this.group.traverse((o) => o.layers.set(1));
     this.group.visible = false;
+  }
+  /** Lift or lower it. False while it is put away. */
+  protected lift(dt: number, on: boolean, calm: boolean): boolean {
+    this.up = calm ? (on ? 1 : 0) : THREE.MathUtils.clamp(this.up + (on ? dt : -dt) * 5, 0, 1);
+    this.group.visible = this.up > 0;
+    return this.group.visible;
+  }
+  /** Fill this place on the screen. */
+  protected place(b: Box, fov: number, tilt: number, both: boolean): void {
+    const [W, H] = [innerWidth, innerHeight];
+    const unit = (2 * AWAY * Math.tan((fov * Math.PI) / 360)) / H;
+    const k = 1 - (1 - this.up) ** 3;
+    this.group.position.set((b.x + b.w / 2 - W / 2) * unit, (H / 2 - b.y - b.h / 2 - (1 - k) * H) * unit, -AWAY);
+    this.group.rotation.set((1 - k) * -0.5, 0, tilt);
+    this.sheet.scale.set(b.w * unit, b.h * unit, 1);
+    for (const t of this.thumbs) {
+      const s = t.userData.side as number;
+      t.visible = both || s < 0;
+      const px = Math.min(26, b.h * 0.055);
+      t.scale.set(px * unit, px * unit, px * unit * 0.5);
+      // Only the tip lies on the paper, in the margin
+      t.position.set(s * (b.w / 2 + px * 1.75) * unit, -b.h * 0.4 * unit, px * unit * 0.3);
+      t.rotation.z = s * 1.2;
+    }
+  }
+  /** Show what is on the canvas now. */
+  protected printed(): void {
+    // A changed size needs a new texture, not an update
+    this.sheet.material.map?.dispose();
+    this.sheet.material.map = picture(this.canvas);
+    this.sheet.material.needsUpdate = true;
+  }
+}
+type Page = Exclude<Reading, { kind: 'catalogue' }>;
+/** The note or the discovery book you are reading. */
+export class Reader extends Held {
+  private drawn = '';
+  private last: Page | null = null;
+  constructor(
+    private shelf: Shelf,
+    private touch: boolean,
+  ) {
+    super();
   }
   /** Two pages side by side, unless the window is too narrow. */
   get pagesShown(): number {
@@ -222,11 +313,9 @@ export class Reader {
     const next = p + this.pagesShown;
     return next < pagesFor(this.per) ? next : null;
   }
-  update(dt: number, now: Reading | null, fov: number, calm: boolean): void {
+  update(dt: number, now: Page | null, fov: number, calm: boolean): void {
     if (now) this.last = now;
-    this.up = calm ? (now ? 1 : 0) : THREE.MathUtils.clamp(this.up + (now ? dt : -dt) * 5, 0, 1);
-    this.group.visible = this.up > 0;
-    if (!this.up || !this.last) return;
+    if (!this.lift(dt, !!now, calm) || !this.last) return;
     const r = this.last;
     const [W, H] = [innerWidth, innerHeight];
     const tall = H > W;
@@ -237,25 +326,9 @@ export class Reader {
     const h = Math.min(box[3], box[2] / shape, r.kind === 'note' ? 560 : 680);
     const w = h * shape;
     this.draw(r, w, h, both);
-    const unit = (2 * AWAY * Math.tan((fov * Math.PI) / 360)) / H;
-    const k = 1 - (1 - this.up) ** 3;
-    const x = box[0] + box[2] / 2;
-    const y = box[1] + box[3] / 2 + (1 - k) * H;
-    this.group.position.set((x - W / 2) * unit, (H / 2 - y) * unit, -AWAY);
-    this.group.rotation.set((1 - k) * -0.5, 0, r.kind === 'note' ? 0.015 : 0);
-    this.sheet.scale.set(w * unit, h * unit, 1);
-    for (const t of this.thumbs) {
-      const s = t.userData.side as number;
-      t.visible = r.kind === 'book' || s < 0;
-      const size = Math.min(26, h * 0.055) * unit;
-      t.scale.set(size, size, size * 0.5);
-      // Only the tip lies on the paper, in the margin
-      const out = Math.min(26, h * 0.055) * 1.75;
-      t.position.set(s * (w / 2 + out) * unit, -h * 0.4 * unit, size * 0.3);
-      t.rotation.z = s * 1.2;
-    }
+    this.place({ x: box[0] + (box[2] - w) / 2, y: box[1] + (box[3] - h) / 2, w, h }, fov, r.kind === 'note' ? 0.015 : 0, r.kind === 'book');
   }
-  private draw(r: Reading, w: number, h: number, both: boolean): void {
+  private draw(r: Page, w: number, h: number, both: boolean): void {
     const px = Math.min(2, Math.max(1, devicePixelRatio));
     const look = [r.kind, r.kind === 'note' ? r.note.id + r.done : r.page, this.shelf.found.size, Math.round(w * px), both].join();
     if (look === this.drawn) return;
@@ -284,12 +357,9 @@ export class Reader {
       g.fillStyle = fold;
       g.fillRect(mid - one * 0.09, 0, one * 0.18, c.height);
     }
-    // A changed size needs a new texture, not an update
-    this.sheet.material.map?.dispose();
-    this.sheet.material.map = picture(c);
-    this.sheet.material.needsUpdate = true;
+    this.printed();
   }
-  words(r: Reading): string {
+  words(r: Page): string {
     if (r.kind === 'note') return `${r.note.text} From ${r.note.from}.${r.done ? ` Done! ${r.note.thanks} New wrapper: ${wrapName(r.note.wrap)}.` : ''}`;
     return Array.from({ length: this.pagesShown }, (_, i) => (r.page + i < pagesFor(this.per) ? inWords(r.page + i, this.shelf, this.per) : '')).join(' ');
   }

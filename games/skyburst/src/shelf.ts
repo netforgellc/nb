@@ -1,5 +1,5 @@
 // The player's saved fireworks and discoveries. They stay on this device.
-import { cleanPiece, type Piece } from './pieces';
+import { cleanPiece, READY, type Piece } from './pieces';
 import { COLORS, KNOWN, type Known } from './recipe';
 
 export const read = (key: string): unknown => {
@@ -18,10 +18,15 @@ export const write = (key: string, value: unknown): boolean => {
   }
 };
 export const MOST = 40;
+/** Places on the wall over the bench. */
+export const WALL = 10;
+const FIRST_WALL = ['c-peony', 'c-willow', 'c-rocket', 'c-nine', 'c-silver', 'c-five'];
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 export class Shelf {
   mine: Piece[];
+  /** Favourites, by place on the wall. */
+  wall: (string | null)[];
   /** In the order they were found. */
   found: Set<Known>;
   /** What first showed each effect. Missing for ones found before this was written down. */
@@ -29,6 +34,9 @@ export class Shelf {
   constructor() {
     const list = read('skyburst-shells');
     this.mine = (Array.isArray(list) ? list : []).slice(0, MOST).flatMap((r) => cleanPiece(r) ?? []);
+    const wall = read('skyburst-wall');
+    const ids = Array.isArray(wall) ? wall : FIRST_WALL;
+    this.wall = Array.from({ length: WALL }, (_, i) => (typeof ids[i] === 'string' && ids.indexOf(ids[i]) === i && this.get(ids[i]) ? ids[i] : null));
     const found = read('skyburst-found');
     this.found = new Set((Array.isArray(found) ? found : []).filter((k): k is Known => Object.hasOwn(KNOWN, k)));
     const firsts = read('skyburst-firsts');
@@ -47,7 +55,21 @@ export class Shelf {
     write('skyburst-shells', this.mine);
     return true;
   }
+  /** Every firework there is, by id. */
+  get(id: string): Piece | undefined {
+    return [...this.mine, ...READY].find((p) => p.id === id);
+  }
+  /** Put a favourite on the wall, or take it down. False when the wall is full. */
+  star(id: string): boolean {
+    const at = this.wall.indexOf(id);
+    const to = at < 0 ? this.wall.indexOf(null) : at;
+    if (to < 0) return false;
+    this.wall[to] = at < 0 ? id : null;
+    write('skyburst-wall', this.wall);
+    return true;
+  }
   remove(id: string): void {
+    if (this.wall.includes(id)) this.star(id);
     this.mine = this.mine.filter((m) => m.id !== id);
     write('skyburst-shells', this.mine);
   }

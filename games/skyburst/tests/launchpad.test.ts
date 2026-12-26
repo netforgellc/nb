@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { floorAt, SHED } from '../src/land';
-import { AIM, aimOf, barrowReach, blocked, cleanYard, FALLEN, forecast, freshYard, LEANS, LOAD, MOUTH, mouthOf, PLACES, randomShell, roomFor, slotName, STACK, tips, type Tube, type Yard } from '../src/launchpad';
+import { AIM, aimOf, barrowReach, blocked, cleanYard, FALLEN, forecast, freshYard, LEANS, LOAD, MOUTH, mouthOf, PLACES, randomShell, roomFor, slotName, STACK, tidy, tips, unfired, untidy, type Tube, type Yard } from '../src/launchpad';
 import { blank, CLASSICS, clean, describe as nameOf, recognise, stars, toShell } from '../src/recipe';
+import { STANDS } from '../src/pieces';
 import { fly, random } from '../src/sim';
 
 const peony = CLASSICS[0];
@@ -151,4 +152,34 @@ describe('sets of ten', () => {
     expect(cleanYard({ set: 7 }).set).toBe(0);
   });
   it('still carries ten in the wheelbarrow', () => expect(cleanYard({ barrow: { load: Array(30).fill(shell) } }).barrow.load).toHaveLength(LOAD));
+});
+
+describe('the clean-up lever', () => {
+  const [shell, stand] = [CLASSICS[1], STANDS[0]];
+  const tube = (slot: number, more: Partial<Tube>): Tube => ({ x: slot * 1.5, z: 8, yaw: 0, lean: 2, shell: null, spent: false, slot, fired: 0, ...more });
+  const yardWith = (tubes: Tube[], carried = 0): Yard => ({ ...freshYard(), tubes, barrow: { x: 0, z: 13, yaw: 0, load: Array.from({ length: carried }, () => structuredClone(shell)) } });
+  it('clears everything, and what was not fired goes back in the wheelbarrow', () => {
+    const y = yardWith([tube(3, { shell: structuredClone(shell) }), tube(0, { shell, spent: true }), tube(1, {}), tube(2, { shell: structuredClone(stand) })]);
+    expect(unfired(y).map((t) => t.slot)).toEqual([2, 3]);
+    const done = tidy(y);
+    expect(y.tubes).toEqual([]);
+    expect(y.barrow.load.map((p) => p.type)).toEqual(['fountain', 'shell']);
+    expect(done.away).toBe(0);
+  });
+  it('never overfills the wheelbarrow, and can put everything back', () => {
+    const y = yardWith(Array.from({ length: 5 }, (_, i) => tube(i, { shell: structuredClone(shell) })), LOAD - 2);
+    const before = structuredClone(y);
+    const done = tidy(y);
+    expect(y.barrow.load).toHaveLength(LOAD);
+    expect(done.away).toBe(3);
+    untidy(y, done);
+    expect(y).toEqual(before);
+  });
+  it('does not make a second copy of something you have taken since', () => {
+    const y = yardWith([tube(0, { shell: structuredClone(shell) }), tube(1, { shell: structuredClone(stand) })]);
+    const done = tidy(y);
+    y.barrow.load = [];
+    untidy(y, done);
+    expect(y.tubes.map((t) => [t.slot, t.shell])).toEqual([[0, null]]); // the tube stands there empty
+  });
 });

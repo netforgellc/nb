@@ -1,6 +1,6 @@
 // The things you handle outside: tubes with fuses, the wheelbarrow, and the outline of where a tube will go.
 import * as THREE from 'three';
-import { floorAt } from './land';
+import { floorAt, SHED } from './land';
 import { model } from './models';
 import { FALLEN, LEANS, packBarrow, setOf, sizeOf, slotName, STACK, standing, type Spot, type Tube, type Yard } from './launchpad';
 import { colorsOf, isStand, type Piece, type PieceType } from './pieces';
@@ -10,10 +10,14 @@ import { wrapping } from './wraps';
 
 const lambert = (color: number, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
 const PIPE = new THREE.CylinderGeometry(0.13, 0.13, 0.95, 24, 1, true).translate(0, 0.45, 0);
+/** The short pipe a rocket stands in: a real wall, open at the top, so it looks right from every side. */
+const HOLDER = new THREE.LatheGeometry([[0.065, -0.01], [0.065, 0.3], [0.072, 0.305], [0.072, 0.335], [0.065, 0.34], [0.055, 0.34]].map(([x, y]) => new THREE.Vector2(x, y)), 28);
+const BORE = new THREE.LatheGeometry([[0.055, 0.34], [0.055, 0.02], [0.0001, 0.02]].map(([x, y]) => new THREE.Vector2(x, y)), 28);
 const TRAY = new THREE.BoxGeometry(0.9, 0.24, 0.9);
 const BALL = new THREE.SphereGeometry(0.13, 18, 12);
 const GOLD = lambert(0xe0ad3c);
 const WOOD = lambert(0x8a6a44);
+const SOOTY = lambert(0x4a3318);
 const CORD = lambert(0xd9cfae);
 const STRIPE = new THREE.TorusGeometry(0.128, 0.017, 8, 28).rotateX(Math.PI / 2);
 const papers = new Map<string, THREE.Material>();
@@ -169,9 +173,7 @@ export class TubeView {
     const rocket = tube.shell?.type === 'rocket';
     if (rocket) {
       // It stands in a short launching pipe
-      const pipe = new THREE.Mesh(PIPE, GOLD);
-      pipe.scale.set(0.5, 0.36, 0.5);
-      barrel.add(pipe);
+      barrel.add(new THREE.Mesh(HOLDER, GOLD), new THREE.Mesh(BORE, SOOTY));
     }
     // Where the fuse goes in: the top of most things, but the bottom of a rocket's motor
     const lit = rocket ? long - 0.44 : long;
@@ -221,7 +223,8 @@ export class TubeView {
       }),
     );
     this.sparks.frustumCulled = false;
-    this.vel = Array.from({ length: SPARKS }, () => new THREE.Vector4());
+    // w is how long each spark has left. It must start at 0: Vector4 makes it 1, which hid them all for the first second.
+    this.vel = Array.from({ length: SPARKS }, () => new THREE.Vector4(0, 0, 0, 0));
     this.group.add(this.sparks);
   }
   /** The fuse is still hissing. */
@@ -341,24 +344,83 @@ export class StackView {
   }
 }
 
-/** The wheelbarrow. Its handles are towards you, its wheel is ahead, and a lantern hangs on the front. */
-export class BarrowView {
+/** How to outline a piece: a shape, its size, and how far above it the name tag goes. */
+const rimOf = (r: Piece) => {
+  if (r.type === 'cake') return { shape: BOX, rim: [0.55, 0.36, 0.55], tall: 0.17 };
+  if (r.type === 'shell') return { rim: [1.17, 1.17, 1.17], tall: 0.2 };
+  const { radius, long } = sizeOf(r);
+  return { rod: true, shape: ROD, rim: [radius + 0.022, long + 0.04, radius + 0.022], tall: long * 0.36 + 0.06 };
+};
+/** Pieces you can pick by looking at them. */
+abstract class Display {
   readonly group = new THREE.Group();
-  private load = new THREE.Group();
-  private wheel = model('barrow_wheel');
-  private at = new THREE.Vector3();
+  protected load = new THREE.Group();
   private rim = new THREE.Mesh<THREE.BufferGeometry>(BALL, new THREE.MeshBasicMaterial({ color: 0xffc64a, side: THREE.BackSide }));
-
   constructor() {
-    this.group.rotation.order = 'YXZ';
     this.rim.layers.set(1);
     this.rim.visible = false;
-    this.group.add(this.rim);
+    this.group.add(this.rim, this.load);
+  }
+  /** The piece nearest to the middle of the view, or -1. `within` is how far off it may be. */
+  aimedAt(cam: THREE.Camera, within = Infinity): number {
+    const dir = cam.getWorldDirection(new THREE.Vector3());
+    const eye = cam.getWorldPosition(new THREE.Vector3());
+    let best = -1;
+    let least = within;
+    this.load.children.forEach((o) => {
+      // Tall ones are picked by their upper half, which is the part that shows
+      const to = o.localToWorld(new THREE.Vector3(0, o.userData.rod ? 0.12 : 0, 0)).sub(eye);
+      // Of two in a line, the nearer one is the one you can see
+      const off = to.angleTo(dir) + to.length() * 0.03;
+      if (off < least) [least, best] = [off, o.userData.at as number];
+    });
+    return best;
+  }
+  /** Outline one piece. Returns where its name tag goes. */
+  outline(i: number): THREE.Vector3 | null {
+    const o = this.load.children.find((x) => x.userData.at === i);
+    this.rim.visible = !!o;
+    if (!o) return null;
+    this.rim.position.copy(o.position);
+    this.rim.rotation.copy(o.rotation);
+    this.rim.geometry = (o.userData.shape as THREE.BufferGeometry | undefined) ?? BALL;
+    this.rim.scale.copy(o.scale).multiply(new THREE.Vector3(...(o.userData.rim as [number, number, number])));
+    return o.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, o.userData.tall as number, 0));
+  }
+}
+
+/** Your favourites, on the two shelves over the bench. Each keeps its place. */
+export class WallView extends Display {
+  stock(items: (Piece | null)[]): void {
+    clearPieces(this.load);
+    items.forEach((p, i) => {
+      if (!p) return;
+      const o = pieceMesh(p);
+      const { long, radius } = p.type === 'shell' ? { long: 0.26, radius: 0.13 } : sizeOf(p);
+      const k = Math.min(1, 0.37 / long, 0.2 / radius);
+      o.scale.setScalar(k);
+      o.position.set(SHED.x + 1.9 - (i % 5) * 0.95, SHED.floor + 1.975 + (long * k) / 2 + Math.floor(i / 5) * 0.45, SHED.z + SHED.half - 0.25);
+      o.userData = { ...rimOf(p), at: i };
+      if (o.userData.rod) o.userData.tall *= k * 1.5;
+      this.load.add(o);
+    });
+    this.group.traverse((o) => o.layers.set(1));
+  }
+}
+
+/** The wheelbarrow. Its handles are towards you, its wheel is ahead, and a lantern hangs on the front. */
+export class BarrowView extends Display {
+  private wheel = model('barrow_wheel');
+  private at = new THREE.Vector3();
+
+  constructor() {
+    super();
+    this.group.rotation.order = 'YXZ';
     this.group.add(model('barrow'));
     this.wheel.position.set(0, 0.205, -0.62);
     const light = new THREE.PointLight(0xffa850, 5, 9, 2);
     light.position.set(0.33, 1.25, -0.6);
-    this.group.add(this.wheel, this.load, light);
+    this.group.add(this.wheel, light);
   }
   stock(yard: Yard): void {
     clearPieces(this.load);
@@ -376,35 +438,9 @@ export class BarrowView {
         o.position.y += (sizeOf(r).long * k) / 2 - 0.12;
         o.rotation.set(-0.12, 0, -o.position.x * 0.5);
       }
-      o.userData = r.type === 'cake' ? { shape: BOX, rim: [0.55, 0.36, 0.55], tall: 0.17 } : r.type === 'shell' ? { rim: [1.17, 1.17, 1.17], tall: 0.2 } : { rod: true, shape: ROD, rim: [sizeOf(r).radius + 0.022, sizeOf(r).long + 0.04, sizeOf(r).radius + 0.022], tall: sizeOf(r).long * 0.36 + 0.06 };
+      o.userData = { ...rimOf(r), at };
       this.load.add(o);
     });
-  }
-  /** The shell nearest to the middle of the view, or -1. */
-  aimedAt(cam: THREE.Camera): number {
-    const dir = cam.getWorldDirection(new THREE.Vector3());
-    const eye = cam.getWorldPosition(new THREE.Vector3());
-    let best = -1;
-    let least = Infinity;
-    this.load.children.forEach((o, i) => {
-      // Tall ones are picked by their upper half, which is the part that shows
-      const to = o.localToWorld(new THREE.Vector3(0, o.userData.rod ? 0.12 : 0, 0)).sub(eye);
-      // Of two shells in a line, the nearer one is the one you can see
-      const off = to.angleTo(dir) + to.length() * 0.03;
-      if (off < least) [least, best] = [off, i];
-    });
-    return best;
-  }
-  /** Outline one shell. Returns where its name tag goes. */
-  outline(i: number): THREE.Vector3 | null {
-    const o = this.load.children[i];
-    this.rim.visible = !!o;
-    if (!o) return null;
-    this.rim.position.copy(o.position);
-    this.rim.rotation.copy(o.rotation);
-    this.rim.geometry = (o.userData.shape as THREE.BufferGeometry | undefined) ?? BALL;
-    this.rim.scale.copy(o.scale).multiply(new THREE.Vector3(...(o.userData.rim as [number, number, number])));
-    return o.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, o.userData.tall as number, 0));
   }
   /** Stand at the yard's position. `held` lifts the handles as you push. */
   update(yard: Yard, held: boolean, dt: number): void {

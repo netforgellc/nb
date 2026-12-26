@@ -99,14 +99,6 @@ const PARTS: Record<PieceType, PartInfo[]> = {
   ],
 };
 PARTS.candle.push(...PARTS.candle.splice(4, 2)); // launch and timing sit above the last two shots
-/** A little picture of each type, for the shelf. Class P takes the wrapper's color. */
-const ICONS: Record<PieceType, string> = {
-  shell: '<path d="M16 7Q17 2 22 3" class="cord"/><circle cx="16" cy="18" r="10.5" class="P"/><path d="M5.8 16Q16 21 26.2 16" class="band"/>',
-  fountain: '<path d="M16 11V2M13 11 8 3M19 11 24 3" class="spark"/><path d="M12 12H20L23 29H9Z" class="P"/><path d="M10.3 21.5H21.7" class="band"/>',
-  candle: '<circle cx="16" cy="3.5" r="2.3" class="dot"/><path d="M12.5 8H19.5V30H12.5Z" class="P"/><path d="M12.5 13H19.5M12.5 25H19.5" class="band"/>',
-  cake: '<path d="M4 13H28V29H4Z" class="P"/><path d="M6 13V8H10V13M14 13V8H18V13M22 13V8H26V13" class="tube"/><path d="M4 21H28" class="band"/>',
-  rocket: '<path d="M16 17V31" class="stick"/><path d="M16 1 21 9H11Z" class="dot"/><path d="M11.5 9H20.5V21H11.5Z" class="P"/><path d="M11.5 15H20.5" class="band"/>',
-};
 const TYPE_NAMES: Record<PieceType, string> = { shell: 'Shell', fountain: 'Fountain', candle: 'Candle', cake: 'Cake', rocket: 'Rocket' };
 const SHAPES = { sphere: 'ball', ring: 'ring', heart: 'heart', spiral: 'spiral' };
 const force = (v: number) => (v === 0 ? 'None' : v <= 3 ? 'Soft' : v <= 7 ? 'Strong' : 'Violent');
@@ -176,10 +168,8 @@ export class Bench {
   blend = 0;
   private models = { shell: new Cutaway(), fountain: new FountainCut(), candle: new CandleCut(), cake: new CakeCut(), rocket: new RocketCut() };
   private r: Piece;
-  /** The part being tuned, or 'shelf'. */
+  /** The part being tuned. */
   private part = 'outer';
-  /** The type the shelf shows. */
-  private browse: PieceType = 'shell';
   /** The type the labels were made for. */
   private labelled: PieceType | null = null;
   readonly preview = new Preview();
@@ -189,7 +179,6 @@ export class Bench {
   private future: string[] = [];
   private settled = '';
   private press: { id: number; x: number; y: number; moved: boolean; spin: number } | null = null;
-  private sure = '';
   private eye = new THREE.Vector3();
   private cam = new THREE.PerspectiveCamera();
   private root = $('#bench');
@@ -247,12 +236,16 @@ export class Bench {
   }
 
   // ---------- opening and closing ----------
-  open(): void {
+  /** Step up to it, with this piece on it if there is one. */
+  open(piece?: Piece): void {
     this.active = true;
     this.root.hidden = false;
     $('#leave').textContent = '✕';
     this.count();
-    this.show(this.part === 'shelf' ? this.parts()[0].part : this.part);
+    if (piece) {
+      this.start(piece);
+      this.hint('Taken apart. Change what you like.');
+    } else this.show(this.part);
     this.flight();
     this.watch(null, 0.8);
   }
@@ -312,7 +305,7 @@ export class Bench {
     this.settled = back;
     this.r = JSON.parse(back) as Piece;
     this.shape();
-    if (this.part !== 'shelf' && !this.parts().some((p) => p.part === this.part)) this.part = this.parts()[0].part;
+    if (!this.parts().some((p) => p.part === this.part)) this.part = this.parts()[0].part;
     this.draw();
     this.flight();
     this.watch(null);
@@ -381,11 +374,11 @@ export class Bench {
     if (!this.hooks.load(r)) return this.hint('The wheelbarrow is full. Time to go outside!');
     this.count();
     $('#leave').textContent = 'Out →';
-    this.hint(`In the wheelbarrow: ${this.hooks.carried()} of ${LOAD}. Load more, or head out.`);
+    this.hint(`In the wheelbarrow (${this.hooks.carried()} of ${LOAD}) and saved in the catalogue.`);
   }
   private save(): boolean {
     const ok = this.shelf.save(this.r);
-    if (!ok) this.hint(`The shelf is full (${MOST} fireworks). Remove one first.`);
+    if (!ok) this.hint(`The catalogue is full (${MOST} fireworks). Remove one there first.`);
     this.hooks.changed();
     return ok;
   }
@@ -393,26 +386,21 @@ export class Bench {
   // ---------- drawing the panel ----------
   private show(p: string): void {
     this.part = p;
-    this.sure = '';
     this.draw();
     this.tune.scrollTop = 0;
   }
   private draw(): void {
     const focus = (document.activeElement as HTMLElement | null)?.dataset?.k;
     for (const b of this.root.querySelectorAll<HTMLElement>('[data-part]')) b.setAttribute('aria-pressed', String(b.dataset.part === this.part));
-    const browsing = this.part === 'shelf';
-    for (const b of document.querySelectorAll<HTMLElement>('#types [data-type]')) b.setAttribute('aria-pressed', String(b.dataset.type === (browsing ? this.browse : this.r.type)));
-    $('#shelf').textContent = browsing ? 'Back' : 'Shelf';
+    for (const b of document.querySelectorAll<HTMLElement>('#types [data-type]')) b.setAttribute('aria-pressed', String(b.dataset.type === this.r.type));
     this.label();
     const name = $<HTMLInputElement>('#name');
     if (document.activeElement !== name) name.value = this.r.name;
     $<HTMLButtonElement>('#undo').disabled = !this.past.length;
     $<HTMLButtonElement>('#redo').disabled = !this.future.length;
-    this.root.classList.toggle('browsing', browsing);
-    this.hint(browsing ? 'Tap one to take it apart, or load it as it is.' : this.parts().find((x) => x.part === this.part)!.about);
+    this.hint(this.parts().find((x) => x.part === this.part)!.about);
     this.tune.replaceChildren();
-    if (browsing) this.drawShelf();
-    else if (this.r.type === 'fountain') this.drawFountain(this.r, this.part);
+    if (this.r.type === 'fountain') this.drawFountain(this.r, this.part);
     else if (this.r.type === 'candle') this.drawCandle(this.r, this.part);
     else if (this.r.type === 'cake') this.drawCake(this.r, this.part);
     else if (this.r.type === 'rocket') this.drawRocket(this.r, this.part);
@@ -506,11 +494,6 @@ export class Bench {
     };
     input.onchange = () => this.apply();
     d.append(input, out);
-  }
-  private note(text: string): void {
-    const p = document.createElement('p');
-    p.textContent = text;
-    this.tune.append(p);
   }
 
   /** The first two rows for any room: what is in it, and its color. */
@@ -671,59 +654,6 @@ export class Bench {
       this.papers(r);
     }
   }
-  private drawShelf(): void {
-    const add = (title: string, list: Piece[], mine: boolean) => {
-      const h = document.createElement('h3');
-      h.textContent = title;
-      this.tune.append(h);
-      if (!list.length) this.note(`None yet. Any ${TYPE_NAMES[this.browse].toLowerCase()} you load into the wheelbarrow is saved here.`);
-      for (const r of list) {
-        const d = document.createElement('div');
-        d.className = 'saved';
-        const button = (text: string, k: string, f: () => void) => {
-          const b = document.createElement('button');
-          b.textContent = text;
-          b.dataset.k = k + r.id;
-          b.onclick = f;
-          d.append(b);
-          return b;
-        };
-        const open = button(r.name, 'open', () => {
-          const copy = structuredClone(r);
-          this.start(mine ? copy : { ...copy, id: newId(), name: `My ${r.name}`.slice(0, 32) });
-          if (!mine) this.hint('Taken apart. This is your own copy.');
-        });
-        open.className = 'open';
-        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        icon.setAttribute('viewBox', '0 0 32 32');
-        icon.setAttribute('aria-hidden', 'true');
-        icon.innerHTML = ICONS[r.type];
-        const name = document.createElement('span');
-        name.textContent = r.name;
-        const colors = document.createElement('i');
-        for (const c of [...new Set(colorsOf(r))].slice(0, 4)) colors.append(Object.assign(document.createElement('u'), { style: `background:${css(COLORS[c].hex)}` }));
-        open.replaceChildren(icon, name, colors);
-        open.style.setProperty('--c', css(WRAPS[r.wrap]));
-        button('Load', 'load', () => this.load(r));
-        if (mine)
-          button(this.sure === r.id ? 'Sure?' : 'Remove', 'rm', () => {
-            if (this.sure !== r.id) this.sure = r.id;
-            else {
-              this.sure = '';
-              this.shelf.remove(r.id);
-              this.hooks.changed();
-            }
-            this.draw();
-          });
-        this.tune.append(d);
-      }
-    };
-    const of = (list: Piece[]) => list.filter((p) => p.type === this.browse);
-    const mine = of(this.shelf.mine).reverse();
-    const kind = `${TYPE_NAMES[this.browse].toLowerCase()}s`;
-    add(`Your ${kind} (${mine.length})`, mine, true);
-    add(`Ready-made ${kind}`, of(READY), false);
-  }
   /** The little drawing of where the shell will go. */
   private flight(): void {
     const f = outlook(this.r);
@@ -746,11 +676,6 @@ export class Bench {
       b.textContent = TYPE_NAMES[type];
       b.dataset.type = type;
       b.onclick = () => {
-        // At the shelf, the tabs choose what you see on it
-        if (this.part === 'shelf') {
-          this.browse = type;
-          return this.show('shelf');
-        }
         if (this.r.type === type) return;
         const first = READY.find((p) => p.type === type)!;
         this.start(this.draft(type) ?? { ...structuredClone(first), id: newId(), name: 'Untested', named: false });
@@ -771,10 +696,6 @@ export class Bench {
     });
 
     const click = (id: string, f: () => void) => ($(id).onclick = f);
-    click('#shelf', () => {
-      this.browse = this.r.type;
-      this.choose(this.part === 'shelf' ? this.parts()[0].part : 'shelf');
-    });
     click('#watch', () => this.watch(null, 0));
     click('#undo', () => this.travel(this.past, this.future));
     click('#redo', () => this.travel(this.future, this.past));
@@ -842,7 +763,7 @@ export class Bench {
     this.show(p);
     this.cut.spin = 0;
     // Show what this layer adds. A second tap plays the whole thing.
-    if (p !== 'shelf' && filling(p, this.r)) this.watch(again ? null : p);
+    if (filling(p, this.r)) this.watch(again ? null : p);
   }
   private pickAt(x: number, y: number): string | null {
     const ray = new THREE.Raycaster();
@@ -924,7 +845,7 @@ export class Bench {
   update(dt: number, t: number, cam: THREE.PerspectiveCamera, calm: boolean): void {
     const goal = this.active ? 1 : 0;
     this.blend = calm ? goal : THREE.MathUtils.clamp(this.blend + Math.sign(goal - this.blend) * dt * 2.2, 0, 1);
-    this.cut.update(dt, t, this.part === 'shelf' ? 'wrap' : this.part);
+    this.cut.update(dt, t, this.part);
     this.preview.update(dt);
     if (!this.blend) {
       if (cam.view) cam.clearViewOffset();

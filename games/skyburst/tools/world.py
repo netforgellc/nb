@@ -187,6 +187,20 @@ class Model:
         self.add([tuple(v.co) for v in me.vertices], [list(p.vertices) for p in me.polygons], lin(col), mat, False, None, at, rot)
         bpy.data.objects.remove(ob)
 
+    def cast(self, outline, w, at=(0, 0, 0), rot=(0, 0, 0), col=0x808080, edge=0.004):
+        """A casting: a side view as (z, y) points, made `w` wide, with rounded edges."""
+        bm = bmesh.new()
+        f = bm.faces.new([bm.verts.new((-w / 2, y, z)) for z, y in outline])
+        up = [v for v in bmesh.ops.extrude_face_region(bm, geom=[f])["geom"] if isinstance(v, bmesh.types.BMVert)]
+        bmesh.ops.translate(bm, verts=up, vec=(w, 0, 0))
+        bmesh.ops.bevel(bm, geom=bm.edges[:], offset=edge, segments=2, profile=0.5, affect="EDGES")
+        bmesh.ops.triangulate(bm, faces=bm.faces[:])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        bm.verts.index_update()
+        verts, faces = [tuple(v.co) for v in bm.verts], [[v.index for v in q.verts] for q in bm.faces]
+        bm.free()
+        self.add(verts, faces, vary(col, 0.05), "plain", False, None, at, rot, True)
+
     # ---------- into Blender ----------
     def tree(self):
         return BVHTree.FromPolygons(self.v, self.f)
@@ -524,10 +538,57 @@ def tool(kind, x, y):
 
 for k, x, y in (("saw", -1.85, 1.68), ("hammer", -1.36, 1.55), ("driver", -2.16, 1.52), ("driver", -2.05, 1.5), ("pliers", -1.62, 1.42), ("coil", 1.4, 1.65), ("coil", 1.6, 1.62), ("brush", 1.86, 1.6), ("brush", 1.95, 1.62), ("hammer", 2.14, 1.55), ("pliers", 1.75, 1.36)):
     tool(k, x, y)
-# On the bench: a vice, a mallet, pencils and a big sheet of plans
-in_.box(0.14, 0.1, 0.2, (-2.32, 0.97, 1.86), (0, 0, 0), 0x4B6A86, "plain")
-in_.box(0.18, 0.09, 0.05, (-2.32, 1.05, 1.76), (0, 0, 0), 0x4B6A86, "plain")
-in_.pipe([(-2.42, 0.99, 1.68), (-2.22, 0.99, 1.68)], 0.009, 0x9A9DA4)
+# On the bench: an engineer's vice, bolted down with its front jaw over the edge, and a pot of pencils.
+# Here z points out at whoever is using it.
+PAINT, STEEL = 0x2F6098, 0xB9BEC6
+FLAT = (math.pi / 2, 0, 0)
+in_.move(-2.1, 0.92, 1.91, ry=math.pi + 0.12, s=1.35)
+# Swivel base: a round foot with four bolted lugs, and two handles that lock it
+foot = []
+for i in range(64):
+    a = i / 64 * TAU
+    r_ = 0.08 + 0.036 * abs(math.sin(2 * a)) ** 9
+    foot.append((math.cos(a) * r_, math.sin(a) * r_))
+in_.cast(foot, 0.015, (0, 0.0075, 0), (0, 0, math.pi / 2), PAINT, 0.003)
+in_.lathe([(0.072, 0.014), (0.07, 0.018), (0.068, 0.034), (0.062, 0.038), (0.0, 0.038)], 28, col=PAINT)
+for i in range(4):
+    a = math.pi / 4 + i * math.pi / 2
+    x, z = math.cos(a) * 0.099, math.sin(a) * 0.099
+    in_.cyl(0.013, 0.013, 0.003, (x, 0.0145, z), (0, 0, 0), STEEL, n=12)
+    in_.cyl(0.009, 0.0085, 0.008, (x, 0.0175, z), (0, i, 0), STEEL, n=6)
+for s in (-1, 1):
+    in_.pipe([(s * 0.062, 0.028, -0.01), (s * 0.088, 0.036, -0.018), (s * 0.118, 0.056, -0.028)], 0.0042, STEEL, n=8)
+    in_.ball(0.0085, (s * 0.121, 0.058, -0.029), 0x1C1C20, n=10)
+# The body, with a round housing for the screw, an anvil on top and the fixed jaw
+in_.cast([(-0.07, 0.034), (-0.05, 0.075), (0.012, 0.075), (0.03, 0.034)], 0.075, col=PAINT)
+in_.lathe([(0.0, -0.158), (0.026, -0.158), (0.035, -0.152), (0.038, -0.142), (0.038, -0.128), (0.035, -0.124), (0.035, 0.01), (0.0, 0.01)], 24, (0, 0.092, 0), FLAT, PAINT)
+in_.cast([(-0.112, 0.092), (-0.112, 0.138), (-0.04, 0.138), (-0.03, 0.148), (-0.024, 0.168), (0.008, 0.168), (0.008, 0.062), (-0.04, 0.062)], 0.062, col=PAINT)
+in_.box(0.056, 0.006, 0.062, (0, 0.139, -0.079), (0, 0, 0), STEEL, "plain", 0.002, 0.03)
+JAW = [(-0.028, 0.158), (-0.022, 0.194), (-0.016, 0.2), (0.004, 0.2), (0.008, 0.196), (0.008, 0.152), (-0.012, 0.146)]
+in_.cast(JAW, 0.15, col=PAINT)
+in_.box(0.15, 0.034, 0.007, (0, 0.18, 0.0115), (0, 0, 0), STEEL, "plain", 0.0015, 0.03)
+# The front jaw rides on a square slide. The screw shows in the gap.
+OPEN = 0.045
+in_.box(0.04, 0.034, 0.16, (0, 0.062, 0.05 + OPEN / 2), (0, 0, 0), 0x8E949C, "plain", 0.003, 0.03)
+thread = [(0.0, -0.01)] + [(0.0115 if k % 2 else 0.0085, -0.01 + k * 0.0035) for k in range(28)] + [(0.0, 0.09)]
+in_.lathe(thread, 14, (0, 0.1, 0), FLAT, 0x9BA0A8, smooth=False)
+F0 = 0.015 + OPEN
+in_.cast([(F0, 0.036), (F0, 0.168), (F0 + 0.03, 0.168), (F0 + 0.036, 0.142), (F0 + 0.05, 0.128), (F0 + 0.068, 0.12), (F0 + 0.068, 0.046), (F0 + 0.058, 0.036)], 0.062, col=PAINT)
+in_.cast([(F0 + 0.008 - z, y) for z, y in JAW], 0.15, col=PAINT)
+in_.box(0.15, 0.034, 0.007, (0, 0.18, F0 - 0.0035), (0, 0, 0), STEEL, "plain", 0.0015, 0.03)
+# The end of the screw, and the sliding bar you turn it with
+in_.lathe([(0.027, 0.0), (0.027, 0.01), (0.022, 0.014), (0.0, 0.014)], 20, (0, 0.092, F0 + 0.066), FLAT, PAINT)
+in_.lathe([(0.013, 0.0), (0.013, 0.006), (0.018, 0.009), (0.018, 0.034), (0.014, 0.039), (0.0, 0.039)], 18, (0, 0.092, F0 + 0.078), FLAT, STEEL)
+c, a = (0, 0.092, F0 + 0.1), 0.5
+bar = [(c[0] + math.cos(a) * d, c[1] + math.sin(a) * d, c[2]) for d in (-0.055, 0.105)]
+in_.pipe(bar, 0.0052, STEEL, n=10)
+for q in bar:
+    in_.ball(0.0095, q, STEEL, n=12)
+for s in (-1, 1):
+    in_.text("DRAKE No.5", 0.021, (s * 0.0315, 0.116, -0.055), (0, s * math.pi / 2, 0), 0xE8E2D2, deep=0.0012)
+# Somebody's half-made rocket is still in it
+in_.lathe([(0.0, 0.135), (0.0185, 0.135), (0.0185, 0.29), (0.015, 0.29), (0.014, 0.2), (0.0, 0.2)], 20, (0.02, 0, 0.015 + OPEN / 2 - 0.0005), cols=[0xB98A52, 0xB98A52, 0xC79A5E, 0xC79A5E, 0x4A3018, 0x2A1A0E])
+in_.move()
 in_.cyl(0.045, 0.045, 0.11, (2.34, 0.92, 2.0), (0, 0, 0), 0xC8B890, n=12)
 for i in range(5):
     in_.pipe([(2.34, 0.94, 2.0), (2.34 + (rnd.random() - 0.5) * 0.09, 1.12, 2.0 + (rnd.random() - 0.5) * 0.09)], 0.005, [0xD98A1F, 0xB3261E, 0x2A5BA8, 0xE9E2D0, 0x2F7D4F][i], n=5)
@@ -751,6 +812,24 @@ for i in range(8):
     a = i / 8 * TAU
     wh.pipe([(0, 0, 0), (0, math.cos(a) * 0.13, math.sin(a) * 0.13)], 0.008, 0xB3392C, n=5)
 wh.cyl(0.028, 0.028, 0.18, (0.09, 0, 0), (0, 0, math.pi / 2), IRON, n=10)
+
+# ---------- the clean-up lever, on the wall by the door. Origin at its hinge. ----------
+lever = Model("lever", 0.7, 0.35)
+lever.box(0.3, 0.6, 0.025, (0, 0, -0.045), (0, 0, 0), 0x6B4C31)
+lever.box(0.2, 0.46, 0.012, (0, 0, -0.028), (0, 0, 0), 0x3A3E46, "plain", 0.003, 0.03)
+for x in (-0.085, 0.085):
+    for y in (-0.215, 0.215):
+        lever.cyl(0.011, 0.009, 0.007, (x, y, -0.022), FLAT, BRASS, n=6)
+lever.box(0.03, 0.36, 0.004, (0, 0, -0.021), (0, 0, 0), 0x121316, "plain", 0.001, 0)
+for s in (-1, 1):
+    lever.cast([(-0.024, -0.05), (-0.024, 0.05), (0.004, 0.03), (0.016, 0.0), (0.004, -0.03)], 0.012, (s * 0.032, 0, 0), col=0x7D828B, edge=0.002)
+lever.cyl(0.011, 0.011, 0.092, (0.046, 0, 0), (0, 0, math.pi / 2), 0xB9BEC6, n=12)
+lever.box(0.36, 0.13, 0.02, (0, 0.4, -0.042), (0, 0, 0.02), 0xD8C49A, "wood", 0.006)
+lever.text("CLEAN UP", 0.066, (0, 0.402, -0.03), (0, 0, 0.02), 0xA3231B, deep=0.002)
+arm = Model("lever_arm", 0.5, 0.2)
+arm.cyl(0.02, 0.02, 0.036, (0.018, 0, 0), (0, 0, math.pi / 2), 0x7D828B, n=16)
+arm.pipe([(0, 0, 0), (0, 0.27, 0)], 0.0115, 0xB9BEC6, n=12)
+arm.lathe([(0.0, 0.2), (0.016, 0.2), (0.021, 0.215), (0.019, 0.25), (0.022, 0.29), (0.018, 0.315), (0.0, 0.322)], 18, col=0xC8281C)
 
 # ---------- tube and its sandbox ----------
 tube = Model("tube", 0.7, 0.35)
@@ -1066,6 +1145,9 @@ if PREVIEW:
     shoot("inside", ["shed_out", "shed_in"], (-1.0, 1.65, -2.7), (0.3, 1.35, 3), 75)
     shoot("right", ["shed_out", "shed_in"], (-2.2, 1.65, 0.6), (3, 1.3, -1.2), 75)
     shoot("left", ["shed_out", "shed_in"], (2.0, 1.65, 0.2), (-3, 1.5, -0.1), 75)
+    shoot("vice", ["shed_out", "shed_in"], (-1.55, 1.42, 1.1), (-2.08, 1.02, 1.85), 40)
+    shoot("vice2", ["shed_out", "shed_in"], (-2.75, 1.3, 1.35), (-2.08, 1.02, 1.85), 40)
+    shoot("lever", {"shed_out": O, "shed_in": O, "lever": (0.23, 1.32, -2.88), "lever_arm": (0.23, 1.32, -2.88)}, (0.5, 1.6, -1.6), (0.23, 1.4, -2.9), 50)
     shoot("dock", {"dock": O, "boat": (2.6, -0.85, -8)}, (3.5, 1.9, 3.5), (0, -0.2, -8), 60)
     shoot("barrow", {"barrow": O, "barrow_wheel": (0, 0.205, -0.62), "tube": (1.1, 0.12, 0), "tray": (1.1, 0, 0)}, (-0.9, 1.5, 2.2), (0.45, 0.45, 0))
     shoot("ducks", {"duck_body_a": O, "duck_head_a": (0, 0.27, -0.16), "duck_body_b": (0.55, 0, 0.1), "duck_head_b": (0.55, 0.27, -0.06)}, (-0.75, 0.5, -0.9), (0.2, 0.15, 0))

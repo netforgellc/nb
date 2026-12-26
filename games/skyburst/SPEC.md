@@ -34,8 +34,8 @@ Aim: a new player launches something within one minute, using a ready-made firew
 
 One continuous first-person space, with no loading between the shed and the shore.
 
-- **The shed:** cozy, cluttered, warm lamplight. Holds the bench, a storage shelf, the wheelbarrow, a
-  corkboard of request notes, the discovery book and a radio (optional soft music). The open door shows
+- **The shed:** cozy, cluttered, warm lamplight. Holds the bench, a wall of favourites, the wheelbarrow, a
+  corkboard of request notes, two books (discoveries and catalogue), a clean-up lever and a radio (optional soft music). The open door shows
   the launch area.
 - **Outside:** grass, a pebble shore, a wooden dock, dark water that reflects the bursts, a small town
   across the lake and some ducks. It is dusk in the shed and settles into night outside.
@@ -88,7 +88,12 @@ The first version was hard to read, so these rules came out of the maintainer's 
 - **Plain words first:** Timer and Launch on the labels, not time fuse and lift charge.
 - A shell without a name is named after its first launch, from the effects the game recognised.
 - **Random** makes a wild shell that always opens high in the sky. **Chaos** promises nothing. Both can be undone.
-- Loading a shell into the wheelbarrow saves it to the shelf. The classics can be taken apart as a copy.
+- Loading a firework at the bench saves it to the catalogue. The ready-made ones can be taken apart as a copy.
+- **The catalogue** is a blue book on the bench with everything in it: a tab for each type, and for each firework a
+  picture of its burst, its name and colors. You press what is printed on the pages: Load, Take apart, the star, or
+  the bin for your own. It holds 40 of yours. The pictures come from the flight sums (`src/portrait.ts`).
+- **The wall over the bench** has ten places for favourites, chosen with the star. One press loads a copy and the
+  one on the wall stays. Each keeps its place.
 
 ### Fountains and Roman candles
 
@@ -182,6 +187,9 @@ It shows what you have found and how many remain, but does not list goals.
 - **Watching:** after lighting, the view tilts up gently if you are not steering **[assumed]**. Slow motion
   is one button.
 - **Drone view:** optional. Fly around the burst, then drop back to where you were standing.
+- **The clean-up lever** by the shed door clears everything that is set out, in all three sets. Its label says how
+  many, and how many were not fired. Those go back in the wheelbarrow until it is full, and the rest are put away.
+  The lever stays down and offers "Put it all back" until something new is set out.
 - **Launch again:** "Reload all" puts the same thing back in every empty of the set showing, without using up the wheelbarrow.
 - **Two buttons do everything:** what they do depends on what you face and what you hold, and they say so.
 - **Leaving the bench** after loading puts the wheelbarrow in your hands, facing the door.
@@ -215,12 +223,12 @@ fail state, and ignoring them is fine.
 - Twelve notes: changes its mind, a heart, loud, quiet, purple and droopy, six bangs from one shell, tasteful,
   wake the ducks, an all-pink cake, green above 100 m, Saturn, and eight at the same time.
 
-**The discovery book** lies on the crates in the shed. You page through it in your hands. Effects are listed in
+**The discovery book** is the red one next to the catalogue on the bench. You page through it in your hands. Effects are listed in
 the order they were found, each with a small picture in the colors of the firework that first showed it, and that
 firework's name. The rest are question marks, with no hints.
 
 **Rewards** are patterned wrappers: one for each note, and one each at 7, 14 and 21 effects. They show on the
-finished firework, on the sliced model and on the shelf. Shed decorations and new places can come later.
+finished firework, on the sliced model, on the wall and in the catalogue. Shed decorations and new places can come later.
 
 ## 8. First visit
 

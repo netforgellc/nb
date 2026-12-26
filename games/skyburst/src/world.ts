@@ -3,9 +3,6 @@ import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { DOCK, groundAt, inShed, LOG, SHED, wobble } from './land';
 import { groundMap, many, model, wind } from './models';
-import { clearPieces, pieceMesh } from './gear';
-import { sizeOf } from './launchpad';
-import type { Piece } from './pieces';
 import { COLORS } from './recipe';
 import { random } from './sim';
 
@@ -18,8 +15,6 @@ export interface World {
   inner: THREE.Group;
   /** Where the shell sits on the bench. */
   bench: THREE.Vector3;
-  /** Put these on the shelves. */
-  stock(items: Piece[]): void;
   /** Position and color of up to three lights that shine on the lake. */
   glintAt: THREE.Vector3[];
   glint: THREE.Color[];
@@ -227,7 +222,6 @@ export function makeWorld(reflection: number, lush: number): World {
   inner.add(fittings);
   const top = F + 0.92;
   const back = SZ + H;
-  const shelfY = F + 1.95;
   const trim = lambert(0xc9a878);
   // Jars of stars, one for each color
   const glass = new THREE.MeshLambertMaterial({ color: 0xbfd4d8, transparent: true, opacity: 0.22, depthWrite: false });
@@ -244,21 +238,6 @@ export function makeWorld(reflection: number, lush: number): World {
   });
   // What is indoors is not worth reflecting in the lake
   inner.traverse((o) => o.layers.set(1));
-  // Your fireworks, on the shelves
-  const shelf = new THREE.Group();
-  inner.add(shelf);
-  const stock: World['stock'] = (items) => {
-    clearPieces(shelf);
-    items.slice(-18).forEach((p, i) => {
-      const o = pieceMesh(p);
-      const { long, radius } = p.type === 'shell' ? { long: 0.26, radius: 0.13 } : sizeOf(p);
-      const k = Math.min(1, 0.37 / long, 0.17 / radius);
-      o.scale.setScalar(k);
-      o.position.set(SX + 1.95 - (i % 9) * 0.49, shelfY + 0.025 + (long * k) / 2 + Math.floor(i / 9) * 0.45, back - 0.25);
-      o.traverse((x) => x.layers.set(1));
-      shelf.add(o);
-    });
-  };
   // One lamp for the whole shed. Its light also spills out over the grass by the door.
   const lamp = new THREE.PointLight(0xffdcb4, 17, 15, 1.7);
   lamp.position.set(SX, F + 2.45, SZ + 0.2);
@@ -367,5 +346,5 @@ export function makeWorld(reflection: number, lush: number): World {
   live.uGlint.value = glint;
   live.uRing.value = rings;
   const time = live.uTime;
-  return { scene, inner, water, bench, stock, glintAt, glint, ring: (x, z, size) => void rings[nextRing++ % rings.length].set(x, z, time.value as number, size), update: (t) => void (time.value = wind.value = t) };
+  return { scene, inner, water, bench, glintAt, glint, ring: (x, z, size) => void rings[nextRing++ % rings.length].set(x, z, time.value as number, size), update: (t) => void (time.value = wind.value = t) };
 }

@@ -8,11 +8,11 @@ import { Controls } from './controls';
 import { Fireworks } from './fx';
 import { Sound } from './audio';
 import { Bench } from './bench';
-import { DOCK, floorAt, groundAt, SHED, SOLID } from './land';
+import { DOCK, floorAt, groundAt, inShed, SHED, SOLID } from './land';
 import { Crowd } from './crowd';
-import { loadModels } from './models';
+import { loadModels, model } from './models';
 import { Ducks } from './ducks';
-import { BarrowView, clearPieces, Ghost, pieceMesh, SET_COLORS, StackView, TubeView } from './gear';
+import { BarrowView, clearPieces, Ghost, pieceMesh, SET_COLORS, StackView, TubeView, WallView } from './gear';
 import {
   AIM,
   aimOf,
@@ -33,17 +33,22 @@ import {
   slotName,
   STACK,
   swing,
+  tidy,
   tips,
+  unfired,
+  untidy,
   type Spot,
+  type Tidied,
   type Tube,
 } from './launchpad';
 import { colorsOf, describePiece, isStand, lasts, READY, recognisePiece, toJets, toRocket, toShots, type Piece, type Stand } from './pieces';
 import { CLASSICS, COLORS, KNOWN, toShell, WRAPS, type Recipe } from './recipe';
 import { BOOK_GIFTS, Orders, type Show } from './orders';
-import { BoardView, BOOK, bookMesh, Reader, type Reading } from './paper';
+import { CatalogueView } from './catalogue';
+import { BoardView, BooksView, CATALOGUE, Reader, type Reading } from './paper';
 import { wrapName } from './wraps';
 import { OFF, RemoteView, type RemoteKey } from './remote';
-import { read, Shelf, write } from './shelf';
+import { newId, read, Shelf, write } from './shelf';
 import { flightAt, type Flight, type Vec } from './sim';
 import { makeWorld } from './world';
 
@@ -203,9 +208,37 @@ function boot(): void {
   const shelf = new Shelf();
   const orders = new Orders();
   const board = new BoardView(orders);
-  world.inner.add(board.group, bookMesh());
+  const books = new BooksView();
+  const wall = new WallView();
+  world.inner.add(board.group, books.group, wall.group);
   const reader = new Reader(shelf, touch);
-  cam.add(reader.group);
+  const stock = () => wall.stock(shelf.wall.map((id) => (id && shelf.get(id)) || null));
+  stock();
+  const catalogue = new CatalogueView(shelf, touch, {
+    load: (p) => fetch(p),
+    carried: () => `${yard.barrow.load.length} of ${LOAD}`,
+    apart(p, mine) {
+      readUp(null);
+      openBench(mine ? structuredClone(p) : { ...structuredClone(p), id: newId(), name: `My ${p.name}`.slice(0, 32) });
+    },
+    close: () => readUp(null),
+    changed: stock,
+    click: (ok) => sound.clink(ok),
+  });
+  cam.add(reader.group, catalogue.group);
+  // The clean-up lever, on the wall by the door
+  const LEVER = new THREE.Vector3(SHED.x + 0.23, SHED.floor + 1.32, SHED.z - 2.88);
+  const lever = model('lever');
+  const leverArm = model('lever_arm');
+  const leverRim = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.66), new THREE.MeshBasicMaterial({ color: 0xffc64a }));
+  lever.position.copy(LEVER);
+  leverArm.position.copy(LEVER);
+  leverArm.rotation.x = 0.45;
+  leverRim.position.copy(LEVER).add(new THREE.Vector3(0, 0, -0.056));
+  world.inner.add(lever, leverArm, leverRim);
+  for (const o of [lever, leverArm, leverRim]) o.traverse((x) => x.layers.set(1));
+  /** What the lever cleared, until something new is set out. */
+  let tidied: Tidied | null = null;
   /** The note or book in your hands. */
   let reading: Reading | null = null;
   /** Things to say once the sky is quiet. */
@@ -255,6 +288,8 @@ function boot(): void {
   let salvos: { shots: ReturnType<typeof toShots>; t: number; mouth: Vec; aim: Vec; yaw: number }[] = [];
   let darts: { flight: Flight; t: number }[] = [];
   let shake = 0;
+  /** Seconds until your face is clean again. Counted here, because a CSS animation starts over whenever the game is hidden and shown. */
+  let soot = 0;
   const feet = new THREE.Vector3(1, groundAt(1, 17), 17);
   const walk = new THREE.Vector2();
   let step = 0;
@@ -269,8 +304,6 @@ function boot(): void {
     say(text);
     sayFor = seconds;
   }
-  const stock = () => world.stock([...READY, ...shelf.mine]);
-  stock();
   function slowMotion(): void {
     speed = speed === 1 ? 0.25 : 1;
     $('#slow').setAttribute('aria-pressed', String(speed !== 1));
@@ -299,6 +332,10 @@ function boot(): void {
   let eyed = -1;
   /** The note you look at on the corkboard, or -1. */
   let pinned = -1;
+  /** The same for the books on the bench, the favourites on the wall, and the lever. */
+  let booked = -1;
+  let liked = -1;
+  let levered = false;
   /** The number that what you hold will get, and the empty it replaces. */
   let room: ReturnType<typeof roomFor> = null;
   const roomNow = (needsTube: boolean) => roomFor(yard, needsTube, tubes.filter((t) => t.state === 'burning').map((t) => t.tube));
@@ -306,7 +343,8 @@ function boot(): void {
   /** Work out what E and Q do from where you stand, what you face and what you hold. */
   function deeds(): { act?: Deed; alt?: Deed } {
     spot = faced = room = null;
-    eyed = pinned = -1;
+    eyed = pinned = booked = liked = -1;
+    levered = false;
     if (down >= 0) return {};
     if (reading) return pages(reading);
     const wire: Deed = { label: 'Remote', go: toggleRemote };
@@ -343,15 +381,26 @@ function boot(): void {
       };
     }
     const piece = holding('shell');
-    if (hands === 'free' && Math.abs(feet.x - SHED.x) < 3 && Math.abs(feet.z - SHED.z) < 3) {
+    if ((hands === 'free' || hands === 'barrow') && Math.abs(feet.x - SHED.x) < 3 && Math.abs(feet.z - SHED.z) < 3) {
       const i = board.aimedAt(cam);
       const n = i === null ? undefined : orders.at(i);
       pinned = i ?? -1;
       if (n) return { act: { label: orders.done.has(n.id) ? 'Read the thank-you' : 'Read the note', go: () => pickNote(i!) }, alt: wire };
       if (i !== null) return { act: { label: 'No more notes. You did them all!' }, alt: wire };
-      if (facing(BOOK.x, BOOK.z, 2.4) < 0.75) return { act: { label: 'Open the discovery book', go: () => readUp({ kind: 'book', page: 0 }) }, alt: wire };
+      const look = cam.getWorldDirection(new THREE.Vector3());
+      const to = LEVER.clone().sub(cam.position);
+      if (to.length() < 2.8 && to.angleTo(look) < 0.3) {
+        levered = true;
+        return { act: leverDeed(), alt: wire };
+      }
+      booked = books.aimedAt(cam);
+      if (booked === CATALOGUE) return { act: { label: 'Open the catalogue', go: () => readUp({ kind: 'catalogue' }) }, alt: wire };
+      if (booked >= 0) return { act: { label: 'Open the discovery book', go: () => readUp({ kind: 'book', page: 0 }) }, alt: wire };
+      liked = wall.aimedAt(cam, 0.24);
+      const p = shelf.get(shelf.wall[liked] ?? '');
+      if (p) return { act: b.load.length < LOAD ? { label: `Load ${p.name}`, go: () => void fromWall(p) } : { label: 'The wheelbarrow is full' }, alt: wire };
     }
-    if (atBench()) return { act: { label: 'Build at the bench', go: openBench }, alt: wire };
+    if (atBench()) return { act: { label: 'Build at the bench', go: () => openBench() }, alt: wire };
     if (hands === 'barrow') return { act: { label: 'Let go', go: letGo }, alt: wire };
     let best = Math.min(facing(b.x, b.z, 3), piece ? Infinity : toStack);
     for (const t of tubes) {
@@ -390,10 +439,22 @@ function boot(): void {
 
   // ---------- notes and the discovery book ----------
   function readUp(r: Reading | null): void {
+    if (r && hands === 'barrow') letGo();
+    const was = reading?.kind === 'catalogue';
     reading = r;
+    // The mouse presses what is printed in the catalogue, like the buttons on the remote
+    if (r?.kind === 'catalogue') {
+      catalogue.show();
+      controls.free = true;
+      document.exitPointerLock?.();
+    } else if (was) {
+      controls.free = false;
+      gl.domElement.style.cursor = '';
+      controls.lock();
+    }
     board.refresh(r?.kind === 'note' ? orders.up.indexOf(r.note.id) : -1);
     $('#hud').classList.toggle('reading', !!r);
-    $('#read').textContent = r ? reader.words(r) : '';
+    $('#read').textContent = !r ? '' : r.kind === 'catalogue' ? catalogue.words : reader.words(r);
     sound.rustle();
   }
   function pickNote(i: number): void {
@@ -401,6 +462,7 @@ function boot(): void {
     if (n) readUp({ kind: 'note', note: n, done: orders.done.has(n.id) });
   }
   function pages(r: Reading): { act?: Deed; alt?: Deed } {
+    if (r.kind === 'catalogue') return { act: { label: catalogue.chosen, go: () => turnTo() }, alt: { label: 'Close', go: () => readUp(null) } };
     if (r.kind === 'book') {
       const next = reader.after(r.page);
       return {
@@ -416,6 +478,62 @@ function boot(): void {
       tell(`New wrapper: ${wrapName(r.note.wrap)}.\nIt is with the others at the bench.`, 6);
     };
     return { act: { label: 'Keep the wrapper', go: keep }, alt: back };
+  }
+
+  /** Press something in the catalogue. */
+  function turnTo(id?: string): void {
+    catalogue.press(id);
+    if (reading) put('#read', catalogue.words);
+  }
+  /** A copy for the wheelbarrow. False when it is full. */
+  function fetch(p: Piece): boolean {
+    if (yard.barrow.load.length >= LOAD) return false;
+    yard.barrow.load.push(structuredClone(p));
+    changed();
+    return true;
+  }
+  function fromWall(p: Piece): void {
+    if (!fetch(p)) return;
+    sound.clink(false);
+    tell(`${p.name} is in the wheelbarrow. ${yard.barrow.load.length} of ${LOAD}.`, 3);
+  }
+
+  // ---------- the clean-up lever ----------
+  function leverDeed(): Deed {
+    if (tubes.some((t) => t.state === 'burning') || queue.length) return { label: 'Something is still burning' };
+    if (tubes.length) {
+      const left = unfired(yard).length;
+      return { label: `Clear ${tubes.length > 1 ? `all ${tubes.length}` : 'the only one'}${left ? ` (${left} not fired)` : ''}`, go: cleanUp };
+    }
+    return tidied ? { label: 'Put it all back', go: putAllBack } : { label: 'Nothing to clean up' };
+  }
+  function rebuild(): void {
+    for (const t of tubes) t.dispose();
+    tubes = [];
+    for (const t of yard.tubes) addTube(new TubeView(t));
+    changed();
+    sound.thump(1);
+    sound.clink(!tidied);
+  }
+  function cleanUp(): void {
+    tidied = tidy(yard);
+    rebuild();
+    // Burnt grass and shells that never went off
+    for (const m of marks.splice(0)) {
+      scene.remove(m);
+      m.geometry.dispose();
+    }
+    for (const l of lying) if (!l.live) l.left = 0;
+    const { moved, away } = tidied;
+    const back = moved.length ? `${moved.length} not fired: back in the wheelbarrow.` : '';
+    tell(`All clean!${back || away ? '\n' : ''}${back}${away ? ` ${away} did not fit, and ${away > 1 ? 'were' : 'was'} put away.` : ''}`, 5);
+  }
+  function putAllBack(): void {
+    if (!tidied) return;
+    untidy(yard, tidied);
+    tidied = null;
+    rebuild();
+    tell('Everything is back where it was.', 3);
   }
 
   // ---------- the wheelbarrow ----------
@@ -484,6 +602,7 @@ function boot(): void {
     if (room.gone) dropTube(yard.tubes.indexOf(room.gone));
     const tube: Tube = { ...spot, shell: held.shell, spent: held.spent, slot: room.slot, fired: 0 };
     yard.tubes.push(tube);
+    tidied = null;
     addTube(new TubeView(tube));
     hands = 'free';
     sound.thump(1);
@@ -615,10 +734,7 @@ function boot(): void {
     down = 0;
     sound.ring();
     sound.thump(0);
-    const soot = $('#soot');
-    soot.hidden = true;
-    void soot.offsetWidth; // restarts the fade
-    soot.hidden = false;
+    soot = 5;
     tell('Too close!', 3);
   }
 
@@ -726,6 +842,19 @@ function boot(): void {
 
   // ---------- input ----------
   // Presses on the remote come first, before they can turn the view
+  const reads = () => playing && reading?.kind === 'catalogue';
+  gl.domElement.addEventListener('pointerdown', (e) => {
+    const id = reads() ? catalogue.hit(e.clientX, e.clientY) : null;
+    if (id === null) return;
+    e.stopImmediatePropagation();
+    if (id !== -1) turnTo(id);
+  });
+  gl.domElement.addEventListener('pointermove', (e) => {
+    if (!reads() || e.pointerType !== 'mouse' || e.buttons) return;
+    const id = catalogue.hit(e.clientX, e.clientY);
+    gl.domElement.style.cursor = typeof id === 'string' ? 'pointer' : 'default';
+    if (typeof id === 'string') catalogue.hover(id);
+  });
   const canPress = () => playing && remoteOpen && !bench.active;
   gl.domElement.addEventListener('pointerdown', (e) => {
     const i = canPress() ? remote.hit(e.clientX, e.clientY, cam) : null;
@@ -767,9 +896,9 @@ function boot(): void {
     clink: (up) => sound.clink(up),
   });
   let packed = false;
-  function openBench(): void {
-    const piece = holding('shell');
-    if (piece && !stow(piece.shell)) return;
+  function openBench(piece?: Piece): void {
+    const inHand = holding('shell');
+    if (inHand && !stow(inHand.shell)) return;
     packed = false;
     if (remoteOpen) toggleRemote();
     if (hands === 'barrow') Object.assign(yard.barrow, { x: SHED.x - 1.9, z: SHED.z + 0.3, yaw: 0.2 });
@@ -782,7 +911,7 @@ function boot(): void {
     controls.enabled = false;
     controls.release();
     $('#hud').hidden = true;
-    bench.open();
+    bench.open(piece);
     document.exitPointerLock?.();
   }
   function play(on: boolean): void {
@@ -821,7 +950,7 @@ function boot(): void {
   let unlockedAt = 0;
   document.addEventListener('pointerlockchange', () => {
     // Esc releases the mouse without telling the page a key was pressed, so treat it as "pause"
-    if (!controls.locked && playing && !bench.active && !remoteOpen) {
+    if (!controls.locked && playing && !bench.active && !remoteOpen && !reads()) {
       unlockedAt = performance.now();
       play(false);
     }
@@ -829,6 +958,7 @@ function boot(): void {
   addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Escape' && playing && remoteOpen) return toggleRemote();
+    if (e.code === 'Escape' && reads()) return readUp(null);
     if (e.code === 'Escape' && performance.now() - unlockedAt > 300) {
       if (!playing) sound.start();
       play(!playing);
@@ -836,7 +966,8 @@ function boot(): void {
     if (!playing) return;
     if (e.code === 'KeyE') does('act');
     if (e.code === 'KeyQ') does('alt');
-    if (/^Digit\d$/.test(e.code) && down < 0) {
+    if (reads() && (e.code === 'KeyF' || e.code === 'KeyR')) catalogue.next(e.code === 'KeyR' ? 1 : -1);
+    if (/^Digit\d$/.test(e.code) && down < 0 && !reading) {
       const n = (Number(e.code.slice(5)) + 9) % 10;
       if (remoteOpen) pushKey(n);
       else press(n);
@@ -885,7 +1016,7 @@ function boot(): void {
   // ---------- loop ----------
   function move(dt: number): void {
     cam.fov = innerWidth < innerHeight ? 82 : 70;
-    controls.nods = !remoteOpen;
+    controls.nods = !remoteOpen && reading?.kind !== 'catalogue';
     const steer = controls.update(dt);
     const want = bench.active || down >= 0 || reading ? { x: 0, z: 0 } : steer;
     const ease = 1 - Math.exp(-dt * 11);
@@ -948,7 +1079,7 @@ function boot(): void {
     }
     flying = flying.filter((w) => w.t <= w.over + 1.5);
     if (news.length && !flying.length && sayFor <= 0) tell(news.shift()!, 6);
-    if (reading || down >= 0 || holding('tube') || bench.active || performance.now() - controls.steeredAt < 1200) return;
+    if (reading || down >= 0 || inShed(feet.x, feet.z) || holding('tube') || bench.active || performance.now() - controls.steeredAt < 1200) return;
     const first = flying.find((w) => w.at(w.t));
     const p = first?.at(first.t);
     if (!p) return;
@@ -1000,7 +1131,7 @@ function boot(): void {
     now = deeds();
     for (const which of ['act', 'alt'] as const) {
       const b = $<HTMLButtonElement>(`#${which}`);
-      const d = remoteOpen ? undefined : now[which]; // the remote has its own buttons
+      const d = remoteOpen || reading?.kind === 'catalogue' ? undefined : now[which]; // these have their own buttons
       b.hidden = !d;
       if (!d) continue;
       b.disabled = !d.go;
@@ -1015,8 +1146,13 @@ function boot(): void {
     // The pile shrinks as you take tubes, but there are always a few left
     stack.show(Math.max(3, 10 - tubes.filter((t) => !t.own).length - (moving && !isStand(moving.shell) ? 1 : 0)));
     hold(piece);
-    nameTag(barrow.outline(eyed), load[eyed]);
+    const mine = shelf.get(shelf.wall[liked] ?? '');
+    const onWall = wall.outline(liked);
+    const inBarrow = barrow.outline(eyed);
+    nameTag(onWall ?? inBarrow, onWall ? mine : load[eyed]);
     board.outline(pinned);
+    books.outline(booked);
+    leverRim.visible = levered;
     aimLine(piece);
   }
   /** The shell in your hand, low on the right. */
@@ -1080,6 +1216,9 @@ function boot(): void {
     } else if (faced?.state === 'empty') plan = `${slotName(faced.tube.slot)} is ${faced.own ? (faced.tube.shell?.type === 'rocket' ? 'an empty stand.' : 'burnt out.') : 'empty. Bring it a shell from the wheelbarrow.'}`;
     if (now.act && now.act.label === full().label) plan = 'Fire something first, or choose another set on the remote.';
     if (pinned >= 0 && !reading) plan = `From ${orders.at(pinned)?.from}`;
+    if (booked === CATALOGUE) plan = `Every firework you have: ${shelf.mine.length + READY.length}`;
+    else if (booked >= 0) plan = `${shelf.found.size} of ${Object.keys(KNOWN).length} effects found`;
+    if (levered && tubes.length && now.act?.go) plan = 'Clears everything that is set out. You can put it back.';
     if (reading) plan = '';
     put('#plan', plan);
   }
@@ -1117,8 +1256,14 @@ function boot(): void {
     } else {
       move(0);
     }
+    if (playing && soot > 0) soot = bench.active ? 0 : Math.max(0, soot - dt);
+    $('#soot').hidden = !soot;
+    $('#soot').style.opacity = String(Math.min(1, soot / 3));
+    const lift = (tidied ? 2.65 : 0.45) - leverArm.rotation.x;
+    leverArm.rotation.x += calm.matches ? lift : lift * (1 - Math.exp(-dt * 9));
     remote.update(dt, remoteOpen && !bench.active, cam.fov, calm.matches);
-    reader.update(dt, reading, cam.fov, calm.matches);
+    reader.update(dt, reading?.kind === 'catalogue' ? null : reading, cam.fov, calm.matches);
+    catalogue.update(dt, reading?.kind === 'catalogue', cam.fov, calm.matches);
     if (bench.active || !playing) palm.visible = false;
     bench.update(dt, waves, cam, calm.matches);
     cam.updateProjectionMatrix();
@@ -1176,6 +1321,9 @@ function boot(): void {
       orders,
       note,
       reading: () => reading,
+      catalogue,
+      wall,
+      soot: () => soot,
       bench,
       status: () => ({ hands: typeof hands === 'string' ? hands : `${hands.kind}:${hands.shell?.name ?? ''}`, remoteOpen, eyed, down, act: now.act?.label, alt: now.alt?.label, playing, quality, speed, live: fx.busy, atBench: bench.active, locked: controls.locked }),
     },
