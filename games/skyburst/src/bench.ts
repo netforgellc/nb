@@ -1,66 +1,116 @@
 // Building mode: the cut-open shell with a label on every part, settings for the chosen part, and a
 // small preview that bursts out of the shell whenever something changes.
 import * as THREE from 'three';
-import { Cutaway, type Part } from './cutaway';
+import { Cutaway, type Model } from './cutaway';
 import { Preview } from './fx';
-import { forecast, inWords, MOST_TUBES, randomShell } from './launchpad';
+import { MOST_TUBES, outlook, randomPiece } from './launchpad';
 import {
-  blank,
+  blankPiece,
+  cleanPiece,
+  colorsOf,
+  READY,
+  shot,
+  SHOT_KINDS,
+  STAGES,
+  stage,
+  TYPES,
+  type Piece,
+  type PieceType,
+  type Shot,
+  type Stage,
+} from './pieces';
+import {
   CLASSICS,
-  clean,
   COLORS,
   mostShells,
   sillyName,
   SLOTS,
   stars,
-  toShell,
   WRAPS,
   type Filling,
   type Recipe,
   type Slot,
 } from './recipe';
 import { MOST, newId, type Shelf } from './shelf';
+import { CandleCut, FountainCut } from './standcut';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
-/** Left of the shell: what you will see. Right of it: how it flies. Top to bottom, like the shell itself. */
-const PARTS: { part: Part; side: 'left' | 'right'; title: string; about: string }[] = [
-  { part: 'tail', side: 'left', title: 'Tail', about: 'The streak it leaves on the way up.' },
-  { part: 'outer', side: 'left', title: 'Outer', about: 'The biggest shape in the sky.' },
-  { part: 'middle', side: 'left', title: 'Middle', about: 'A smaller shape inside the outer one.' },
-  { part: 'core', side: 'left', title: 'Core', about: 'The small shape at the very center.' },
-  { part: 'wrap', side: 'right', title: 'Case', about: 'Bigger cases hold more and burst wider, but are heavier to launch.' },
-  { part: 'burst', side: 'right', title: 'Burst', about: 'Powder that throws the stars out. Soft droops, violent flies wide.' },
-  { part: 'fuse', side: 'right', title: 'Timer', about: 'Lit by the launch. When it runs out, the shell bursts.' },
-  { part: 'lift', side: 'right', title: 'Launch', about: 'Powder that throws the whole shell into the air.' },
-];
+interface PartInfo {
+  part: string;
+  side: 'left' | 'right';
+  title: string;
+  about: string;
+}
+/** Left of the picture: what you will see. Right of it: how it works. Top to bottom, like the firework itself. */
+const PARTS: Record<PieceType, PartInfo[]> = {
+  shell: [
+    { part: 'tail', side: 'left', title: 'Tail', about: 'The streak it leaves on the way up.' },
+    { part: 'outer', side: 'left', title: 'Outer', about: 'The biggest shape in the sky.' },
+    { part: 'middle', side: 'left', title: 'Middle', about: 'A smaller shape inside the outer one.' },
+    { part: 'core', side: 'left', title: 'Core', about: 'The small shape at the very center.' },
+    { part: 'wrap', side: 'right', title: 'Case', about: 'Bigger cases hold more and burst wider, but are heavier to launch.' },
+    { part: 'burst', side: 'right', title: 'Burst', about: 'Powder that throws the stars out. Soft droops, violent flies wide.' },
+    { part: 'fuse', side: 'right', title: 'Timer', about: 'Lit by the launch. When it runs out, the shell bursts.' },
+    { part: 'lift', side: 'right', title: 'Launch', about: 'Powder that throws the whole shell into the air.' },
+  ],
+  fountain: [
+    { part: 'top', side: 'left', title: 'Burns first', about: 'The top layer burns first.' },
+    { part: 'middle', side: 'left', title: 'Then', about: 'The middle layer takes over from the top one.' },
+    { part: 'bottom', side: 'left', title: 'Last', about: 'The big finish.' },
+    { part: 'nozzle', side: 'right', title: 'Nozzle', about: 'The hole at the top. Narrow is tall and thin, wide is short and bushy.' },
+    { part: 'wrap', side: 'right', title: 'Case', about: 'A bigger case sprays higher.' },
+  ],
+  candle: [
+    ...['Fires first', 'Shot 2', 'Shot 3', 'Shot 4', 'Shot 5', 'Shot 6'].map((title, i) => ({
+      part: `s${i}`,
+      side: i < 4 ? ('left' as const) : ('right' as const),
+      title,
+      about: i ? 'Shots fire from the top down.' : 'The top one goes first.',
+    })),
+    { part: 'wrap', side: 'right', title: 'Launch', about: 'Powder that throws each star, and the paper outside.' },
+    { part: 'timing', side: 'right', title: 'Timing', about: 'Slow powder between the shots. It can also repeat the whole set.' },
+  ],
+};
+PARTS.candle.push(...PARTS.candle.splice(4, 2)); // launch and timing sit above the last two shots
+const TYPE_NAMES: Record<PieceType, string> = { shell: 'Shell', fountain: 'Fountain', candle: 'Candle' };
 const SHAPES = { sphere: 'ball', ring: 'ring', heart: 'heart', spiral: 'spiral' };
 const force = (v: number) => (v === 0 ? 'None' : v <= 3 ? 'Soft' : v <= 7 ? 'Strong' : 'Violent');
 const push = (v: number) => (v <= 3 ? 'Timid' : v <= 7 ? 'Healthy' : 'Enormous');
 const TAILS = { none: 'None', gold: 'Gold', silver: 'Silver', thick: 'Thick gold', whistle: 'Whistle' };
 /** What a label says about its part right now. */
-function reading(p: Part, r: Recipe): { text: string; dots: number[] } {
-  if (isSlot(p)) {
-    const f = r[p];
-    if (!f) return { text: 'Empty', dots: [] };
+function reading(p: string, r: Piece): { text: string; dots: number[] } {
+  const f = filling(p, r);
+  if (f === null) return { text: 'Empty', dots: [] };
+  if (f) {
+    const name = COLORS[f.color].name;
     const dots = [COLORS[f.color].hex, ...(f.to >= 0 ? [COLORS[f.to].hex] : [])];
-    if (f.kind === 'shells') return { text: f.count === 1 ? '1 shell' : `${f.count} shells`, dots };
-    return { text: `${COLORS[f.color].name} ${SHAPES[f.layout]}`, dots };
+    if ('burn' in f && 'layout' in f) {
+      if (f.kind === 'shells') return { text: f.count === 1 ? '1 shell' : `${f.count} shells`, dots };
+      return { text: `${name} ${SHAPES[f.layout]}`, dots };
+    }
+    if ('kind' in f) return { text: `${name} ${f.kind}`, dots };
+    return { text: f.effect === 'plain' ? name : `${name} ${f.effect}`, dots };
   }
-  const text = {
-    tail: TAILS[r.tail],
-    wrap: `${['Small', 'Medium', 'Large'][r.size]}${r.shape === 'can' ? ' tube' : ''}`,
-    burst: force(r.burst),
-    fuse: `${r.fuse.toFixed(1)} s`,
-    lift: push(r.lift),
-  }[p];
+  const size = 'size' in r ? ['Small', 'Medium', 'Large'][r.size] : '';
+  if (r.type === 'fountain') return p === 'nozzle' ? { text: width(r.nozzle), dots: [] } : { text: size, dots: [WRAPS[r.wrap]] };
+  if (r.type === 'candle') return p === 'timing' ? { text: `${r.gap.toFixed(1)} s${r.rounds > 1 ? ` × ${r.rounds}` : ''}`, dots: [] } : { text: push(r.lift), dots: [WRAPS[r.wrap]] };
+  const text = { tail: TAILS[r.tail], wrap: `${size}${r.shape === 'can' ? ' tube' : ''}`, burst: force(r.burst), fuse: `${r.fuse.toFixed(1)} s`, lift: push(r.lift) }[p as 'tail'];
   return { text, dots: p === 'wrap' ? [WRAPS[r.wrap]] : [] };
 }
-const isSlot = (p: Part): p is Slot => (SLOTS as readonly string[]).includes(p);
+const width = (v: number) => (v <= 3 ? 'Narrow' : v <= 6.5 ? 'Medium' : 'Wide');
+const isSlot = (p: string): p is Slot => (SLOTS as readonly string[]).includes(p);
+const isStage = (p: string): p is (typeof STAGES)[number] => (STAGES as readonly string[]).includes(p);
+/** What is packed in a room. null = empty, undefined = this part is not a room. */
+function filling(p: string, r: Piece): Filling | Stage | Shot | null | undefined {
+  if (r.type === 'shell') return isSlot(p) ? r[p] : undefined;
+  if (r.type === 'fountain') return isStage(p) ? r[p] : undefined;
+  return p[0] === 's' ? r.shots[Number(p.slice(1))] : undefined;
+}
 const css = (hex: number) => '#' + hex.toString(16).padStart(6, '0');
 export interface BenchHooks {
   closed(): void;
   /** Put a copy in the wheelbarrow. False when it is full. */
-  load(r: Recipe): boolean;
+  load(r: Piece): boolean;
   /** How many pieces are in the wheelbarrow. */
   carried(): number;
   changed(): void;
@@ -71,12 +121,15 @@ export class Bench {
   active = false;
   /** 0 = walking view, 1 = bench view. */
   blend = 0;
-  readonly cut = new Cutaway();
-  private r: Recipe;
-  private part: Part | 'shelf' = 'outer';
+  private models = { shell: new Cutaway(), fountain: new FountainCut(), candle: new CandleCut() };
+  private r: Piece;
+  /** The part being tuned, or 'shelf'. */
+  private part = 'outer';
+  /** The type the labels were made for. */
+  private labelled: PieceType | null = null;
   readonly preview = new Preview();
   private stage = { x: 0, y: 0, w: 1, h: 1 };
-  private lines = new Map<Part, SVGPolylineElement>();
+  private lines = new Map<string, SVGPolylineElement>();
   private past: string[] = [];
   private future: string[] = [];
   private settled = '';
@@ -94,13 +147,49 @@ export class Bench {
     private shelf: Shelf,
     private hooks: BenchHooks,
   ) {
-    this.cut.group.position.copy(at);
+    for (const m of Object.values(this.models)) {
+      m.group.position.copy(at);
+      room.add(m.group);
+    }
     this.preview.group.position.copy(at);
-    room.add(this.cut.group, this.preview.group);
-    this.r = this.draft() ?? { ...structuredClone(CLASSICS[0]), id: newId(), name: 'Untested', named: false };
+    room.add(this.preview.group);
+    this.r = this.draft('last') ?? this.draft('shell') ?? { ...structuredClone(CLASSICS[0]), id: newId(), name: 'Untested', named: false };
     this.settled = JSON.stringify(this.r);
-    this.cut.rebuild(this.r);
     this.wire();
+    this.shape();
+    this.part = PARTS[this.r.type][this.r.type === 'shell' ? 1 : 0].part;
+  }
+
+  /** The sliced model of whatever is being built. */
+  get cut(): Model<Piece> {
+    return this.models[this.r.type] as unknown as Model<Piece>;
+  }
+  private parts(): PartInfo[] {
+    return PARTS[this.r.type];
+  }
+  /** Bring the model, the labels and the tabs in line with the piece. */
+  private shape(): void {
+    const { type } = this.r;
+    for (const t of TYPES) this.models[t].group.visible = t === type;
+    this.cut.rebuild(this.r);
+    if (this.labelled === type) return;
+    this.labelled = type;
+    this.lines.clear();
+    $('#lines').replaceChildren();
+    for (const side of ['left', 'right']) $(`#parts .${side}`).replaceChildren();
+    for (const { part, side, title } of this.parts()) {
+      const b = document.createElement('button');
+      const small = document.createElement('small');
+      small.textContent = title;
+      b.append(small, document.createElement('i'), document.createElement('b'));
+      b.dataset.part = part;
+      b.onclick = () => this.choose(part);
+      $(`#parts .${side}`).append(b);
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      $('#lines').append(line);
+      this.lines.set(part, line);
+    }
+    for (const b of document.querySelectorAll<HTMLElement>('#types [data-type]')) b.setAttribute('aria-pressed', String(b.dataset.type === type));
   }
 
   // ---------- opening and closing ----------
@@ -109,7 +198,7 @@ export class Bench {
     this.root.hidden = false;
     $('#leave').textContent = '✕';
     this.count();
-    this.show(this.part === 'shelf' ? 'outer' : this.part);
+    this.show(this.part === 'shelf' ? this.parts()[0].part : this.part);
     this.flight();
     this.watch(null, 0.8);
   }
@@ -121,15 +210,20 @@ export class Bench {
     (document.activeElement as HTMLElement | null)?.blur();
     this.hooks.closed();
   }
-  private draft(): Recipe | null {
+  /** Each type keeps its own unfinished piece. 'last' is whichever was on the bench. */
+  private draft(which: PieceType | 'last'): Piece | null {
     try {
-      return clean(JSON.parse(localStorage.getItem('skyburst-draft') ?? 'null'));
+      const p = cleanPiece(JSON.parse(localStorage.getItem(this.draftKey(which)) ?? 'null'));
+      return which === 'last' || p?.type === which ? p : null;
     } catch {
       return null;
     }
   }
+  private draftKey(which: PieceType | 'last'): string {
+    return which === 'shell' ? 'skyburst-draft' : `skyburst-draft-${which}`;
+  }
   /** The recipe may have been renamed after its first launch. */
-  renamed(r: Recipe): void {
+  renamed(r: Piece): void {
     if (r.id !== this.r.id || this.r.named) return;
     this.r.name = r.name;
     this.settled = JSON.stringify(this.r);
@@ -139,7 +233,7 @@ export class Bench {
   // ---------- changing the shell ----------
   /** Something changed on screen. `done` is false while a slider is still moving. */
   private apply(done = true): void {
-    this.cut.rebuild(this.r);
+    this.shape();
     if (!done) this.label();
     if (done) {
       const now = JSON.stringify(this.r);
@@ -149,7 +243,7 @@ export class Bench {
         this.future = [];
         this.settled = now;
         try {
-          localStorage.setItem('skyburst-draft', now);
+          for (const k of [this.r.type, 'last'] as const) localStorage.setItem(this.draftKey(k), now);
         } catch {}
         this.watch(null);
       }
@@ -162,43 +256,51 @@ export class Bench {
     if (!back) return;
     to.push(this.settled);
     this.settled = back;
-    this.r = JSON.parse(back) as Recipe;
-    this.cut.rebuild(this.r);
+    this.r = JSON.parse(back) as Piece;
+    this.shape();
+    if (this.part !== 'shelf' && !this.parts().some((p) => p.part === this.part)) this.part = this.parts()[0].part;
     this.draw();
     this.flight();
     this.watch(null);
   }
-  private start(r: Recipe): void {
+  private start(r: Piece): void {
     this.r = r;
-    this.show('outer');
+    this.shape();
+    this.show(r.type === 'shell' ? 'outer' : this.parts()[0].part);
     this.apply();
     this.cut.spin = 0;
   }
-  private fill(slot: Slot, what: 'nothing' | 'stars' | 'shells', color?: number): void {
-    const old = this.r[slot];
+  /** Put something in a room, or change its color. */
+  private fill(part: string, what: string, color?: number): void {
+    const { r } = this;
+    const old = filling(part, r);
     const paint = color ?? old?.color ?? 0;
-    const base = old ?? stars(paint, slot === 'core' ? { burn: 2 } : {});
-    this.r[slot] =
-      what === 'nothing'
-        ? null
-        : {
-            ...base,
-            color: paint,
-            to: base.to === paint ? -1 : base.to,
-            kind: what,
-            layout: what === 'shells' ? 'sphere' : base.layout,
-            count: Math.min(mostShells(slot), base.count),
-          };
-    this.hooks.clink(what !== 'nothing');
+    const to = old && old.to !== paint ? old.to : -1;
+    const empty = what === 'nothing';
+    if (r.type === 'shell' && isSlot(part)) {
+      const base = r[part] ?? stars(paint, part === 'core' ? { burn: 2 } : {});
+      const kind = what as Filling['kind'];
+      r[part] = empty ? null : { ...base, color: paint, to, kind, layout: kind === 'shells' ? 'sphere' : base.layout, count: Math.min(mostShells(part), base.count) };
+    } else if (r.type === 'fountain' && isStage(part)) {
+      r[part] = empty ? null : { ...(r[part] ?? stage(paint)), color: paint, to };
+    } else if (r.type === 'candle' && part[0] === 's') {
+      const i = Number(part.slice(1));
+      r.shots[i] = empty ? null : { ...(r.shots[i] ?? shot(paint)), color: paint, to, kind: what as Shot['kind'] };
+    }
+    this.hooks.clink(!empty);
     this.cut.spin = 0;
-    this.part = slot;
+    this.part = part;
     this.apply();
-    if (what !== 'nothing') this.cut.drop(slot);
+    if (!empty) this.cut.drop(part);
   }
-  /** Burst a small copy out of the shell. With a layer, only that layer lights up fully. */
-  private watch(spot: Slot | null, delay?: number): void {
-    const d = toShell(this.r);
-    if (d.layers.length || d.inserts.length) this.preview.play(d, spot, delay);
+  /** What a jar puts in this room: more of the same, or the simplest thing if it is empty. */
+  private usual(part: string): string {
+    const f = filling(part, this.r);
+    return f && 'kind' in f ? f.kind : { shell: 'stars', fountain: 'sparks', candle: 'star' }[this.r.type];
+  }
+  /** Play a small copy of what it does. With a part, only that one lights up fully. */
+  private watch(spot: string | null, delay?: number): void {
+    if (colorsOf(this.r).length) this.preview.play(structuredClone(this.r), spot, delay);
     else this.preview.stop();
   }
   private hint(text: string): void {
@@ -207,7 +309,7 @@ export class Bench {
   private count(): void {
     $('#load').textContent = `Load ${this.hooks.carried()}/${MOST_TUBES}`;
   }
-  private load(r: Recipe): void {
+  private load(r: Piece): void {
     if (!this.hooks.load(r)) return this.hint('The wheelbarrow is full. Time to go outside!');
     this.count();
     $('#leave').textContent = 'Out →';
@@ -221,7 +323,7 @@ export class Bench {
   }
 
   // ---------- drawing the panel ----------
-  private show(p: Part | 'shelf'): void {
+  private show(p: string): void {
     this.part = p;
     this.sure = '';
     this.draw();
@@ -236,15 +338,17 @@ export class Bench {
     $<HTMLButtonElement>('#undo').disabled = !this.past.length;
     $<HTMLButtonElement>('#redo').disabled = !this.future.length;
     this.root.classList.toggle('browsing', this.part === 'shelf');
-    this.hint(this.part === 'shelf' ? 'Tap a shell to take it apart, or load it as it is.' : PARTS.find((x) => x.part === this.part)!.about);
+    this.hint(this.part === 'shelf' ? 'Tap one to take it apart, or load it as it is.' : this.parts().find((x) => x.part === this.part)!.about);
     this.tune.replaceChildren();
     if (this.part === 'shelf') this.drawShelf();
-    else if (isSlot(this.part)) this.drawFilling(this.part);
-    else this.drawPart(this.part);
+    else if (this.r.type === 'fountain') this.drawFountain(this.r, this.part);
+    else if (this.r.type === 'candle') this.drawCandle(this.r, this.part);
+    else if (isSlot(this.part)) this.drawFilling(this.r, this.part);
+    else this.drawPart(this.r, this.part);
     if (focus) this.tune.querySelector<HTMLElement>(`[data-k="${focus}"]`)?.focus();
   }
   private label(): void {
-    for (const { part } of PARTS) {
+    for (const { part } of this.parts()) {
       const b = this.root.querySelector<HTMLElement>(`#parts [data-part="${part}"]`)!;
       const { text, dots } = reading(part, this.r);
       const word = b.querySelector('b')!;
@@ -326,8 +430,60 @@ export class Bench {
     this.tune.append(p);
   }
 
-  private drawFilling(slot: Slot): void {
-    const f = this.r[slot];
+  /** The first two rows for any room: what is in it, and its color. */
+  private fillRows(part: string, options: [string, string][], legend: string): void {
+    const f = filling(part, this.r);
+    this.choice('Fill this with', [['nothing', 'Nothing'], ...options], f ? this.usual(part) : 'nothing', (what) => this.fill(part, what));
+    this.swatches(legend, COLORS, f?.color ?? -2, (color) => this.fill(part, this.usual(part), color), undefined, true);
+  }
+  private changesTo(f: { color: number; to: number }): void {
+    this.swatches('Changes color to', COLORS, f.to, (to) => (f.to = to === f.color ? -1 : to), 'Same');
+  }
+  private wrapper(r: Piece): void {
+    this.swatches('Wrapper', WRAPS.map((hex, i) => ({ name: `Paper ${i + 1}`, hex })), r.wrap, (wrap) => (r.wrap = wrap));
+  }
+  private drawFountain(r: Extract<Piece, { type: 'fountain' }>, part: string): void {
+    if (part === 'nozzle') return this.slider('Opening', 0, 10, 0.5, r.nozzle, width, (v) => (r.nozzle = v));
+    if (!isStage(part)) {
+      this.choice('Size', [[0, 'Small'], [1, 'Medium'], [2, 'Large']], r.size, (size) => (r.size = size));
+      return this.wrapper(r);
+    }
+    this.fillRows(part, [['sparks', 'Sparks']], 'Color');
+    const s = r[part];
+    if (!s) return;
+    this.choice('Sparks', [['plain', 'Plain'], ['glitter', 'Glitter'], ['crackle', 'Crackle']], s.effect, (effect) => (s.effect = effect));
+    this.slider('Power', 1, 10, 0.5, s.power, (v) => (v <= 3 ? 'Gentle' : v <= 7 ? 'Lively' : 'Roaring'), (v) => (s.power = v));
+    this.slider('Burns for', 1, 8, 0.5, s.burn, (v) => `${v.toFixed(1)} s`, (v) => (s.burn = v));
+    this.changesTo(s);
+    this.swatches('Also throws stars', COLORS, s.stars, (v) => (s.stars = v), 'None');
+  }
+  private drawCandle(r: Extract<Piece, { type: 'candle' }>, part: string): void {
+    if (part === 'timing') {
+      this.slider('Time between shots', 0.3, 2.5, 0.1, r.gap, (v) => `${v.toFixed(1)} s`, (v) => (r.gap = v));
+      return this.choice('Fire the whole set', [[1, 'Once'], [2, 'Twice'], [3, '3 times']], r.rounds, (v) => (r.rounds = v));
+    }
+    if (part === 'wrap') {
+      this.slider('Launch powder', 1, 10, 0.5, r.lift, push, (v) => (r.lift = v));
+      return this.wrapper(r);
+    }
+    this.fillRows(part, SHOT_KINDS.map((k) => [k, { star: 'Star', comet: 'Comet', burst: 'Burst' }[k]]), 'Color');
+    const s = r.shots[Number(part.slice(1))];
+    if (!s) return;
+    this.choice('Special', [['plain', 'None'], ['strobe', 'Strobe'], ['crackle', 'Crackle']], s.effect, (effect) => (s.effect = effect));
+    this.changesTo(s);
+    const row = this.row('Same again');
+    row.className = 'seg';
+    const b = document.createElement('button');
+    b.textContent = 'Copy this to every shot';
+    b.dataset.k = 'copy';
+    b.onclick = () => {
+      r.shots = r.shots.map(() => ({ ...s }));
+      this.apply();
+    };
+    row.append(b);
+  }
+  private drawFilling(r: Recipe, slot: Slot): void {
+    const f = r[slot];
     this.choice(
       'Fill this layer with',
       [['nothing', 'Nothing'], ['stars', 'Stars'], ['shells', slot === 'core' ? 'A small shell' : 'Small shells']],
@@ -351,8 +507,7 @@ export class Bench {
     this.slider('Burns for', 1, 5, 0.1, f.burn, (v) => `${v.toFixed(1)} s`, (burn) => set({ burn }));
     this.choice('Star size', [[0, 'Many small'], [1, 'Medium'], [2, 'Few big']], f.size, (size) => set({ size }));
   }
-  private drawPart(p: Exclude<Part, Slot>): void {
-    const r = this.r;
+  private drawPart(r: Recipe, p: string): void {
     if (p === 'tail')
       this.choice(
         'Rising tail',
@@ -376,11 +531,11 @@ export class Bench {
     }
   }
   private drawShelf(): void {
-    const add = (title: string, list: Recipe[], mine: boolean) => {
+    const add = (title: string, list: Piece[], mine: boolean) => {
       const h = document.createElement('h3');
       h.textContent = title;
       this.tune.append(h);
-      if (!list.length) this.note('Nothing yet. Shells you load into the wheelbarrow are saved here.');
+      if (!list.length) this.note('Nothing yet. Whatever you load into the wheelbarrow is saved here.');
       for (const r of list) {
         const d = document.createElement('div');
         d.className = 'saved';
@@ -413,35 +568,36 @@ export class Bench {
         this.tune.append(d);
       }
     };
-    add(`Your shells (${this.shelf.mine.length})`, [...this.shelf.mine].reverse(), true);
-    add('Classics', CLASSICS, false);
+    add(`Yours (${this.shelf.mine.length})`, [...this.shelf.mine].reverse(), true);
+    add('Classics', READY, false);
   }
   /** The little drawing of where the shell will go. */
   private flight(): void {
-    const f = forecast(toShell(this.r));
-    const X = (d: number) => 8 + d * 0.95;
-    const Y = (h: number) => 66 - h * 0.42;
+    const f = outlook(this.r);
+    // Shells fill the picture. A fountain or candle is drawn closer up.
+    const zoom = { shell: 1, fountain: 7, candle: 2.2 }[this.r.type];
+    const X = (d: number) => (this.r.type === 'shell' ? 8 : 40) + d * 0.95 * zoom;
+    const Y = (h: number) => 66 - h * 0.42 * zoom;
     const line = f.path.map(([d, h], i) => `${i ? 'L' : 'M'}${X(d).toFixed(1)} ${Y(h).toFixed(1)}`).join('');
     const [d, h] = f.path[f.path.length - 1];
     $('#arc').setAttribute('d', line);
     $('#pop').setAttribute('transform', `translate(${X(d).toFixed(1)} ${Y(h).toFixed(1)})`);
-    $('#pop').classList.toggle('wet', f.when === 'lake');
-    $('#guess').textContent = inWords(f);
+    $('#pop').classList.toggle('wet', f.wet);
+    $('#guess').textContent = f.text;
   }
 
   // ---------- input ----------
   private wire(): void {
-    for (const { part, side, title } of PARTS) {
+    for (const type of TYPES) {
       const b = document.createElement('button');
-      const small = document.createElement('small');
-      small.textContent = title;
-      b.append(small, document.createElement('i'), document.createElement('b'));
-      b.dataset.part = part;
-      b.onclick = () => this.choose(part);
-      $(`#parts .${side}`).append(b);
-      const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-      $('#lines').append(line);
-      this.lines.set(part, line);
+      b.textContent = TYPE_NAMES[type];
+      b.dataset.type = type;
+      b.onclick = () => {
+        if (this.r.type === type) return this.part === 'shelf' ? this.show(this.parts()[0].part) : undefined;
+        const first = READY.find((p) => p.type === type)!;
+        this.start(this.draft(type) ?? { ...structuredClone(first), id: newId(), name: 'Untested', named: false });
+      };
+      $('#types').append(b);
     }
     // A jar can also be dragged with the mouse straight onto any layer
     this.tune.addEventListener('pointerdown', (e) => {
@@ -451,7 +607,7 @@ export class Bench {
       const up = (u: PointerEvent) => {
         if (document.elementFromPoint(u.clientX, u.clientY) !== this.canvas) return;
         const p = this.pickAt(u.clientX, u.clientY);
-        if (p && isSlot(p)) this.fill(p, this.r[p]?.kind ?? 'stars', color);
+        if (p && filling(p, this.r) !== undefined) this.fill(p, this.usual(p), color);
       };
       addEventListener('pointerup', up, { once: true });
     });
@@ -463,15 +619,15 @@ export class Bench {
     click('#redo', () => this.travel(this.future, this.past));
     click('#leave', () => this.close());
     click('#fresh', () => {
-      this.start(blank(newId()));
-      this.hint('An empty shell. Pick a color for the outer layer to begin.');
+      this.start(blankPiece(this.r.type, newId()));
+      this.hint(`An empty ${TYPE_NAMES[this.r.type].toLowerCase()}. Pick a color to begin.`);
     });
     for (const [id, chaos] of [
       ['#random', false],
       ['#chaos', true],
     ] as const)
       click(id, () => {
-        this.start(randomShell(newId(), chaos));
+        this.start(randomPiece(this.r.type, newId(), chaos));
         this.hooks.clink(true);
         this.hint(chaos ? 'No promises. Stand well back.' : `Meet "${this.r.name}". Press again for another.`);
       });
@@ -520,14 +676,14 @@ export class Bench {
     this.canvas.addEventListener('pointercancel', up);
     addEventListener('keydown', (e) => this.key(e), true);
   }
-  private choose(p: Part | 'shelf'): void {
+  private choose(p: string): void {
     const again = this.part === p;
     this.show(p);
     this.cut.spin = 0;
     // Show what this layer adds. A second tap plays the whole thing.
-    if (p !== 'shelf' && isSlot(p) && this.r[p]) this.watch(again ? null : p);
+    if (p !== 'shelf' && filling(p, this.r)) this.watch(again ? null : p);
   }
-  private pickAt(x: number, y: number): Part | null {
+  private pickAt(x: number, y: number): string | null {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.cam);
     return this.cut.pick(ray.ray);
@@ -570,9 +726,10 @@ export class Bench {
       this.close();
     } else if (e.code === 'KeyF' || e.code === 'KeyR') {
       take();
-      const i = PARTS.findIndex((x) => x.part === this.part);
-      const n = PARTS.length;
-      const next = PARTS[(i + (e.code === 'KeyR' ? 1 : n - 1) + n) % n].part;
+      const list = this.parts();
+      const i = list.findIndex((x) => x.part === this.part);
+      const n = list.length;
+      const next = list[(i + (e.code === 'KeyR' ? 1 : n - 1) + n) % n].part;
       this.choose(next);
       this.root.querySelector<HTMLElement>(`#parts [data-part="${next}"]`)?.focus();
     }
@@ -643,7 +800,7 @@ export class Bench {
     const turned = Math.abs(Math.sin(this.cut.group.rotation.y / 2)) > 0.35 || this.blend < 1 || this.preview.showing;
     $('#lines').classList.toggle('off', turned);
     const v = new THREE.Vector3();
-    for (const { part, side } of PARTS) {
+    for (const { part, side } of this.parts()) {
       const line = this.lines.get(part)!;
       const box = this.root.querySelector(`#parts [data-part="${part}"]`)!.getBoundingClientRect();
       v.copy(this.cut.anchors[part]).applyMatrix4(this.cut.group.matrixWorld).project(this.cam);

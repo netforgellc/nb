@@ -32,7 +32,7 @@
     </div>
     <section id="bench" aria-label="Workbench" hidden>
       <svg id="lines" aria-hidden="true"></svg>
-      <nav id="parts" aria-label="Parts of the shell">
+      <nav id="parts" aria-label="Parts">
         <div class="left"></div>
         <div class="right"></div>
       </nav>
@@ -45,9 +45,10 @@
           <button id="leave" aria-label="Leave the bench" title="Leave the bench">✕</button>
         </header>
         <div class="now">
-          <p id="hint" aria-live="polite"></p>
-          <button id="watch">▶ Preview</button>
+          <nav id="types" class="seg" aria-label="What to build"></nav>
+          <button id="watch" aria-label="Preview" title="Preview">▶</button>
         </div>
+        <p id="hint" aria-live="polite"></p>
         <div id="tune"></div>
         <div class="flight">
           <svg viewBox="0 0 120 72" aria-hidden="true">

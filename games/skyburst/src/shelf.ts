@@ -1,5 +1,6 @@
-// The player's saved shells and discoveries. They stay on this device.
-import { clean, type Known, type Recipe } from './recipe';
+// The player's saved fireworks and discoveries. They stay on this device.
+import { cleanPiece, type Piece } from './pieces';
+import type { Known } from './recipe';
 
 export const read = (key: string): unknown => {
   try {
@@ -20,16 +21,16 @@ export const MOST = 40;
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 export class Shelf {
-  mine: Recipe[];
+  mine: Piece[];
   found: Set<Known>;
   constructor() {
     const list = read('skyburst-shells');
-    this.mine = (Array.isArray(list) ? list : []).slice(0, MOST).flatMap((r) => clean(r) ?? []);
+    this.mine = (Array.isArray(list) ? list : []).slice(0, MOST).flatMap((r) => cleanPiece(r) ?? []);
     const found = read('skyburst-found');
     this.found = new Set(Array.isArray(found) ? found : []);
   }
   /** Add a shell, or replace the one with the same id. Returns false when the shelf is full. */
-  save(r: Recipe): boolean {
+  save(r: Piece): boolean {
     const i = this.mine.findIndex((m) => m.id === r.id);
     if (i < 0 && this.mine.length >= MOST) return false;
     if (i < 0) this.mine.push(structuredClone(r));

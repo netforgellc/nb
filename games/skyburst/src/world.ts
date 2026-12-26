@@ -12,8 +12,8 @@ export interface World {
   inner: THREE.Group;
   /** Where the shell sits on the bench. */
   bench: THREE.Vector3;
-  /** Put shells with these wrapper colors on the shelf. */
-  stock(wraps: number[]): void;
+  /** Put these on the shelf, in the color of their wrappers. */
+  stock(items: { color: number; type: 'shell' | 'fountain' | 'candle' }[]): void;
   /** Position and color of up to three lights that shine on the lake. */
   glintAt: THREE.Vector3[];
   glint: THREE.Color[];
@@ -277,11 +277,13 @@ export function makeWorld(reflection: number): World {
   const ball = new THREE.SphereGeometry(0.13, 18, 12);
   const shelf = new THREE.Group();
   inner.add(shelf);
-  const stock = (wraps: number[]) => {
+  const shapes = { shell: ball, fountain: new THREE.CylinderGeometry(0.075, 0.09, 0.3, 16), candle: new THREE.CylinderGeometry(0.035, 0.035, 0.38, 12) };
+  const stock: World['stock'] = (items) => {
     shelf.clear();
-    wraps.slice(-18).forEach((color, i) => {
-      const o = new THREE.Mesh(ball, lambert(color));
-      o.position.set(SX + 1.95 - (i % 9) * 0.49, shelfY + 0.155 + Math.floor(i / 9) * 0.45, back - 0.25);
+    items.slice(-18).forEach(({ color, type }, i) => {
+      const o = new THREE.Mesh(shapes[type], lambert(color));
+      const half = { shell: 0.13, fountain: 0.15, candle: 0.19 }[type];
+      o.position.set(SX + 1.95 - (i % 9) * 0.49, shelfY + 0.025 + half + Math.floor(i / 9) * 0.45, back - 0.25);
       shelf.add(o);
     });
   };

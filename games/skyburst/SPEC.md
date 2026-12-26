@@ -1,7 +1,7 @@
 # Skyburst: game concept and spec
 
 **Status:** approved by the maintainer. Steps 1 (proof), 2 (bench) and 3 (outside) of the build order are
-playable.
+playable, and so are fountains and Roman candles from step 4. Cakes and stick rockets are next.
 Measured on the maintainer's iPhone after step 1: 60 frames per second, 55 during a Gold Willow.
 **Tagline:** "Build it, light it, and run!"
 **Cartridge:** NB-006 · **Folder and address:** `games/skyburst/`, `/skyburst/`
@@ -89,6 +89,19 @@ The first version was hard to read, so these rules came out of the maintainer's 
 - A shell without a name is named after its first launch, from the effects the game recognised.
 - **Random** makes a wild shell that always opens high in the sky. **Chaos** promises nothing. Both can be undone.
 - Loading a shell into the wheelbarrow saves it to the shelf. The classics can be taken apart as a copy.
+
+### Fountains and Roman candles
+
+- **They need no tube.** They are taken from the wheelbarrow, set straight on the ground, and get the next
+  number on the remote. Burnt-out cases can be reloaded, moved, or thrown away at the wheelbarrow or stack.
+- **The bench has a tab for each type,** and each type keeps its own unfinished piece. Undo works across tabs.
+- **Fountain:** three layers, burning from the top down. Each has a color, plain, glitter or crackle sparks,
+  power, burn time, a second color, and stars it can throw. The nozzle trades height for width.
+- **Roman candle:** six shots, top one first. Each is a star, a comet or a small burst, with a second color
+  and strobe or crackle. Launch powder, the time between shots, and one to three rounds are set for the
+  whole candle.
+- **Leaning way too far** tips them over like a tube. A fallen candle fires along the grass and can bowl you over.
+- **The wheelbarrow never stacks.** A stacked piece hides the one behind it, so it could not be looked at.
 
 ### Limits **[assumed]**
 

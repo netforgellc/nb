@@ -191,6 +191,41 @@ export class Sound {
     o.start(at);
     o.stop(at + 3.7);
   }
+  /** The hollow "foomp" of a Roman candle's shot. */
+  foomp(distance: number): void {
+    if (!this.ctx) return;
+    const at = this.ctx.currentTime + distance / 343;
+    const near = 1 / (1 + distance * 0.04);
+    this.thud(at, 0.2, 0.55 * near, 210, 70);
+    this.rush(at, 0.16, 0.3 * near, 'bandpass', 1400, 400);
+  }
+  /** A fountain's roar, for as long as each layer lasts. `power` is about 1 for an ordinary one. */
+  roar(distance: number, layers: { start: number; burn: number; power: number; crackle: boolean }[]): void {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    const s = c.createBufferSource();
+    const f = c.createBiquadFilter();
+    const g = c.createGain();
+    const near = 1 / (1 + distance * 0.09);
+    const from = c.currentTime + distance / 343;
+    s.buffer = this.noise;
+    s.loop = true;
+    f.type = 'bandpass';
+    f.Q.value = 0.4;
+    g.gain.setValueAtTime(0, from);
+    let end = from;
+    for (const l of layers) {
+      const at = from + l.start;
+      f.frequency.setTargetAtTime(1500 + 900 * l.power, at, 0.15);
+      g.gain.setTargetAtTime(0.16 * l.power * near, at, 0.12);
+      if (l.crackle) for (let t = 0.6; t < l.burn; t += 0.05 + Math.random() * 0.09) this.rush(at + t, 0.025, (0.05 + Math.random() * 0.1) * near * 2, 'bandpass', 3000 + Math.random() * 2500, 1800, 0.002);
+      end = at + l.burn;
+    }
+    g.gain.setTargetAtTime(0, end, 0.18);
+    s.connect(f).connect(g).connect(this.out);
+    s.start(from);
+    s.stop(end + 1.2);
+  }
   splash(distance: number): void {
     if (!this.ctx) return;
     const at = this.ctx.currentTime + distance / 343;

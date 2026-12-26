@@ -36,7 +36,9 @@ export interface ShellDesign {
   layers: StarLayer[];
   /** Smaller shells packed inside, which burst a moment later. */
   inserts: { count: number; delay: number; speed: number; layers: StarLayer[] }[];
-  tail: { color: number; size: number; whistle: boolean } | null;
+  tail: { color: number; size: number; whistle: boolean; colorTo?: number; trail?: number; strobe?: boolean } | null;
+  /** Set for a Roman candle's shot: how big its pop is, where a whole shell is 1. Without stars it just burns out. */
+  mini?: number;
   /** No burst powder: it goes up, comes down, and that is all. */
   dud?: boolean;
 }
@@ -158,7 +160,8 @@ export function fly(
     return { start, velocity, fuse, dud, bursts: [], lands, end: (lands?.time ?? fuse) + 3 };
   }
   const at: Vec = lands ? [lands.at[0], lands.at[1] + 0.3, lands.at[2]] : pathAt(start, velocity, SHELL_DRAG, design.fuse);
-  const bursts: Burst[] = [{ time: design.fuse, at, size: 1, layers: pack(design.layers, rnd) }];
+  if (design.mini && !design.layers.length) return { start, velocity, fuse: design.fuse, dud, bursts: [], lands, end: design.fuse + 2 };
+  const bursts: Burst[] = [{ time: design.fuse, at, size: design.mini ?? 1, layers: pack(design.layers, rnd) }];
   let end = design.fuse + lasting(design.layers);
   for (const ins of design.inserts) {
     for (let i = 0; i < ins.count; i++) {

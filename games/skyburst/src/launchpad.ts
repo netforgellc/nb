@@ -1,6 +1,7 @@
 // The launch area's rules: tubes, the wheelbarrow, where things may stand and what goes wrong.
 // No drawing in here, so it can all be tested.
 import { DOCK, floorAt, groundAt, inShed } from './land';
+import { cleanPiece, isStand, jetHeight, lasts, randomStand, SPARK_DRAG, STANDS, toJets, toShots, type Piece, type PieceType } from './pieces';
 import { blank, clean, CLASSICS, COLORS, EFFECTS, LAYOUTS, mostShells, sillyName, SLOTS, stars, TAILS, toShell, weigh, WRAPS, type Filling, type Recipe, type Slot } from './recipe';
 import { GRAVITY, landing, pathAt, SHELL_DRAG, type ShellDesign, type Vec } from './sim';
 
@@ -26,14 +27,16 @@ export interface Spot {
 }
 export interface Tube extends Spot {
   /** The shell inside, or the last one fired from here. null = never loaded. */
-  shell: Recipe | null;
+  shell: Piece | null;
   /** Already fired. "Reload" puts the same shell back. */
   spent: boolean;
 }
+/** A fountain or candle needs no tube: it stands on its own, and takes one of the ten places. */
+export const standing = (t: Pick<Tube, 'shell'>) => isStand(t.shell);
 /** Where the spare tubes are stacked. */
 export const STACK = { x: 2.7, z: 13 };
 export interface Yard {
-  barrow: { x: number; z: number; yaw: number; load: Recipe[] };
+  barrow: { x: number; z: number; yaw: number; load: Piece[] };
   tubes: Tube[];
 }
 
@@ -44,8 +47,15 @@ export const aimOf = (yaw: number, angle: number): Vec => [
 ];
 const footing = (x: number, z: number) => floorAt(x, z) ?? groundAt(x, z);
 /** Where the shell leaves the tube. */
-export function mouthOf(x: number, z: number, aim: Vec): Vec {
-  return [x + 0.92 * aim[0], footing(x, z) + 0.12 + 0.92 * aim[1], z + 0.92 * aim[2]];
+export function mouthOf(x: number, z: number, aim: Vec, piece: Piece | null = null): Vec {
+  const { foot, long } = sizeOf(piece);
+  return [x + long * aim[0], footing(x, z) + foot + long * aim[1], z + long * aim[2]];
+}
+/** How long a piece is, how thick, and how high its foot holds it. Without a piece, or with a shell, it is a tube. */
+export function sizeOf(p: Piece | null): { foot: number; long: number; radius: number } {
+  if (p?.type === 'fountain') return { foot: 0.06, long: [0.36, 0.46, 0.58][p.size], radius: [0.08, 0.1, 0.12][p.size] };
+  if (p?.type === 'candle') return { foot: 0.06, long: 0.95, radius: 0.055 };
+  return { foot: 0.12, long: 0.92, radius: 0.13 };
 }
 /** Where shells come to rest. The dock counts as ground. */
 export const landAt = (x: number, z: number) =>
@@ -57,14 +67,14 @@ export const AIM = aimOf(FIRST.yaw, LEANS[FIRST.lean].angle);
 export const MOUTH = mouthOf(FIRST.x, FIRST.z, AIM);
 
 /** Leaning too far, or a heavy shell leaning a lot: it falls over as the fuse burns down. */
-export const tips = (r: Recipe, lean: number) => lean >= 4 || (lean === 3 && weigh(r) > 1.6);
+export const tips = (r: Piece, lean: number) => lean >= 4 || (r.type === 'shell' && lean === 3 && weigh(r) > 1.6);
 
 /** Why a tube can't stand here, or null if it can. */
 export function blocked(x: number, z: number, yard: Yard): string | null {
   if (inShed(x, z, 0.8)) return 'Not in the shed!';
   if (floorAt(x, z) === null) return 'Too wet here';
   if (Math.hypot(STACK.x - x, STACK.z - z) < 1.3) return 'Too close to the stack';
-  if (yard.tubes.some((t) => Math.hypot(t.x - x, t.z - z) < 1.1)) return 'Too close to another tube';
+  if (yard.tubes.some((t) => Math.hypot(t.x - x, t.z - z) < 1.1)) return 'Too close to the next one';
   if (Math.hypot(yard.barrow.x - x, yard.barrow.z - z) < 1.1) return 'The wheelbarrow is in the way';
   return null;
 }
@@ -77,6 +87,30 @@ export function barrowReach(x: number, z: number, yaw: number): number {
     if (y === null || Math.abs(y - here) > 0.7) return Math.max(0.5, d - 0.1);
   }
   return 1.5;
+}
+
+/**
+ * Where things go in the wheelbarrow, from its middle. Fountains and candles stand in rows of three at the far
+ * end, with the shells right behind them, where they are easiest to look at. Nothing is ever stacked, because a stacked shell hides the one behind it.
+ * Shells sit two across, or three across and a bit smaller when there are many.
+ */
+export function packBarrow(shells: boolean[]): { at: Vec; small: boolean }[] {
+  const tall = shells.filter((s) => !s).length;
+  const deep = Math.ceil(tall / 3) * 0.2;
+  const room = 0.87 - deep;
+  const small = shells.length - tall > Math.floor(room / 0.28) * 2;
+  const [across, gap] = small ? [3, 0.21] : [2, 0.28];
+  let a = 0;
+  let b = 0;
+  return shells.map((shell) => {
+    if (!shell) {
+      const i = a++;
+      const inRow = Math.min(3, tall - Math.floor(i / 3) * 3);
+      return { at: [((i % 3) - (inRow - 1) / 2) * 0.21, 0.57, -0.33 + Math.floor(i / 3) * 0.2], small };
+    }
+    const i = b++;
+    return { at: [((i % across) - (across - 1) / 2) * gap, small ? 0.54 : 0.57, deep - 0.4 + (Math.floor(i / across) + 0.5) * gap], small };
+  });
 }
 
 export interface Forecast {
@@ -114,9 +148,32 @@ export const inWords = (f: Forecast): string => {
   }[f.when];
 };
 
+/** What any piece will do: a line of text, and points in the world to draw it with. */
+export function outlook(p: Piece, mouth: Vec = MOUTH, aim: Vec = AIM): { text: string; points: Vec[]; path: [number, number][]; bad: boolean; wet: boolean } {
+  const trace = (points: Vec[]) => ({ points, path: points.map((q) => [Math.hypot(q[0] - mouth[0], q[2] - mouth[2]), q[1]] as [number, number]) });
+  if (p.type === 'shell') {
+    const f = forecast(toShell(p), mouth, aim);
+    return { text: inWords(f), points: f.points, path: f.path, bad: f.when === 'ground', wet: f.when === 'lake' };
+  }
+  const secs = Math.round(lasts(p));
+  if (p.type === 'fountain') {
+    const jets = toJets(p);
+    const best = jets.reduce((a, b) => (jetHeight(b) > jetHeight(a) ? b : a), jets[0]);
+    if (!best) return { text: 'Nothing inside. It will not do much.', ...trace([mouth]), bad: false, wet: false };
+    const v = aim.map((a) => a * best.speed) as Vec;
+    const points = Array.from({ length: 41 }, (_, i) => pathAt(mouth, v, SPARK_DRAG, (best.life * i) / 40));
+    return { text: `Sprays ${Math.round(jetHeight(best))} m high for ${secs} s`, ...trace(points), bad: false, wet: false };
+  }
+  const shots = toShots(p);
+  if (!shots.length) return { text: 'Nothing inside. It will not do much.', ...trace([mouth]), bad: false, wet: false };
+  const { design } = shots[0];
+  const f = forecast(design, mouth, aim);
+  return { text: `${shots.length} ${shots.length === 1 ? 'shot' : 'shots'}, ${Math.round(f.height)} m up, over in ${secs} s`, points: f.points, path: f.path, bad: false, wet: false };
+}
+
 /** What waits for a first-time visitor: one tube ready to light, and the other classics in the wheelbarrow. */
 export const freshYard = (): Yard => ({
-  barrow: { x: -0.1, z: 13.7, yaw: -0.5, load: structuredClone(CLASSICS.slice(1)) },
+  barrow: { x: -0.1, z: 13.7, yaw: -0.5, load: structuredClone([...CLASSICS.slice(1), STANDS[0], STANDS[2]]) },
   tubes: [{ ...FIRST, shell: structuredClone(CLASSICS[0]), spent: false }],
 });
 
@@ -129,13 +186,13 @@ export function cleanYard(raw: unknown): Yard {
   if (barrow && typeof barrow === 'object') {
     const { x, z, yaw, load } = barrow;
     if (real(x) && real(z) && real(yaw) && floorAt(x, z) !== null) Object.assign(yard.barrow, { x, z, yaw });
-    if (Array.isArray(load)) yard.barrow.load = load.slice(0, MOST_TUBES).flatMap((r) => clean(r) ?? []);
+    if (Array.isArray(load)) yard.barrow.load = load.slice(0, MOST_TUBES).flatMap((r) => cleanPiece(r) ?? []);
   }
   if (Array.isArray(tubes)) {
     yard.tubes = [];
     for (const t of tubes.slice(0, MOST_TUBES) as (Record<string, unknown> | null)[]) {
       if (!t || typeof t !== 'object') continue;
-      const shell = clean(t.shell);
+      const shell = cleanPiece(t.shell);
       if (!real(t.x) || !real(t.z) || !real(t.yaw)) continue;
       if (inShed(t.x, t.z, 0.8) || floorAt(t.x, t.z) === null) continue;
       const lean = real(t.lean) && LEANS[t.lean] ? t.lean : 2;
@@ -185,3 +242,5 @@ export function randomShell(id: string, chaos: boolean, rnd: () => number = Math
     if (tries > 50 || (f.when === 'top' && f.height > 45)) return done;
   }
 }
+export const randomPiece = (type: PieceType, id: string, chaos: boolean, rnd: () => number = Math.random): Piece =>
+  type === 'shell' ? randomShell(id, chaos, rnd) : randomStand(type, id, chaos, rnd);

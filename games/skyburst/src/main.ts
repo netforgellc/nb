@@ -10,7 +10,7 @@ import { Sound } from './audio';
 import { Bench } from './bench';
 import { floorAt, groundAt, SHED } from './land';
 import { Ducks } from './ducks';
-import { BarrowView, Ghost, shellMesh, StackView, TubeView } from './gear';
+import { BarrowView, Ghost, pieceMesh, StackView, TubeView } from './gear';
 import {
   AIM,
   aimOf,
@@ -18,18 +18,18 @@ import {
   blocked,
   cleanYard,
   FALLEN,
-  forecast,
-  inWords,
   landAt,
   LEANS,
   MOST_TUBES,
   MOUTH,
   mouthOf,
+  outlook,
   STACK,
   tips,
   type Spot,
 } from './launchpad';
-import { CLASSICS, COLORS, describe, KNOWN, recognise, SLOTS, toShell, WRAPS, type Recipe } from './recipe';
+import { colorsOf, describePiece, isStand, lasts, READY, recognisePiece, toJets, toShots, type Piece, type Stand } from './pieces';
+import { CLASSICS, COLORS, KNOWN, toShell, WRAPS, type Recipe } from './recipe';
 import { OFF, RemoteView, type RemoteKey } from './remote';
 import { read, Shelf, write } from './shelf';
 import { pathAt, SHELL_DRAG, type Flight, type Vec } from './sim';
@@ -114,8 +114,8 @@ function boot(): void {
       if (size === 1) shake = Math.max(shake, 14 / (6 + away(at)));
       ducks.startle(at, 42 * size);
       const land = landAt(at[0], at[2]);
-      if (land > 0 && at[1] - land < 7) scorch(at, size);
-      if (away(at) < (size === 1 ? 13 : 6)) knock();
+      if (size > 0.5 && land > 0 && at[1] - land < 7) scorch(at, size);
+      if (away(at) < (size === 1 ? 13 : size > 0.5 ? 6 : 1.5)) knock();
     },
   }, landAt);
   scene.add(fx.group);
@@ -181,9 +181,14 @@ function boot(): void {
   let speed = 1;
   let playing = false;
   interface Watched {
-    flight: Flight;
+    recipe: Piece;
+    /** Set for shells. */
+    flight?: Flight;
     t: number;
-    recipe: Recipe;
+    /** When it is over, and there is something to say about it. */
+    over: number;
+    /** Where to look at time t, or null to leave the view alone. */
+    at(t: number): Vec | null;
     told: boolean;
   }
   /** Everything in the air. The view follows the first one until it is over. */
@@ -191,12 +196,12 @@ function boot(): void {
   let volley = 0;
   interface HeldShell {
     kind: 'shell';
-    shell: Recipe;
+    shell: Piece;
   }
-  /** A tube on the move keeps its shell and its number. */
+  /** Something to stand on the ground: a tube, a fountain or a candle. On the move it keeps its shell and its number. */
   interface HeldTube {
     kind: 'tube';
-    shell: Recipe | null;
+    shell: Piece | null;
     spent: boolean;
     at: number;
   }
@@ -208,6 +213,9 @@ function boot(): void {
   let remoteOpen = false;
   let pick = 0;
   let queue: { tube: TubeView; wait: number }[] = [];
+  /** Roman candles in the middle of their shots, and the stars they have in the air. */
+  let salvos: { shots: ReturnType<typeof toShots>; t: number; mouth: Vec; aim: Vec }[] = [];
+  let darts: { flight: Flight; t: number }[] = [];
   let shake = 0;
   const feet = new THREE.Vector3(1, groundAt(1, 17), 17);
   const walk = new THREE.Vector2();
@@ -223,7 +231,7 @@ function boot(): void {
     say(text);
     sayFor = seconds;
   }
-  const stock = () => world.stock([...CLASSICS, ...shelf.mine].map((r) => WRAPS[r.wrap]));
+  const stock = () => world.stock([...READY, ...shelf.mine].map((r) => ({ color: WRAPS[r.wrap], type: r.type })));
   stock();
   function slowMotion(): void {
     speed = speed === 1 ? 0.25 : 1;
@@ -260,8 +268,13 @@ function boot(): void {
     if (remoteOpen) return { act: chosenDeed(), alt: { label: 'Put away', go: toggleRemote } };
     const b = yard.barrow;
     const toStack = facing(STACK.x, STACK.z, 2.8);
-    if (holding('tube')) {
-      if (toStack < 0.8) return { act: { label: 'Put it on the stack', go: stackIt } };
+    const load = holding('tube');
+    if (load) {
+      if (isStand(load.shell)) {
+        // Fountains and candles come from the wheelbarrow, so that is where they go back
+        if (load.spent && (toStack < 0.8 || facing(b.x, b.z, 2.2) < 0.75)) return { act: { label: 'Throw it away', go: bin } };
+        if (facing(b.x, b.z, 2.2) < 0.75) return { act: { label: 'Put it back', go: () => void stow(load.shell!) } };
+      } else if (toStack < 0.8) return { act: { label: 'Put it on the stack', go: stackIt } };
       const [x, z] = ahead(2.3);
       spot = { x, z, yaw: controls.yaw, lean };
       const why = blocked(x, z, yard);
@@ -282,22 +295,23 @@ function boot(): void {
       const t = faced;
       if (t.state === 'burning') return {};
       const inside = t.state === 'ready' ? t.tube.shell : null;
+      if (piece && t.own) return { act: { label: 'Shells go in tubes' }, alt: wire };
       if (piece) return { act: { label: inside ? `Swap with ${inside.name}` : 'Load the tube', go: () => loadTube(t, piece.shell) }, alt: wire };
       const move: Deed = { label: 'Move or aim', go: () => pickUp(t) };
       if (inside) return { act: { label: 'Light the fuse', go: () => light(t) }, alt: move };
       if (t.tube.shell) return { act: { label: `Reload ${t.tube.shell.name}`, go: () => refill([t]) }, alt: move };
       return { act: move, alt: wire };
     }
-    if (best === Infinity) return piece ? { act: { label: tubes.length ? 'Take it to a tube' : 'Set up a tube first' }, alt: wire } : { alt: wire };
+    if (best === Infinity) return piece ? { act: { label: tubes.some((t) => !t.own) ? 'Take it to a tube' : 'Set up a tube first' }, alt: wire } : { alt: wire };
     if (best === toStack && !piece) {
-      const left = MOST_TUBES - tubes.length;
-      return { act: left ? { label: 'Take a tube', go: takeTube } : { label: 'All ten tubes are out' }, alt: wire };
+      return { act: tubes.length < MOST_TUBES ? { label: 'Take a tube', go: takeTube } : { label: 'Ten things are out already' }, alt: wire };
     }
     if (piece) return { act: { label: 'Put it back', go: putBack }, alt: wire };
     const push: Deed | undefined = Math.hypot(b.x - feet.x, b.z - feet.z) < 2.4 ? { label: 'Push the wheelbarrow', go: grab } : undefined;
     eyed = barrow.aimedAt(cam);
     if (!b.load[eyed]) return { act: push, alt: wire };
     const i = eyed;
+    if (isStand(b.load[i]) && tubes.length >= MOST_TUBES) return { act: { label: 'Ten things are out already' }, alt: push ?? wire };
     return { act: { label: `Take ${b.load[i].name}`, go: () => take(i) }, alt: push ?? wire };
   }
   let now: ReturnType<typeof deeds> = {};
@@ -324,12 +338,19 @@ function boot(): void {
   function take(i: number): void {
     const [shell] = yard.barrow.load.splice(i, 1);
     if (!shell) return;
-    hands = { kind: 'shell', shell };
+    hands = isStand(shell) ? { kind: 'tube', shell, spent: false, at: tubes.length } : { kind: 'shell', shell };
+    lean = isStand(shell) ? (shell.type === 'candle' ? 1 : 0) : 2;
     sound.clink(true);
     changed();
   }
+  /** A burnt-out case. */
+  function bin(): void {
+    hands = 'free';
+    sound.thump(1);
+    keep();
+  }
   /** Put a shell in the wheelbarrow. False if there is no room. */
-  function stow(shell: Recipe): boolean {
+  function stow(shell: Piece): boolean {
     if (yard.barrow.load.length >= MOST_TUBES) {
       tell('The wheelbarrow is full.');
       return false;
@@ -383,7 +404,7 @@ function boot(): void {
     keep();
   }
   /** Slide a shell into a tube. If one is in there already, it ends up in your hands. */
-  function loadTube(t: TubeView, shell: Recipe): void {
+  function loadTube(t: TubeView, shell: Piece): void {
     const old = t.state === 'ready' ? t.tube.shell : null;
     Object.assign(t.tube, { shell, spent: false });
     t.refresh();
@@ -409,22 +430,66 @@ function boot(): void {
     keep();
   }
   function fire(t: TubeView): void {
-    if (!tubes.some((x) => x.state === 'burning')) sound.fuse(false);
+    if (!tubes.some((x) => x !== t && x.hissing)) sound.fuse(false);
     const { x, z, yaw, lean, shell } = t.tube;
     if (!shell) return;
     const aim = aimOf(yaw, t.tipping ? FALLEN : LEANS[lean].angle);
-    const mouth = mouthOf(x, z, aim);
+    const mouth = mouthOf(x, z, aim, shell);
     if (t.tipping) mouth[1] += 0.2;
-    const design = toShell(shell);
-    const flight = fx.launch(design, mouth, aim);
     if (!flying.length) volley = 0;
     volley++;
-    flying.push({ flight, t: 0, recipe: shell, told: false });
+    if (isStand(shell)) return perform(t, shell, mouth, aim);
+    const design = toShell(shell);
+    const flight = fx.launch(design, mouth, aim);
+    const over = flight.lands?.wet ? flight.lands.time : flight.fuse;
+    const stop = flight.lands?.time ?? flight.fuse;
+    flying.push({ flight, t: 0, recipe: shell, told: false, over, at: (s) => pathAt(flight.start, flight.velocity, SHELL_DRAG, Math.min(s, stop)) });
     sound.lift(away(mouth));
     if (design.tail?.whistle) sound.whistle(away(mouth), Math.min(flight.fuse, flight.lands?.time ?? 9) / speed);
     shake = Math.max(shake, 0.5 / (1 + away(mouth) * 0.3));
     if (Math.hypot(feet.x - x, feet.z - z) < 1.7) knock();
     keep();
+  }
+  /** A fountain or candle starts its show. It stays busy until the last spark. */
+  function perform(t: TubeView, piece: Stand, mouth: Vec, aim: Vec): void {
+    const over = lasts(piece);
+    t.showing = over;
+    let look: Vec | null = null;
+    if (piece.type === 'fountain') {
+      const jets = toJets(piece);
+      fx.fountain(jets, mouth, aim);
+      sound.roar(
+        away(mouth),
+        jets.map((j) => ({ start: j.start / speed, burn: j.burn / speed, power: j.speed / 13, crackle: j.effect === 'crackle' })),
+      );
+      ducks.startle(mouth, 7);
+    } else {
+      const shots = toShots(piece);
+      salvos.push({ shots, t: 0, mouth, aim });
+      // Watch the middle of the air it fires into, rather than chasing every star
+      if (shots.length) look = pathAt(mouth, aim.map((a) => a * shots[0].design.lift) as Vec, SHELL_DRAG, shots[0].design.fuse * 0.55);
+    }
+    flying.push({ t: 0, recipe: piece, told: false, over: over + 0.4, at: () => look });
+    keep();
+  }
+  /** Fire the shots that are due. A star from a fallen candle can bowl you over. */
+  function shoot(dt: number): void {
+    for (const s of salvos) {
+      s.t += dt;
+      while (s.shots.length && s.shots[0].time <= s.t) {
+        const { design } = s.shots.shift()!;
+        const wobble = s.aim.map((a) => a + (Math.random() - 0.5) * 0.05);
+        const long = Math.hypot(...wobble);
+        darts.push({ flight: fx.launch(design, s.mouth, wobble.map((a) => a / long) as Vec), t: 0 });
+        sound.foomp(away(s.mouth));
+      }
+    }
+    salvos = salvos.filter((s) => s.shots.length);
+    for (const d of darts) {
+      d.t += dt;
+      if (away(pathAt(d.flight.start, d.flight.velocity, SHELL_DRAG, d.t)) < 0.9) knock();
+    }
+    darts = darts.filter((d) => d.t < (d.flight.lands?.time ?? d.flight.fuse));
   }
   /** Too close! Over you go, and up again. */
   function knock(): void {
@@ -498,7 +563,7 @@ function boot(): void {
     put('#remote b', remoteOpen ? 'Put away' : `${ready().length} ready`);
     if (!remoteOpen) return;
     const t = tubes[pick];
-    const line = pick < MOST_TUBES ? (t ? `${pick + 1}: ${t.state === 'ready' ? t.tube.shell!.name : t.state === 'burning' ? 'Firing!' : 'Empty'}` : 'No tube') : `${ready().length} ready`;
+    const line = pick < MOST_TUBES ? (t ? `${pick + 1}: ${t.state === 'ready' ? t.tube.shell!.name : t.state === 'burning' ? 'Firing!' : t.own ? 'Burnt out' : 'Empty'}` : 'Nothing set up') : `${ready().length} ready`;
     remote.draw(
       keys().map(({ go: _, ...k }) => k),
       line,
@@ -507,11 +572,11 @@ function boot(): void {
   }
 
   /** After the burst, say what it was. Shells without a name of their own get one now. */
-  function review(recipe: Recipe, flight: Flight): void {
-    if (flight.dud) return tell(flight.lands?.wet ? 'Plop. No burst powder in that one.' : 'Thud. No burst powder in that one.', 5);
-    if (flight.lands?.wet) return tell('Splash. It hit the lake before the timer ran out.', 5);
-    const what = describe(recipe);
-    const fresh = shelf.discover(recognise(recipe)).map((k) => KNOWN[k]);
+  function review(recipe: Piece, flight?: Flight): void {
+    if (flight?.dud) return tell(flight.lands?.wet ? 'Plop. No burst powder in that one.' : 'Thud. No burst powder in that one.', 5);
+    if (flight?.lands?.wet) return tell('Splash. It hit the lake before the timer ran out.', 5);
+    const what = describePiece(recipe);
+    const fresh = shelf.discover(recognisePiece(recipe)).map((k) => KNOWN[k]);
     const saved = shelf.mine.find((m) => m.id === recipe.id);
     if (saved && !saved.named) {
       saved.name = what;
@@ -736,17 +801,16 @@ function boot(): void {
     if (sayFor > 0 && (sayFor -= dt) <= 0) say('');
     for (const w of flying) {
       w.t += dt * speed;
-      const over = w.flight.lands?.wet ? w.flight.lands.time : w.flight.fuse;
-      if (w.t > over + 0.7 && !w.told) {
+      if (w.t > w.over + 0.7 && !w.told) {
         w.told = true;
         review(w.recipe, w.flight);
       }
     }
-    flying = flying.filter(({ flight, t }) => t <= (flight.lands?.wet ? flight.lands.time : flight.fuse) + 1.5);
-    const first = flying[0];
-    if (!first || down >= 0 || holding('tube') || bench.active || performance.now() - controls.steeredAt < 1200) return;
-    const { flight, t } = first;
-    const p = pathAt(flight.start, flight.velocity, SHELL_DRAG, Math.min(t, flight.lands?.time ?? flight.fuse));
+    flying = flying.filter((w) => w.t <= w.over + 1.5);
+    if (down >= 0 || holding('tube') || bench.active || performance.now() - controls.steeredAt < 1200) return;
+    const first = flying.find((w) => w.at(w.t));
+    const p = first?.at(first.t);
+    if (!p) return;
     const d = new THREE.Vector3(...p).sub(cam.position);
     const yaw = Math.atan2(-d.x, -d.z);
     // Aim a little low, to keep the lake and its reflection in the picture when there is room
@@ -773,6 +837,7 @@ function boot(): void {
       }
       if (t.update(dt)) fire(t);
     }
+    shoot(dt);
     for (const l of lying) {
       l.left -= dt;
       // Still lit: it hisses and glows in the grass
@@ -803,20 +868,21 @@ function boot(): void {
     const { load } = yard.barrow;
     const piece = holding('shell')?.shell ?? null;
     put('#shell small', piece ? 'In your hand' : 'Wheelbarrow');
-    put('#shell b', piece?.name ?? (load.length === 1 ? '1 shell' : `${load.length} shells`));
+    put('#shell b', piece?.name ?? (load.length ? `${load.length} of ${MOST_TUBES}` : 'Empty'));
     drawRemote();
-    stack.show(MOST_TUBES - tubes.length - (holding('tube') ? 1 : 0));
+    const moving = holding('tube');
+    stack.show(MOST_TUBES - tubes.filter((t) => !t.own).length - (moving && !isStand(moving.shell) ? 1 : 0));
     hold(piece);
     nameTag(barrow.outline(eyed), load[eyed]);
     aimLine(piece);
   }
   /** The shell in your hand, low on the right. */
-  let held: Recipe | null = null;
-  function hold(piece: Recipe | null): void {
+  let held: Piece | null = null;
+  function hold(piece: Piece | null): void {
     if (piece !== held) {
       held = piece;
       palm.clear();
-      if (piece) palm.add(shellMesh(piece));
+      if (piece) palm.add(pieceMesh(piece));
       palm.traverse((o) => o.layers.set(1));
       palm.scale.setScalar(0.62);
     }
@@ -826,12 +892,14 @@ function boot(): void {
     palm.visible = !remoteOpen;
   }
   /** What the shell you look at is called, and the colors inside it. */
-  function nameTag(at: THREE.Vector3 | null, r: Recipe | undefined): void {
+  function nameTag(at: THREE.Vector3 | null, r: Piece | undefined): void {
     const el = $('#tag');
     el.hidden = !at || !r;
     if (!at || !r) return;
     put('#tag b', r.name);
-    const dots = SLOTS.flatMap((s) => (r[s] ? [COLORS[r[s].color].hex.toString(16).padStart(6, '0')] : [])).join();
+    const dots = colorsOf(r)
+      .map((c) => COLORS[c].hex.toString(16).padStart(6, '0'))
+      .join();
     if (el.dataset.dots !== dots) {
       el.dataset.dots = dots;
       $('#tag span').replaceChildren(
@@ -849,7 +917,7 @@ function boot(): void {
     el.style.top = `${((1 - at.y) / 2) * innerHeight}px`;
   }
   /** The dotted line: where a shell goes from the tube you are placing or facing. */
-  function aimLine(piece: Recipe | null): void {
+  function aimLine(piece: Piece | null): void {
     const tube = holding('tube');
     const at = spot ?? faced?.tube;
     ghost.group.visible = false;
@@ -857,13 +925,15 @@ function boot(): void {
     if (at && (spot || piece || faced?.state === 'ready')) {
       const shell = piece ?? (tube ? tube.shell : faced?.tube.shell) ?? null;
       const aim = aimOf(at.yaw, LEANS[at.lean].angle);
-      const f = forecast(toShell(shell ?? CLASSICS[0]), mouthOf(at.x, at.z, aim), aim);
+      const f = outlook(shell ?? CLASSICS[0], mouthOf(at.x, at.z, aim, shell), aim);
       const wobbly = tips(shell ?? CLASSICS[0], at.lean);
       const ok = !spot || !!now.act?.go;
-      ghost.show(at, f.points, ok ? (wobbly || f.when === 'ground' ? 'risky' : 'fine') : 'wrong', !!spot);
-      if (ok) plan = wobbly ? 'Wobbly! It will tip over and fire sideways.' : shell ? inWords(f) : 'The dots show where an ordinary shell would go.';
-      if (!spot && faced) plan = `Tube ${tubes.indexOf(faced) + 1}: ${(faced.state === 'ready' ? faced.tube.shell?.name : '') || 'empty'}\n${plan}`;
-    } else if (faced?.state === 'empty') plan = `Tube ${tubes.indexOf(faced) + 1} is empty. Bring it a shell from the wheelbarrow.`;
+      const spent = !!tube?.spent && isStand(shell);
+      ghost.show(at, spent ? f.points.slice(0, 1) : f.points, ok ? (wobbly || f.bad ? 'risky' : 'fine') : 'wrong', !!spot, shell);
+      if (spent) plan = 'Burnt out. Throw it away at the wheelbarrow, or set it down to reload it.';
+      else if (ok) plan = wobbly ? 'Wobbly! It will tip over and fire sideways.' : shell ? f.text : 'The dots show where an ordinary shell would go.';
+      if (!spot && faced) plan = `Number ${tubes.indexOf(faced) + 1}: ${(faced.state === 'ready' ? faced.tube.shell?.name : '') || 'empty'}\n${plan}`;
+    } else if (faced?.state === 'empty') plan = `Number ${tubes.indexOf(faced) + 1} is ${faced.own ? 'burnt out.' : 'empty. Bring it a shell from the wheelbarrow.'}`;
     put('#plan', plan);
   }
 

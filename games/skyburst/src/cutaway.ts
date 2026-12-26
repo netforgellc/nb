@@ -5,6 +5,26 @@ import { COLORS, SLOTS, WRAPS, type Recipe, type Slot } from './recipe';
 import { random } from './sim';
 
 export type Part = 'tail' | 'wrap' | Slot | 'burst' | 'fuse' | 'lift';
+/** A sliced model on the bench. Parts are named by strings, because each type of firework has its own. */
+export interface Model<P> {
+  readonly group: THREE.Group;
+  spin: number;
+  /** Where each label's line ends, on the cut face. Screen left is +x. */
+  readonly anchors: Record<string, THREE.Vector3>;
+  rebuild(piece: P): void;
+  drop(part: string): void;
+  update(dt: number, t: number, chosen: string): void;
+  pick(ray: THREE.Ray): string | null;
+}
+/** Where a ray meets the cut face, in the model's own measurements. */
+export function onFace(group: THREE.Group, ray: THREE.Ray): { x: number; y: number; behind: boolean } | null {
+  const inv = group.matrixWorld.clone().invert();
+  const o = ray.origin.clone().applyMatrix4(inv);
+  const d = ray.direction.clone().transformDirection(inv);
+  if (Math.abs(d.z) < 0.05) return null;
+  const t = -o.z / d.z;
+  return { x: o.x + d.x * t, y: o.y + d.y * t, behind: o.z > 0 };
+}
 const R = 0.25;
 /** Where one layer ends and the next begins, for picking. */
 const EDGE = { core: 0.086, middle: 0.158, outer: 0.236 };
@@ -12,7 +32,7 @@ const GAP = { outer: [EDGE.middle, EDGE.outer], middle: [EDGE.core, EDGE.middle]
 
 const lambert = (color: number, more: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, ...more });
 
-export class Cutaway {
+export class Cutaway implements Model<Recipe> {
   readonly group = new THREE.Group();
   /** Turned by swiping. */
   spin = 0;
@@ -202,11 +222,11 @@ export class Cutaway {
   }
 
   /** Show a layer landing in its room. */
-  drop(slot: Slot): void {
-    this.dropped = { slot, t: 0 };
+  drop(slot: string): void {
+    this.dropped = { slot: slot as Slot, t: 0 };
   }
 
-  update(dt: number, t: number, chosen: Part): void {
+  update(dt: number, t: number, chosen: string): void {
     if (this.dropped) {
       const d = this.dropped;
       d.t = Math.min(1, d.t + dt * 2.6);
@@ -226,16 +246,12 @@ export class Cutaway {
   }
 
   pick(ray: THREE.Ray): Part | null {
-    const inv = this.group.matrixWorld.clone().invert();
-    const o = ray.origin.clone().applyMatrix4(inv);
-    const d = ray.direction.clone().transformDirection(inv);
-    if (Math.abs(d.z) < 0.05) return null;
-    const t = -o.z / d.z;
-    const x = o.x + d.x * t;
-    const y = o.y + d.y * t;
+    const at = onFace(this.group, ray);
+    if (!at) return null;
+    const { x, y } = at;
     if (y > R + 0.005) return y < R + 0.2 && Math.abs(x) < 0.12 ? 'tail' : null;
     if (y < -R - 0.005) return y > -R - 0.24 && Math.abs(x) < 0.17 ? 'lift' : null;
-    if (o.z > 0) return Math.hypot(x, y) < R + 0.04 ? 'wrap' : null; // looking at the back
+    if (at.behind) return Math.hypot(x, y) < R + 0.04 ? 'wrap' : null; // looking at the back
     if (Math.abs(x) < 0.024 && y < -0.12) return 'fuse';
     const r = this.can ? Math.max(Math.abs(x), Math.abs(y)) : Math.hypot(x, y);
     if (r < EDGE.core) return 'core';

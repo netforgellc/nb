@@ -1,7 +1,9 @@
 // Draws flights. Every spark's position is worked out on the graphics chip from its launch speed and
 // the time, so nothing is stored or updated per spark and slow motion is free.
 import * as THREE from 'three';
-import { fly, SHELL_DRAG, type Burst, type Flight, type ShellDesign, type StarLayer, type Vec } from './sim';
+import { jetHeight, SPARK_DRAG, toJets, toShots, type Jet, type Piece, type Stand } from './pieces';
+import { toShell } from './recipe';
+import { fly, pathAt, SHELL_DRAG, type Burst, type Flight, type ShellDesign, type StarLayer, type Vec } from './sim';
 
 const VERT = `
 attribute vec4 aRnd;   // x is shared by a star and all its sparks
@@ -59,6 +61,54 @@ void main() {
   gl_FragColor = vec4(vCol * (halo * .55 + core * 2.2) + mix(vCol, vec3(lum), .5) * core * .9 * vCore, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+}`;
+// Fountain sparks. Each point is thrown out again and again until its layer has burned away.
+// aRnd.w tells the points of one short streak apart: they are the same spark, moments earlier.
+const JET_VERT = `
+attribute vec4 aRnd;
+attribute float aLag;
+uniform float uT, uDur, uLife, uDrag, uSize, uPx, uGain, uScale, uFloor, uKind;
+uniform vec3 uOrigin, uA, uB;
+varying vec3 vCol;
+varying float vCore;
+float hash(float n) { return fract(sin(n * 127.1) * 43758.5); }
+void main() {
+  float life = uLife * (.6 + .5 * aRnd.x), period = uLife * 1.15;
+  float cycle = floor(uT / period - aRnd.y);
+  float born = (cycle + aRnd.y) * period, h = hash(cycle + aRnd.z * 91.);
+  float age = uT - born - aLag, q = age / life, a = 1.;
+  if (born < 0. || born > uDur || age < 0. || q > 1.) a = 0.;
+  // Coughs into life, and sinks at the end
+  float push = min(1., .3 + born * 2.) * (1. - .55 * smoothstep(uDur - .7, uDur, born)) * (.78 + .3 * h);
+  float e = (1. - exp(-uDrag * age)) / uDrag;
+  vec3 p = uOrigin + position * push * e - vec3(0., 9.81 * (age - e) / uDrag, 0.);
+  if (p.y < uFloor) { p.y = uFloor + .01; a *= .35; }
+  float s = uSize;
+  vCol = mix(uA, uB, smoothstep(.4, .7, q));
+  vCore = 1.;
+  if (uKind > 2.5) { // a colored star
+    a *= 1.3 * (1. - smoothstep(.8, 1., q));
+  } else {
+    vCol = mix(vec3(1.7, 1.35, .9), vCol, smoothstep(0., .22, q));
+    a *= (1.35 - q) * (1. - smoothstep(.75, 1., q)) * (.75 + .25 * sin(uT * 40. + aRnd.x * 50.));
+    float when = .4 + .5 * hash(h * 7. + aRnd.x);
+    if (uKind > 1.5) { // crackle: pops into white at the end of its life
+      float pop = step(.86, q) * step(.45, h);
+      p += (aRnd.xyz - .5) * .35 * pop;
+      a = mix(a, a > 0. ? 2.6 * (1. - (q - .86) * 7.) : 0., pop);
+      vCol = mix(vCol, vec3(1.5, 1.25, .9), pop);
+    } else if (uKind > .5) { // glitter: dim, then one bright flash
+      float flash = exp(-pow((q - when) * 26., 2.));
+      a *= .35 + 2.8 * flash;
+      s *= 1. + .35 * flash;
+    }
+  }
+  vec4 mv = modelViewMatrix * vec4(p, 1.);
+  if (a < .01 || mv.z > -.25 * uScale) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; return; }
+  gl_Position = projectionMatrix * mv;
+  float px = s * uScale * 2. * projectionMatrix[1][1] * uPx * .5 / -mv.z;
+  gl_PointSize = clamp(px, 2., 90.);
+  vCol *= uGain * a * min(1., px / 2. + .2);
 }`;
 const SMOKE_VERT = `
 attribute vec4 aRnd;
@@ -152,6 +202,84 @@ function starPoints(origin: Vec, velocities: Vec[], l: StarLayer, sparks: number
   return { start: 0, end: l.burn * 1.12 + Math.max(l.trail * 1.5, crackle ? 1.4 : 0), points, material };
 }
 
+/** One layer of a fountain: its sparks, and its stars if it throws any. */
+function jetPoints(at: Vec, aim: Vec, j: Jet, floor: number, detail: number): Part[] {
+  const up = new THREE.Vector3(...aim);
+  const side = new THREE.Vector3(1, 0, 0).cross(up).normalize();
+  const other = side.clone().cross(up);
+  const make = (count: number, streak: number, kind: number, size: number, slow: number, colors: [number, number]): Part => {
+    const n = count * streak;
+    const vel = new Float32Array(n * 3);
+    const rnd = new Float32Array(n * 4);
+    const lag = new Float32Array(n);
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const out = Math.tan(j.spread) * Math.sqrt(Math.random());
+      const v = up.clone().addScaledVector(side, Math.cos(a) * out).addScaledVector(other, Math.sin(a) * out).normalize();
+      v.multiplyScalar(j.speed * slow * (0.82 + Math.random() * 0.22));
+      const same = [Math.random(), Math.random(), Math.random(), 0];
+      for (let k = 0; k < streak; k++) {
+        vel.set([v.x, v.y, v.z], (i * streak + k) * 3);
+        rnd.set(same, (i * streak + k) * 4);
+        lag[i * streak + k] = k * 0.007;
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(vel, 3));
+    g.setAttribute('aRnd', new THREE.BufferAttribute(rnd, 4));
+    g.setAttribute('aLag', new THREE.BufferAttribute(lag, 1));
+    const material = new THREE.ShaderMaterial({
+      vertexShader: JET_VERT,
+      fragmentShader: FRAG,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+      uniforms: {
+        uT: { value: 0 },
+        uPx: { value: 1 },
+        uDur: { value: j.burn },
+        uLife: { value: j.life },
+        uDrag: { value: SPARK_DRAG },
+        uSize: { value: size },
+        uKind: { value: kind },
+        uGain: { value: 1 },
+        uScale: { value: 1 },
+        uFloor: { value: floor },
+        uOrigin: { value: new THREE.Vector3(...at) },
+        uA: { value: new THREE.Color(colors[0]) },
+        uB: { value: new THREE.Color(colors[1]) },
+      },
+    });
+    const points = new THREE.Points(g, material);
+    trackHeight(points, material);
+    return { start: 0, end: j.burn + j.life * 1.1, points, material };
+  };
+  const out = [make(Math.round(760 * detail), 5, { plain: 0, glitter: 1, crackle: 2 }[j.effect], 0.05, 1, [j.color, j.colorTo])];
+  if (j.stars >= 0) out.push(make(Math.round(26 * Math.max(0.6, detail)), 3, 3, 0.17, 0.95, [j.stars, j.stars]));
+  return out;
+}
+
+/** What a shell, or a candle's shot, looks like on its way up. */
+function tailPoints(design: ShellDesign, flight: Flight, detail: number, soft: boolean): Part {
+  const t = design.tail;
+  const fat = !!t && t.size > 1;
+  const layer: StarLayer = {
+    count: 1,
+    layout: 'sphere',
+    speed: 0,
+    drag: SHELL_DRAG,
+    burn: Math.min(flight.fuse, flight.lands?.time ?? 99),
+    color: t?.color ?? 0x8a5a30,
+    colorTo: t?.colorTo,
+    trail: t?.trail ?? (t ? (fat ? 1.9 : 1.3) : 0.12),
+    size: t?.size ?? 0.22,
+    strobe: !!t?.strobe && !soft,
+  };
+  const sparks = design.mini ? 90 + layer.trail * 460 : t ? (fat ? 620 : 420) : 60;
+  const jitter = design.mini ? 0.04 + layer.trail * 0.2 : fat ? 0.95 : 0.55;
+  return starPoints(flight.start, [flight.velocity], layer, Math.round(sparks * detail), jitter);
+}
+
 /** The stars, streaks and crackle of one layer of a burst. */
 function layerPoints(at: Vec, layer: StarLayer, velocities: Vec[], soft: boolean, detail: number): Part[] {
   // Even a star with no trail leaves a short streak, the way eyes and cameras see fast lights
@@ -172,7 +300,17 @@ interface Live {
   smoke: Smoke[];
   next: number;
   down: boolean;
+  /** Too small to thud, splash or fill the sky. */
+  mini: boolean;
   wet: boolean;
+}
+
+/** A fountain that is burning. */
+interface Burning extends Pick<Live, 't' | 'parts' | 'smoke'> {
+  at: Vec;
+  jets: Jet[];
+  end: number;
+  puffIn: number;
 }
 
 export interface FxEvents {
@@ -189,6 +327,9 @@ export class Fireworks {
   /** The "reduce flashing" setting. */
   soft = false;
   private live: Live[] = [];
+  private fountains: Burning[] = [];
+  /** Shared by every fountain that is burning. */
+  private glow = new THREE.PointLight(0xffffff, 0, 0, 2);
   private lights: { light: THREE.PointLight; power: number; fade: number }[] = [];
 
   constructor(
@@ -196,6 +337,7 @@ export class Fireworks {
     private ground: (x: number, z: number) => number,
   ) {
     // A fixed set of lights: adding lights later would make the browser rebuild every material.
+    this.group.add(this.glow);
     for (let i = 0; i < 3; i++) {
       const light = new THREE.PointLight(0xffffff, 0, 0, 2);
       this.lights.push({ light, power: 0, fade: 1 });
@@ -212,7 +354,7 @@ export class Fireworks {
   }
 
   get busy(): number {
-    return this.live.length;
+    return this.live.length + this.fountains.length;
   }
 
   /** Seconds since the newest launch. */
@@ -222,26 +364,32 @@ export class Fireworks {
 
   launch(design: ShellDesign, start: Vec, aim: Vec): Flight {
     const flight = fly(design, start, aim, (Math.random() * 2 ** 32) >>> 0, this.ground);
-    const l: Live = { flight, t: 0, parts: [], smoke: [], next: 0, down: false, wet: false };
-    const t = design.tail;
-    const tail: StarLayer = {
-      count: 1,
-      layout: 'sphere',
-      speed: 0,
-      drag: SHELL_DRAG,
-      burn: Math.min(flight.fuse, flight.lands?.time ?? 99),
-      color: t?.color ?? 0x8a5a30,
-      trail: t ? (t.size > 1 ? 1.9 : 1.3) : 0.12,
-      size: t?.size ?? 0.22,
-    };
-    this.add(l, starPoints(start, [flight.velocity], tail, Math.round((t ? (t.size > 1 ? 620 : 420) : 60) * this.detail), t && t.size > 1 ? 0.95 : 0.55), 0);
-    this.puff(l, start, 0, 14, 2, 3, 0xffa040);
-    this.flash(start, 0xffa040, 900, 7);
+    const l: Live = { flight, t: 0, parts: [], smoke: [], next: 0, down: false, mini: !!design.mini, wet: false };
+    this.add(l, tailPoints(design, flight, this.detail, this.soft), 0);
+    if (l.mini) {
+      this.puff(l, start, 0, 3, 0.5, 0.9, 0xffa040);
+      this.flash(start, design.tail?.color ?? 0xffa040, 160, 6);
+    } else {
+      this.puff(l, start, 0, 14, 2, 3, 0xffa040);
+      this.flash(start, 0xffa040, 900, 7);
+    }
     this.live.push(l);
     return flight;
   }
 
-  private add(l: Live, p: Part, start: number): void {
+  /** Light a fountain. The jets are its layers, in order. */
+  fountain(jets: Jet[], at: Vec, aim: Vec): void {
+    const b: Burning = { at, jets, t: 0, parts: [], smoke: [], end: 0, puffIn: 0 };
+    const floor = Math.max(0, this.ground(at[0], at[2]));
+    const crowd = Math.min(1, 5 / (this.fountains.length + 1));
+    for (const j of jets) {
+      for (const p of jetPoints(at, aim, j, floor, this.detail * Math.max(0.45, crowd))) this.add(b, p, j.start);
+      b.end = Math.max(b.end, j.start + j.burn);
+    }
+    this.fountains.push(b);
+  }
+
+  private add(l: Pick<Live, 't' | 'parts'>, p: Part, start: number): void {
     p.start = start;
     p.end += start;
     p.material.uniforms.uT.value = l.t - start;
@@ -249,7 +397,7 @@ export class Fireworks {
     l.parts.push(p);
   }
 
-  private puff(l: Live, at: Vec, start: number, count: number, spread: number, puffSize: number, color: number): void {
+  private puff(l: Pick<Live, 'smoke'>, at: Vec, start: number, count: number, spread: number, puffSize: number, color: number): void {
     const n = Math.round(count * this.detail);
     const pos = new Float32Array(n * 3);
     const rnd = new Float32Array(n * 4);
@@ -295,19 +443,20 @@ export class Fireworks {
     // A wildly packed shell gets fewer sparks behind each star, so it still runs smoothly
     const wanted = b.layers.reduce((n, x) => n + x.velocities.length * Math.min(110, 28 * x.layer.burn), 0);
     // and a big volley shares out what one very busy sky can hold.
-    const crowd = Math.min(1, 2.5 / this.live.length);
-    const share = Math.min(1, ((b.size === 1 ? 17000 : 7000) * crowd) / Math.max(1, wanted));
+    const crowd = Math.min(1, 2.5 / Math.max(1, this.live.filter((x) => !x.mini).length));
+    const share = Math.min(1, ((b.size === 1 ? 17000 : b.size > 0.5 ? 7000 : 900) * crowd) / Math.max(1, wanted));
     for (const { layer, velocities } of b.layers) {
       for (const p of layerPoints(b.at, layer, velocities, this.soft, this.detail * share)) this.add(l, p, b.time);
     }
     const main = b.layers[0]?.layer ?? { color: 0xfff0d0, burn: 1 };
-    this.puff(l, b.at, b.time, 26, 15 * b.size, 17 * b.size, main.color);
+    this.puff(l, b.at, b.time, b.size > 0.5 ? 26 : 5, 15 * b.size, 17 * b.size, main.color);
     this.flash(b.at, main.color, 42000 * b.size, 1.5 / main.burn + 0.35);
     const crackling = b.layers.find((x) => x.layer.crackle);
     this.events.burst(b.at, b.size, !!crackling, (crackling?.layer.burn ?? 0) * 0.9);
   }
 
   update(dt: number): void {
+    this.burnFountains(dt);
     for (const s of this.lights) s.light.intensity *= Math.exp(-dt * s.fade);
     for (const l of this.live) {
       l.t += dt;
@@ -316,26 +465,58 @@ export class Fireworks {
       const { lands } = l.flight;
       if (lands && !l.down && l.t >= lands.time) {
         l.down = true;
-        if (!lands.wet) this.events.thud(lands.at, l.flight.dud ? null : l.flight.fuse - lands.time);
+        if (!lands.wet && !l.mini) this.events.thud(lands.at, l.flight.dud ? null : l.flight.fuse - lands.time);
       }
-      if (lands?.wet && l.down && !l.wet) {
+      if (lands?.wet && l.down && !l.wet && !l.mini) {
         l.wet = true;
         this.puff(l, [lands.at[0], 0.4, lands.at[2]], l.t, 16, 3.5, 4, 0xffa040);
         this.flash([lands.at[0], 0.6, lands.at[2]], 0xff8a30, 260, 2.5);
         this.events.splash(lands.at);
       }
-      for (const p of l.parts) p.material.uniforms.uT.value = l.t - p.start;
-      for (const s of l.smoke) {
-        const age = l.t - s.start;
-        s.material.uniforms.uT.value = age;
-        (s.material.uniforms.uLit.value as THREE.Color)
-          .copy(s.color)
-          .multiplyScalar(0.55 * Math.exp(-age * 1.1) * (this.soft ? 0.4 : 1));
-      }
-      l.parts = l.parts.filter((p) => this.keep(p, l.t));
-      l.smoke = l.smoke.filter((p) => this.keep(p, l.t));
+      this.grow(l);
     }
     this.live = this.live.filter((l) => l.t < l.flight.fuse || l.next < l.flight.bursts.length || l.parts.length || l.smoke.length);
+  }
+
+  private grow(l: Pick<Live, 't' | 'parts' | 'smoke'>): void {
+    for (const p of l.parts) {
+      p.material.uniforms.uT.value = l.t - p.start;
+      p.points.visible = l.t >= p.start;
+    }
+    for (const x of l.smoke) {
+      const age = l.t - x.start;
+      x.material.uniforms.uT.value = age;
+      (x.material.uniforms.uLit.value as THREE.Color).copy(x.color).multiplyScalar(0.55 * Math.exp(-age * 1.1) * (this.soft ? 0.4 : 1));
+    }
+    l.parts = l.parts.filter((p) => this.keep(p, l.t));
+    l.smoke = l.smoke.filter((p) => this.keep(p, l.t));
+  }
+  private burnFountains(dt: number): void {
+    let power = 0;
+    const at = new THREE.Vector3();
+    const color = new THREE.Color(0);
+    for (const b of this.fountains) {
+      b.t += dt;
+      const j = b.jets.find((x) => b.t >= x.start && b.t < x.start + x.burn);
+      if (j) {
+        const w = j.speed * (0.8 + 0.4 * Math.random() * (this.soft ? 0.3 : 1));
+        power += w;
+        at.add(new THREE.Vector3(b.at[0], b.at[1] + 2.4, b.at[2]).multiplyScalar(w));
+        color.add(new THREE.Color(j.color).lerp(new THREE.Color(0xffd9a0), 0.35).multiplyScalar(w));
+        if ((b.puffIn -= dt) <= 0) {
+          b.puffIn = 1.1;
+          this.puff(b, [b.at[0], b.at[1] + 0.8, b.at[2]], b.t, 5, 0.7, 2.2, j.color);
+        }
+      }
+      this.grow(b);
+    }
+    this.fountains = this.fountains.filter((b) => b.t < b.end || b.parts.length || b.smoke.length);
+    // Eased, so it doesn't snap when a layer changes
+    this.glow.intensity += (Math.min(420, power * 8) - this.glow.intensity) * Math.min(1, dt * 14);
+    if (power) {
+      this.glow.position.copy(at.divideScalar(power));
+      this.glow.color.copy(color.multiplyScalar(1 / power));
+    }
   }
 
   private keep(p: Part, t: number): boolean {
@@ -371,31 +552,68 @@ export class Preview {
     return this.parts.length > 0;
   }
 
+  private show(p: Part, start: number, scale: number, gain: number): void {
+    p.start = start;
+    p.end += start;
+    p.material.depthTest = false;
+    p.material.uniforms.uScale.value = scale;
+    p.material.uniforms.uGain.value = gain;
+    p.points.renderOrder = 6;
+    this.stars.add(p.points);
+    this.parts.push(p);
+    this.end = Math.max(this.end, p.end);
+  }
+  private frame(scale: number, y: number): void {
+    this.stars.scale.setScalar(scale);
+    this.stars.position.set(0, y, 0);
+  }
+  /** Fountains and candles: each layer or shot in turn, cut short. With `spot`, only that one. */
+  private playStand(piece: Stand, spot: string | null): void {
+    if (piece.type === 'fountain') {
+      const jets = toJets(piece).filter((j) => !spot || j.from === spot);
+      // Small and large ones look small and large, but always fit the stage
+      const scale = 0.56 / (4 + 0.62 * Math.max(3, ...toJets(piece).map(jetHeight)));
+      this.frame(scale, -0.34);
+      let start = 0;
+      for (const j of jets) {
+        const burn = Math.min(j.burn, 2.6);
+        for (const p of jetPoints([0, 0, 0], [0, 1, 0], { ...j, burn }, -0.2, 0.6)) this.show(p, start, scale * 1.6, 0.75);
+        start += burn;
+      }
+      return;
+    }
+    const HIGH = 100;
+    const all = toShots(piece);
+    const shots = spot ? all.filter((x) => `s${x.from}` === spot).slice(0, 1) : all.slice(0, 8);
+    const top = all.length ? pathAt([0, 0, 0], [0, all[0].design.lift, 0], SHELL_DRAG, all[0].design.fuse)[1] : 1;
+    const scale = 0.58 / Math.max(22, top);
+    this.frame(scale, -0.36 - HIGH * scale);
+    shots.forEach(({ design }, i) => {
+      const f = fly(design, [0, HIGH, 0], [0, 1, 0], i + 3);
+      const start = i * Math.min(0.75, piece.gap);
+      this.show(tailPoints(design, f, 0.7, this.soft), start, scale * 3.4, 1);
+      for (const b of f.bursts)
+        for (const { layer, velocities } of b.layers) for (const p of layerPoints(b.at, layer, velocities, this.soft, 0.3)) this.show(p, start + b.time, scale * 2.6, 0.9);
+    });
+  }
+
   /** `spot` lights up only what came from that layer and leaves the rest as a faint ghost. */
-  play(design: ShellDesign, spot: string | null, delay = 0.12): void {
+  play(piece: Piece, spot: string | null, delay = 0.12): void {
     this.wait = delay;
     this.next = () => {
+      if (piece.type !== 'shell') return this.playStand(piece, spot);
+      const design = toShell(piece);
       // High above the lake, so nothing is put out by the water
       const HIGH = 300;
       const f = fly({ ...design, lift: 0, fuse: 0.01 }, [0, HIGH, 0], [0, 1, 0], 7);
       const fastest = Math.max(20, ...design.layers.map((l) => l.speed / l.drag), ...design.inserts.map((i) => i.speed + 12));
       // Bigger bursts look bigger, but always fit the stage
       const scale = 0.44 / (35 * (fastest / 35) ** 0.75);
-      this.stars.scale.setScalar(scale);
-      this.stars.position.set(0, 0.07 - HIGH * scale, 0);
+      this.frame(scale, 0.07 - HIGH * scale);
+      // Chunky, so shapes read at this size
       for (const b of f.bursts)
         for (const { layer, velocities } of b.layers)
-          for (const p of layerPoints(b.at, layer, velocities, this.soft, 0.45)) {
-            p.start = b.time;
-            p.end += b.time;
-            p.material.depthTest = false;
-            p.material.uniforms.uScale.value = scale * 1.5; // chunky, so shapes read at this size
-            p.material.uniforms.uGain.value = spot && layer.from !== spot ? 0.04 : spot ? 1 : 0.6;
-            p.points.renderOrder = 6;
-            this.stars.add(p.points);
-            this.parts.push(p);
-            this.end = Math.max(this.end, p.end);
-          }
+          for (const p of layerPoints(b.at, layer, velocities, this.soft, 0.45)) this.show(p, b.time, scale * 1.5, spot && layer.from !== spot ? 0.04 : spot ? 1 : 0.6);
     };
   }
 

@@ -40,6 +40,7 @@ export interface Filling {
   count: number;
 }
 export interface Recipe {
+  type: 'shell';
   id: string;
   name: string;
   /** False until the player types a name. Unnamed shells are named after what they do. */
@@ -73,6 +74,7 @@ export const stars = (color: number, more: Partial<Filling> = {}): Filling => ({
   ...more,
 });
 export const blank = (id: string): Recipe => ({
+  type: 'shell',
   id,
   name: 'Untested',
   named: false,
@@ -205,6 +207,11 @@ export const KNOWN = {
   change: 'Color Change',
   multi: 'Multi-Break',
   salute: 'Salute',
+  fountain: 'Fountain',
+  glitter: 'Glitter',
+  candle: 'Roman Candle',
+  comet: 'Comet',
+  rainbow: 'Rainbow',
 };
 export type Known = keyof typeof KNOWN;
 

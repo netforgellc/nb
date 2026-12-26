@@ -2,8 +2,9 @@
 // Plain shapes for now, like the rest of the world.
 import * as THREE from 'three';
 import { floorAt } from './land';
-import { FALLEN, LEANS, STACK, type Spot, type Tube, type Yard } from './launchpad';
-import { COLORS, SLOTS, WRAPS, type Recipe } from './recipe';
+import { FALLEN, LEANS, packBarrow, sizeOf, STACK, standing, type Spot, type Tube, type Yard } from './launchpad';
+import { colorsOf, isStand, type Piece } from './pieces';
+import { COLORS, WRAPS } from './recipe';
 import type { Vec } from './sim';
 
 const lambert = (color: number, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
@@ -19,12 +20,33 @@ const STRIPE = new THREE.TorusGeometry(0.128, 0.017, 8, 28).rotateX(Math.PI / 2)
 const paper = WRAPS.map((c) => lambert(c, { side: THREE.DoubleSide }));
 
 const inks = COLORS.map((c) => lambert(c.hex, { emissive: c.hex, emissiveIntensity: 0.18 }));
-/** A finished shell: its wrapper, and a stripe in the color of its stars. */
-export function shellMesh(r: Recipe): THREE.Group {
+const ROD = new THREE.CylinderGeometry(1, 1, 1, 20);
+const CONE = new THREE.CylinderGeometry(0.45, 1, 1, 20);
+const CLAY = lambert(0xc9b9a4);
+const BURNT = lambert(0x1c1816);
+const FOOT = new THREE.BoxGeometry(0.42, 0.06, 0.42);
+/** A finished firework around its own middle: the wrapper, and stripes in the colors of its stars. */
+export function pieceMesh(p: Piece, spent = false): THREE.Group {
   const g = new THREE.Group();
-  g.add(new THREE.Mesh(BALL, paper[r.wrap]));
-  const first = SLOTS.map((s) => r[s]).find((f) => f);
-  if (first) g.add(new THREE.Mesh(STRIPE, inks[first.color]));
+  if (p.type === 'shell') {
+    g.add(new THREE.Mesh(BALL, paper[p.wrap]));
+    const first = colorsOf(p)[0];
+    if (first !== undefined) g.add(new THREE.Mesh(STRIPE, inks[first]));
+    return g;
+  }
+  const { long, radius } = sizeOf(p);
+  const rod = (m: THREE.Material, y: number, h: number, r: number, shape = ROD) => {
+    const o = new THREE.Mesh(shape, m);
+    o.position.y = y;
+    o.scale.set(r, h, r);
+    g.add(o);
+  };
+  const cap = p.type === 'fountain' ? 0.06 : 0.02;
+  rod(paper[p.wrap], -cap / 2, long - cap, radius);
+  rod(spent ? BURNT : p.type === 'fountain' ? CLAY : GOLD, long / 2 - cap / 2, cap, radius, p.type === 'fountain' ? CONE : ROD);
+  const colors = colorsOf(p);
+  colors.forEach((c, i) => rod(inks[c], long * (0.3 - (0.6 * (i + 0.5)) / colors.length), long * (p.type === 'fountain' ? 0.09 : 0.05), radius + 0.004));
+  if (spent) rod(BURNT, long / 2 - cap - 0.03, 0.06, radius + 0.005);
   return g;
 }
 
@@ -58,6 +80,10 @@ export class TubeView {
   state: 'empty' | 'ready' | 'burning';
   private inside: THREE.Group | null = null;
   private barrel: THREE.Group;
+  /** It is a fountain or a candle, standing on its own. */
+  readonly own: boolean;
+  /** Seconds of sparks or shots still to come, once the fuse has burned down. */
+  showing = 0;
   /** Seconds since it was lit, and how long its fuse lasts. */
   clock = 0;
   burn = 0;
@@ -73,28 +99,31 @@ export class TubeView {
 
   constructor(readonly tube: Tube) {
     const angle = LEANS[tube.lean].angle;
+    const own = (this.own = standing(tube));
+    const { foot, long } = sizeOf(tube.shell);
     this.state = 'empty';
     this.group.rotation.order = 'YXZ';
     const barrel = (this.barrel = new THREE.Group());
-    barrel.position.y = 0.12;
+    barrel.position.y = own ? foot : 0.12;
     barrel.rotation.x = -angle;
-    barrel.add(new THREE.Mesh(PIPE, RED));
-    for (const y of [0.1, 0.84]) {
+    if (!own) barrel.add(new THREE.Mesh(PIPE, RED));
+    for (const y of own ? [] : [0.1, 0.84]) {
       const b = new THREE.Mesh(BAND, GOLD);
       b.position.y = y;
       barrel.add(b);
     }
-    const y = 0.12 + 0.92 * Math.cos(angle);
-    const z = -0.92 * Math.sin(angle);
+    const y = foot + long * Math.cos(angle);
+    const z = -long * Math.sin(angle);
+    const low = own ? 0.04 : 0.42;
     this.curve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, y, z),
       new THREE.Vector3(0.12, y + 0.05, z + 0.16),
-      new THREE.Vector3(0.26, Math.max(0.42, y * 0.75), z * 0.3 + 0.12),
-      new THREE.Vector3(0.34, 0.42, 0.3),
+      new THREE.Vector3(0.26, Math.max(low, y * 0.75), z * 0.3 + 0.12),
+      new THREE.Vector3(0.34, low, 0.3),
     ]);
     this.cord = new THREE.Mesh(new THREE.TubeGeometry(this.curve, 40, 0.012, 6), CORD);
     this.long = this.cord.geometry.index!.count;
-    this.group.add(barrel, new THREE.Mesh(TRAY, WOOD), this.cord);
+    this.group.add(barrel, new THREE.Mesh(own ? FOOT : TRAY, WOOD), this.cord);
     this.refresh();
   }
   private settle(fall = 0): void {
@@ -132,9 +161,18 @@ export class TubeView {
     this.vel = Array.from({ length: SPARKS }, () => new THREE.Vector4());
     this.group.add(this.sparks);
   }
-  /** Burn the fuse. Returns true at the moment it reaches the shell. */
+  /** The fuse is still hissing. */
+  get hissing(): boolean {
+    return this.state === 'burning' && !this.showing;
+  }
+  /** Burn the fuse. Returns true at the moment it reaches the powder. */
   update(dt: number): boolean {
     if (this.state !== 'burning') return false;
+    if (this.showing) {
+      this.showing = Math.max(0, this.showing - dt);
+      if (!this.showing) this.empty();
+      return false;
+    }
     this.clock += dt;
     if (this.tipping) {
       const k = THREE.MathUtils.clamp((this.clock - this.burn + 0.9) / 0.6, 0, 1);
@@ -157,7 +195,8 @@ export class TubeView {
     if (this.clock < this.burn) return false;
     this.tube.spent = true;
     this.douse();
-    this.empty();
+    if (!this.own) this.empty();
+    this.cord.visible = false;
     return true;
   }
   private douse(): void {
@@ -172,9 +211,18 @@ export class TubeView {
     this.cord.visible = false;
     this.inside?.removeFromParent();
     this.inside = null;
+    if (this.own) this.stand(true);
+  }
+  /** Show the fountain or candle itself, burnt out or fresh. */
+  private stand(spent: boolean): void {
+    this.inside?.removeFromParent();
+    this.inside = pieceMesh(this.tube.shell!, spent);
+    this.inside.position.y = sizeOf(this.tube.shell).long / 2;
+    this.barrel.add(this.inside);
   }
   /** Show whatever its tube holds now, standing upright. */
   refresh(): void {
+    this.showing = 0;
     this.empty();
     this.settle();
     const { shell, spent } = this.tube;
@@ -182,8 +230,9 @@ export class TubeView {
     this.state = 'ready';
     this.cord.visible = true;
     this.cord.geometry.setDrawRange(0, Infinity);
+    if (this.own) return this.stand(false);
     // The top of the shell shows in the mouth of the tube
-    this.inside = shellMesh(shell);
+    this.inside = pieceMesh(shell);
     this.inside.position.y = 0.88;
     this.inside.scale.setScalar(0.9);
     this.barrel.add(this.inside);
@@ -239,7 +288,7 @@ export class BarrowView {
   private load = new THREE.Group();
   private wheel = new THREE.Group();
   private at = new THREE.Vector3();
-  private rim = new THREE.Mesh(BALL, new THREE.MeshBasicMaterial({ color: 0xffc64a, side: THREE.BackSide }));
+  private rim = new THREE.Mesh<THREE.BufferGeometry>(BALL, new THREE.MeshBasicMaterial({ color: 0xffc64a, side: THREE.BackSide }));
 
   constructor() {
     this.group.rotation.order = 'YXZ';
@@ -283,12 +332,20 @@ export class BarrowView {
   }
   stock(yard: Yard): void {
     this.load.clear();
-    yard.barrow.load.forEach((r, i) => {
-      const o = shellMesh(r);
-      const upper = i >= 6;
-      const n = upper ? i - 6 : i;
-      o.position.set(((n % 2) - 0.5) * (upper ? 0.27 : 0.29), upper ? 0.76 : 0.57, upper ? (Math.floor(n / 2) - 0.5) * 0.29 : (Math.floor(n / 2) - 1) * 0.28);
-      o.scale.setScalar([0.8, 1, 1.12][r.size]);
+    const { load } = yard.barrow;
+    const places = packBarrow(load.map((r) => r.type === 'shell'));
+    load.forEach((r, at) => {
+      const o = pieceMesh(r);
+      o.position.set(...places[at].at);
+      if (r.type === 'shell') o.scale.setScalar(places[at].small ? [0.68, 0.76, 0.82][r.size] : [0.8, 1, 1.12][r.size]);
+      else {
+        // Candles are cut down a little, or they would block the view
+        const k = r.type === 'candle' ? 0.62 : 0.85;
+        o.scale.set(k * 1.15, k, k * 1.15);
+        o.position.y += (sizeOf(r).long * k) / 2 - 0.12;
+        o.rotation.set(-0.12, 0, -o.position.x * 0.5);
+      }
+      o.userData = r.type === 'shell' ? { rim: [1.17, 1.17, 1.17], tall: 0.2 } : { rod: true, rim: [sizeOf(r).radius + 0.022, sizeOf(r).long + 0.04, sizeOf(r).radius + 0.022], tall: sizeOf(r).long * 0.36 + 0.06 };
       this.load.add(o);
     });
   }
@@ -299,7 +356,8 @@ export class BarrowView {
     let best = -1;
     let least = Infinity;
     this.load.children.forEach((o, i) => {
-      const to = o.getWorldPosition(new THREE.Vector3()).sub(eye);
+      // Tall ones are picked by their upper half, which is the part that shows
+      const to = o.localToWorld(new THREE.Vector3(0, o.userData.rod ? 0.12 : 0, 0)).sub(eye);
       // Of two shells in a line, the nearer one is the one you can see
       const off = to.angleTo(dir) + to.length() * 0.03;
       if (off < least) [least, best] = [off, i];
@@ -312,8 +370,10 @@ export class BarrowView {
     this.rim.visible = !!o;
     if (!o) return null;
     this.rim.position.copy(o.position);
-    this.rim.scale.copy(o.scale).multiplyScalar(1.17);
-    return o.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.2, 0));
+    this.rim.rotation.copy(o.rotation);
+    this.rim.geometry = o.userData.rod ? ROD : BALL;
+    this.rim.scale.copy(o.scale).multiply(new THREE.Vector3(...(o.userData.rim as [number, number, number])));
+    return o.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, o.userData.tall as number, 0));
   }
   /** Stand at the yard's position. `held` lifts the handles as you push. */
   update(yard: Yard, held: boolean, dt: number): void {
@@ -334,14 +394,15 @@ export class Ghost {
   private body = new THREE.Group();
   private barrel = new THREE.Group();
   private look = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide });
+  private rod = new THREE.Mesh<THREE.BufferGeometry>(PIPE, this.look);
+  private foot = new THREE.Mesh<THREE.BufferGeometry>(TRAY, this.look);
   private dots: THREE.Points;
   private end: THREE.Points;
 
   constructor() {
     this.body.rotation.order = 'YXZ';
-    this.barrel.position.y = 0.12;
-    this.barrel.add(new THREE.Mesh(PIPE, this.look));
-    this.body.add(this.barrel, new THREE.Mesh(TRAY, this.look));
+    this.barrel.add(this.rod);
+    this.body.add(this.barrel, this.foot);
     const points = (n: number, px: number) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
@@ -356,8 +417,15 @@ export class Ghost {
     this.group.visible = false;
   }
   /** `wrong` is red: it can't stand here. `risky` is orange: it will not go well. `outline` is off for a tube already standing. */
-  show(spot: Spot, path: Vec[], mood: 'fine' | 'risky' | 'wrong', outline: boolean): void {
+  show(spot: Spot, path: Vec[], mood: 'fine' | 'risky' | 'wrong', outline: boolean, piece: Piece | null): void {
     this.body.visible = outline;
+    const own = isStand(piece);
+    const { foot, long, radius } = sizeOf(piece);
+    this.barrel.position.y = foot;
+    this.rod.geometry = own ? ROD : PIPE;
+    this.rod.position.y = own ? long / 2 : 0;
+    this.rod.scale.set(own ? radius : 1, own ? long : 1, own ? radius : 1);
+    this.foot.geometry = own ? FOOT : TRAY;
     const color = { fine: 0x8dffb0, risky: 0xffa040, wrong: 0xff4030 }[mood];
     this.look.color.set(color);
     this.body.position.set(spot.x, floorAt(spot.x, spot.z) ?? 0, spot.z);
@@ -368,7 +436,7 @@ export class Ghost {
       [this.end, path.slice(-1)],
     ] as const) {
       const at = o.geometry.attributes.position as THREE.BufferAttribute;
-      list.forEach((p, i) => at.setXYZ(i, ...p));
+      for (let i = 0; i < at.count; i++) at.setXYZ(i, ...(list[i] ?? list[list.length - 1]));
       at.needsUpdate = true;
       (o.material as THREE.PointsMaterial).color.set(color);
       o.visible = mood !== 'wrong';
