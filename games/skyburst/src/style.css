@@ -289,6 +289,187 @@ body:not(.touch) .reading #does {
   margin: 6px 0 0;
   font-size: 13px;
 }
+/* ---------- sharing ---------- */
+#offer {
+  min-height: 44px;
+  padding: 0 18px;
+  background: #7a4a20;
+  border-color: #ffc64a;
+}
+.paper h2 {
+  margin: 0 0 10px;
+  font: 800 26px/1.1 Georgia, serif;
+  color: #ffd25e;
+  overflow-wrap: anywhere;
+}
+#gift p {
+  margin: 0 0 4px;
+}
+#gift img {
+  width: min(200px, 34vh);
+  aspect-ratio: 1;
+  border: 2px solid #ffc64a;
+  border-radius: 6px;
+}
+#gift-light,
+#send-link {
+  color: #7a120d;
+  background: #ffd25e;
+  font-weight: 800;
+}
+.gifted :is(#how, .tag),
+.gifted label {
+  display: none;
+}
+.gifted #go {
+  color: inherit;
+  background: #0b1020b8;
+  font: inherit;
+}
+#share {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 12px;
+  background: #05070fb8;
+}
+#share .paper {
+  position: relative;
+  padding: 20px;
+}
+#card-picture {
+  display: block;
+  width: min(240px, 34vh);
+  aspect-ratio: 4 / 5;
+  margin: 0 auto 12px;
+  background: #0003;
+}
+#share .paper #shut {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 48px;
+  margin: 0;
+}
+.link {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.paper .link input {
+  flex: 1;
+  width: auto;
+  height: auto;
+  min-height: 48px;
+  min-width: 0;
+  padding: 0 10px;
+  font: 16px ui-monospace, monospace;
+  color: #3a2413;
+  background: #f0dfba;
+  border: 1px solid #ffc64a;
+  border-radius: 10px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.paper .link button {
+  width: auto;
+  margin: 0;
+  padding: 0 16px;
+}
+#share-says {
+  min-height: 1.4em;
+  margin: 4px 0 0;
+}
+/* The postcard already says the name */
+@media (max-width: 639px) {
+  #share h2 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 639px) and (max-height: 700px) {
+  #card-picture {
+    width: min(240px, 28vh);
+  }
+  #share .fine {
+    display: none;
+  }
+}
+@media (max-width: 639px) and (max-height: 600px) {
+  #card-picture {
+    width: 22vh;
+  }
+}
+@media (max-height: 480px) {
+  .gifted h1 {
+    display: none;
+  }
+  #gift img {
+    width: 24vh;
+  }
+  .gifted .paper {
+    padding-block: 10px;
+  }
+  #share .paper button,
+  #share .link {
+    margin-bottom: 5px;
+  }
+  #share-says {
+    margin: 0;
+  }
+  #share .paper {
+    padding: 8px 16px;
+  }
+  #share .fine {
+    display: none;
+  }
+  #share h2 {
+    margin-bottom: 6px;
+    font-size: 18px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+/* Side by side when there is width to spare: the picture, then the buttons */
+@media (min-width: 640px) {
+  #share .paper {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    width: min(720px, 100%);
+  }
+  #share .paper > div {
+    flex: 1;
+    min-width: 0;
+  }
+  #share h2 {
+    padding: 0 44px;
+  }
+  #card-picture {
+    width: min(300px, 38%, 64vh);
+    margin: 0;
+  }
+}
+#cut {
+  position: fixed;
+  z-index: 4;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
+  translate: -50%;
+  padding: 0 18px;
+}
+#cut i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #ff3a2a;
+}
 /* ---------- the bench ---------- */
 #bench {
   --ink: #3a2413;

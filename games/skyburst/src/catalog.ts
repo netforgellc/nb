@@ -15,6 +15,7 @@ export interface CatalogHooks extends BookHooks {
   carried(): string;
   /** Open it at the bench. `mine` is false for a ready-made one. */
   apart(p: Piece, mine: boolean): void;
+  share(p: Piece): void;
   /** The wall or the list changed. */
   changed(): void;
 }
@@ -100,6 +101,32 @@ export class CatalogView extends OpenBook {
     g.strokeStyle = '#3a2413';
     g.lineWidth = 1.5;
     g.strokeRect(b.x, top, s, s);
+    // Share: an arrow out of a box, on the corner of the picture
+    const at = { x: b.x + s - 44, y: top + s - 44, w: 44, h: 44 };
+    g.fillStyle = '#f0dfbae6';
+    g.beginPath();
+    g.roundRect(at.x + 5, at.y + 5, 34, 34, 7);
+    g.fill();
+    g.strokeStyle = '#3a2413';
+    g.lineWidth = 2;
+    g.lineCap = g.lineJoin = 'round';
+    g.beginPath();
+    const [ax, ay] = [at.x + 22, at.y + 22];
+    g.moveTo(ax - 5, ay - 2);
+    g.lineTo(ax - 9, ay - 2);
+    g.lineTo(ax - 9, ay + 10);
+    g.lineTo(ax + 9, ay + 10);
+    g.lineTo(ax + 9, ay - 2);
+    g.lineTo(ax + 5, ay - 2);
+    g.moveTo(ax, ay + 4);
+    g.lineTo(ax, ay - 11);
+    g.moveTo(ax - 5, ay - 6);
+    g.lineTo(ax, ay - 11);
+    g.lineTo(ax + 5, ay - 6);
+    g.stroke();
+    g.lineCap = 'butt';
+    g.lineJoin = 'miter';
+    this.zone(g, `share:${p.id}`, `Share ${p.name}`, at, () => this.hooks.share(p));
 
     const x = b.x + s + 12;
     const room = b.w - s - 12;

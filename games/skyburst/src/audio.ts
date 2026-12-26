@@ -6,6 +6,7 @@ export class Sound {
   private out!: GainNode;
   private noise!: AudioBuffer;
   private hiss: GainNode | null = null;
+  private end: AudioNode | null = null;
   /** Where the next sound goes: straight out, or out and off the hills as well. */
   private to!: AudioNode;
   private hills!: GainNode;
@@ -32,6 +33,7 @@ export class Sound {
     less.gain.value = 0.25;
     round.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(((i - 1024) / 1024) * 4 * 1.1) * 0.95);
     this.out.connect(limit).connect(less).connect(round).connect(c.destination);
+    this.end = round;
     this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -106,6 +108,14 @@ export class Sound {
       setTimeout(hoot, 35000 + Math.random() * 60000);
     };
     setTimeout(hoot, 14000);
+  }
+  /** Everything you hear, for a video. Call `stop` when it is done. */
+  record(): { stream: MediaStream; stop: () => void } | null {
+    if (!this.ctx || !this.end) return null;
+    const { end } = this;
+    const to = this.ctx.createMediaStreamDestination();
+    end.connect(to);
+    return { stream: to.stream, stop: () => end.disconnect(to) };
   }
   pause(on: boolean): void {
     if (on) void this.ctx?.suspend();
