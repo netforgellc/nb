@@ -98,6 +98,7 @@ export class BoardView {
       const p = new THREE.Mesh(pin, new THREE.MeshLambertMaterial({ color: [0xd8443a, 0x3a78d0, 0xe0ad3c, 0x3a9a5a][i], emissive: 0x201008 }));
       p.position.set(0, H * 0.46, 0.012);
       s.add(new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshLambertMaterial({ map: picture(c) })), p);
+      s.userData.at = i;
       this.group.add(s);
       this.sheets.push(s);
     });
@@ -202,6 +203,7 @@ export class BooksView {
       g.add(book, back, lip);
       g.position.set(b.x, SHED.floor + 0.92, b.z);
       g.rotation.y = Math.PI + b.turn; // the titles face whoever stands at the bench
+      g.userData.at = this.rims.length;
       this.group.add(g);
       this.rims.push(rim);
       this.mid.push(new THREE.Vector3(b.x, SHED.floor + 1.0, b.z));

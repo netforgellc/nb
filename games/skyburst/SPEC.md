@@ -259,7 +259,7 @@ The game always fills the window (section 12), so the console's own on-screen bu
 |---|---|---|---|
 | Walk | WASD, Shift to run | Left thumb | D-pad or stick, up and down |
 | Look | Mouse, or drag | Right thumb | Left and right to turn; L and R to look down and up |
-| Main action (take, load, set down, light, build) | E | Big button | A |
+| Main action (take, load, set down, light, build) | Click, or E | Tap the thing itself, or the big button | A |
 | Second action (push, lean, move, remote) | Q | Smaller button | B |
 | Remote buttons | Click, or 1 to 9 and 0 | Tap | L and R choose, A presses, B puts it away |
 | Slow motion | T | Button | |

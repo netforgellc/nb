@@ -11,6 +11,25 @@
 //   fill            takes over the whole window; the game sends the message 'nb:exit' to leave
 export const GAMES = [
   {
+    slug: 'skyburst',
+    no: 'NB-006',
+    name: ['Sky', 'burst'],
+    tag: 'Build it, light it, and run!',
+    bg: '#7d1712',
+    glow: '#ffc64a',
+    shell: '#b3261e',
+    desk: '#e8b04a',
+    handheld: '#8f1f1a',
+    fill: true,
+    keys: { a: 'KeyE', b: 'KeyQ', l: 'KeyF', r: 'KeyR' },
+    pause: 'Escape',
+    help: [
+      ['Walk', 'D-pad'],
+      ['Use', 'A'],
+      ['Other', 'B'],
+    ],
+  },
+  {
     slug: 'scorched-earth',
     no: 'NB-001',
     name: ['Scorched', 'Earth'],
@@ -102,25 +121,6 @@ export const GAMES = [
       ['Steer', 'D-pad'],
       ['Boost', 'A'],
       ['Pause', 'B'],
-    ],
-  },
-  {
-    slug: 'skyburst',
-    no: 'NB-006',
-    name: ['Sky', 'burst'],
-    tag: 'Build it, light it, and run!',
-    bg: '#7d1712',
-    glow: '#ffc64a',
-    shell: '#b3261e',
-    desk: '#e8b04a',
-    handheld: '#8f1f1a',
-    fill: true,
-    keys: { a: 'KeyE', b: 'KeyQ', l: 'KeyF', r: 'KeyR' },
-    pause: 'Escape',
-    help: [
-      ['Walk', 'D-pad'],
-      ['Use', 'A'],
-      ['Other', 'B'],
     ],
   },
 ];

@@ -67,8 +67,8 @@ function leave(): void {
 }
 $('#exit').onclick = leave;
 $('#how').textContent = touch
-  ? 'Left thumb walks, right thumb looks.\nLight the red tube, set up more from the wheelbarrow, or build your own in the shed.'
-  : 'WASD to walk, mouse to look, Shift to run, E and Q to use things.\nLight the red tube, set up more from the wheelbarrow, or build your own in the shed.';
+  ? 'Left thumb walks, right thumb looks. Tap things to use them.\nLight the red tube, set up more from the wheelbarrow, or build your own in the shed.'
+  : 'WASD to walk, Shift to run, mouse to look. Click or press E to use things, Q for the remote.\nLight the red tube, set up more from the wheelbarrow, or build your own in the shed.';
 
 function boot(): void {
   const view = $('#view');
@@ -322,12 +322,24 @@ function boot(): void {
   const holding = <K extends 'shell' | 'tube'>(kind: K) =>
     (typeof hands === 'object' && hands.kind === kind ? hands : null) as (K extends 'shell' ? HeldShell : HeldTube) | null;
   const ahead = (d: number): [number, number] => [feet.x - Math.sin(controls.yaw) * d, feet.z - Math.cos(controls.yaw) * d];
+  /** What you tapped. While it is set, deeds() goes by this and not by what is in the middle of the view. */
+  interface Target {
+    kind: 'note' | 'book' | 'wall' | 'lever' | 'bench' | 'load' | 'tube' | 'stack';
+    /** Which one. -1 is the wheelbarrow itself. */
+    at: number;
+    yaw: number;
+  }
+  let aimed: Target | null = null;
+  const on = (k: Target['kind']) => !aimed || aimed.kind === k;
+  /** Which one you tapped or, without a tap, which one you look at. */
+  const chosen = (k: Target['kind'], look: () => number) => (!aimed ? look() : aimed.kind === k ? aimed.at : -1);
   /** How well something at x, z is lined up with where you face. Lower is better, Infinity is out of reach. */
   function facing(x: number, z: number, reach: number): number {
     const d = Math.hypot(x - feet.x, z - feet.z);
     if (d > reach) return Infinity;
     const want = Math.atan2(feet.x - x, feet.z - z);
-    const off = Math.abs(Math.atan2(Math.sin(want - controls.yaw), Math.cos(want - controls.yaw)));
+    const yaw = aimed?.yaw ?? controls.yaw;
+    const off = Math.abs(Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw)));
     return off > 0.9 && d > 0.9 ? Infinity : off + d * 0.15;
   }
   /** Where the tube in your hands would stand, the tube you face, and the shell you look at in the wheelbarrow. */
@@ -386,28 +398,29 @@ function boot(): void {
     }
     const piece = holding('shell');
     if ((hands === 'free' || hands === 'barrow') && Math.abs(feet.x - SHED.x) < 3 && Math.abs(feet.z - SHED.z) < 3) {
-      const i = board.aimedAt(cam);
+      const i = !on('note') ? null : (aimed?.at ?? board.aimedAt(cam));
       const n = i === null ? undefined : orders.at(i);
       pinned = i ?? -1;
       if (n) return { act: { label: orders.done.has(n.id) ? 'Read the thank-you' : 'Read the note', go: () => pickNote(i!) }, alt: wire };
       if (i !== null) return { act: { label: 'No more notes. You did them all!' }, alt: wire };
       const look = cam.getWorldDirection(new THREE.Vector3());
       const to = LEVER.clone().sub(cam.position);
-      if (to.length() < 2.8 && to.angleTo(look) < 0.3) {
+      if (aimed ? on('lever') : to.length() < 2.8 && to.angleTo(look) < 0.3) {
         levered = true;
         return { act: leverDeed(), alt: wire };
       }
-      booked = books.aimedAt(cam);
+      booked = chosen('book', () => books.aimedAt(cam));
       if (booked === CATALOG) return { act: { label: 'Open the catalog', go: () => readUp({ kind: 'catalog' }) }, alt: wire };
       if (booked >= 0) return { act: { label: 'Open the Big Book of Booms', go: () => readUp({ kind: 'book' }) }, alt: wire };
-      liked = wall.aimedAt(cam, 0.24);
+      liked = chosen('wall', () => wall.aimedAt(cam, 0.24));
       const p = shelf.get(shelf.wall[liked] ?? '');
       if (p) return { act: b.load.length < LOAD ? { label: `Load ${p.name}`, go: () => void fromWall(p) } : { label: 'The wheelbarrow is full' }, alt: wire };
     }
-    if (atBench()) return { act: { label: 'Build at the bench', go: () => openBench() }, alt: wire };
-    if (hands === 'barrow') return { act: { label: 'Let go', go: letGo }, alt: wire };
-    let best = Math.min(facing(b.x, b.z, 3), piece ? Infinity : toStack);
-    for (const t of tubes) {
+    if (atBench() && on('bench')) return { act: { label: 'Build at the bench', go: () => openBench() }, alt: wire };
+    if (hands === 'barrow') return on('load') ? { act: { label: 'Let go', go: letGo }, alt: wire } : {};
+    let best = Math.min(on('load') ? facing(b.x, b.z, 3) : Infinity, piece || !on('stack') ? Infinity : toStack);
+    for (const [i, t] of tubes.entries()) {
+      if (aimed && !(on('tube') && aimed.at === i)) continue;
       const f = facing(t.tube.x, t.tube.z, 2.8);
       if (f < best) [best, faced] = [f, t];
     }
@@ -428,7 +441,7 @@ function boot(): void {
     }
     if (piece) return { act: { label: 'Put it back', go: putBack }, alt: wire };
     const push: Deed | undefined = Math.hypot(b.x - feet.x, b.z - feet.z) < 2.4 ? { label: 'Push the wheelbarrow', go: grab } : undefined;
-    eyed = barrow.aimedAt(cam);
+    eyed = chosen('load', () => barrow.aimedAt(cam));
     if (!b.load[eyed]) return { act: push, alt: wire };
     const i = eyed;
     if (isStand(b.load[i]) && !roomNow(false) && !tubes.some((t) => t.state === 'empty')) return { act: full(), alt: push ?? wire };
@@ -440,6 +453,59 @@ function boot(): void {
     deeds()[which]?.go?.();
     now = deeds();
   };
+
+  // ---------- using things by touching them ----------
+  const finger = new THREE.Raycaster();
+  finger.layers.enableAll();
+  finger.params.Points.threshold = 0;
+  const BENCH = new THREE.Box3(new THREE.Vector3(SHED.x - 2.5, SHED.floor, SHED.z + 1.75), new THREE.Vector3(SHED.x + 2.5, SHED.floor + 1.75, SHED.z + 2.95));
+  /** What is at this point of the window, if it is something you can use. */
+  function touched(x: number, y: number): Target | null {
+    finger.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), cam);
+    const indoors = inShed(feet.x, feet.z);
+    finger.far = indoors ? 4 : 5;
+    const roots: [THREE.Object3D, Target['kind'], number][] = [[barrow.group, 'load', -1], [stack.group, 'stack', 0], ...tubes.map((t, i): [THREE.Object3D, Target['kind'], number] => [t.group, 'tube', i])];
+    if (indoors) roots.push([board.group, 'note', -1], [books.group, 'book', -1], [wall.group, 'wall', -1], [lever, 'lever', 0], [leverArm, 'lever', 0]);
+    const yawTo = (p: THREE.Vector3) => Math.atan2(feet.x - p.x, feet.z - p.z);
+    for (const hit of finger.intersectObjects(roots.map(([o]) => o), true)) {
+      let at: number | undefined;
+      let hidden = ((hit.object as THREE.Mesh).material as THREE.Material).side === THREE.BackSide; // an outline
+      let root: (typeof roots)[number] | undefined;
+      for (let o: THREE.Object3D | null = hit.object; o && !root; o = o.parent) {
+        hidden ||= !o.visible;
+        at ??= o.userData.at as number | undefined;
+        root = roots.find(([r]) => r === o);
+      }
+      if (!root || hidden) continue;
+      const [group, kind, usual] = root;
+      at ??= usual;
+      if (at < 0 && kind !== 'load') continue;
+      // Tubes and the wheelbarrow are reached by where they stand, not by the part you touched
+      return { kind, at, yaw: yawTo(kind === 'tube' || kind === 'load' || kind === 'stack' ? group.position : hit.point) };
+    }
+    const p = indoors && finger.ray.intersectBox(BENCH, new THREE.Vector3());
+    return p ? { kind: 'bench', at: 0, yaw: yawTo(p) } : null;
+  }
+  /** Use what was tapped. */
+  function tap(x: number, y: number): void {
+    if (!playing || bench.active || remoteOpen || bookOf(reading)) return;
+    if (reading) return does('act');
+    cam.updateMatrixWorld();
+    // Fingers are wide, so look around the spot too
+    for (const [dx, dy] of [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]]) {
+      const t = touched(x + dx, y + dy);
+      if (t && (!aimed || aimed.kind === 'bench')) aimed = t;
+      if (aimed && aimed.kind !== 'bench') break;
+    }
+    // With something to set down in your hands, a tap anywhere puts it where the outline is
+    if (aimed || holding('tube')) {
+      const deed = deeds().act;
+      aimed = null;
+      if (deed?.go) deed.go();
+      else if (deed) tell(deed.label, 2);
+    }
+    now = deeds();
+  }
 
   // ---------- notes and the discovery book ----------
   function readUp(r: Reading | null, relock = true): void {
@@ -868,6 +934,27 @@ function boot(): void {
     gl.domElement.style.cursor = i === null ? 'grab' : i >= 0 && (i === OFF || !keys()[i].off) ? 'pointer' : 'default';
     if (i !== null && i >= 0 && i !== OFF) pick = i;
   });
+  // Everything else you can click or tap. With the mouse caught, a click does the same as E.
+  const pressed = new Map<number, { x: number; y: number; at: number }>();
+  gl.domElement.addEventListener('pointerdown', (e) => {
+    if (!playing || bench.active || e.button) return;
+    if (e.pointerType === 'mouse' && controls.locked) {
+      e.stopImmediatePropagation(); // or the bench it opens would take the same click
+      return does('act');
+    }
+    pressed.set(e.pointerId, { x: e.clientX, y: e.clientY, at: e.timeStamp });
+  });
+  gl.domElement.addEventListener('pointermove', (e) => {
+    const p = pressed.get(e.pointerId);
+    // That is a look around or a walk, not a tap
+    if (p && !controls.locked && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) pressed.delete(e.pointerId);
+  });
+  gl.domElement.addEventListener('pointerup', (e) => {
+    const p = pressed.get(e.pointerId);
+    pressed.delete(e.pointerId);
+    if (p && e.timeStamp - p.at < 350) tap(p.x, p.y);
+  });
+  gl.domElement.addEventListener('pointercancel', (e) => pressed.delete(e.pointerId));
   const controls = new Controls(gl.domElement, touch);
   controls.pitch = 0.06;
   const bench = new Bench(world.inner, world.bench, gl.domElement, shelf, {
@@ -1308,6 +1395,12 @@ function boot(): void {
       yard,
       deeds,
       tubes: () => tubes,
+      touched,
+      cam,
+      barrow,
+      board,
+      books,
+      lever,
       knock,
       setHands: (h: typeof hands) => (hands = h),
       slowMotion,
