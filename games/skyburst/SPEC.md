@@ -93,7 +93,7 @@ The first version was hard to read, so these rules came out of the maintainer's 
 ### Fountains and Roman candles
 
 - **They need no tube.** They are taken from the wheelbarrow, set straight on the ground, and get the next
-  number on the remote. Burnt-out cases can be reloaded, moved, or thrown away at the wheelbarrow or stack.
+  number on the remote. Burnt-out cases can be reloaded, moved, swapped, or thrown away at the wheelbarrow or stack.
 - **The bench has a tab for each type,** and each type keeps its own unfinished piece. Undo works across tabs.
 - **Fountain:** three layers, burning from the top down. Each has a color, plain, glitter or crackle sparks,
   power, burn time, a second color, and stars it can throw. The nozzle trades height for width.
@@ -162,20 +162,27 @@ It shows what you have found and how many remain, but does not list goals.
 
 ## 6. Outside
 
-- **Wheelbarrow:** carries about 10 pieces, and about 10 can be set up at once. A cake counts as one.
-- **Tubes and shells are separate**, as with real ones. Ten empty tubes are stacked by the shore. Take one,
+- **Wheelbarrow:** carries 10 pieces. A cake counts as one. A big show takes several trips.
+- **Thirty can be set up at once**, in three sets of ten: A, B and C. New things join the set the remote is
+  showing, take its first free number, and keep it (A1 to C10) for as long as they stand. The number is on a tag
+  in the set's color.
+- **Empties never block you.** They stay so that Reload all works, but when a set is full, a new thing replaces
+  the one that has been empty longest. Something still waiting to be fired is never replaced.
+- **Swapping:** holding a cake, fountain, candle or rocket in front of an empty puts it in exactly that place,
+  with the same direction and number. A shell in front of a burnt-out case gets a tube there, already loaded.
+- **Tubes and shells are separate**, as with real ones. Empty tubes are stacked by the shore, and the stack never runs out. Take one,
   set it down where the outline shows, and choose its lean. Then bring it a shell. A tube can be moved, aimed
   again, given a different shell, or put back on the stack at any time, and it keeps its number.
 - **Choosing a shell:** the one you look at in the wheelbarrow is outlined and named, and that is the one you
   take. Taking it uses it up. More come from the bench.
 - **Lighting by hand:** walk up, light the fuse, retreat while it burns.
-- **The remote:** you hold it up in one hand and press its real buttons. Numbers 1 to 10, All at once, One by
-  one, and Reload all, always in the same places. On a computer the mouse is freed to press them, dragging
+- **The remote:** you hold it up in one hand and press its real buttons. A switch for sets A, B and C, then numbers
+  1 to 10, All at once, One by one, and Reload all for the set showing. On a computer, C also changes set. On a computer the mouse is freed to press them, dragging
   looks around, and walking still works.
 - **Watching:** after lighting, the view tilts up gently if you are not steering **[assumed]**. Slow motion
   is one button.
 - **Drone view:** optional. Fly around the burst, then drop back to where you were standing.
-- **Launch again:** "Reload all" puts the same shell back in every fired tube, without using up the wheelbarrow.
+- **Launch again:** "Reload all" puts the same thing back in every empty of the set showing, without using up the wheelbarrow.
 - **Two buttons do everything:** what they do depends on what you face and what you hold, and they say so.
 - **Leaving the bench** after loading puts the wheelbarrow in your hands, facing the door.
 - The set-up and the wheelbarrow are saved on the device.

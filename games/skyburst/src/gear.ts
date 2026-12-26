@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { floorAt } from './land';
 import { model } from './models';
-import { FALLEN, LEANS, packBarrow, sizeOf, STACK, standing, type Spot, type Tube, type Yard } from './launchpad';
+import { FALLEN, LEANS, packBarrow, setOf, sizeOf, slotName, STACK, standing, type Spot, type Tube, type Yard } from './launchpad';
 import { colorsOf, isStand, type Piece } from './pieces';
 import { COLORS, WRAPS } from './recipe';
 import type { Vec } from './sim';
@@ -99,20 +99,23 @@ export function clearPieces(from: THREE.Object3D): void {
   from.clear();
 }
 
-/** A number on a round tag, always facing you. */
-function tag(n: number): THREE.Sprite {
+/** The color of each set, on its tags and on the remote. */
+export const SET_COLORS = ['#ffe9b8', '#aed8ff', '#bff0a8'];
+/** Its button, on a round tag that always faces you. */
+function tag(slot: number): THREE.Sprite {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#ffe9b8';
+  const name = slotName(slot);
+  g.fillStyle = SET_COLORS[setOf(slot)];
   g.beginPath();
   g.arc(32, 32, 30, 0, 7);
   g.fill();
   g.fillStyle = '#7a120d';
-  g.font = '800 40px Georgia, serif';
+  g.font = `800 ${name.length > 2 ? 26 : 34}px Georgia, serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(String(n), 32, 35);
+  g.fillText(name, 32, 34);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   // Dimmed, so the tags don't glow like lamps at night
@@ -184,9 +187,9 @@ export class TubeView {
     this.group.position.set(x, (floorAt(x, z) ?? 0) + Math.sin(fall) * 0.25, z);
     this.group.rotation.set(-fall, yaw, 0);
   }
-  number(n: number): void {
+  number(): void {
     this.dropLabel();
-    this.label = tag(n);
+    this.label = tag(this.tube.slot);
     this.label.position.set(-0.36, 0.42, 0.4);
     this.group.add(this.label);
   }

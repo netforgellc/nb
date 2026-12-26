@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Cutaway, type Model } from './cutaway';
 import { Preview } from './fx';
-import { MOST_TUBES, outlook, randomPiece } from './launchpad';
+import { LOAD, outlook, randomPiece } from './launchpad';
 import {
   blankPiece,
   cleanPiece,
@@ -363,13 +363,13 @@ export class Bench {
     $('#hint').textContent = text;
   }
   private count(): void {
-    $('#load').textContent = `Load ${this.hooks.carried()}/${MOST_TUBES}`;
+    $('#load').textContent = `Load ${this.hooks.carried()}/${LOAD}`;
   }
   private load(r: Piece): void {
     if (!this.hooks.load(r)) return this.hint('The wheelbarrow is full. Time to go outside!');
     this.count();
     $('#leave').textContent = 'Out →';
-    this.hint(`In the wheelbarrow: ${this.hooks.carried()} of ${MOST_TUBES}. Load more, or head out.`);
+    this.hint(`In the wheelbarrow: ${this.hooks.carried()} of ${LOAD}. Load more, or head out.`);
   }
   private save(): boolean {
     const ok = this.shelf.save(this.r);

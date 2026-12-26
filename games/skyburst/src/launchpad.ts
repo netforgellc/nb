@@ -5,8 +5,15 @@ import { cleanPiece, isStand, jetHeight, lasts, randomStand, rocketTop, SPARK_DR
 import { blank, clean, CLASSICS, COLORS, EFFECTS, LAYOUTS, mostShells, sillyName, SLOTS, stars, TAILS, toShell, weigh, WRAPS, type Filling, type Recipe, type Slot } from './recipe';
 import { flightAt, fly, GRAVITY, landing, pathAt, SHELL_DRAG, type ShellDesign, type Vec } from './sim';
 
-/** The most shells the wheelbarrow holds, and how many tubes there are. */
-export const MOST_TUBES = 10;
+/** The most pieces the wheelbarrow holds. */
+export const LOAD = 10;
+/** The remote has ten numbers, and a switch between three sets of them. */
+export const PER_SET = 10;
+export const SETS = ['A', 'B', 'C'];
+export const PLACES = PER_SET * SETS.length;
+export const setOf = (slot: number) => Math.floor(slot / PER_SET);
+/** What it says on the tag: A1 to C10. */
+export const slotName = (slot: number) => SETS[setOf(slot)] + ((slot % PER_SET) + 1);
 export const LEANS = [
   { name: 'none', angle: 0 },
   { name: 'slight', angle: 0.25 },
@@ -30,14 +37,35 @@ export interface Tube extends Spot {
   shell: Piece | null;
   /** Already fired. "Reload" puts the same shell back. */
   spent: boolean;
+  /** Which button fires it: 0 is A1, 29 is C10. It keeps this for as long as it stands. */
+  slot: number;
+  /** Counts up with every launch, so the lowest is the one that has been empty longest. */
+  fired: number;
 }
-/** A fountain or candle needs no tube: it stands on its own, and takes one of the ten places. */
+/** A fountain or candle needs no tube: it stands on its own, and takes a number like a tube does. */
 export const standing = (t: Pick<Tube, 'shell'>) => isStand(t.shell);
 /** Where the spare tubes are stacked. */
 export const STACK = { x: 2.7, z: 13 };
 export interface Yard {
   barrow: { x: number; z: number; yaw: number; load: Piece[] };
   tubes: Tube[];
+  /** The set the remote is showing. New things join it. */
+  set: number;
+}
+/**
+ * The number a new thing gets in the set showing. When all ten are taken, the one that has been empty longest
+ * makes way (`gone`). A tube nobody has loaded yet only makes way for something that needs no tube.
+ * null = ten things are still waiting to be fired. `busy` ones are still spraying or shooting.
+ */
+export function roomFor(yard: Yard, needsTube: boolean, busy: Tube[] = []): { slot: number; gone?: Tube } | null {
+  const here = yard.tubes.filter((t) => setOf(t.slot) === yard.set);
+  for (let i = 0; i < PER_SET; i++) {
+    const slot = yard.set * PER_SET + i;
+    if (!here.some((t) => t.slot === slot)) return { slot };
+  }
+  const oldest = (list: Tube[]) => list.reduce<Tube | undefined>((a, b) => (a && a.fired <= b.fired ? a : b), undefined);
+  const gone = oldest(here.filter((t) => t.spent && !busy.includes(t))) ?? (needsTube ? undefined : here.find((t) => !t.shell));
+  return gone ? { slot: gone.slot, gone } : null;
 }
 
 export const aimOf = (yaw: number, angle: number): Vec => [
@@ -197,29 +225,35 @@ export function outlook(p: Piece, mouth: Vec = MOUTH, aim: Vec = AIM): { text: s
 /** What waits for a first-time visitor: one tube ready to light, and the other classics in the wheelbarrow. */
 export const freshYard = (): Yard => ({
   barrow: { x: -0.1, z: 13.7, yaw: -0.5, load: structuredClone([...CLASSICS.slice(1, 4), STANDS[0], STANDS[2], STANDS[4], STANDS[6]]) },
-  tubes: [{ ...FIRST, shell: structuredClone(CLASSICS[0]), spent: false }],
+  tubes: [{ ...FIRST, shell: structuredClone(CLASSICS[0]), spent: false, slot: 0, fired: 0 }],
+  set: 0,
 });
 
 /** Rebuild a saved yard from data we don't trust. Anything odd is dropped. */
 export function cleanYard(raw: unknown): Yard {
   const yard = freshYard();
   if (!raw || typeof raw !== 'object') return yard;
-  const { barrow, tubes } = raw as { barrow?: Record<string, unknown>; tubes?: unknown };
+  const { barrow, tubes, set } = raw as { barrow?: Record<string, unknown>; tubes?: unknown; set?: unknown };
+  if (typeof set === 'number' && SETS[set]) yard.set = set;
   const real = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
   if (barrow && typeof barrow === 'object') {
     const { x, z, yaw, load } = barrow;
     if (real(x) && real(z) && real(yaw) && floorAt(x, z) !== null) Object.assign(yard.barrow, { x, z, yaw });
-    if (Array.isArray(load)) yard.barrow.load = load.slice(0, MOST_TUBES).flatMap((r) => cleanPiece(r) ?? []);
+    if (Array.isArray(load)) yard.barrow.load = load.slice(0, LOAD).flatMap((r) => cleanPiece(r) ?? []);
   }
   if (Array.isArray(tubes)) {
     yard.tubes = [];
-    for (const t of tubes.slice(0, MOST_TUBES) as (Record<string, unknown> | null)[]) {
+    for (const t of tubes.slice(0, PLACES) as (Record<string, unknown> | null)[]) {
       if (!t || typeof t !== 'object') continue;
       const shell = cleanPiece(t.shell);
       if (!real(t.x) || !real(t.z) || !real(t.yaw)) continue;
       if (inShed(t.x, t.z, 0.8) || floorAt(t.x, t.z) === null) continue;
       const lean = real(t.lean) && LEANS[t.lean] ? t.lean : 2;
-      yard.tubes.push({ x: t.x, z: t.z, yaw: t.yaw, lean, shell, spent: !!shell && t.spent === true });
+      // Older saves have no numbers, so those get the first free one
+      const free = (n: number) => !yard.tubes.some((o) => o.slot === n);
+      let slot = Number.isInteger(t.slot) ? (t.slot as number) : -1;
+      if (slot < 0 || slot >= PLACES || !free(slot)) for (slot = 0; !free(slot); slot++);
+      yard.tubes.push({ x: t.x, z: t.z, yaw: t.yaw, lean, shell, spent: !!shell && t.spent === true, slot, fired: real(t.fired) ? t.fired : 0 });
     }
   }
   return yard;

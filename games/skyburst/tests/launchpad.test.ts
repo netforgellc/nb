@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { floorAt, SHED } from '../src/land';
-import { AIM, aimOf, barrowReach, blocked, cleanYard, FALLEN, forecast, freshYard, LEANS, MOST_TUBES, MOUTH, mouthOf, randomShell, STACK, tips } from '../src/launchpad';
+import { AIM, aimOf, barrowReach, blocked, cleanYard, FALLEN, forecast, freshYard, LEANS, LOAD, MOUTH, mouthOf, PLACES, randomShell, roomFor, slotName, STACK, tips, type Tube, type Yard } from '../src/launchpad';
 import { blank, CLASSICS, clean, describe as nameOf, recognise, stars, toShell } from '../src/recipe';
 import { fly, random } from '../src/sim';
 
@@ -93,11 +93,11 @@ describe('a saved yard', () => {
 describe('empty tubes', () => {
   it('never number more than ten', () => {
     const tube = { x: 6, z: 10, yaw: 1, lean: 1, shell: null, spent: false };
-    expect(cleanYard({ tubes: Array(30).fill(tube) }).tubes).toHaveLength(MOST_TUBES);
+    expect(cleanYard({ tubes: Array(50).fill(tube) }).tubes).toHaveLength(PLACES);
   });
   it('are saved, and are never marked as fired', () => {
     const tube = { x: 6, z: 10, yaw: 1, lean: 1, shell: null, spent: true };
-    expect(cleanYard({ tubes: [tube] }).tubes).toEqual([{ ...tube, spent: false }]);
+    expect(cleanYard({ tubes: [tube] }).tubes).toEqual([{ ...tube, spent: false, slot: 0, fired: 0 }]);
   });
 });
 
@@ -117,4 +117,38 @@ describe('random shells', () => {
     const seen = new Set(Array.from({ length: 400 }, () => forecast(toShell(randomShell('r', true, rnd))).when));
     for (const w of ['rising', 'top', 'falling', 'lake', 'dud']) expect(seen).toContain(w);
   });
+});
+
+describe('sets of ten', () => {
+  const shell = CLASSICS[0];
+  const tube = (slot: number, more: Partial<Tube> = {}): Tube => ({ x: slot, z: 10, yaw: 0, lean: 2, shell, spent: false, slot, fired: 0, ...more });
+  const yard = (tubes: Tube[], set = 0): Yard => ({ ...freshYard(), tubes, set });
+  const ten = (more: (i: number) => Partial<Tube> = () => ({})) => Array.from({ length: 10 }, (_, i) => tube(i, more(i)));
+
+  it('names them A1 to C10', () => expect([0, 9, 10, 29].map(slotName)).toEqual(['A1', 'A10', 'B1', 'C10']));
+  it('fills the first gap in the set showing', () => {
+    expect(roomFor(yard([tube(0), tube(2)]), true)).toEqual({ slot: 1 });
+    expect(roomFor(yard(ten(), 1), true)).toEqual({ slot: 10 });
+  });
+  it('never throws away something still waiting to be fired', () => {
+    expect(roomFor(yard(ten()), true)).toBeNull();
+    expect(roomFor(yard(ten()), false)).toBeNull();
+  });
+  it('replaces the one that has been empty longest', () => {
+    const full = ten((i) => ({ spent: i > 3, fired: i === 6 ? 1 : 20 - i }));
+    expect(roomFor(yard(full), true)).toEqual({ slot: 6, gone: full[6] });
+    expect(roomFor(yard(full), true, [full[6]])?.slot).toBe(9); // number 7 is still spraying
+  });
+  it('only gives up an unused tube for something that needs none', () => {
+    const full = ten((i) => ({ shell: i === 4 ? null : shell }));
+    expect(roomFor(yard(full), true)).toBeNull();
+    expect(roomFor(yard(full), false)?.slot).toBe(4);
+  });
+  it('gives older saves, and clashing ones, a number each', () => {
+    const { slot: _a, fired: _b, ...old } = tube(0);
+    expect(cleanYard({ tubes: [old, old, { ...old, slot: 12 }, { ...old, slot: 12 }, { ...old, slot: 99 }] }).tubes.map((t) => t.slot)).toEqual([0, 1, 12, 2, 3]);
+    expect(cleanYard({ set: 2 }).set).toBe(2);
+    expect(cleanYard({ set: 7 }).set).toBe(0);
+  });
+  it('still carries ten in the wheelbarrow', () => expect(cleanYard({ barrow: { load: Array(30).fill(shell) } }).barrow.load).toHaveLength(LOAD));
 });

@@ -9,16 +9,22 @@ export interface RemoteKey {
   color?: string;
   /** Its fuse is burning. */
   hot?: boolean;
+  /** The set showing: lit up in this color. */
+  lit?: string;
 }
 /** Button places on a face 1.1 wide and 1 tall, measured from its middle: x, y, width, height. */
 const PLACES: [number, number, number, number][] = [
-  ...Array.from({ length: 10 }, (_, i) => [(i % 5) * 0.2 - 0.4, i < 5 ? 0.215 : 0.005, 0.18, 0.19] as [number, number, number, number]),
-  [-0.25, -0.2, 0.48, 0.17],
-  [0.25, -0.2, 0.48, 0.17],
-  [0, -0.39, 0.98, 0.17],
-  [0.41, 0.4, 0.16, 0.13],
+  ...Array.from({ length: 10 }, (_, i) => [(i % 5) * 0.2 - 0.4, i < 5 ? 0.115 : -0.06, 0.18, 0.163] as [number, number, number, number]),
+  [-0.25, -0.232, 0.48, 0.155],
+  [0.25, -0.232, 0.48, 0.155],
+  [0, -0.4, 0.98, 0.155],
+  // A, B and C, like tabs above the numbers they change
+  [-0.33, 0.272, 0.32, 0.128],
+  [0, 0.272, 0.32, 0.128],
+  [0.33, 0.272, 0.32, 0.128],
+  [0.41, 0.415, 0.16, 0.13],
 ];
-const SCREEN: [number, number, number, number] = [-0.1, 0.4, 0.78, 0.13];
+const SCREEN: [number, number, number, number] = [-0.1, 0.415, 0.78, 0.13];
 /** The button that puts the remote away. */
 export const OFF = PLACES.length - 1;
 const PX = 900;
@@ -124,7 +130,7 @@ export class RemoteView {
       const [x, y, w, h] = area(at);
       const k = i === OFF ? { text: '✕', off: false } : keys[i];
       const big = i >= 10;
-      g.fillStyle = i === OFF ? '#8c2119' : k.off ? '#26262b' : k.hot ? '#c9651a' : i === 12 ? '#28507a' : big ? '#8c2119' : '#d8c49a';
+      g.fillStyle = i === OFF ? '#8c2119' : k.lit ?? (k.off ? '#26262b' : i > 12 ? '#3a3a44' : k.hot ? '#c9651a' : i === 12 ? '#28507a' : big ? '#8c2119' : '#d8c49a');
       g.fillRect(x, y, w, h);
       if (k.color) {
         g.globalAlpha = k.off ? 0.35 : 1;
@@ -132,7 +138,7 @@ export class RemoteView {
         g.fillRect(x, y + h - 30, w, 30);
         g.globalAlpha = 1;
       }
-      g.fillStyle = k.off ? '#8c8c96' : big ? '#fff0cf' : '#2a1a10';
+      g.fillStyle = k.off ? '#8c8c96' : big && !k.lit ? '#fff0cf' : '#2a1a10';
       fit(k.text, big ? 66 : 92, x + w / 2, y + h / 2 + (k.color ? -10 : 4), w - 24, big ? 'system-ui, sans-serif' : 'Georgia, serif');
       if (i === chosen) {
         g.strokeStyle = '#ffc64a';
