@@ -61,7 +61,8 @@ Always in this order. After zone 4 it loops, harder and at a different time of d
 
 **Speeds [assumed]:** cruise 14 m/s, tuck 20 m/s, after a crash 0.
 
-**Camera:** fixed high diagonal angle, never rotates. The skier sits in the upper part of the picture so
+**Camera:** fixed high angle, only about 5° off the fall line, never rotates. (At 20° "straight on" drifted sideways
+and the maintainer found the keys felt backwards.) The skier sits in the upper part of the picture so
 there is more view downhill. It pulls back slightly with speed, and during a hunt it shifts to keep the
 yeti in view. Portrait phones get a higher, further camera, so both shapes see about the same distance
 ahead. **[assumed]**
@@ -192,14 +193,14 @@ show how close he is.
 
 ## 12. Controls
 
-| Action | Keyboard | Touch | Console |
-|---|---|---|---|
-| Carve / spin | ← → or A D | Hold left or right side | D-pad ← → |
-| Tuck / flip forward | ↓ or S | Swipe down and hold | D-pad ↓ |
-| Brake / flip back | ↑ or W | Swipe up and hold | D-pad ↑ |
-| Jump | Space | Jump button | A |
-| Grab | Shift or E | Grab button | B |
-| Pause | Esc | Pause button | START |
+| Action | Mouse | Keyboard | Touch | Console |
+|---|---|---|---|---|
+| Carve / spin | Ski towards the pointer / hold a button beside the skier | ← → or A D | Hold left or right side | D-pad ← → |
+| Tuck / flip forward | Point far down / hold a button below | ↓ or S | Swipe down and hold | D-pad ↓ |
+| Brake / flip back | Point behind the skier / hold a button above | ↑ or W | Swipe up and hold | D-pad ↑ |
+| Jump | Click | Space | Jump button | A |
+| Grab | Right button **[assumed]** | Shift or E | Grab button | B |
+| Pause | Pause button | Esc | Pause button | START |
 
 The swipe up is **[assumed]**. In the air, holding a side spins. One thumb steers while the other presses
 Jump. There is a Jump button in both bottom corners, so either thumb can steer; they never count as steering.

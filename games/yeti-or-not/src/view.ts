@@ -97,9 +97,10 @@ export class View {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
-    // Upright phones look more directly down the hill, so the way ahead stays on the screen.
-    this.angle = THREE.MathUtils.clamp((w / h - 0.45) * 0.34, 0.05, 0.36);
-    this.tall = THREE.MathUtils.clamp(17 / (w / h), h < 480 ? 21 : 25, 33);
+    // Nearly straight down the hill. Turned further, "straight on" drifts sideways and steering feels backwards.
+    this.angle = 0.08;
+    // Metres from top to bottom of the picture. Phones held upright need the most to show enough of both ways.
+    this.tall = THREE.MathUtils.clamp(21 / (w / h), 27, 38);
     this.camera.updateProjectionMatrix();
   }
 
@@ -284,7 +285,7 @@ export class View {
     const tall = this.tall * this.lift;
     const tilt = 0.84;
     // How far down the slope the middle of the picture lies.
-    const lead = (tall / Math.sin(tilt)) * THREE.MathUtils.lerp(0.25, 0.04, this.back);
+    const lead = (tall / Math.sin(tilt)) * THREE.MathUtils.lerp(0.3, 0.06, this.back);
     this.focus.x += (sim.x + Math.sin(sim.going) * 2 - this.focus.x) * ease(dt, 5);
     this.focus.z = sim.y;
     const g = new THREE.Vector3(this.focus.x, sim.z * 0.35, this.focus.z + lead);
@@ -310,6 +311,14 @@ export class View {
     const snap = (v: number) => Math.round(v / 2) * 2;
     this.sun.target.position.set(snap(g.x), 0, snap(g.z));
     this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(-38, 40, -34));
+  }
+
+  /** The point on the slope under a point on the screen. */
+  ground(px: number, py: number): { x: number; y: number } {
+    const v = new THREE.Vector3((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2, 0.5).unproject(this.camera);
+    const d = v.sub(this.camera.position);
+    const k = -this.camera.position.y / d.y;
+    return { x: this.camera.position.x + d.x * k, y: this.camera.position.z + d.z * k };
   }
 
   /** Where a point on the slope lands on the screen, in pixels. */

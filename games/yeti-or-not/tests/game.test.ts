@@ -54,6 +54,14 @@ test('a key held since before take-off does not start a trick', () => {
   expect(sim.flip).toBeGreaterThan(0);
 });
 
+test('mouse steering turns to the direction pointed at and holds it', () => {
+  const sim = new Sim(1);
+  run(sim, 1, { aim: 0.6 });
+  expect(sim.heading).toBeCloseTo(0.6, 1);
+  run(sim, 0.8, { aim: -0.4 });
+  expect(sim.heading).toBeCloseTo(-0.4, 1);
+});
+
 test('pressing quickly gets you up sooner, but never instantly', () => {
   const time = (mash: boolean) => {
     const sim = new Sim(1);

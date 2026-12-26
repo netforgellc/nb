@@ -5,6 +5,9 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; backgrou
 canvas { display: block; }
 #edge { pointer-events: none; opacity: 0; box-shadow: inset 0 0 90px 25px #c81e3c; }
 #hud { pointer-events: none; padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+#aim { position: fixed; left: -13px; top: -13px; width: 26px; height: 26px; border: 3px solid #22263a; border-radius: 50%; pointer-events: none; }
+#aim.fast { background: #ffd23fb0; border-color: #ff4b3e; }
+.mouse #view { cursor: none; }
 #score { font-variant-numeric: tabular-nums; }
 #score b { display: block; font-size: 34px; line-height: 1; }
 #score small { font-size: 15px; opacity: .75; }

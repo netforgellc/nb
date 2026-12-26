@@ -36,6 +36,8 @@ export interface Input {
   tuck: boolean;
   brake: boolean;
   jump: boolean;
+  /** Mouse steering: the direction to ski in (0 is straight downhill), instead of left and right. */
+  aim?: number;
 }
 export const NONE: Input = { left: false, right: false, tuck: false, brake: false, jump: false };
 const KEYS = ['left', 'right', 'tuck', 'brake', 'jump'] as const;
@@ -123,13 +125,17 @@ export class Sim {
   }
 
   private ski(input: Input, dt: number): void {
-    const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    let dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     this.tucked = input.tuck && !input.brake;
     const rate = (this.tucked ? T.turnTuck : T.turn) * (this.wobbling ? 0.5 : 1);
+    if (input.aim !== undefined && !dir) {
+      const off = Math.max(-T.maxHeading, Math.min(T.maxHeading, input.aim)) - this.heading;
+      if (Math.abs(off) > rate * dt) dir = Math.sign(off);
+    }
     if (dir) {
       this.heading = Math.max(-T.maxHeading, Math.min(T.maxHeading, this.heading + dir * rate * dt));
       this.speed -= this.speed * T.scrub * dt * (this.tucked ? 1 : 1.6);
-    } else this.heading = toward(this.heading, 0, 0.5 * dt);
+    } else if (input.aim === undefined) this.heading = toward(this.heading, 0, 0.5 * dt);
     this.going += (this.heading - this.going) * Math.min(1, 8 * dt);
 
     const steep = Math.cos(this.heading) ** 0.7;
