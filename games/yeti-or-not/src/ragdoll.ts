@@ -37,6 +37,13 @@ export interface Ground {
   around(x: number, y: number, reach: number, fn: (o: Obstacle) => void): void;
 }
 
+export interface Home {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+}
+
 const [a, b, c, d] = Array.from({ length: 4 }, () => new THREE.Vector3());
 const q = new THREE.Quaternion();
 const m = new THREE.Matrix4();
@@ -90,20 +97,32 @@ export class Ragdoll {
     return out.addVectors(this.at[0], this.at[1]).multiplyScalar(0.5);
   }
 
-  /** Runs the fall. With `home`, the body is drawn towards that place, where the skier will get up. */
-  step(dt: number, home?: { x: number; y: number }): void {
+  /**
+   * Runs the fall. `home` is where the rules have the skier now, and how fast that place is moving. The body is
+   * steered to arrive there, but only ever by slowing it down or carrying it along, never by dragging it back.
+   */
+  step(dt: number, home?: Home): void {
     this.time += dt;
     this.left = Math.min(this.left + dt, 0.1);
     for (; this.left >= TICK; this.left -= TICK) this.tick(home);
   }
 
-  private tick(home?: { x: number; y: number }): void {
+  private tick(home?: Home): void {
     const mid = this.middle(d);
-    const pull = home ? Math.min(1, Math.max(0, this.time - 0.25) * 1.6) * 26 * TICK * TICK : 0;
-    const [hx, hz] = home ? [(home.x - mid.x) * pull, (home.y - mid.z) * pull] : [0, 0];
+    let [hx, hz] = [0, 0];
+    if (home && this.time > 0.12) {
+      let [vx, vz] = [0, 0];
+      for (let i = 0; i < BODY; i++) {
+        vx += (this.at[i].x - this.was[i].x) / BODY;
+        vz += (this.at[i].z - this.was[i].z) / BODY;
+      }
+      const k = Math.min(1, 7 * TICK);
+      hx = ((home.vx + (home.x - mid.x) * 3) * TICK - vx) * k;
+      hz = (Math.max(0, home.vy + (home.y - mid.z) * 3) * TICK - vz) * k;
+    }
     this.at.forEach((p, i) => {
       const w = this.was[i];
-      a.subVectors(p, w).multiplyScalar(home && i < BODY ? 0.992 : 0.997);
+      a.subVectors(p, w).multiplyScalar(0.997);
       w.copy(p);
       p.add(a);
       p.y -= 15 * TICK * TICK;

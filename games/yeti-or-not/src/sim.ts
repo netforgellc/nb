@@ -36,8 +36,8 @@ export const T = {
   hunt: [530, 30, 760],
   warn: 140,
   /** His speed in the first hunt, and the most he ever reaches. */
-  yeti: 22,
-  yetiMax: 23.4,
+  yeti: 21.5,
+  yetiMax: 22.9,
   huntGap: 24,
   escapeGap: 40,
 };
@@ -281,26 +281,32 @@ export class Sim {
   }
 
   private lie(pressed: boolean, dt: number): void {
-    this.speed = toward(this.speed, 0, 14 * dt);
+    this.speed = toward(this.speed, 0, 8 * dt);
     this.z = Math.max(0, this.z + this.vz * dt);
     this.vz -= T.gravity * dt;
     this.downFor -= dt + (pressed ? T.mash : 0);
     this.downTime += dt;
     if (this.downFor <= 0 && this.downTime >= T.downMin) {
       this.state = 'ski';
-      this.heading = this.going = this.z = this.vz = 0;
+      this.heading = this.going = this.aside * 0.7;
+      this.z = this.vz = 0;
       this.speed = 8;
       this.safe = 0.9;
       this.events.push({ type: 'up' });
     }
   }
   private downTime = 0;
+  /** Which side of the thing you hit you ended up on: -1, 1, or 0 for a fall in the open. */
+  private aside = 0;
 
-  private crash(): void {
+  private crash(into?: Obstacle): void {
     this.state = 'down';
     this.downFor = T.down;
     this.downTime = 0;
-    this.speed *= 0.45;
+    // Out in the open the fall carries on downhill. A tree stops it dead, and you slump off to one side.
+    this.speed *= into ? 0.22 : 0.72;
+    this.aside = into ? Math.sign(this.x - into.x) || 1 : 0;
+    if (into) this.going = this.aside * 1.1;
     this.boost = this.wobbling = 0;
     this.flow *= 0.35;
     this.combo = 1;
@@ -327,7 +333,8 @@ export class Sim {
     const roof = this.mountain.onRamp(this.x, this.y);
     const onto = this.riding;
     this.riding = roof?.ramp.kind === 'roof' && (onto || roof.up < 0.7 || this.z > roof.up * 0.6);
-    if (this.state === 'down' || this.safe) return;
+    if (this.state === 'down') return this.blocked();
+    if (this.safe) return;
     this.brush();
     if (roof?.ramp.kind === 'roof' && !this.riding && this.state === 'ski') return this.crash(); // into its side wall
     let hit: Obstacle | null = null as Obstacle | null;
@@ -335,7 +342,7 @@ export class Sim {
       if (this.z < o.h && apart(o, this.x, this.y) < o.r + 0.3 && !this.clipped.has(o.id)) hit = o;
     });
     if (!hit) return;
-    if (!KINDS[hit.kind].soft) return this.crash();
+    if (!KINDS[hit.kind].soft) return this.crash(hit);
     this.clipped.add(hit.id);
     this.combo = 1;
     this.wobbling = 0.7;
@@ -344,6 +351,19 @@ export class Sim {
   }
   /** Flags and snowmen already knocked over. */
   readonly clipped = new Set<string>();
+
+  /** Lying down, you slide round things and never through them. */
+  private blocked(): void {
+    this.mountain.around(this.x, this.y, 4, (o) => {
+      if (KINDS[o.kind].soft) return;
+      const from = o.x + Math.max(-o.half, Math.min(o.half, this.x - o.x));
+      const [dx, dy] = [this.x - from, this.y - o.y];
+      const [far, need] = [Math.hypot(dx, dy) || 0.01, o.r + 0.45];
+      if (far >= need) return;
+      this.x = from + (dx / far) * need;
+      this.y = o.y + (dy / far) * need;
+    });
+  }
 
   private gate(): void {
     this.level++;
@@ -415,7 +435,7 @@ export class Sim {
     b.stagger = Math.max(0, b.stagger - dt);
     const gap = this.gap;
     // While you are lying in the snow he slows down to enjoy the moment.
-    let want = this.state === 'down' ? 8 : this.yetiSpeed;
+    let want = this.state === 'down' ? 9 : this.yetiSpeed;
     if (gap < 7) want -= 0.5;
     if (b.stagger) want = 6;
     b.speed = toward(b.speed, want, (b.speed > want ? 60 : 14) * dt);

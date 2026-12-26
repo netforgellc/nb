@@ -600,11 +600,11 @@ export class View {
 
     root.visible = sim.state !== 'caught' || this.endFor < 0.5;
     if (down && !this.doll) {
-      const fast = sim.speed / 0.45; // the crash has already taken most of the speed
+      const fast = Math.max(6, sim.speed / 0.72);
       this.doll = new Ragdoll(this.skier, new THREE.Vector3(Math.sin(sim.going) * fast * 0.75, 4.6 + fast * 0.2, Math.cos(sim.going) * fast * 0.75), this.mountain);
     }
     if (this.doll && (down || sim.state === 'caught')) {
-      this.doll.step(dt, sim);
+      this.doll.step(dt, { x: sim.x, y: sim.y, vx: Math.sin(sim.going) * sim.speed, vy: Math.cos(sim.going) * sim.speed });
       this.doll.pose();
       this.dust(this.doll);
       return;
@@ -615,7 +615,9 @@ export class View {
       root.rotation.set(0, sim.heading, 0);
       body.position.y = 0.6;
     }
-    this.slid.multiplyScalar(Math.exp(-dt * 7));
+    // Made up slower than the skier moves off, so that getting up never looks like sliding back.
+    this.slid.y *= Math.exp(-dt * 7);
+    this.slid.setLength(Math.max(0, this.slid.length() - dt * 2.5));
     root.position.set(sim.x, this.h(sim.x, sim.y) + sim.z + this.perch, sim.y).add(this.slid);
     // Skis follow the slope of the snow. In the air they level out.
     const [fx, fy] = [Math.sin(sim.heading), Math.cos(sim.heading)];

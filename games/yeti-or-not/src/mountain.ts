@@ -106,6 +106,14 @@ const FILL: { run: number; half: number; fade: number; full: number; inside: Mix
 ];
 const CAVERN = { run: 0.22, half: 15, fade: 2, full: 0.5, inside: [['column', 0.5], ['block', 0.5]] as Mix, outside: [['wall', 1]] as Mix };
 
+/** Height of the swells, how far out the side of the mountain begins, how steep it is, and how common drops are. */
+const SHAPE = [
+  { roll: 0.75, edge: 23, steep: 0.42, drops: 0.2, fall: [1.1, 0.8] },
+  { roll: 0.55, edge: 27, steep: 0.42, drops: 0.18, fall: [1.1, 0.7] },
+  { roll: 0, edge: 60, steep: 0, drops: 0, fall: [0, 0] },
+  { roll: 0.5, edge: 17, steep: 0.8, drops: 0.6, fall: [2.6, 1.8] },
+];
+
 function choose(from: Mix, k: number): Kind {
   for (const [kind, share] of from) if ((k -= share) < 0) return kind;
   return from[0][0];
@@ -139,17 +147,19 @@ export class Mountain {
    */
   height(x: number, y: number): number {
     const icy = 1 - 0.85 * ice(y);
+    const place = placeAt(y);
+    const into = ((y % ZONE) + ZONE) % ZONE;
+    const inside = ramp01((into - 10) / 60) * ramp01((ZONE - into - 10) / 60); // flat at the gates and the lodge
     let h = icy * (0.45 * Math.sin(x * 0.11 + 1.3) * Math.sin(y * 0.09) + 0.22 * Math.sin(x * 0.23 + y * 0.17));
-    if (placeAt(y) === RIDGE) {
-      const r = this.ramp(Math.floor(y / CELL));
-      if (r?.kind === 'drop' && y <= r.y) {
-        const t = ramp01(1 - (r.y - y) / r.length);
-        h += r.rise * t * t * (3 - 2 * t);
-      }
-      // The mountain falls away on both sides.
-      const edge = ramp01(((y % ZONE) - 10) / 60) * ramp01((ZONE - (y % ZONE) - 10) / 60);
-      h -= edge * Math.max(0, Math.abs(x - this.centre(y)) - 17) * 0.8;
+    // Long swells, like the back of a real hill
+    h += inside * icy * SHAPE[place].roll * (Math.sin(y * 0.052 + x * 0.018 + this.p2) + 0.6 * Math.sin(y * 0.031 - x * 0.03));
+    const r = this.ramp(Math.floor(y / CELL));
+    if (r?.kind === 'drop' && y <= r.y) {
+      const t = ramp01(1 - (r.y - y) / r.length);
+      h += r.rise * t * t * (3 - 2 * t);
     }
+    // The mountain falls away on both sides.
+    h -= inside * Math.max(0, Math.abs(x - this.centre(y)) - SHAPE[place].edge) * SHAPE[place].steep;
     return h;
   }
 
@@ -173,8 +183,9 @@ export class Mountain {
     const y = top + (0.2 + r() * 0.6) * CELL;
     const x = r() < 0.5 ? this.route(y) : this.centre(y) + (r() - 0.5) * (place === RIDGE ? 16 : 26);
     const kind = r();
-    if (place === RIDGE && kind < 0.6) return { kind: 'drop', x: 0, y: top + 30 + 2 * Math.floor(r() * 4), half: 1e9, length: 26, rise: 2.6 + r() * 1.8 };
-    if (place === VILLAGE && kind < 0.5) return { kind: 'roof', x, y: Math.max(y, top + 7.5), half: 2.4, length: 6.4, rise: 2.3 };
+    const { drops, fall } = SHAPE[place];
+    if (kind < drops && (place === RIDGE || into > 200)) return { kind: 'drop', x: 0, y: top + 30 + 2 * Math.floor(r() * 4), half: 1e9, length: 26, rise: fall[0] + r() * fall[1] };
+    if (place === VILLAGE && kind < 0.6) return { kind: 'roof', x, y: Math.max(y, top + 7.5), half: 2.4, length: 6.4, rise: 2.3 };
     return { kind: 'kicker', x, y, half: 1.7, length: 3.4, rise: 1.08 };
   }
 

@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import type { Skier } from '../src/models';
 import { Mountain } from '../src/mountain';
 import { Ragdoll } from '../src/ragdoll';
+import { NONE, Sim } from '../src/sim';
 
 /** A skier made of joints only, with nothing to draw. */
 function bones(x: number, y: number, up: number): Skier {
@@ -43,11 +44,43 @@ test('a falling body stays in one piece, above the snow, and comes to rest', () 
   }
 });
 
-test('the player ends up close to where they get up', () => {
-  const m = new Mountain(2);
-  const [x, y] = [m.route(300), 300];
-  const fall = new Ragdoll(bones(x, y, m.height(x, y)), new THREE.Vector3(2, 8, 13), m);
-  for (let t = 0; t < 2; t += 1 / 60) fall.step(1 / 60, { x, y: y + 3 });
-  const hips = fall.middle(new THREE.Vector3());
-  expect(Math.hypot(hips.x - x, hips.z - y - 3)).toBeLessThan(2.5);
+test('the body arrives where the player gets up, and is never dragged back uphill', () => {
+  for (const speed of [6, 14, 24]) {
+    const m = new Mountain(2);
+    m.around = () => {};
+    const sim = Object.assign(new Sim(2), { y: 300, x: m.route(300), state: 'air', z: 0.001, vz: -1, speed, flip: 3 }) as Sim;
+    sim.mountain.around = () => {};
+    sim.crowd.step = () => {};
+    sim.step(NONE);
+    const fall = new Ragdoll(bones(sim.x, sim.y, m.height(sim.x, sim.y)), new THREE.Vector3(0, 6, Math.max(6, sim.speed / 0.72) * 0.75), m);
+    let back = 0;
+    let furthest = -Infinity;
+    const hips = new THREE.Vector3();
+    while (sim.state === 'down') {
+      for (let k = 0; k < 2; k++) sim.step(NONE);
+      fall.step(1 / 60, { x: sim.x, y: sim.y, vx: Math.sin(sim.going) * sim.speed, vy: Math.cos(sim.going) * sim.speed });
+      fall.middle(hips);
+      furthest = Math.max(furthest, hips.z);
+      back = Math.max(back, furthest - hips.z);
+    }
+    expect(back).toBeLessThan(0.45);
+    expect(Math.hypot(hips.x - sim.x, hips.z - sim.y)).toBeLessThan(1.6);
+  }
+});
+
+test('after hitting a tree you get up beside it, not inside or behind it', () => {
+  const sim = Object.assign(new Sim(1), { y: 300, speed: 20 }) as Sim;
+  const tree = { id: 't', kind: 'tree', x: sim.x + 0.1, y: 304, r: 0.5, half: 0, h: 3.4, size: 1, turn: 0 } as const;
+  sim.mountain.around = (_x, _y, _r, fn) => fn(tree);
+  sim.mountain.ramp = () => null;
+  sim.crowd.step = () => {};
+  let closest = Infinity;
+  while (sim.state !== 'down') sim.step(NONE);
+  sim.step(NONE);
+  while (sim.state === 'down') {
+    sim.step(NONE);
+    closest = Math.min(closest, Math.hypot(sim.x - tree.x, sim.y - tree.y));
+  }
+  expect(closest).toBeGreaterThan(0.8);
+  expect(Math.abs(sim.x - tree.x)).toBeGreaterThan(0.5);
 });

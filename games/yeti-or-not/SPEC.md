@@ -50,7 +50,9 @@ Always in this order. After zone 4 it loops, harder and at a different time of d
 - Each zone is 1,800 m long and ends at a wooden **gate** with bunting. Passing it ends the hunt.
 - **Village:** some houses are drifted over at the back. Ski up the arrows and jump off the roof; their side walls are
   solid. Flags and snowmen only cause a wobble. **Ice:** the first 760 m is the lake, the rest the cave. **Ridge:**
-  drops run right across, marked with red flags.
+  big drops run right across, marked with red flags.
+- **Shape:** the ground rolls in long swells and falls away at both sides of the run, gently in the forest and
+  village and steeply on the ridge. The forest and village have a few small drops too. The lake and cave are flat.
 - **Time of day:** morning, noon, morning and night on the first lap; dusk, night, dusk and dawn on the second; then
   night, dusk, noon and night. The cave has its own light. The camera never sees the sky, so the northern lights
   fall on the snow. At night there are lamps, lit windows and a headlamp.
@@ -70,7 +72,7 @@ Always in this order. After zone 4 it loops, harder and at a different time of d
 
 **Speed builds.** A tuck starts at about 17 m/s and climbs to 22 over 13 seconds. Clean tricks add momentum; hard
 turns, braking, wobbles and crashes spend it. Without tucking you do 13 to 15 m/s. The yeti's first hunt is at
-22 m/s, and he gains 0.2 with each zone up to 23.4. Going faster also shows: the snow has faint marks that rush past, the skis throw plumes, the wind gets louder and higher, and the camera pulls back so there is still time to react. Devices set to
+21.5 m/s, and he gains 0.2 with each zone up to 22.9. Going faster also shows: the snow has faint marks that rush past, the skis throw plumes, the wind gets louder and higher, and the camera pulls back so there is still time to react. Devices set to
 reduce motion get no camera shake. (Lines of wind in the air were tried and
 dropped: they looked bad and seemed to turn with the skier.)
 
