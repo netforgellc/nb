@@ -72,10 +72,19 @@ Undo and redo are always available.
 
 ### How the bench works (built for shells)
 
-- Take stars from a jar, then tap the layer they go in, or drag them there. Three layers: outer, middle
-  and core. Any layer can hold small shells instead.
-- Tapping any part shows its settings. The outlook line says where the shell will burst, but not what it
-  will look like: that is found out by launching it.
+The first version was hard to read, so these rules came out of the maintainer's playtest:
+
+- **Every part has a label with a line to it**, and the label says what is in there now ("Red ball",
+  "Empty", "2.8 s"). Read together, the labels are the whole recipe. Left of the shell is what you will
+  see; right of it is how it flies.
+- **The cut shell is a diagram.** Three rooms with clear walls: outer, middle and core. An empty room looks
+  empty.
+- **Pick a place, then fill it.** Tap a part, then tap a jar. A jar can also be dragged onto a layer. Each
+  setting appears in one place only.
+- **A small preview bursts out of the shell after every change.** Tapping a layer shows only what that
+  layer adds, with the rest as a faint ghost. The full-size burst, its sound and the lake are still saved
+  for outside.
+- **Plain words first:** Timer and Launch on the labels, not time fuse and lift charge.
 - A shell without a name is named after its first launch, from the effects the game recognised.
 - Loading a shell into the tube saves it to the shelf. The classics can be taken apart as a copy.
 

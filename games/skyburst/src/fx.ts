@@ -6,7 +6,7 @@ import { fly, SHELL_DRAG, type Burst, type Flight, type ShellDesign, type StarLa
 const VERT = `
 attribute vec4 aRnd;   // x is shared by a star and all its sparks
 attribute float aEmit; // -1 for the star itself, otherwise when along its life the spark fell off
-uniform float uT, uBurn, uDrag, uTrail, uSize, uPx, uStrobe, uCrackle, uJitter;
+uniform float uT, uBurn, uDrag, uTrail, uSize, uPx, uStrobe, uCrackle, uJitter, uGain, uScale;
 uniform vec3 uOrigin, uA, uB;
 varying vec3 vCol;
 varying float vCore;
@@ -42,11 +42,11 @@ void main() {
   }
   if (p.y < .02) a = 0.; // the lake puts stars out
   vec4 mv = modelViewMatrix * vec4(p, 1.);
-  if (a < .004 || mv.z > -.5) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; return; }
+  if (a < .004 || mv.z > -.5 * uScale) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; return; }
   gl_Position = projectionMatrix * mv;
-  float px = size * 2. * projectionMatrix[1][1] * uPx * .5 / -mv.z;
+  float px = size * uScale * 2. * projectionMatrix[1][1] * uPx * .5 / -mv.z;
   gl_PointSize = clamp(px, 2., 200.);
-  vCol *= a * min(1., px / 2. + .2);
+  vCol *= uGain * a * min(1., px / 2. + .2);
 }`;
 const FRAG = `
 varying vec3 vCol;
@@ -140,6 +140,8 @@ function starPoints(origin: Vec, velocities: Vec[], l: StarLayer, sparks: number
       uStrobe: { value: l.strobe ? 1 : 0 },
       uCrackle: { value: crackle ? 1 : 0 },
       uJitter: { value: jitter },
+      uGain: { value: 1 },
+      uScale: { value: 1 },
       uOrigin: { value: new THREE.Vector3(...origin) },
       uA: { value: new THREE.Color(l.color) },
       uB: { value: new THREE.Color(l.colorTo ?? l.color) },
@@ -148,6 +150,16 @@ function starPoints(origin: Vec, velocities: Vec[], l: StarLayer, sparks: number
   const points = new THREE.Points(g, material);
   trackHeight(points, material);
   return { start: 0, end: l.burn * 1.12 + Math.max(l.trail * 1.5, crackle ? 1.4 : 0), points, material };
+}
+
+/** The stars, streaks and crackle of one layer of a burst. */
+function layerPoints(at: Vec, layer: StarLayer, velocities: Vec[], soft: boolean, detail: number): Part[] {
+  // Even a star with no trail leaves a short streak, the way eyes and cameras see fast lights
+  const shown = { ...layer, strobe: !!layer.strobe && !soft, trail: layer.trail || 0.16 };
+  const sparks = layer.strobe ? 0 : Math.round(Math.min(110, 28 * layer.burn) * detail);
+  const out = [starPoints(at, velocities, shown, sparks, layer.trail ? 0.12 + layer.trail * 0.22 : 0.04)];
+  if (layer.crackle) out.push(starPoints(at, velocities, { ...layer, size: 0.5 }, 0, 0, true));
+  return out;
 }
 
 interface Smoke extends Part {
@@ -281,11 +293,7 @@ export class Fireworks {
     const wanted = b.layers.reduce((n, x) => n + x.velocities.length * Math.min(110, 28 * x.layer.burn), 0);
     const share = Math.min(1, (b.size === 1 ? 17000 : 7000) / Math.max(1, wanted));
     for (const { layer, velocities } of b.layers) {
-      // Even a star with no trail leaves a short streak, the way eyes and cameras see fast lights
-      const shown = { ...layer, strobe: !!layer.strobe && !this.soft, trail: layer.trail || 0.16 };
-      const sparks = layer.strobe ? 0 : Math.round(Math.min(110, 28 * layer.burn) * this.detail * share);
-      this.add(l, starPoints(b.at, velocities, shown, sparks, layer.trail ? 0.12 + layer.trail * 0.22 : 0.04), b.time);
-      if (layer.crackle) this.add(l, starPoints(b.at, velocities, { ...layer, size: 0.5 }, 0, 0, true), b.time);
+      for (const p of layerPoints(b.at, layer, velocities, this.soft, this.detail * share)) this.add(l, p, b.time);
     }
     const main = b.layers[0]?.layer ?? { color: 0xfff0d0, burn: 1 };
     this.puff(l, b.at, b.time, 26, 15 * b.size, 17 * b.size, main.color);
@@ -327,5 +335,88 @@ export class Fireworks {
     p.points.geometry.dispose();
     p.material.dispose();
     return false;
+  }
+}
+
+/** A small copy of the burst, opening out of the shell on the bench. Same rules, same shader. */
+export class Preview {
+  readonly group = new THREE.Group();
+  soft = false;
+  private parts: Part[] = [];
+  private t = 0;
+  private end = 0;
+  private wait = -1;
+  private next: (() => void) | null = null;
+  private dark = new THREE.Mesh(
+    new THREE.PlaneGeometry(12, 12),
+    new THREE.MeshBasicMaterial({ color: 0x04050c, transparent: true, opacity: 0, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  private stars = new THREE.Group();
+
+  constructor() {
+    this.dark.renderOrder = 5;
+    this.group.add(this.dark, this.stars);
+  }
+
+  get showing(): boolean {
+    return this.parts.length > 0;
+  }
+
+  /** `spot` lights up only what came from that layer and leaves the rest as a faint ghost. */
+  play(design: ShellDesign, spot: string | null, delay = 0.12): void {
+    this.wait = delay;
+    this.next = () => {
+      // High above the lake, so nothing is put out by the water
+      const HIGH = 300;
+      const f = fly({ ...design, lift: 0, fuse: 0.01 }, [0, HIGH, 0], [0, 1, 0], 7);
+      const fastest = Math.max(20, ...design.layers.map((l) => l.speed / l.drag), ...design.inserts.map((i) => i.speed + 12));
+      // Bigger bursts look bigger, but always fit the stage
+      const scale = 0.44 / (35 * (fastest / 35) ** 0.75);
+      this.stars.scale.setScalar(scale);
+      this.stars.position.set(0, 0.07 - HIGH * scale, 0);
+      for (const b of f.bursts)
+        for (const { layer, velocities } of b.layers)
+          for (const p of layerPoints(b.at, layer, velocities, this.soft, 0.45)) {
+            p.start = b.time;
+            p.end += b.time;
+            p.material.depthTest = false;
+            p.material.uniforms.uScale.value = scale * 1.5; // chunky, so shapes read at this size
+            p.material.uniforms.uGain.value = spot && layer.from !== spot ? 0.04 : spot ? 1 : 0.6;
+            p.points.renderOrder = 6;
+            this.stars.add(p.points);
+            this.parts.push(p);
+            this.end = Math.max(this.end, p.end);
+          }
+    };
+  }
+
+  stop(): void {
+    for (const p of this.parts) {
+      this.stars.remove(p.points);
+      p.points.geometry.dispose();
+      p.material.dispose();
+    }
+    this.parts = [];
+    this.t = this.end = 0;
+    this.wait = -1;
+    this.next = null;
+  }
+
+  update(dt: number): void {
+    if (this.next && (this.wait -= dt) <= 0) {
+      const go = this.next;
+      this.stop();
+      go();
+    }
+    this.t += dt * 1.5;
+    if (this.parts.length && this.t > this.end) this.stop();
+    for (const p of this.parts) {
+      p.material.uniforms.uT.value = this.t - p.start;
+      p.points.visible = this.t >= p.start && this.t <= p.end;
+    }
+    const m = this.dark.material;
+    const goal = this.parts.length && this.t < this.end - 0.5 ? 0.985 : 0;
+    m.opacity += (goal - m.opacity) * (1 - Math.exp(-dt * 11));
+    this.dark.visible = m.opacity > 0.01;
   }
 }

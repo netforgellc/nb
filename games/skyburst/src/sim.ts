@@ -24,6 +24,8 @@ export interface StarLayer {
   crackle?: boolean;
   /** Star size in metres. */
   size: number;
+  /** Which layer of the shell these came from, for the bench's preview. */
+  from?: string;
 }
 export interface ShellDesign {
   name: string;

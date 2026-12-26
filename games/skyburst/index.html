@@ -22,7 +22,11 @@
       <div id="stick" hidden><i></i></div>
     </div>
     <section id="bench" aria-label="Workbench" hidden>
-      <p id="hint" aria-live="polite"></p>
+      <svg id="lines" aria-hidden="true"></svg>
+      <nav id="parts" aria-label="Parts of the shell">
+        <div class="left"></div>
+        <div class="right"></div>
+      </nav>
       <div class="sheet">
         <header>
           <input id="name" maxlength="32" aria-label="Shell name" autocomplete="off" spellcheck="false" />
@@ -31,9 +35,8 @@
           <button id="redo" aria-label="Redo" title="Redo">↷</button>
           <button id="leave" aria-label="Leave the bench" title="Leave the bench">✕</button>
         </header>
-        <nav id="parts" aria-label="Parts"></nav>
+        <p id="hint" aria-live="polite"></p>
         <div id="tune"></div>
-        <div id="tray" role="group" aria-label="Jars"></div>
         <div class="flight">
           <svg viewBox="0 0 120 72" aria-hidden="true">
             <path d="M0 66H120" stroke="#2a5ba8" stroke-width="3" />
@@ -45,7 +48,8 @@
         <footer>
           <button data-part="shelf" id="shelf">Shelf</button>
           <button id="fresh">New</button>
-          <button id="load">Load in the tube</button>
+          <button id="watch">Preview</button>
+          <button id="load">Load it</button>
         </footer>
       </div>
     </section>

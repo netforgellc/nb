@@ -134,8 +134,9 @@ export function weigh(r: Recipe): number {
   return CASE[r.size].weight * (r.shape === 'can' ? 1.1 : 1) * (0.7 + 0.3 * load);
 }
 
-function layer(f: Filling, count: number, speed: number, size: number): StarLayer {
+function layer(from: Slot, f: Filling, count: number, speed: number, size: number): StarLayer {
   return {
+    from,
     count: Math.max(5, Math.round(count * LAYOUT_COUNT[f.layout] * [1.35, 1, 0.35][f.size] * (f.effect === 'strobe' ? 1.25 : 1))),
     layout: f.layout,
     speed,
@@ -164,17 +165,18 @@ export function toShell(r: Recipe): ShellDesign {
       .filter(({ f }) => f.kind === 'stars')
       .map(({ slot, f }) =>
         layer(
+          slot,
           f,
           ROOM[slot] * box.room * TRAIL_COUNT[f.trail] * (small.length ? 0.65 : 1),
           speed * REACH[slot],
           TRAIL_SIZE[f.trail] * (slot === 'core' ? 0.9 : 1),
         ),
       ),
-    inserts: small.map(({ f }, i) => ({
+    inserts: small.map(({ slot, f }, i) => ({
       count: f.count,
       delay: 0.95 + i * 0.5,
       speed: 12 + 3 * r.burst,
-      layers: [layer(f, 110 * TRAIL_COUNT[f.trail] * Math.min(1, 6 / smallTotal), (15 + 4 * r.burst) * (r.shape === 'can' ? 1.1 : 1), TRAIL_SIZE[f.trail] * 0.9)],
+      layers: [layer(slot, f, 110 * TRAIL_COUNT[f.trail] * Math.min(1, 6 / smallTotal), (15 + 4 * r.burst) * (r.shape === 'can' ? 1.1 : 1), TRAIL_SIZE[f.trail] * 0.9)],
     })),
     tail:
       r.tail === 'none'

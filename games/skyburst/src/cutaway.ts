@@ -1,14 +1,13 @@
 // The shell on the bench, sliced in half so you can see what is packed inside.
 // The open side faces -z, towards the player.
 import * as THREE from 'three';
-import { COLORS, SLOTS, WRAPS, type Filling, type Recipe, type Slot } from './recipe';
+import { COLORS, SLOTS, WRAPS, type Recipe, type Slot } from './recipe';
 import { random } from './sim';
 
 export type Part = 'tail' | 'wrap' | Slot | 'burst' | 'fuse' | 'lift';
 const R = 0.25;
-const RADIUS: Record<Slot, number> = { outer: 0.208, middle: 0.142, core: 0.075 };
 /** Where one layer ends and the next begins, for picking. */
-const EDGE = { core: 0.108, middle: 0.176, outer: 0.236 };
+const EDGE = { core: 0.086, middle: 0.158, outer: 0.236 };
 const GAP = { outer: [EDGE.middle, EDGE.outer], middle: [EDGE.core, EDGE.middle], core: [0, EDGE.core] };
 
 const lambert = (color: number, more: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, ...more });
@@ -21,6 +20,19 @@ export class Cutaway {
   private rings = {} as Record<Slot, THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>>;
   private blinkers: THREE.MeshLambertMaterial[] = [];
   private can = false;
+  private rooms = {} as Record<Slot, THREE.Group>;
+  private dropped: { slot: Slot; t: number } | null = null;
+  /** Where each label's line ends, on the cut face. Screen left is +x. */
+  readonly anchors: Record<Part, THREE.Vector3> = {
+    tail: new THREE.Vector3(0.03, R + 0.05, 0),
+    outer: new THREE.Vector3(0.155, 0.125, -0.03),
+    middle: new THREE.Vector3(0.122, -0.01, -0.03),
+    core: new THREE.Vector3(0.045, -0.035, -0.03),
+    wrap: new THREE.Vector3(-0.18, 0.18, -0.01),
+    burst: new THREE.Vector3(-EDGE.middle, 0.01, -0.03),
+    fuse: new THREE.Vector3(-0.012, -0.15, -0.03),
+    lift: new THREE.Vector3(-0.09, -R - 0.05, -0.01),
+  };
 
   constructor() {
     this.group.add(this.body);
@@ -42,53 +54,37 @@ export class Cutaway {
     return o;
   }
 
-  /** Move a point on a unit ball to where it belongs inside this casing. */
-  private settle(v: THREE.Vector3, r: number): THREE.Vector3 {
-    if (this.can) v.divideScalar(Math.max(Math.hypot(v.x, v.z), Math.abs(v.y)) || 1);
-    return v.multiplyScalar(r);
-  }
-
-  private spots(f: Filling, r: number): THREE.Vector3[] {
-    const out: THREE.Vector3[] = [];
-    const small = [0.014, 0.0185, 0.03][f.size];
-    if (f.kind === 'shells') {
-      if (r < 0.1) return [new THREE.Vector3(0, 0, 0.01)];
-      for (let i = 0; i < f.count; i++) {
-        const a = (i / f.count) * Math.PI * 2 + 0.5;
-        out.push(this.settle(new THREE.Vector3(Math.cos(a), Math.sin(a), 0.12), r));
-      }
-      return out;
-    }
-    if (f.layout === 'sphere') {
-      const n = Math.round(((r * r) / (small * small)) * 2.6);
-      for (let i = 0; i < n; i++) {
-        const y = 1 - (2 * (i + 0.5)) / n;
-        const q = Math.sqrt(1 - y * y);
-        const a = i * 2.399963;
-        if (Math.sin(a) * q > 0.06) out.push(this.settle(new THREE.Vector3(Math.cos(a) * q, y, Math.sin(a) * q), r));
-      }
-      // A neat row along the cut, so each layer reads clearly
-      const edge = Math.floor((Math.PI * 2 * r) / (small * 2.15));
-      for (let i = 0; i < edge; i++) {
-        const a = (i / edge) * Math.PI * 2;
-        out.push(this.settle(new THREE.Vector3(Math.cos(a), Math.sin(a), 0), r));
-      }
-      return out;
-    }
-    const n = Math.max(10, Math.floor((Math.PI * 2 * r) / (small * 2.3)));
+  /** Neat rows of stars that fill one layer from edge to edge, and nothing else. */
+  private rows(slot: Slot, star: number): [number, number][] {
+    const [a, b] = GAP[slot];
+    const lo = a ? a + 0.007 : 0;
+    const hi = b - 0.007;
+    const n = Math.max(1, Math.floor((hi - lo) / (star * 1.9)));
+    const out: [number, number][] = [];
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      if (f.layout === 'ring') out.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r * 0.42, Math.abs(Math.sin(a)) * r * 0.3));
-      else if (f.layout === 'heart') {
-        const y = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a);
-        out.push(new THREE.Vector3(Math.sin(a) ** 3 * r, ((y + 2.5) / 16) * r, 0));
-      } else {
-        const b = (i / n) * Math.PI * 4;
-        const q = r * (0.72 + 0.32 * (i / n));
-        out.push(new THREE.Vector3(Math.cos(b) * q, Math.sin(b) * q, 0));
+      const r = a ? lo + ((i + 0.5) * (hi - lo)) / n : hi - star - i * star * 2;
+      if (r < star) {
+        out.push([0, 0]);
+        break;
       }
+      const around = Math.floor((this.can ? 8 : Math.PI * 2) * (r / (star * 2.08)));
+      for (let k = 0; k < around; k++) out.push(this.along((k + (i % 2) / 2) / around, r));
     }
     return out;
+  }
+  /** A point part of the way (0 to 1) around a layer: a circle, or a square in a cylinder. */
+  private along(u: number, r: number): [number, number] {
+    if (!this.can) return [Math.cos(u * Math.PI * 2) * r, Math.sin(u * Math.PI * 2) * r];
+    const side = Math.floor(u * 4) % 4;
+    const d = ((u * 4) % 1) * 2 * r - r;
+    return ([[r, d], [-d, r], [-r, -d], [d, -r]] as [number, number][])[side];
+  }
+  /** A flat shape filling a layer. */
+  private pane(a: number, b: number): THREE.BufferGeometry {
+    if (!this.can) return a ? new THREE.RingGeometry(a, b, 64) : new THREE.CircleGeometry(b, 48);
+    const s = new THREE.Shape([[-b, -b], [b, -b], [b, b], [-b, b]].map(([x, y]) => new THREE.Vector2(x, y)));
+    if (a) s.holes.push(new THREE.Path([[-a, -a], [-a, a], [a, a], [a, -a]].map(([x, y]) => new THREE.Vector2(x, y))));
+    return new THREE.ShapeGeometry(s);
   }
 
   rebuild(r: Recipe): void {
@@ -124,46 +120,58 @@ export class Cutaway {
     }
     const band = this.add(new THREE.TorusGeometry(R + 0.007, 0.006, 6, 40, Math.PI), lambert(0xffd25e));
     band.rotation.x = Math.PI / 2;
+    band.visible = !this.can;
 
-    // Stars and small shells
+    // Three rooms, each with its own floor, so an empty one looks empty
     const m4 = new THREE.Matrix4();
     for (const slot of SLOTS) {
+      const [lo, hi] = GAP[slot];
+      const floor = { outer: 0x8d6a45, middle: 0x7a5a3a, core: 0x674b30 }[slot];
+      this.add(this.pane(lo, hi), lambert(floor, { side: THREE.DoubleSide }), 0, 0, 0.012);
+      this.add(this.pane(hi - 0.0035, hi + 0.0035), lambert(0xf0d9a8, { side: THREE.DoubleSide }), 0, 0, -0.012);
+      const glow = this.rings[slot];
+      glow.geometry.dispose();
+      glow.geometry = this.pane(lo, hi);
       const f = r[slot];
+      const room = (this.rooms[slot] = new THREE.Group());
+      this.body.add(room);
       if (!f) continue;
-      const spots = this.spots(f, RADIUS[slot]);
       const a = new THREE.Color(COLORS[f.color].hex);
       const b = new THREE.Color(COLORS[f.to >= 0 ? f.to : f.color].hex);
       if (f.kind === 'shells') {
-        const size = slot === 'core' ? 0.066 : slot === 'middle' ? 0.036 : 0.04;
-        spots.forEach((p) => {
-          this.add(new THREE.SphereGeometry(size, 18, 12), lambert(a.getHex()), p.x, p.y, p.z);
-          const tie = this.add(new THREE.TorusGeometry(size, 0.004, 6, 20), lambert(b.getHex()), p.x, p.y, p.z);
+        const size = slot === 'core' ? 0.066 : 0.03;
+        for (let i = 0; i < f.count; i++) {
+          const [x, y] = slot === 'core' ? [0, 0] : this.along((i + 0.5) / f.count, (lo + hi) / 2);
+          const ball = new THREE.Mesh(new THREE.SphereGeometry(size, 20, 14), lambert(a.getHex()));
+          const tie = new THREE.Mesh(new THREE.TorusGeometry(size, size * 0.11, 6, 24), lambert(b.getHex()));
+          ball.position.set(x, y, -0.004);
+          tie.position.copy(ball.position);
           tie.rotation.x = Math.PI / 2;
-        });
+          room.add(ball, tie);
+        }
         continue;
       }
+      const star = [0.0105, 0.0145, 0.025][f.size];
+      const spots = this.rows(slot, star);
       const m = lambert(0xffffff);
       if (f.effect === 'strobe') this.blinkers.push(m);
-      const ball = new THREE.InstancedMesh(new THREE.SphereGeometry([0.014, 0.0185, 0.03][f.size], 10, 7), m, spots.length);
-      const dusty = new THREE.Color(0x2a2018);
-      spots.forEach((p, i) => {
-        ball.setMatrixAt(i, m4.makeTranslation(p.x, p.y, p.z));
-        const c = (i % 2 ? b : a).clone().lerp(dusty, f.trail * 0.09); // trails come from charcoal
-        if (f.effect === 'crackle' && i % 3 === 0) c.set(0xffe6a8);
+      const ball = new THREE.InstancedMesh(new THREE.SphereGeometry(star, 10, 7), m, spots.length);
+      spots.forEach(([x, y], i) => {
+        ball.setMatrixAt(i, m4.makeTranslation(x, y, 0));
+        const c = (i % 2 ? b : a).clone();
+        if (f.effect === 'crackle' && i % 4 === 0) c.set(0xffe6a8);
         ball.setColorAt(i, c);
       });
-      this.body.add(ball);
+      room.add(ball);
     }
 
-    // Burst charge: dark grains filling the gaps
-    const grains = Math.round(r.burst * 26);
+    // Burst charge: a band of dark grains around the core and around the middle
+    const grains = Math.round(r.burst * 15);
     if (grains) {
-      const g = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0085, 7, 5), lambert(0x4a4440), grains);
+      const g = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0068, 7, 5), lambert(0x3a3536), grains);
       for (let i = 0; i < grains; i++) {
-        const a = rnd() * Math.PI * 2;
-        const gap = [0.03, 0.108, 0.175][i % 3] + (rnd() - 0.5) * 0.02;
-        const q = r.core || i % 3 ? gap : rnd() * 0.085;
-        g.setMatrixAt(i, m4.makeTranslation(Math.cos(a) * q, Math.sin(a) * q, 0.004 + rnd() * 0.012));
+        const [x, y] = this.along(rnd(), (i % 5 < 2 ? EDGE.core : EDGE.middle) + (rnd() - 0.5) * 0.008);
+        g.setMatrixAt(i, m4.makeTranslation(x, y, -0.014 - rnd() * 0.006));
       }
       this.body.add(g);
     }
@@ -193,10 +201,22 @@ export class Cutaway {
     }
   }
 
-  /** `waiting`: a part is in hand, so every layer glows. `chosen`: the part being tuned. */
-  update(t: number, waiting: boolean, chosen: Part): void {
+  /** Show a layer landing in its room. */
+  drop(slot: Slot): void {
+    this.dropped = { slot, t: 0 };
+  }
+
+  update(dt: number, t: number, chosen: Part): void {
+    if (this.dropped) {
+      const d = this.dropped;
+      d.t = Math.min(1, d.t + dt * 2.6);
+      const k = 1 - (1 - d.t) ** 3;
+      this.rooms[d.slot].position.set(0, (1 - k) * 0.16, (k - 1) * 0.2);
+      this.rooms[d.slot].scale.setScalar(0.7 + 0.3 * k);
+      if (d.t === 1) this.dropped = null;
+    }
     for (const slot of SLOTS) {
-      const goal = waiting ? 0.26 + 0.14 * Math.sin(t * 5) : chosen === slot ? 0.16 : 0;
+      const goal = chosen === slot ? 0.05 + 0.03 * Math.sin(t * 4) : 0;
       const m = this.rings[slot].material;
       m.opacity += (goal - m.opacity) * 0.25;
       this.rings[slot].visible = m.opacity > 0.01;

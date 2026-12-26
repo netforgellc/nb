@@ -257,8 +257,9 @@ export function makeWorld(reflection: number): World {
   box(5, 0.08, 1.15, SX, top - 0.04, back - 0.65, lambert(0x9a7448));
   for (const x of [-2.3, 2.3]) for (const z of [0.2, 1.05]) box(0.1, 0.9, 0.1, SX + x, F + 0.45, back - z, wall);
   const shelfY = F + 1.95;
-  box(4.6, 0.05, 0.32, SX, shelfY, back - 0.24, lambert(0x9a7448));
-  box(4.6, 0.05, 0.32, SX, shelfY + 0.45, back - 0.24, lambert(0x9a7448));
+  const board = lambert(0x9a7448, { emissive: 0x2a1a0d });
+  box(4.6, 0.05, 0.32, SX, shelfY, back - 0.24, board);
+  box(4.6, 0.05, 0.32, SX, shelfY + 0.45, back - 0.24, board);
   // Jars of stars, one for each color
   const glass = new THREE.MeshLambertMaterial({ color: 0xbfd4d8, transparent: true, opacity: 0.22, depthWrite: false });
   const jar = new THREE.CylinderGeometry(0.075, 0.075, 0.2, 16);

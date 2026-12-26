@@ -330,6 +330,7 @@ function boot(): void {
   };
   remember('#soft', 'skyburst-soft', (on) => {
     fx.soft = on;
+    bench.preview.soft = on;
   });
   remember('#rate', 'skyburst-fps', (on) => {
     $('#fps').hidden = !on;
