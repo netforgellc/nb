@@ -1,0 +1,762 @@
+"""Builds every Yeti or Not model in Blender and exports them as one file.
+
+    blender -b --factory-startup --python models.py -- <output folder> [--preview]
+
+Writes models.glb. Run it in a background Blender, never in an open session: it starts by emptying the scene.
+
+Coordinates are the game's: x right, y up, z forwards (downhill). Each part's origin is the joint it turns around;
+src/models.ts puts the parts together. Colors are baked into the corners of each shape with soft shadows, so the
+game needs no textures for them. The Model class and pack() come from Skyburst's tools/world.py.
+"""
+import json
+import math
+import os
+import random
+import struct
+import sys
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Euler, Matrix, Vector, noise
+from mathutils.bvhtree import BVHTree
+
+ARGS = sys.argv[sys.argv.index("--") + 1:]
+OUT = ARGS[0]
+PREVIEW = "--preview" in ARGS
+os.makedirs(OUT, exist_ok=True)
+if not bpy.app.background:
+    raise SystemExit("Run this with blender -b. It empties the scene.")
+for ob in list(bpy.data.objects):
+    bpy.data.objects.remove(ob, do_unlink=True)
+rnd = random.Random(7)
+TAU = math.tau
+
+
+def lin(c):
+    """'#rrggbb' or 0xrrggbb to linear light."""
+    v = [((c >> s) & 255) / 255 for s in (16, 8, 0)]
+    return [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
+
+
+def vary(c, much=0.12):
+    k = 1 + (rnd.random() * 2 - 1) * much
+    return [min(4, x * k * (1 + (rnd.random() - 0.5) * much * 0.4)) for x in (lin(c) if isinstance(c, int) else c)]
+
+
+class Model:
+    """Collects shapes, then becomes one Blender object."""
+
+    all = {}
+
+    def __init__(self, name, shade=0.75, reach=1.0, ground=False):
+        self.name, self.shade, self.reach, self.ground = name, shade, reach, ground
+        self.v, self.f, self.c, self.uv, self.m, self.s = [], [], [], [], [], []
+        self.at = Matrix()
+        Model.all[name] = self
+
+    def move(self, x=0, y=0, z=0, rx=0, ry=0, rz=0, s=1):
+        """Everything added next is placed relative to this."""
+        self.at = Matrix.Translation((x, y, z)) @ Euler((rx, ry, rz), "YXZ").to_matrix().to_4x4() @ Matrix.Scale(s, 4)
+        return self
+
+    def add(self, verts, faces, col, mat="plain", smooth=False, uvs=None, at=(0, 0, 0), rot=(0, 0, 0), solid=False):
+        if solid:
+            # A solid's faces must point outwards. If its volume comes out negative, they point in.
+            p = [Vector(q) for q in verts]
+            if sum(p[f[0]].dot(p[f[i]].cross(p[f[i + 1]])) for f in faces for i in range(1, len(f) - 1)) < 0:
+                faces = [f[::-1] for f in faces]
+                uvs = uvs and [t[::-1] for t in uvs]
+        m = self.at @ Matrix.Translation(at) @ Euler(rot, "YXZ").to_matrix().to_4x4()
+        n = len(self.v)
+        self.v += [m @ Vector(p) for p in verts]
+        self.c += col if isinstance(col[0], (list, tuple)) else [col] * len(verts)
+        for i, f in enumerate(faces):
+            self.f.append([n + k for k in f])
+            self.uv.append(uvs[i] if uvs else [(0, 0)] * len(f))
+            self.m.append(mat)
+            self.s.append(smooth)
+
+    # ---------- shapes ----------
+    def box(self, w, h, d, at=(0, 0, 0), rot=(0, 0, 0), col=0x808080, mat="wood", edge=0.006, much=0.12):
+        """A plank or block with trimmed long edges. The wood grain runs along its longest side."""
+        dims = [w, h, d]
+        a = dims.index(max(dims))
+        b, c = [i for i in range(3) if i != a]
+        L, B, C = dims[a] / 2, dims[b] / 2, dims[c] / 2
+        e = min(edge, B * 0.45, C * 0.45)
+        # Trimming costs corners, so thin and far-off boards go without
+        ring = [(-B + e, -C), (B - e, -C), (B, -C + e), (B, C - e), (B - e, C), (-B + e, C), (-B, C - e), (-B, -C + e)] if e > 0.0045 else [(-B, -C), (B, -C), (B, C), (-B, C)]
+        R = len(ring)
+        verts = []
+        for s in (-L, L):
+            for p, q in ring:
+                v = [0, 0, 0]
+                v[a], v[b], v[c] = s, p, q
+                verts.append(v)
+        faces, uvs = [], []
+        u0, v0 = rnd.random() * 9, rnd.random() * 9
+        run = 0
+        for i in range(R):
+            j = (i + 1) % R
+            step = math.dist(ring[i], ring[j])
+            faces.append([i, j, R + j, R + i])
+            uvs.append([(x * 0.7, y * 1.6) for x, y in [(u0, v0 + run), (u0, v0 + run + step), (u0 + 2 * L, v0 + run + step), (u0 + 2 * L, v0 + run)]])
+            run += step
+        t = [(u0 + p * 0.2, v0 + q) for p, q in ring]
+        faces += [list(range(R))[::-1], [R + i for i in range(R)]]
+        uvs += [t[::-1], t]
+        self.add(verts, faces, vary(col, much), mat, False, uvs, at, rot, True)
+
+    def lathe(self, profile, n=16, at=(0, 0, 0), rot=(0, 0, 0), col=0x808080, mat="plain", cols=None, sx=1, sz=1, smooth=True):
+        """Spin a list of (radius, height) round the y axis."""
+        verts, faces, cc, uvs = [], [], [], []
+        base = vary(col, 0.06)
+        for k, (r, y) in enumerate(profile):
+            for i in range(n):
+                a = i / n * TAU
+                verts.append((math.cos(a) * r * sx, y, math.sin(a) * r * sz))
+                cc.append(lin(cols[k]) if cols else base)
+        for k in range(len(profile) - 1):
+            for i in range(n):
+                j = (i + 1) % n
+                faces.append([k * n + i, (k + 1) * n + i, (k + 1) * n + j, k * n + j])
+                uvs.append([(profile[k][1], i / n), (profile[k + 1][1], i / n), (profile[k + 1][1], (i + 1) / n), (profile[k][1], (i + 1) / n)])
+        if sum((a[0] + b[0]) ** 2 * (b[1] - a[1]) for a, b in zip(profile, profile[1:])) < 0:
+            faces, uvs = [f[::-1] for f in faces], [t[::-1] for t in uvs]
+        self.add(verts, faces, cc, mat, smooth, uvs, at, rot)
+
+    def cyl(self, r0, r1, h, at=(0, 0, 0), rot=(0, 0, 0), col=0x808080, mat="plain", n=12):
+        """A capped cylinder standing on `at`."""
+        self.lathe([(r0, 0), (r1, h)], n, at, rot, col, mat)
+        for r, y, up in ((r0, 0, False), (r1, h, True)):
+            ring = [(math.cos(i / n * TAU) * r, y, math.sin(i / n * TAU) * r) for i in range(n)]
+            f = list(range(n))
+            self.add(ring, [f[::-1] if up else f], vary(col, 0.05), mat, False, None, at, rot)
+
+    def ball(self, r, at=(0, 0, 0), col=0x808080, mat="plain", n=12, sy=1, sx=1, sz=1, rot=(0, 0, 0)):
+        m = max(5, n // 2 + 1)
+        self.lathe([(max(1e-4, math.sin(k / m * math.pi) * r), -math.cos(k / m * math.pi) * r * sy) for k in range(m + 1)], n, at, rot, col, mat, sx=sx, sz=sz)
+
+    def pipe(self, pts, r, col, mat="plain", n=7, ends=None):
+        """A round bar along a line of points. `ends` = radius at the last point."""
+        pts = [Vector(p) for p in pts]
+        verts, faces = [], []
+        up = Vector((0.31, 0.9, 0.17)).normalized()
+        t0 = (pts[1] - pts[0]).normalized()
+        side = t0.cross(up).normalized()
+        for k, p in enumerate(pts):
+            t = (pts[min(k + 1, len(pts) - 1)] - pts[max(k - 1, 0)]).normalized()
+            side = (side - t * side.dot(t)).normalized()
+            other = t.cross(side)
+            rr = r + ((ends if ends is not None else r) - r) * k / (len(pts) - 1)
+            verts += [p + (side * math.cos(i / n * TAU) + other * math.sin(i / n * TAU)) * rr for i in range(n)]
+        for k in range(len(pts) - 1):
+            for i in range(n):
+                j = (i + 1) % n
+                faces.append([k * n + i, k * n + j, (k + 1) * n + j, (k + 1) * n + i])
+        faces += [list(range(n))[::-1], [(len(pts) - 1) * n + i for i in range(n)]]
+        self.add(verts, faces, vary(col, 0.06), mat, True)
+
+    def rock(self, r, seed, at=(0, 0, 0), flat=0.65, col=0x77736d, sub=2, rough=0.4, moss=None):
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1)
+        verts, cols = [], []
+        for v in bm.verts:
+            p = v.co.copy()
+            k = 1 + rough * noise.noise(p * 1.1 + Vector((seed * 3.1, seed, 0))) + rough * 0.35 * noise.noise(p * 3.2 + Vector((0, seed, 4)))
+            verts.append((p.x * k * r, p.y * k * r * flat, p.z * k * r))
+            c = lin(col)
+            shade = 0.85 + 0.35 * noise.noise(p * 2.4 + Vector((seed, 1, 1)))
+            c = [x * shade for x in c]
+            if moss and p.y > 0.35 + 0.4 * noise.noise(p * 2 + Vector((9, seed, 1))):
+                c = [a * 0.35 + b * 0.65 for a, b in zip(c, lin(moss))]
+            cols.append(c)
+        bm.verts.ensure_lookup_table()
+        faces = [[v.index for v in f.verts] for f in bm.faces]
+        bm.free()
+        self.add(verts, faces, cols, "plain", False, None, at)
+
+    def text(self, words, size, at, rot=(0, 0, 0), col=0xffe0a0, mat="plain", deep=0.008):
+        cu = bpy.data.curves.new("t", "FONT")
+        cu.body, cu.size, cu.extrude, cu.align_x, cu.align_y, cu.resolution_u = words, size, deep, "CENTER", "CENTER", 2
+        ob = bpy.data.objects.new("t", cu)
+        bpy.context.collection.objects.link(ob)
+        me = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+        self.add([tuple(v.co) for v in me.vertices], [list(p.vertices) for p in me.polygons], lin(col), mat, False, None, at, rot)
+        bpy.data.objects.remove(ob)
+
+    def cast(self, outline, w, at=(0, 0, 0), rot=(0, 0, 0), col=0x808080, edge=0.004):
+        """A casting: a side view as (z, y) points, made `w` wide, with rounded edges."""
+        bm = bmesh.new()
+        f = bm.faces.new([bm.verts.new((-w / 2, y, z)) for z, y in outline])
+        up = [v for v in bmesh.ops.extrude_face_region(bm, geom=[f])["geom"] if isinstance(v, bmesh.types.BMVert)]
+        bmesh.ops.translate(bm, verts=up, vec=(w, 0, 0))
+        bmesh.ops.bevel(bm, geom=bm.edges[:], offset=edge, segments=2, profile=0.5, affect="EDGES")
+        bmesh.ops.triangulate(bm, faces=bm.faces[:])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        bm.verts.index_update()
+        verts, faces = [tuple(v.co) for v in bm.verts], [[v.index for v in q.verts] for q in bm.faces]
+        bm.free()
+        self.add(verts, faces, vary(col, 0.05), "plain", False, None, at, rot, True)
+
+    # ---------- into Blender ----------
+    def tree(self):
+        return BVHTree.FromPolygons(self.v, self.f)
+
+    def darken(self, trees):
+        """Soft shadows in corners: how much of the space around each point is blocked."""
+        n = [Vector() for _ in self.v]
+        for f in self.f:
+            a = (self.v[f[1]] - self.v[f[0]]).cross(self.v[f[-1]] - self.v[f[0]])
+            for i in f:
+                n[i] += a
+        r = random.Random(3)
+        dirs = []
+        for i in range(20):
+            z = math.sqrt((i + 0.5) / 20)
+            a = i * 2.39996
+            s = math.sqrt(1 - z * z)
+            dirs.append(Vector((math.cos(a) * s, math.sin(a) * s, z)))
+        glow = {i for f, m in zip(self.f, self.m) if m == "glow" for i in f}
+        for i, p in enumerate(self.v):
+            if i in glow or n[i].length < 1e-9:
+                continue
+            q = n[i].to_track_quat("Z", "Y")
+            o = p + n[i].normalized() * 0.012
+            hit = 0.0
+            for d in dirs:
+                w = q @ d
+                near = self.reach
+                for t in trees:
+                    h = t.ray_cast(o, w, near)
+                    if h[3] is not None:
+                        near = min(near, h[3])
+                if self.ground and w.y < 0 and o.y >= 0:
+                    near = min(near, -o.y / w.y)
+                hit += 1 - near / self.reach
+            k = 1 - self.shade * hit / len(dirs)
+            self.c[i] = [x * k for x in self.c[i]]
+
+    def make(self):
+        me = bpy.data.meshes.new(self.name)
+        me.from_pydata([(p.x, -p.z, p.y) for p in self.v], [], self.f)
+        names = sorted(set(self.m))
+        for x in names:
+            me.materials.append(MATS[x])
+        uv = me.uv_layers.new(name="UVMap")
+        for p, m, s, t in zip(me.polygons, self.m, self.s, self.uv):
+            p.material_index = names.index(m)
+            p.use_smooth = s
+            for k, li in enumerate(p.loop_indices):
+                uv.data[li].uv = t[k]
+        ca = me.color_attributes.new("Color", "FLOAT_COLOR", "POINT")
+        for i, c in enumerate(self.c):
+            ca.data[i].color = (*c, 1)
+        me.color_attributes.active_color = ca
+        me.color_attributes.render_color_index = 0
+        ob = bpy.data.objects.new(self.name, me)
+        bpy.context.scene.collection.objects.link(ob)
+        return ob
+
+
+def melt(balls, voxel, faces):
+    """Fuse balls (center, radius, stretch) into one smooth skin."""
+    bm = bmesh.new()
+    for (x, y, z), r, (sx, sy, sz) in balls:
+        bmesh.ops.create_icosphere(bm, subdivisions=3, radius=r, matrix=Matrix.Translation((x, y, z)) @ Matrix.Diagonal((sx, sy, sz, 1)))
+    me = bpy.data.meshes.new("m")
+    bm.to_mesh(me)
+    ob = bpy.data.objects.new("m", me)
+    bpy.context.collection.objects.link(ob)
+    r = ob.modifiers.new("r", "REMESH")
+    r.mode, r.voxel_size = "VOXEL", voxel
+    s = ob.modifiers.new("s", "SMOOTH")
+    s.iterations, s.factor = 6, 0.55
+    d = ob.modifiers.new("d", "DECIMATE")
+    out = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    d.ratio = min(1, faces / max(1, len(out.polygons) * 2))
+    bpy.context.view_layer.update()
+    out = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    got = [tuple(v.co) for v in out.vertices], [list(p.vertices) for p in out.polygons]
+    bpy.data.objects.remove(ob)
+    return got
+
+
+def mixc(a, b, k):
+    k = max(0, min(1, k))
+    return [x + (y - x) * k for x, y in zip(a, b)]
+
+
+
+MATS = {}
+for name in ("plain", "glow"):
+    MATS[name] = bpy.data.materials.new(name)
+    MATS[name].use_nodes = True
+    nt = MATS[name].node_tree
+    at_ = nt.nodes.new("ShaderNodeVertexColor")
+    at_.layer_name = "Color"
+    nt.links.new(at_.outputs[0], nt.nodes["Principled BSDF"].inputs["Base Color"])
+    nt.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.6
+
+SNOW, PINE, PINE2, TRUNK, ROCK = 0xF4F7FF, 0x2A8463, 0x3FA97C, 0x8A5A3C, 0x8C93A8
+DARK, METAL, SKIN = 0x22263A, 0x8A97B4, 0xFFC9A0
+
+
+def ball(at, r, s=(1, 1, 1)):
+    return [(at, r, s)]
+
+
+def tube(a, b, r0, r1, n=None):
+    """A soft limb: balls from a to b, close enough together to fuse."""
+    a, b = Vector(a), Vector(b)
+    n = n or max(3, int((b - a).length / (min(r0, r1) * 0.35)))
+    return [(tuple(a.lerp(b, i / n)), r0 + (r1 - r0) * i / n, (1, 1, 1)) for i in range(n + 1)]
+
+
+def clay(m, balls, col, voxel=0.022, faces=700, paint=None):
+    """Fuse balls into one smooth shape and add it. `paint(x, y, z)` may return another color for a point."""
+    v, f = melt(balls, voxel, faces)
+    base = lin(col)
+    m.add(v, f, [(paint and paint(*p)) or base for p in v], "plain", True)
+
+
+def tufts(m, balls, col, count, size, seed, keep=None, down=0.9):
+    """Pointed locks of fur lying down over a shape."""
+    v, f = melt(balls, 0.05, 1600)
+    t = BVHTree.FromPolygons([Vector(p) for p in v], f)
+    r = random.Random(seed)
+    for _ in range(count):
+        d = Vector((r.gauss(0, 1), r.gauss(0, 1), r.gauss(0, 1))).normalized()
+        # From outside, so that every part of the shape can be reached
+        hit, n, _i, _d = t.ray_cast(Vector(r.choice(balls)[0]) + d * 4, -d)
+        if hit is None or (keep and not keep(*hit)):
+            continue
+        if n.dot(d) < 0:
+            n = -n
+        # On top it stands up in spikes, elsewhere it hangs
+        hang = max(0, min(1, 1.5 - 2 * n.y))
+        out = (n * (1 - 0.58 * hang) + Vector((r.uniform(-0.25, 0.25), -down * hang, r.uniform(-0.2, 0.2) - 0.35 * (1 - hang)))).normalized()
+        side = n.cross(out).normalized()
+        L, w = size * r.uniform(0.7, 1.35), size * 0.36
+        a = hit - n * 0.035
+        q = [a - side * w, a + n * w * 0.75, a + side * w, a - n * w * 0.4, a + out * L + n * 0.02]
+        c = lin(col)
+        g = r.uniform(0.9, 1.08)
+        m.add([tuple(p) for p in q], [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]],
+              [[x * g for x in c]] * 4 + [[min(1, x * g * 1.3) for x in c]], "plain", True, solid=False)
+
+
+# ---------- skiers ----------
+def skier(who, jacket, stripe, pants, scarf, ski, ski2, hair):
+    top = Model(who + "_top", 0.45, 0.25)
+    # The jacket: rings of points, doubled where the color changes so that the edges stay sharp
+    rows = [(0.2, -0.2, DARK), (0.268, -0.21, DARK), (0.27, -0.15, DARK), (0.27, -0.15, jacket), (0.25, 0.02, jacket), (0.246, 0.14, jacket),
+            (0.25, 0.14, stripe), (0.25, 0.27, stripe), (0.246, 0.27, jacket), (0.245, 0.36, jacket), (0.215, 0.45, jacket), (0.14, 0.52, jacket), (0.0, 0.53, jacket)]
+    top.lathe([(r, y) for r, y, _ in rows], 20, (0, 0, 0.0), (0.06, 0, 0), jacket, cols=[c for *_, c in rows], sz=0.9)
+    top.box(0.02, 0.56, 0.02, (0, 0.13, 0.243), (0.05, 0, 0), 0xFFFFFF if stripe != 0xFFFFFF else DARK, "plain", 0.004, 0)
+    ring = [(math.cos(i / 20 * TAU) * 0.15, 0.53, 0.045 + math.sin(i / 20 * TAU) * 0.15) for i in range(21)]
+    top.pipe(ring, 0.078, scarf, "plain", 9)
+    top.ball(0.08, (0.1, 0.49, 0.2), scarf, "plain", 10)
+
+    tail = Model(who + "_tail", 0.2, 0.1)  # the loose end of the scarf
+    n = 7
+    pts = [(0.02 * math.sin(i), 0.02 * math.sin(i * 0.9), -i * 0.11) for i in range(n)]
+    for i in range(n - 1):
+        (x0, y0, z0), (x1, y1, z1) = pts[i], pts[i + 1]
+        w0, w1 = 0.075 + i * 0.006, 0.081 + i * 0.006
+        q = [(x0 - w0, y0 - 0.02, z0), (x0 + w0, y0 - 0.02, z0), (x0 + w0, y0 + 0.02, z0), (x0 - w0, y0 + 0.02, z0),
+             (x1 - w1, y1 - 0.02, z1), (x1 + w1, y1 - 0.02, z1), (x1 + w1, y1 + 0.02, z1), (x1 - w1, y1 + 0.02, z1)]
+        tail.add(q, [[0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]] + ([[4, 5, 6, 7]] if i == n - 2 else []), lin(scarf if i != n - 3 else 0xFFFFFF), "plain", False, solid=False)
+
+    head = Model(who + "_head", 0.4, 0.2)
+    clay(head, ball((0, 0.33, 0.06), 0.265, (1, 0.98, 0.98)) + ball((0, 0.27, 0.12), 0.2), SKIN, 0.024, 700,
+         lambda x, y, z: mixc(lin(0xFF8E7C), lin(SKIN), math.dist((abs(x), y, z), (0.17, 0.21, 0.24)) / 0.05 - 0.6))
+    head.ball(0.036, (0, 0.27, 0.335), 0xFFB48A, n=8)
+    head.pipe([(math.sin(a) * 0.088, 0.2 - math.cos(a) * 0.045 + 0.02, 0.306 + 0.012 * math.cos(a)) for a in (-1.1, -0.55, 0, 0.55, 1.1)], 0.009, 0x7A2A2A, "plain", 5)
+    # Goggles: strap, frame, lens and a highlight
+    head.pipe([(math.cos(i / 16 * TAU) * 0.285, 0.385, 0.05 + math.sin(i / 16 * TAU) * 0.285) for i in range(17)], 0.034, DARK, "plain", 6)
+    head.ball(0.2, (0, 0.365, 0.215), 0xFFFFFF, n=20, sy=0.62, sx=1.14, sz=0.72)
+    head.ball(0.185, (0, 0.365, 0.242), 0x1E2A55 if who == "boy" else 0x5A1E5E, n=20, sy=0.52, sx=1.1, sz=0.72)
+    head.ball(0.032, (-0.1, 0.405, 0.35), 0xBFE4FF, n=8, sy=0.6, sx=1.3, sz=0.4, rot=(0, -0.5, 0.4))
+    if who == "boy":
+        shell = [(max(1e-4, math.cos(a) * 0.32), 0.4 + math.sin(a) * 0.29) for a in [i / 8 * math.pi / 2 for i in range(9)]]
+        head.lathe([(0.29, 0.38), (0.325, 0.38)] + shell, 20, (0, 0, 0.035), (-0.1, 0, 0), ski)
+        head.pipe([(0, 0.4 + math.sin(a) * 0.3, 0.035 + math.cos(a) * 0.322) for a in [0.55 + i / 12 * 2.2 for i in range(13)]], 0.03, 0xFFFFFF, "plain", 6)
+        for s in (-1, 1):
+            head.ball(0.085, (s * 0.29, 0.31, 0.04), DARK, n=10, sx=0.6)
+    else:
+        cap = [(max(1e-4, math.cos(a) * 0.305), 0.5 + math.sin(a) * 0.25) for a in [i / 8 * math.pi / 2 for i in range(9)]]
+        head.lathe(cap, 20, (0, 0, 0.03), (-0.12, 0, 0), 0xE83E8C)
+        head.pipe([(math.cos(i / 20 * TAU) * 0.3, 0.505 - 0.02 * math.sin(i / 20 * TAU), 0.03 + math.sin(i / 20 * TAU) * 0.3) for i in range(21)], 0.055, 0xFFFFFF, "plain", 7)
+        for i in range(16):  # bobble
+            d = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1))).normalized() * 0.06
+            head.ball(0.062, (d.x, 0.8 + d.y, -0.0 + d.z), 0xFFFFFF, n=6)
+        for s in (-1, 1):  # braids over the shoulders
+            clay(head, [((s * (0.255 + 0.03 * math.sin(i * 0.5)), 0.33 - i * 0.068, 0.07 + 0.02 * i), 0.075 - 0.003 * i, (1, 0.95, 1)) for i in range(7)], hair, 0.02, 260)
+            head.ball(0.05, (s * 0.255, -0.12, 0.2), 0xFFD23F, n=8)
+            head.ball(0.058, (s * 0.255, -0.19, 0.21), hair, n=8, sy=1.4)
+
+    for s, side in ((1, "r"), (-1, "l")):
+        arm = Model("%s_arm_%s" % (who, side), 0.4, 0.2)
+        clay(arm, tube((0, 0, 0), (s * 0.2, -0.2, 0.1), 0.112, 0.098) + tube((s * 0.2, -0.2, 0.1), (s * 0.17, -0.2, 0.42), 0.098, 0.088), jacket, 0.02, 420)
+        arm.lathe([(0.1, 0), (0.106, 0.01), (0.106, 0.07), (0.098, 0.08)], 12, (s * 0.171, -0.2, 0.37), (math.pi / 2, 0, 0), stripe)
+        clay(arm, ball((s * 0.17, -0.2, 0.52), 0.1, (0.9, 0.95, 1.15)) + ball((s * 0.09, -0.16, 0.5), 0.045), DARK, 0.018, 220)
+        arm.pipe([(s * 0.17, -0.08, 0.6), (s * 0.4, -0.86, -0.42)], 0.017, METAL, "plain", 6)
+        arm.pipe([(s * 0.17, -0.06, 0.63), (s * 0.19, -0.14, 0.52)], 0.03, DARK, "plain", 6)
+        arm.lathe([(0.0, 0), (0.075, 0.004), (0.0, 0.03)], 10, (s * 0.385, -0.81, -0.355), (0.9, 0, s * 0.2), ski)
+
+    thigh = Model(who + "_thigh", 0.3, 0.15)
+    clay(thigh, tube((0, 0.02, 0), (0, -0.4, 0), 0.142, 0.122), pants, 0.024, 260)
+    shin = Model(who + "_shin", 0.35, 0.2)
+    clay(shin, tube((0, 0, 0), (0, -0.24, 0), 0.122, 0.128), pants, 0.024, 220)
+    clay(shin, tube((0, -0.27, 0), (0, -0.39, 0.0), 0.112, 0.1) + tube((0, -0.4, -0.03), (0, -0.4, 0.16), 0.09, 0.08), stripe if stripe != 0xFFFFFF else 0xE9EDF6, 0.02, 320)
+    shin.lathe([(0.13, 0), (0.14, 0.01), (0.14, 0.05), (0.128, 0.06)], 12, (0, -0.29, 0), (0, 0, 0), DARK)
+    shin.box(0.17, 0.035, 0.31, (0, -0.475, 0.06), col=DARK, mat="plain", edge=0.01)
+    for y in (-0.36, -0.42):
+        shin.box(0.1, 0.022, 0.03, (0, y, 0.108 if y > -0.4 else 0.17), col=METAL, mat="plain", edge=0.004)
+
+    s_ = Model(who + "_ski", 0.35, 0.2)
+    prof = []
+    for i in range(23):
+        z = -0.92 + i * 0.1
+        t = max(0, z - 0.82)
+        w = 0.082 + 0.016 * abs(z / 1.1) ** 2
+        if z > 1.05:
+            w *= max(0.12, 1 - ((z - 1.05) / 0.24) ** 2)
+        prof.append((z, w, 0.9 * t * t, 0.03))
+    verts, cols = [], []
+    for z, w, y, h in prof:
+        verts += [(-w, y, z), (w, y, z), (w, y + h, z), (-w, y + h, z)]
+        cols += [lin(DARK), lin(DARK), lin(ski), lin(ski)]
+    for z0, z1 in ((0.4, 0.78), (-0.72, -0.44)):
+        s_.box(0.165, 0.008, z1 - z0, (0, 0.033, (z0 + z1) / 2), col=ski2, mat="plain", edge=0.001, much=0)
+    k = len(prof)
+    faces = [[a * 4 + j, a * 4 + (j + 1) % 4, a * 4 + 4 + (j + 1) % 4, a * 4 + 4 + j] for a in range(k - 1) for j in range(4)]
+    s_.add(verts, faces + [[0, 3, 2, 1], [k * 4 - 4, k * 4 - 3, k * 4 - 2, k * 4 - 1]], cols, "plain", False, solid=True)
+    s_.box(0.12, 0.05, 0.13, (0, 0.05, 0.19), col=DARK, mat="plain", edge=0.012)
+    s_.box(0.12, 0.07, 0.12, (0, 0.06, -0.17), col=DARK, mat="plain", edge=0.012)
+
+
+skier("boy", 0xFF4B3E, 0xFFFFFF, 0x2B3A67, 0x35C4C4, 0xFFD23F, 0xFF4B3E, 0x6B3A1E)
+skier("girl", 0x14B8B0, 0xFFE27A, 0x54308C, 0xFFB52E, 0xFF7AB0, 0xFFFFFF, 0x8E3F1C)
+
+# ---------- yeti ----------
+FUR, FUR2, HIDE, HIDE2 = 0xBFDCF3, 0x8FB9E0, 0x4C86C6, 0x3A6BAA
+
+
+def furry(low, high):
+    """Bluer towards the bottom."""
+    return lambda x, y, z: mixc(lin(FUR2), lin(FUR), (y - low) / (high - low) + 0.25 * noise.noise(Vector((x * 5, y * 5, z * 5))))
+
+
+m = Model("yeti_body", 0.32, 0.5)
+b = ball((0, 1.5, 0.02), 0.82, (1, 1.05, 0.84)) + ball((0, 2.05, 0.1), 0.72, (1.12, 0.9, 0.88)) + ball((0, 1.15, 0.08), 0.68, (1.05, 0.8, 0.95))
+clay(m, b, FUR, 0.05, 900, furry(0.7, 1.9))
+tufts(m, b, FUR, 520, 0.3, 1)
+m = Model("yeti_head", 0.32, 0.3)
+b = ball((0, 0.3, 0.08), 0.5, (1.02, 1.02, 0.94)) + ball((0, 0.62, 0.02), 0.3, (1.05, 1, 0.9))
+clay(m, b, FUR, 0.045, 700, furry(-0.2, 0.3))
+tufts(m, b, FUR, 330, 0.23, 2, lambda x, y, z: not (z > 0.3 and abs(x) < 0.37 and -0.1 < y < 0.62))
+clay(m, ball((0, 0.32, 0.36), 0.34, (1.1, 1.0, 0.62)) + ball((-0.15, 0.42, 0.46), 0.15) + ball((0.15, 0.42, 0.46), 0.15) + ball((0, 0.2, 0.46), 0.2, (1.4, 0.72, 0.8)), HIDE, 0.028, 900)
+m.ball(0.06, (0, 0.33, 0.62), HIDE2, n=10, sx=1.5, sy=0.8)
+for s in (-1, 1):
+    m.ball(0.112, (s * 0.15, 0.47, 0.535), 0xFFFFFF, n=14, sz=0.75)
+    m.ball(0.05, (s * 0.128, 0.455, 0.612), DARK, n=10, sz=0.6)
+    m.ball(0.016, (s * 0.128 - 0.018, 0.475, 0.642), 0xFFFFFF, n=6)
+    m.pipe([(s * 0.29, 0.66, 0.5), (s * 0.17, 0.6, 0.62), (s * 0.05, 0.53, 0.64)], 0.05, 0x7FA6D4, "plain", 7, 0.036)
+    m.pipe([(s * 0.33, 0.62, 0.1), (s * 0.5, 0.74, 0.12), (s * 0.55, 0.92, 0.16), (s * 0.5, 1.06, 0.2)], 0.095, 0xE9DCC0, "plain", 9, 0.012)
+    m.ball(0.12, (s * 0.52, 0.34, 0.05), HIDE, n=10, sx=0.5)
+    for x, h in ((0.1, 0.1), (0.2, 0.07)):  # upper teeth
+        m.cyl(0.034, 0.004, h, (s * x, 0.15, 0.6 - x * 0.35), (math.pi, 0, 0), 0xFFFFFF, n=6)
+m = Model("yeti_jaw", 0.3, 0.2)  # origin at the hinge
+clay(m, ball((0, -0.1, 0.27), 0.2, (1.38, 0.52, 0.95)), HIDE, 0.028, 420)
+m.ball(0.17, (0, -0.045, 0.285), 0x5A1420, n=14, sx=1.3, sy=0.35, sz=0.95)
+m.ball(0.1, (0, -0.012, 0.33), 0xE8606A, n=10, sx=1.1, sy=0.35)
+for s in (-1, 1):
+    m.cyl(0.042, 0.004, 0.15, (s * 0.16, -0.05, 0.4), (0, 0, 0), 0xFFFFFF, n=7)
+b = ball((0, -0.17, 0.2), 0.16, (1.4, 0.7, 0.9))
+tufts(m, b, FUR, 70, 0.19, 5, lambda x, y, z: y < -0.17)
+for s, side in ((1, "r"), (-1, "l")):
+    m = Model("yeti_arm_" + side, 0.3, 0.35)
+    b = tube((0, 0, 0), (s * 0.62, 0.12, 0.12), 0.31, 0.27) + tube((s * 0.62, 0.12, 0.12), (s * 0.72, 0.82, 0.42), 0.27, 0.23)
+    clay(m, b, FUR, 0.045, 520, furry(-0.3, 0.6))
+    tufts(m, b, FUR, 190, 0.25, 6 + s)
+    clay(m, ball((s * 0.74, 1.06, 0.5), 0.25, (1.05, 1.05, 0.72)) + [q for i in (-1, 0, 1) for q in tube((s * 0.74 + i * 0.15, 1.2, 0.52), (s * 0.74 + i * 0.2, 1.42, 0.62), 0.085, 0.075)] + tube((s * 0.55, 1.05, 0.55), (s * 0.42, 1.14, 0.68), 0.08, 0.07), HIDE, 0.028, 800)
+    m.ball(0.15, (s * 0.74, 1.04, 0.63), 0x86B4E2, n=12, sz=0.4)
+    for i in (-1, 0, 1):
+        m.cyl(0.05, 0.004, 0.16, (s * 0.74 + i * 0.205, 1.45, 0.64), (0.5, 0, -i * 0.2), 0xF6EBD2, n=7)
+    leg = Model("yeti_leg_" + side, 0.3, 0.35)
+    b = tube((0, 0, 0), (s * 0.05, -0.72, 0.02), 0.37, 0.27)
+    clay(leg, b, FUR, 0.045, 420, furry(-0.9, 0.1))
+    tufts(leg, b, FUR, 130, 0.26, 12 + s)
+    clay(leg, ball((s * 0.05, -0.9, 0.16), 0.25, (1.1, 0.6, 1.5)) + [q for i in (-1, 0, 1) for q in ball((s * 0.05 + i * 0.17, -0.92, 0.5), 0.105)], HIDE, 0.03, 620)
+    for i in (-1, 0, 1):
+        leg.ball(0.05, (s * 0.05 + i * 0.17, -0.89, 0.6), 0xF6EBD2, n=7, sz=1.2)
+
+
+# ---------- the slope ----------
+def skirt(m, y, r, h, seed, col, n=13, top=0.1, snow=True):
+    """One layer of a tree: a wavy-edged cone with a cap of snow lying on it."""
+    R = random.Random(seed)
+    wave = [1 + 0.13 * math.sin(i / n * TAU * 5 + seed) * (1 if i % 2 else 0.6) + R.uniform(-0.05, 0.05) for i in range(n)]
+    rows = [(0.32, 0.12, 0), (0.93, -0.02, 1), (1.0, 0.03, 1), (0.6, 0.42, 0.5), (top, 1, 0)]
+    cc = [mixc(lin(col), lin(0x0F3F38), 0.55), mixc(lin(col), lin(0x0F3F38), 0.2), lin(col), lin(col), mixc(lin(col), [1, 1, 1], 0.08)]
+    def ring(rows, cols, k0=1.0, lift=0.0, melt_=None):
+        v, c = [], []
+        for (a, b_, w), q in zip(rows, cols):
+            for i in range(n):
+                k = r * a * (1 + (wave[i] - 1) * w) * k0
+                dy = (melt_[i] if melt_ and w else 0)
+                v.append((math.cos(i / n * TAU) * k, y + h * b_ + lift - (wave[i] - 1) * 0.5 * w * r + dy, math.sin(i / n * TAU) * k))
+                c.append(q)
+        f = [[a * n + i, (a + 1) * n + i, (a + 1) * n + (i + 1) % n, a * n + (i + 1) % n] for a in range(len(rows) - 1) for i in range(n)]
+        m.add(v, f, c, "plain", True, solid=False)
+    ring(rows, cc)
+    if snow:
+        drip = [R.uniform(-0.1, 0.05) * h for _ in range(n)]
+        s = lin(SNOW)
+        blue = mixc(s, lin(0xB9CDEB), 0.8)
+        ring([(0.58, 0.40, 1), (0.66, 0.41, 1), (0.6, 0.51, 1), (0.34, 0.76, 0), (0.02, 1.07, 0)], [blue, s, s, s, s], 1.04, 0.03, drip)
+
+
+for v, (h, wide, layers) in enumerate([(4.0, 1.28, 4), (4.5, 1.12, 5), (3.4, 1.38, 3)]):
+    t = Model("tree_%d" % v, 0.5, 0.7, True)
+    t.lathe([(0.24, 0), (0.19, 0.25), (0.17, 0.9)], 9, (0, 0, 0), (0, 0, 0), TRUNK)
+    for i in range(layers):
+        k = i / layers
+        skirt(t, 0.5 + k * (h - 0.85), wide * (1 - k * 0.74), (h - 0.5) / layers * 1.62, v * 10 + i, PINE if i % 2 else PINE2)
+    t.lathe([(0.34, 0), (0.3, 0.05), (0.0, 0.11)], 10, (0, 0, 0), (0, 0, 0), SNOW)
+t = Model("sapling", 0.4, 0.3, True)
+t.cyl(0.06, 0.05, 0.3, (0, 0, 0), col=TRUNK, n=7)
+for i in range(2):
+    skirt(t, 0.18 + i * 0.36, 0.48 - i * 0.17, 0.62 - i * 0.06, 60 + i, PINE2, 10)
+for v in range(2):
+    m = Model("rock_%d" % v, 0.4, 0.4, True)
+    m.rock(0.86, 3 + v * 4, (0, 0.18, 0), 0.8 - v * 0.1, ROCK, 2, 0.5)
+    m.rock(0.46, 9 + v, (0.68 - v * 1.3, 0.06, 0.3), 0.75, 0x7C839A, 2, 0.4)
+    # Snow settled on top, following the rock's own shape
+    vs, fs, _ = [], [], None
+    top_ = BVHTree.FromPolygons(m.v, m.f)
+    n = 12
+    for j in range(5):
+        for i in range(n):
+            q, w = j / 4 * (0.62 + 0.1 * math.sin(i * 2.3 + v)), i / n * TAU
+            x, z = math.cos(w) * q, math.sin(w) * q
+            hit = top_.ray_cast(Vector((x, 3, z)), Vector((0, -1, 0)))[0]
+            vs.append((x, (hit.y if hit else 0.2) + (0.1 * (1 - (j / 4) ** 3) - 0.02), z))
+    fs = [[j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i] for j in range(4) for i in range(n)]
+    m.add(vs, fs, lin(SNOW), "plain", True, solid=False)
+
+m = Model("ramp", 0.4, 0.4, True)  # rises towards +z; the lip is at z = 0.1
+W, L = 1.72, 3.5
+cols5 = [0xFF4B3E, 0xFFA53F, 0xFFE04D, 0x46C979, 0x3F8CFF]
+rise = lambda z: 1.08 * ((z + L) / L) ** 1.55
+rows = 9
+for s in range(5):
+    x0, x1 = -W + s * 2 * W / 5, -W + (s + 1) * 2 * W / 5
+    v = [(x, rise(-L + j / (rows - 1) * L) + 0.03, 0.1 - L + j / (rows - 1) * L) for j in range(rows) for x in (x0, x1)]
+    m.add(v, [[j * 2, j * 2 + 2, j * 2 + 3, j * 2 + 1] for j in range(rows - 1)], lin(cols5[s]), "plain", True, solid=False)
+m.box(2 * W + 0.1, 0.12, 0.1, (0, rise(0) - 0.02, 0.12), col=0xFFFFFF, mat="plain", edge=0.02)
+for s in (-1, 1):  # banks of shovelled snow
+    v, n = [], 10
+    for j in range(rows + 1):
+        z = 0.15 - L + j / rows * (L + 0.1)
+        h_ = rise(min(0, z - 0.1)) + 0.09
+        for i in range(5):
+            a = i / 4
+            v.append((s * (W - 0.05 + a * (0.55 + 0.1 * math.sin(j * 1.7))), h_ * (1 - a ** 1.8) - 0.03 * a, z + 0.05 * math.sin(i + j)))
+    f = [[j * 5 + i, j * 5 + i + 1, j * 5 + 6 + i, j * 5 + 5 + i] for j in range(rows) for i in range(4)] + [[rows * 5 + i for i in range(5)]]
+    m.add(v, [q if s > 0 else q[::-1] for q in [q[::-1] for q in f]], lin(SNOW), "plain", True, solid=False)
+v = [(-W, rise(0), 0.12), (W, rise(0), 0.12), (W, -0.05, 0.3), (-W, -0.05, 0.3)]
+m.add(v, [[0, 3, 2, 1]], [lin(SNOW), lin(SNOW), lin(0xC9DCF7), lin(0xC9DCF7)], "plain", False, solid=False)
+
+m = Model("sign", 0.4, 0.3)  # knocked flat
+m.pipe([(0.1, 0.06, 1.0), (-0.05, 0.1, 0.1)], 0.07, TRUNK, "plain", 7)
+m.pipe([(-0.25, 0.08, 0.0), (-0.1, 0.12, -0.9)], 0.07, TRUNK, "plain", 7)
+m.box(1.7, 0.09, 1.05, (-0.15, 0.2, -0.75), (0.1, 0.35, 0.06), 0xFFD23F, "plain", 0.03, 0.03)
+m.at = Matrix.Translation((-0.15, 0.2, -0.75)) @ Euler((0.1, 0.35, 0.06), "YXZ").to_matrix().to_4x4()
+m.text("YETI", 0.5, (0, 0.06, -0.1), (-math.pi / 2, 0, 0), DARK)
+m.text("this way?", 0.22, (0, 0.06, 0.28), (-math.pi / 2, 0, 0), DARK)
+
+# ---------- lodge ----------
+m = Model("lodge", 0.55, 0.9, True)
+WOOD, WOOD2 = 0xB0703F, 0x7E4A2A
+for i in range(8):
+    y = 0.17 + i * 0.32
+    for s in (-1, 1):
+        m.pipe([(-2.55, y, s * 1.75), (2.55, y, s * 1.75)], 0.175, WOOD if i % 2 else 0xBC7B48, "plain", 8)
+        m.pipe([(s * 2.3, y + 0.03, -2.0), (s * 2.3, y + 0.03, 2.0)], 0.175, WOOD if i % 2 else 0xBC7B48, "plain", 8)
+for s in (-1, 1):  # gables
+    m.add([(-2.35, 2.6, s * 1.72), (2.35, 2.6, s * 1.72), (0, 4.15, s * 1.72)], [[0, 1, 2] if s > 0 else [2, 1, 0]], vary(WOOD, 0.05), "plain")
+for s in (-1, 1):
+    A = math.atan2(1.75, 2.75)
+    m.box(3.35, 0.13, 5.0, (s * 1.42, 3.42, 0.15), (0, 0, -s * A), WOOD2, "plain", 0.03)
+    # Thick snow on the roof, hanging over the edge in soft lumps
+    n, k = 15, 7
+    v = []
+    for lay in (0, 1):
+        for j in range(n):
+            z = -2.42 + j / (n - 1) * 5.14
+            for i in range(k):
+                t = i / (k - 1)
+                over = (0.07 + 0.05 * math.sin(j * 1.3 + s)) * (t > 0.99)
+                d = t * 3.3 + over
+                fat = (0.34 * (1 - 0.75 * abs(2 * j / (n - 1) - 1) ** 9) * (1 - 0.7 * t ** 9) + 0.03) if lay else 0.0
+                x, y = d * math.cos(A), 4.4 - d * math.sin(A) + fat
+                v.append((s * x, y, z))
+    q = lambda l, j, i: l * n * k + j * k + i
+    f = [[q(1, j, i), q(1, j + 1, i), q(1, j + 1, i + 1), q(1, j, i + 1)] for j in range(n - 1) for i in range(k - 1)]
+    f += [[q(0, j, k - 1), q(1, j, k - 1), q(1, j + 1, k - 1), q(0, j + 1, k - 1)] for j in range(n - 1)]
+    f += [[q(0, 0, i), q(1, 0, i), q(1, 0, i + 1), q(0, 0, i + 1)] for i in range(k - 1)] + [[q(0, n - 1, i + 1), q(1, n - 1, i + 1), q(1, n - 1, i), q(0, n - 1, i)] for i in range(k - 1)]
+    m.add(v, f if s > 0 else [x[::-1] for x in f], lin(SNOW), "plain", True, solid=False)
+m.box(1.05, 1.95, 0.1, (0.95, 1.0, 1.95), col=0x8E2F2A, mat="plain", edge=0.03)
+m.ball(0.06, (0.6, 1.0, 2.04), 0xFFD23F, n=8)
+for x, z, ry in ((-1.05, 1.96, 0), (2.5, 0.2, math.pi / 2)):
+    q = Euler((0, ry, 0)).to_matrix().to_4x4()
+    m.at = Matrix.Translation((x, 1.5, z)) @ q
+    m.box(1.25, 1.0, 0.06, (0, 0, 0), col=0xFFC766, mat="glow", edge=0.004, much=0)
+    for a in ((0, 0.55, 1.45, 0.12), (0, -0.55, 1.45, 0.12), (0, 0, 1.3, 0.06)):
+        m.box(a[2], a[3], 0.12, (a[0], a[1], 0.03), col=0xF3E6CF, mat="plain", edge=0.02)
+    for a in (-0.66, 0, 0.66):
+        m.box(0.12 if a else 0.06, 1.1, 0.12, (a, 0, 0.03), col=0xF3E6CF, mat="plain", edge=0.02)
+    m.ball(0.17, (0, -0.44, 0.1), SNOW, n=12, sx=4.2, sy=0.5, sz=0.8)
+m.at = Matrix()
+m.box(0.75, 1.9, 0.75, (-1.2, 4.1, -0.7), col=ROCK, mat="plain", edge=0.05)
+m.ball(0.5, (-1.2, 5.08, -0.7), SNOW, n=14, sy=0.35)
+m.box(3.3, 0.95, 0.12, (0, 2.95, 2.28), (0.1, 0, 0), 0x5A3420, "plain", 0.04)
+m.text("YETI OR NOT", 0.44, (0, 2.95, 2.36), (0.1, 0, 0), 0xFFF3D0, "plain", 0.02)
+m.ball(0.3, (0, 3.47, 2.27), SNOW, n=14, sx=5.4, sy=0.32, sz=0.5)
+for i, c in enumerate((0xFF4B3E, 0x3F8CFF, 0xFFD23F, 0x46C979)):  # skis leaning on the wall
+    m.box(0.13, 1.9, 0.04, (1.72 + i * 0.17, 0.95, 2.14 - 0.02 * i), (-0.13, 0, 0.03 * (i - 1.5)), c, "plain", 0.015)
+m.ball(1.0, (-2.3, 0, 2.15), SNOW, n=16, sx=1.2, sy=0.42, sz=0.55)
+m.ball(1.0, (2.65, 0, -1.2), SNOW, n=16, sx=0.6, sy=0.45, sz=1.3)
+
+# ---------- shadows, export ----------
+total = 0
+for k, m in Model.all.items():
+    m.darken([m.tree()])
+obs = {k: m.make() for k, m in Model.all.items()}
+for k, ob in obs.items():
+    ob.data.calc_loop_triangles()
+    n = len(ob.data.loop_triangles)
+    total += n
+    print("MODEL %-14s %6d triangles" % (k, n))
+print("TOTAL %d" % total)
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "models.glb"), export_format="GLB", export_image_format="NONE", export_vertex_color="ACTIVE", export_yup=True, export_animations=False)
+
+
+def pack(path):
+    """Store corners as small whole numbers (KHR_mesh_quantization) instead of floats. About a third of the size."""
+    raw = open(path, "rb").read()
+    n = struct.unpack_from("<I", raw, 12)[0]
+    doc, blob = json.loads(raw[20:20 + n]), raw[28 + n:]
+    parts, views, accs = [], [], []
+    size = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+    kind = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
+
+    def read(i):
+        a = doc["accessors"][i]
+        v = doc["bufferViews"][a["bufferView"]]
+        k = size[a["type"]]
+        d = np.frombuffer(blob, kind[a["componentType"]], a["count"] * k, v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, k)
+        return d / np.iinfo(d.dtype).max if a.get("normalized") else d
+
+    def write(d, code, shape, norm, target, **more):
+        b = d.tobytes()
+        views.append({"buffer": 0, "byteOffset": sum(map(len, parts)), "byteLength": len(b), "target": target})
+        if target == 34962:
+            views[-1]["byteStride"] = d.shape[1] * d.itemsize
+        parts.append(b + bytes(-len(b) % 4))
+        accs.append({"bufferView": len(views) - 1, "componentType": code, "count": len(d), "type": shape, **({"normalized": True} if norm else {}), **more})
+        return len(accs) - 1
+
+    def wide(d, dtype):
+        return np.hstack([d, np.zeros((len(d), 1))]).astype(dtype)
+
+    for node in doc["nodes"]:
+        prims = doc["meshes"][node["mesh"]]["primitives"]
+        pos = [read(p["attributes"]["POSITION"]) for p in prims]
+        low, high = np.min([p.min(0) for p in pos], 0), np.max([p.max(0) for p in pos], 0)
+        mid, half = (low + high) / 2, float(max((high - low) / 2)) or 1.0
+        node["translation"], node["scale"] = [float(x) for x in mid], [half] * 3
+        for p, xyz in zip(prims, pos):
+            a = p["attributes"]
+            q = np.round((xyz - mid) / half * 32767)
+            new = {"POSITION": write(wide(q, "<i2"), 5122, "VEC3", True, 34962, min=q.min(0).tolist(), max=q.max(0).tolist())}
+            new["NORMAL"] = write(wide(np.round(read(a["NORMAL"]) * 127), "i1"), 5120, "VEC3", True, 34962)
+            col = [k for k in a if k.startswith("COLOR")][0]
+            # Square root keeps dark colors apart. The game squares them again.
+            c = np.round(np.sqrt(np.clip(read(a[col])[:, :3], 0, 1)) * 255)
+            new["COLOR_0"] = write(wide(c, "u1"), 5121, "VEC4", True, 34962)
+            if doc["materials"][p["material"]]["name"] == "wood":
+                uv = read(a["TEXCOORD_0"])
+                new["TEXCOORD_0"] = write(np.round((uv - np.floor(uv.min(0))) / 32 * 65535).astype("<u2"), 5123, "VEC2", True, 34962)
+            idx = read(p["indices"]).ravel()
+            p["indices"] = write(idx.astype("<u2" if len(xyz) < 65536 else "<u4"), 5123 if len(xyz) < 65536 else 5125, "SCALAR", False, 34963)
+            p["attributes"] = new
+    body = b"".join(parts)
+    doc["accessors"], doc["bufferViews"], doc["buffers"] = accs, views, [{"byteLength": len(body)}]
+    doc["materials"] = [{"name": m["name"], "doubleSided": m["name"] == "leaf"} for m in doc["materials"]]
+    for k in ("images", "textures", "samplers"):
+        doc.pop(k, None)
+    doc["extensionsUsed"] = doc["extensionsRequired"] = ["KHR_mesh_quantization"]
+    head = json.dumps(doc, separators=(",", ":")).encode()
+    head += b" " * (-len(head) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<III", 0x46546C67, 2, 28 + len(head) + len(body)) + struct.pack("<II", len(head), 0x4E4F534A) + head + struct.pack("<II", len(body), 0x004E4942) + body)
+    print("PACKED %d KB" % (os.path.getsize(path) // 1024))
+
+
+
+pack(os.path.join(OUT, "models.glb"))
+
+if PREVIEW:
+    sc = bpy.context.scene
+    sc.render.engine = "BLENDER_EEVEE"
+    sc.render.resolution_x, sc.render.resolution_y = 1100, 800
+    sc.view_settings.view_transform = "Standard"
+    sc.world = sc.world or bpy.data.worlds.new("w")
+    sc.world.use_nodes = True
+    bg = sc.world.node_tree.nodes.get("Background") or sc.world.node_tree.nodes.new("ShaderNodeBackground")
+    bg.inputs[0].default_value, bg.inputs[1].default_value = (0.55, 0.68, 0.95, 1), 0.75
+    sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+    sun.data.energy, sun.data.color = 3, (1, 0.85, 0.62)
+    sun.rotation_euler = (0.85, 0, -0.75)
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    fl = bpy.data.objects.new("floor", bpy.data.meshes.new("floor"))
+    fl.data.from_pydata([(-60, -60, 0), (60, -60, 0), (60, 60, 0), (-60, 60, 0)], [], [(0, 1, 2, 3)])
+    for ob in (sun, cam, fl):
+        sc.collection.objects.link(ob)
+    sc.camera = cam
+
+    def shoot(name, show, eye, look, fov=30):
+        """show: list of (part, x, y, z)."""
+        copies = []
+        for ob in obs.values():
+            ob.hide_render = True
+        for k, x, y, z in show:
+            c = obs[k].copy()
+            c.hide_render = False
+            c.location = (x, -z, y)
+            sc.collection.objects.link(c)
+            copies.append(c)
+        cam.location = (eye[0], -eye[2], eye[1])
+        cam.rotation_euler = (Vector((look[0], -look[2], look[1])) - cam.location).to_track_quat("-Z", "Y").to_euler()
+        cam.data.angle = math.radians(fov)
+        sc.render.filepath = os.path.join(OUT, "view_%s.png" % name)
+        bpy.ops.render.render(write_still=True)
+        for c in copies:
+            bpy.data.objects.remove(c)
+
+    def kid(w, x):
+        y = 0.95
+        return [(w + "_top", x, y, 0), (w + "_head", x, y + 0.5, 0.05), (w + "_tail", x + 0.1, y + 0.52, -0.1), (w + "_arm_r", x + 0.25, y + 0.36, 0.05), (w + "_arm_l", x - 0.25, y + 0.36, 0.05)] + \
+            [p for s in (-1, 1) for p in ((w + "_thigh", x + s * 0.13, y - 0.08, 0), (w + "_shin", x + s * 0.13, y - 0.46, 0), (w + "_ski", x + s * 0.17, 0, 0))]
+
+    YETI = [("yeti_body", 0, 0, 0), ("yeti_head", 0, 2.5, 0.28), ("yeti_jaw", 0, 2.6, 0.55), ("yeti_arm_r", 0.72, 2.2, 0.05), ("yeti_arm_l", -0.72, 2.2, 0.05), ("yeti_leg_r", 0.42, 1.05, 0), ("yeti_leg_l", -0.42, 1.05, 0)]
+    shoot("kids", kid("girl", -0.85) + kid("boy", 0.85), (1.2, 2.6, 7), (0, 0.95, 0), 26)
+    shoot("yeti", YETI, (1.5, 3.6, 10), (0, 1.95, 0), 28)
+    shoot("slope", [("tree_0", -4, 0, 0), ("tree_1", -1.2, 0, -1), ("tree_2", 1.8, 0, 0), ("sapling", 3.8, 0, 1), ("rock_0", -2.4, 0, 3), ("rock_1", 0.6, 0, 3.4), ("ramp", 5.8, 0, 0), ("sign", 3.4, 0, 4)], (3, 9, 19), (1, 1.4, 0), 32)
+    shoot("lodge", [("lodge", 0, 0, 0)] + kid("girl", 3.6), (5, 7, 15), (0.4, 1.9, 0), 32)
+print("DONE")

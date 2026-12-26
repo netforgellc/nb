@@ -8,9 +8,10 @@ export interface Save {
   escapes: number;
   runs: number;
   muted: boolean;
+  who: 'girl' | 'boy';
 }
 const KEY = 'yeti-or-not.save';
-const EMPTY: Save = { best: 0, furthest: 0, total: 0, combo: 1, escapes: 0, runs: 0, muted: false };
+const EMPTY: Save = { best: 0, furthest: 0, total: 0, combo: 1, escapes: 0, runs: 0, muted: false, who: 'girl' };
 
 export function parse(text: string | null): Save {
   const out = { ...EMPTY };
@@ -19,6 +20,7 @@ export function parse(text: string | null): Save {
     for (const k of ['best', 'furthest', 'total', 'combo', 'escapes', 'runs'] as const)
       if (Number.isFinite(d?.[k]) && d[k] >= 0) out[k] = Math.min(1e9, Math.floor(d[k]));
     out.muted = d?.muted === true;
+    if (d?.who === 'boy') out.who = 'boy';
   } catch {
     // Not readable: start fresh.
   }

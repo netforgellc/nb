@@ -3,9 +3,16 @@ import { Controls, way } from './input';
 import { Sim, STEP, T, type Event, type Input } from './sim';
 import { load, record, store } from './save';
 import { Sound } from './sound';
+import { loadModels, type Who } from './models';
 import { View } from './view';
 
 const $ = <E extends HTMLElement>(q: string) => document.querySelector<E>(q)!;
+try {
+  await loadModels();
+} catch (e) {
+  $('#info').textContent = 'The game could not load. Check your connection, then reload the page.';
+  throw e;
+}
 const view = new View($('#view'));
 const controls = new Controls($('#view'), $('.jump'), $('#stick'));
 const sound = new Sound();
@@ -53,12 +60,18 @@ function show(next: Mode): void {
   controls.clear();
   $('#card').hidden = next === 'play';
   $('#hud').hidden = next === 'ready';
+  view.title = next === 'ready';
+  document.body.classList.toggle('ready', view.title);
   if (next === 'play') return;
   const touch = controls.touch;
+  $('#help').hidden = next === 'over';
+  $<HTMLDetailsElement>('#help').open = innerHeight > 600 && (next === 'pause' || (!save.runs && innerWidth > innerHeight));
+  $('#result').hidden = next !== 'over';
+  $('#who').hidden = next === 'pause';
   $('#go').textContent = { ready: 'Start', pause: 'Resume', over: 'Again', play: '' }[next];
   $('h1').textContent = { ready: 'Yeti or Not', pause: 'Paused', over: newBest ? 'New best!' : 'He got you!', play: '' }[next];
   const fps = played > 3 ? ` Average ${Math.round(frames / played)} frames per second.` : '';
-  $('#info').textContent = next === 'over' ? `Score ${sim.score}.${fps}` : save.runs ? `Best score ${save.best}` : 'Ski fast, land tricks, and listen for footsteps.';
+  $('#info').textContent = next === 'over' ? `Score ${sim.score}.${fps}` : save.runs ? `Best score ${save.best}` : controls.touch ? 'Push the circle where you want to ski. Jump, then push it again for tricks.' : 'Ski fast, land tricks, and listen for footsteps.';
   const rows = touch
     ? [
         ['Left circle', 'Ski the way you push it. Down is faster, up brakes'],
@@ -79,7 +92,7 @@ function show(next: Mode): void {
     ['Yeti escapes', `${sim.won.yeti} (${sim.escapes === 1 ? 'once' : sim.escapes + ' times'})`],
     ['Best score', String(save.best)],
   ];
-  $('#how').replaceChildren(
+  $(next === 'over' ? '#result' : '#how').replaceChildren(
     ...(next === 'over' ? result : rows).flatMap(([a, b]) => {
       const k = document.createElement('b');
       const v = document.createElement('span');
@@ -241,6 +254,17 @@ function frame(now: number): void {
 }
 
 $('#go').onclick = () => go();
+const who = document.querySelectorAll<HTMLButtonElement>('#who button');
+function choose(name: Who): void {
+  view.wear(name);
+  for (const b of who) b.setAttribute('aria-pressed', String(b.value === name));
+}
+for (const b of who)
+  b.onclick = () => {
+    save.who = b.value as Who;
+    choose(save.who);
+    store(save);
+  };
 $('#near').onclick = () => go(true);
 $('#menu').onclick = () => show('pause');
 $('#mute').onclick = () => {
@@ -267,7 +291,9 @@ addEventListener('resize', () => view.resize());
 document.addEventListener('visibilitychange', () => document.hidden && mode === 'play' && show('pause'));
 
 setSound(save.muted);
+choose(save.who);
 fresh();
+$<HTMLButtonElement>('#go').disabled = false;
 show('ready');
 requestAnimationFrame(frame);
 

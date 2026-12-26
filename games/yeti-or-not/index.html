@@ -25,10 +25,20 @@
       <div class="sign">
         <h1>Yeti or Not</h1>
         <p id="info"></p>
-        <div id="how"></div>
-        <button id="go">Start</button>
-        <button id="near">Skip to the yeti</button>
-        <button id="mute" aria-pressed="false">Sound: on</button>
+        <div id="result" class="rows" hidden></div>
+        <details id="help">
+          <summary>How to play</summary>
+          <div id="how" class="rows"></div>
+        </details>
+        <div id="who" role="group" aria-label="Skier" hidden>
+          <button value="girl">Girl</button>
+          <button value="boy">Boy</button>
+        </div>
+        <button id="go" disabled>Loading…</button>
+        <div class="pair">
+          <button id="near">Skip to the yeti</button>
+          <button id="mute" aria-pressed="false">Sound: on</button>
+        </div>
         <button id="exit" hidden>Back to the console</button>
       </div>
     </div>

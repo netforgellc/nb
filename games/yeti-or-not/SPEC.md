@@ -1,8 +1,9 @@
 # Yeti or Not: game concept and spec
 
-**Status:** design agreed with the maintainer. Steps 1 (test slope) and 2 (tricks, score, hunt, saving) of the
-build order are playable, with simple shapes and placeholder sound. The maintainer's iPhone held a solid 60 frames
-per second after step 1. No cartridge yet. Run `npm install` and `npm run dev` in this folder.
+**Status:** design agreed with the maintainer. Steps 1 (test slope), 2 (tricks, score, hunt, saving) and 3 (art) of
+the build order are playable: one zone, the real models, placeholder sound. The maintainer's iPhone held a solid 60
+frames per second after step 1; step 3 still has to be measured there. No cartridge yet. Run `npm install` and
+`npm run dev` in this folder. Models: `tools/models.py`, run in a background Blender, writes `public/models.glb`.
 **Tagline:** "Ready or not, here he comes." **[assumed]**
 **Cartridge:** NB-007 (after Skyburst's NB-006) · **Folder and address:** `games/yeti-or-not/`, `/yeti-or-not/`
 **Look:** see [`docs/style-toy-diorama.jpg`](docs/style-toy-diorama.jpg), a Blender concept picture, not a screenshot

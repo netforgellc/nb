@@ -1,14 +1,15 @@
 // Draws the simulation. World axes: x across the slope, y up, z downhill.
 import * as THREE from 'three';
-import { CELL, height, rng, type Kind } from './mountain';
-import { bird, fallenSign, footprint, makeSkier, makeYeti, shapeMat, shapes } from './models';
+import { CELL, height, RAMP, rng, type Kind } from './mountain';
+import { bird, flat, footprint, makeSkier, makeYeti, model, shape, stand, type Who } from './models';
 import type { Sim } from './sim';
 
 const TRACK = 500;
 const PUFFS = 280;
 /** The snow picture covers this many metres, and must divide CELL. */
 const SNOW = 10;
-const KINDS: Kind[] = ['tree', 'sapling', 'rock'];
+/** Which models stand for each kind of obstacle. */
+const LOOKS: Record<Kind, string[]> = { tree: ['tree_0', 'tree_1', 'tree_2'], sapling: ['sapling'], rock: ['rock_0', 'rock_1'] };
 const ease = (dt: number, rate: number) => 1 - Math.exp(-rate * dt);
 
 /** Faint clumps and dimples. On plain white snow nothing seems to move, however fast you go. */
@@ -42,14 +43,18 @@ function snowPicture(): THREE.Texture {
   return t;
 }
 
+/** How high the ramp is under a point, measured from its lip. */
+const rampHeight = (dx: number, dy: number) => (Math.abs(dx) < RAMP.half && dy > -3.4 && dy < 0.6 ? 1.08 * Math.min(1, (dy + 3.4) / 3.5) ** 1.55 : 0);
+
 export class View {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(30, 1, 5, 200);
-  private sun = new THREE.DirectionalLight(0xffecc8, 2.7);
-  private skier = makeSkier();
+  private sun = new THREE.DirectionalLight(0xffe0a0, 2.9);
+  private skier = makeSkier('girl');
+  private lodge = model('lodge');
   private yeti = makeYeti();
-  private batches: Record<Kind, THREE.InstancedMesh>;
+  private batches: Record<Kind, THREE.InstancedMesh[]>;
   private ramps: THREE.InstancedMesh;
   private tiles: THREE.Mesh[] = [];
   private shown = '';
@@ -67,8 +72,8 @@ export class View {
   private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   private prints: THREE.InstancedMesh;
-  private sign = new THREE.Mesh(fallenSign, shapeMat);
-  private birds = Array.from({ length: 9 }, () => new THREE.Mesh(bird, shapeMat));
+  private sign = model('sign');
+  private birds = Array.from({ length: 9 }, () => new THREE.Mesh(bird, flat));
   private flight = -1;
 
   private focus = new THREE.Vector3();
@@ -76,7 +81,14 @@ export class View {
   private lift = 1;
   private shake = 0;
   private tumble = 0;
+  /** Metres the skier is raised by a ramp, and how far the knees are giving after a landing. */
+  private perch = 0;
+  private squash = 0;
+  private flew = false;
   private endFor = 0;
+  /** Before the run: 1 shows the lodge and the skier up close, 0 is the normal view. */
+  title = false;
+  private near = 0;
   /** Radians the camera is turned off the fall line. */
   private angle = 0.3;
   private tall = 26;
@@ -87,22 +99,23 @@ export class View {
     host.append(this.renderer.domElement);
     const s = this.scene;
     s.background = new THREE.Color(0xdce9fb);
-    s.add(new THREE.HemisphereLight(0xc4e0ff, 0xeef4ff, 2.0), this.sun, this.sun.target);
+    s.add(new THREE.HemisphereLight(0xc2e2ff, 0xeaf4ff, 2.35), this.sun, this.sun.target);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.05;
 
     const batch = (g: THREE.BufferGeometry, n: number) => {
-      const m = new THREE.InstancedMesh(g, shapeMat, n);
-      m.castShadow = true;
+      const m = new THREE.InstancedMesh(g, flat, n);
+      m.castShadow = m.receiveShadow = true;
       m.frustumCulled = false;
       m.count = 0;
       s.add(m);
       return m;
     };
-    this.batches = { tree: batch(shapes.tree, 900), sapling: batch(shapes.sapling, 300), rock: batch(shapes.rock, 300) };
-    this.ramps = batch(shapes.ramp, 8);
+    const looks = (k: Kind, n: number) => LOOKS[k].map((name) => batch(shape(name), n));
+    this.batches = { tree: looks('tree', 500), sapling: looks('sapling', 300), rock: looks('rock', 200) };
+    this.ramps = batch(shape('ramp'), 8);
 
     const snow = new THREE.MeshLambertMaterial({ color: 0xf4f7ff, map: snowPicture() });
     for (let i = 0; i < 16; i++) {
@@ -131,9 +144,10 @@ export class View {
     this.puffs.frustumCulled = false;
     this.prints = batch(footprint, 70);
     this.prints.castShadow = false;
-    this.sign.castShadow = this.sign.receiveShadow = true;
+    this.lodge.position.set(-6.2, height(-6.2, -2), -2);
+    this.lodge.rotation.y = 0.22;
     for (const b of this.birds) b.castShadow = true;
-    s.add(this.sign, ...this.birds);
+    s.add(this.sign, this.lodge, ...this.birds);
     s.add(this.puffs, this.skier.root, this.yeti.root);
     this.skier.root.scale.setScalar(1.25);
     this.yeti.root.scale.setScalar(1.15);
@@ -153,6 +167,14 @@ export class View {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Change who is skiing. */
+  wear(who: Who): void {
+    this.scene.remove(this.skier.root);
+    this.skier = makeSkier(who);
+    this.skier.root.scale.setScalar(1.25);
+    this.scene.add(this.skier.root);
+  }
+
   /** Forget the last run. */
   reset(sim: Sim): void {
     this.mountain = sim.mountain;
@@ -164,7 +186,7 @@ export class View {
       m.geometry.attributes.position.needsUpdate = true;
     }
     for (const p of this.puff) p.t = 1;
-    this.endFor = this.tumble = this.back = this.rush = 0;
+    this.perch = this.squash = this.endFor = this.tumble = this.back = this.rush = 0;
     this.focus.set(sim.x, 0, sim.y);
     this.prints.count = 0;
     this.flight = -1;
@@ -243,7 +265,10 @@ export class View {
     if (key === this.shown) return;
     this.shown = key;
     const m = this.mountain!;
-    const n: Record<Kind, number> = { tree: 0, sapling: 0, rock: 0 };
+    const all = Object.values(this.batches).flat();
+    for (const b of all) b.count = 0;
+    // Leave out what can't come into view before the next refill.
+    const wide = (this.tall * 1.27 * this.camera.aspect) / 2 + 32;
     const M = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
@@ -254,9 +279,12 @@ export class View {
       if (r) this.ramps.setMatrixAt(ramps++, M.makeTranslation(r.x, height(r.x, r.y), r.y));
       for (let i = cx - 2; i < cx + 2; i++) {
         for (const o of m.cell(i, j)) {
+          if (Math.abs(o.x - cx * CELL) > wide || o.y < cy * CELL - 55) continue;
+          const looks = this.batches[o.kind];
+          const b = looks[Math.floor(o.turn * 10) % looks.length];
           q.setFromAxisAngle(up, o.turn);
           M.compose(new THREE.Vector3(o.x, height(o.x, o.y), o.y), q, new THREE.Vector3(o.size, o.size, o.size));
-          this.batches[o.kind].setMatrixAt(n[o.kind]++, M);
+          if (b.count < b.instanceMatrix.count) b.setMatrixAt(b.count++, M);
         }
         const tile = this.tiles[t++];
         tile.position.set((i + 0.5) * CELL, 0, (j + 0.5) * CELL);
@@ -266,65 +294,121 @@ export class View {
         tile.geometry.computeVertexNormals();
       }
     }
-    for (const k of KINDS) {
-      this.batches[k].count = n[k];
-      this.batches[k].instanceMatrix.needsUpdate = true;
-    }
+    for (const b of all) b.instanceMatrix.needsUpdate = true;
+    this.lodge.visible = sim.y < 120;
     this.ramps.count = ramps;
     this.ramps.instanceMatrix.needsUpdate = true;
   }
 
   private poseSkier(sim: Sim, dt: number): void {
-    const { root, body, top, skis } = this.skier;
+    const { root, body, top, head, tail, arms, legs } = this.skier;
     const k = ease(dt, 12);
+    const slow = ease(dt, 7);
+    const air = sim.state === 'air';
+    const down = sim.state === 'down';
+    const grab = sim.grabbing > 0;
+    const t = sim.time;
+
+    // Ride up a ramp, then let the height it gave fade away during the jump.
+    const r = air ? null : this.mountain!.ramp(Math.floor(sim.y / CELL));
+    const up = r ? rampHeight(sim.x - r.x, sim.y - r.y) : 0;
+    this.perch = up || this.perch * Math.exp(-dt * (air ? 2.2 : 14));
+    if (this.flew && sim.state === 'ski') this.squash = 0.3;
+    this.flew = air;
+    this.squash *= Math.exp(-dt * 7);
+
     root.visible = sim.state !== 'caught' || this.endFor < 0.5;
-    root.position.set(sim.x, height(sim.x, sim.y) + sim.z, sim.y);
+    root.position.set(sim.x, height(sim.x, sim.y) + sim.z + this.perch, sim.y);
+    // Skis follow the slope of the snow. In the air they level out.
+    const [fx, fy] = [Math.sin(sim.heading), Math.cos(sim.heading)];
+    const rise = up ? -0.42 : air ? 0 : Math.atan((height(sim.x - fx, sim.y - fy) - height(sim.x + fx, sim.y + fy)) / 2);
+    root.rotation.order = 'YXZ';
+    root.rotation.x += (rise - root.rotation.x) * k;
     root.rotation.y = sim.heading + sim.spin;
     const lean = sim.state === 'ski' ? (sim.going - sim.heading) * 1.6 : 0;
-    const wobble = sim.wobbling ? Math.sin(sim.time * 22) * 0.3 * sim.wobbling : 0;
-    if (sim.state === 'down') {
+    const wobble = sim.wobbling ? Math.sin(t * 22) * 0.3 * sim.wobbling : 0;
+    const crouch = down ? 0.6 : grab ? 0.26 : air ? 0.12 : (sim.tucked ? 0.24 + this.rush * 0.08 : 0.07) + this.squash;
+    body.position.y += (0.95 - crouch - body.position.y) * k;
+    if (down) {
       this.tumble += dt * sim.speed * 1.1;
       body.rotation.set(sim.speed > 0.5 ? this.tumble : -1.35, 0, 0.35);
-      body.position.y += (0.35 - body.position.y) * k;
     } else {
       this.tumble = 0;
       body.rotation.set(sim.flip, 0, body.rotation.z + (THREE.MathUtils.clamp(lean, -0.6, 0.6) + wobble - body.rotation.z) * k);
-      body.position.y += (0.95 - body.position.y) * k;
     }
-    top.rotation.x += ((sim.tucked ? 0.6 + this.rush * 0.35 : sim.state === 'air' ? 0.25 : 0) - top.rotation.x) * k;
-    const grab = sim.grabbing > 0 ? 1 : 0;
-    top.rotation.z += (grab * 0.55 - top.rotation.z) * k;
-    if (grab) top.rotation.x += (1.05 - top.rotation.x) * k;
-    skis.forEach((s, i) => {
-      const side = i ? 1 : -1;
-      const loose = sim.state === 'down';
-      s.rotation.y += ((loose ? side * 1.1 : 0) - s.rotation.y) * k;
-      s.position.y += (-0.9 + grab * 0.22 - s.position.y) * k;
-      s.rotation.z += (grab * 0.5 - s.rotation.z) * k;
-      s.position.x += (side * (loose ? 0.9 : 0.19) - s.position.x) * k;
+    const fold = grab ? 0.95 : sim.tucked ? 0.62 + this.rush * 0.3 : air ? 0.28 : 0.14 + this.squash * 1.2;
+    top.rotation.x += (fold - top.rotation.x) * k;
+    top.rotation.z += ((grab ? 0.35 : 0) - body.rotation.z * 0.5 - top.rotation.z) * k;
+
+    // Look where you are going. With the yeti close behind, keep glancing back.
+    const scared = sim.yeti.state === 'hunt' && sim.gap < 16 && Math.sin(t * 2.6) > 0.35;
+    head.rotation.x += (-top.rotation.x * 0.75 - head.rotation.x) * k;
+    head.rotation.y += ((scared ? 1.35 : THREE.MathUtils.clamp((sim.heading - sim.going) * 1.5, -0.6, 0.6)) - head.rotation.y) * slow;
+
+    // The scarf hangs down when still and streams out behind at speed.
+    const wind = down ? 0.3 : Math.min(1, sim.speed / 15);
+    tail.rotation.x = -top.rotation.x * 0.8 - 1.25 * (1 - wind) + Math.sin(t * (7 + sim.speed * 0.5)) * 0.16 * (0.3 + wind) + (air ? THREE.MathUtils.clamp(-sim.vz * 0.05, -0.4, 0.6) : 0);
+    tail.rotation.y = Math.sin(t * 5.3) * 0.22 * wind;
+
+    arms.forEach((a, i) => {
+      const s = i ? 1 : -1;
+      let [x, y, z] = [Math.sin(t * 3 + i * Math.PI) * 0.14, 0, 0];
+      if (down) [x, z] = [Math.sin(t * 14 + i * 2) * 1.2, s * 0.9];
+      else if (grab) [x, z] = i ? [0.95, -0.1] : [-0.5, -1.0]; // one hand on the skis, the other in the air
+      else if (air) [x, z] = [-0.35, s * 0.55 + Math.sin(t * 9) * 0.08];
+      else if (sim.tucked) [x, y] = [-top.rotation.x * 0.55, -s * 0.25];
+      if (sim.wobbling) [x, z] = [Math.sin(t * 20 + i * 3) * 0.8, s * 0.7];
+      a.rotation.x += (x - a.rotation.x) * k;
+      a.rotation.y += (y - a.rotation.y) * k;
+      a.rotation.z += (z - a.rotation.z) * k;
+    });
+    legs.forEach((leg, i) => {
+      const s = i ? 1 : -1;
+      const { ski } = leg;
+      // One ski leads a little in a turn, as real ones do.
+      const lead = down ? 0 : THREE.MathUtils.clamp(lean, -0.5, 0.5) * s * 0.35;
+      ski.position.y = -body.position.y + (grab ? 0.16 : 0);
+      ski.position.x += (s * (down ? 0.55 : sim.tucked ? 0.2 : 0.18) - ski.position.x) * k;
+      ski.position.z += (lead - ski.position.z) * k;
+      ski.rotation.x += ((air ? -0.12 : 0) - ski.rotation.x) * k;
+      ski.rotation.y += ((down ? s * 1.1 : 0) - ski.rotation.y) * k;
+      ski.rotation.z += ((grab ? 0.35 : 0) - ski.rotation.z) * k;
+      stand(leg);
     });
   }
 
   private poseYeti(sim: Sim, dt: number): void {
-    const { root, arms, legs } = this.yeti;
+    const { root, head, jaw, arms, legs } = this.yeti;
     const b = sim.yeti;
     root.visible = b.state === 'hunt' || b.state === 'sulk';
     if (!root.visible) return;
-    if (sim.state === 'caught') this.endFor += dt;
-    const running = b.state === 'hunt' && sim.state !== 'caught';
+    const caught = sim.state === 'caught';
+    if (caught) this.endFor += dt;
+    const running = b.state === 'hunt' && !caught;
+    const sulking = b.state === 'sulk';
+    const k = ease(dt, 10);
     const t = sim.time * 13;
-    const hop = running ? Math.abs(Math.sin(t)) * 0.35 : sim.state === 'caught' ? Math.abs(Math.sin(this.endFor * 9)) * 0.5 : 0;
+    const hop = running ? Math.abs(Math.sin(t)) * 0.35 : caught ? Math.abs(Math.sin(this.endFor * 9)) * 0.5 : -0.78;
     // He arrives with one great leap out of the trees at the side.
-    const leap = b.state === 'hunt' ? Math.max(0, 1 - b.time / 0.9) : 0;
-    root.position.set(b.x - leap * 9, height(b.x, b.y) + hop + Math.sin(leap * Math.PI) * 4, b.y);
+    const leap = running ? Math.max(0, 1 - b.time / 0.9) : 0;
+    root.position.set(b.x - leap * 9, height(b.x, b.y) + (sulking ? THREE.MathUtils.lerp(root.position.y - height(b.x, b.y), hop, k) : hop) + Math.sin(leap * Math.PI) * 4, b.y);
     root.rotation.y = running ? Math.atan2(sim.x - b.x, sim.y - b.y) : 0.2;
     root.rotation.x = running ? (b.stagger ? -0.35 : 0.18) : 0;
-    legs.forEach((l, i) => (l.rotation.x = running ? Math.sin(t + i * Math.PI) * 0.9 : 0));
-    // Arms up while running, stretched out when he is close, and drooping when he gives up.
-    arms.forEach((a, i) => {
-      a.rotation.x = running ? (sim.gap < 7 ? 0.9 : 0) + Math.sin(t + i * Math.PI) * 0.3 : 0;
-      a.rotation.z = b.state === 'sulk' ? (i ? -1 : 1) * (1.7 + Math.sin(sim.time * 8) * 0.2) : 0;
+    root.rotation.z = running ? Math.sin(t) * 0.07 : 0;
+    const close = running && sim.gap < 7;
+    legs.forEach((l, i) => {
+      l.rotation.x += ((running ? Math.sin(t + i * Math.PI) * 0.9 : sulking ? -1.35 : 0) - l.rotation.x) * (running ? 1 : k);
+      l.rotation.y = sulking ? (i ? 1 : -1) * 0.3 : 0;
     });
+    // Arms up while running, reaching out when he is close, and in his lap when he gives up.
+    arms.forEach((a, i) => {
+      const s = i ? 1 : -1;
+      a.rotation.x += ((running ? (close ? 0.9 : 0) + Math.sin(t + i * Math.PI) * 0.35 : sulking ? 0.5 : 0) - a.rotation.x) * k;
+      a.rotation.z += ((sulking ? -s * 1.75 : running ? -s * 0.2 : 0) - a.rotation.z) * k;
+    });
+    head.rotation.x += ((sulking ? 0.5 : running ? -0.1 + Math.sin(t * 2) * 0.06 : -0.3) - head.rotation.x) * k;
+    head.rotation.y = sulking ? Math.sin(sim.time * 2.2) * 0.35 : 0; // shaking it in disbelief
+    jaw.rotation.x += ((caught ? Math.abs(Math.sin(this.endFor * 9)) * 0.7 : close || b.time < 1.2 ? 0.65 : running ? 0.18 + Math.sin(t) * 0.1 : 0.05) - jaw.rotation.x) * k;
   }
 
   private drawTracks(sim: Sim): void {
@@ -391,13 +475,17 @@ export class View {
     const hunted = sim.yeti.state === 'hunt' || (sim.yeti.state === 'near' && sim.nextHunt - sim.y < 38);
     this.lift += (((hunted ? 1.14 : 0.92) + this.rush * 0.13) - this.lift) * ease(dt, 1.5);
     this.back += ((hunted ? 1 : 0) - this.back) * ease(dt, 1.5);
-    const tall = this.tall * this.lift;
+    this.near += ((this.title ? 1 : 0) - this.near) * (dt ? ease(dt, 3.2) : 0);
+    const upright = this.camera.aspect < 1;
+    const tall = THREE.MathUtils.lerp(this.tall * this.lift, upright ? 9.5 / this.camera.aspect : 13, this.near);
     const tilt = 0.84;
     // How far down the slope the middle of the picture lies.
     const lead = (tall / Math.sin(tilt)) * THREE.MathUtils.lerp(0.3, 0.06, this.back);
     this.focus.x += (sim.x + Math.sin(sim.going) * 2 - this.focus.x) * ease(dt, 5);
     this.focus.z = sim.y;
     const g = new THREE.Vector3(this.focus.x, sim.z * 0.35, this.focus.z + lead);
+    // Keep the lodge clear of the start card, which is on the right, or at the bottom of an upright phone.
+    g.lerp(new THREE.Vector3(sim.x - 2.6 + (upright ? 0 : tall * this.camera.aspect * 0.2), 0, sim.y - 1.4 + (upright ? tall * 0.4 : 0)), this.near);
     const dist = tall / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
     this.shake = Math.max(0, this.shake - dt * 1.6);
     const j = this.calm ? 0 : this.shake ** 2 * 0.8 + Math.max(0, this.rush - 0.75) * 0.09;
@@ -419,7 +507,7 @@ export class View {
     }
     const snap = (v: number) => Math.round(v / 2) * 2;
     this.sun.target.position.set(snap(g.x), 0, snap(g.z));
-    this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(-38, 40, -34));
+    this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(-42, 33, -30));
   }
 
   /** The point on the slope under a point on the screen. */
