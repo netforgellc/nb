@@ -24,6 +24,10 @@ export class Controls {
   mouse = { on: false, x: 0, y: 0, moved: 0, held: false, click: false, inAir: false, right: false };
   /** Set every frame, so that a click in the air can mean a trick instead of a jump. */
   flying = false;
+  /** Off while a menu is open, so that keys move through it instead. */
+  live = false;
+  /** Swaps the stick and the jump side. */
+  lefty = false;
   touch = matchMedia('(pointer: coarse)').matches;
 
   constructor(
@@ -32,7 +36,7 @@ export class Controls {
     private base: HTMLElement,
   ) {
     addEventListener('keydown', (e) => {
-      if (!KEYS[e.code] || (e.target as HTMLElement).tagName === 'INPUT') return;
+      if (!KEYS[e.code] || !this.live) return;
       this.touch = false;
       this.mouse.on = false;
       this.mouse.moved = 0;
@@ -54,7 +58,7 @@ export class Controls {
       this.touch = true;
       this.mouse.on = false;
       // The left half of the screen is the stick, the right half jumps.
-      if (jump || e.clientX > innerWidth / 2) this.fingers.add(e.pointerId);
+      if (jump || e.clientX > innerWidth / 2 !== this.lefty) this.fingers.add(e.pointerId);
       else if (this.stick.id < 0) this.grab(e);
     };
     addEventListener('contextmenu', (e) => e.preventDefault());

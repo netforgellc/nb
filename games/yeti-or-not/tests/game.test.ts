@@ -2,6 +2,8 @@ import { expect, test } from 'vitest';
 import { apart, CLEAR, ice, KINDS, Mountain, ZONE, type Kind } from '../src/mountain';
 import { NONE, Sim, STEP, T, type Input } from '../src/sim';
 import { parse, record } from '../src/save';
+import { fromHash, toHash } from '../src/challenge';
+import { ITEMS, isOpen, next } from '../src/unlocks';
 import { play } from './bot';
 
 const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
@@ -176,7 +178,11 @@ test('a near miss counts once', () => {
 test('damaged or edited saves are repaired', () => {
   expect(parse('not json').best).toBe(0);
   expect(parse('null').best).toBe(0);
-  expect(parse('{"best":-5,"total":"lots","combo":1e99,"muted":1}')).toMatchObject({ best: 0, total: 0, combo: 1e9, muted: false });
+  expect(parse('{"best":-5,"total":"lots","combo":1e99,"muted":1}')).toMatchObject({ best: 0, total: 0, combo: 1e9 });
+  expect(parse('{"muted":true}')).toMatchObject({ effects: 0, music: 0 });
+  expect(parse('{"music":7,"effects":"x"}')).toMatchObject({ music: 1, effects: 0.8 });
+  // Only what has been earned can be worn.
+  expect(parse('{"total":3000,"wear":{"who":"imp","coat":"lime","hat":"nonsense"}}').wear).toEqual({ who: 'girl', coat: 'lime', hat: 'own', ski: 'own' });
   const s = parse(null);
   expect(record(s, { score: 10, metres: 7, combo: 2, escapes: 0 })).toBe(true);
   expect(record(s, { score: 9, metres: 7, combo: 1, escapes: 1 })).toBe(false);
@@ -292,4 +298,18 @@ test('the yeti bowls over people in his way, but not dogs', () => {
   run(sim, 0.4, { tuck: true });
   expect(sim.crowd.people.map((p) => p.mood)).toEqual(['down', 'scared']);
   expect(sim.crowd.people[0].push[1]).toBeGreaterThan(10);
+});
+
+test('challenge links survive the trip, and bad ones are refused', () => {
+  for (const c of [{ seed: 0, score: 0 }, { seed: 4294967295, score: 98765 }, { seed: 12345, score: 5 }]) expect(fromHash(toHash(c))).toEqual(c);
+  for (const bad of ['', '#', '#c=', '#c=1.zzzzzzz.1', '#c=1.5.zzzzzz', '#c=1.-5.3', '#c=1.5.3<script>', '#c=1.5', '#x=1.5.3']) expect(fromHash(bad)).toBeNull();
+  expect(fromHash('#c=9999.5.3')).toBe('old');
+});
+
+test('things open with distance and score, nearest first', () => {
+  const none = { total: 0, best: 0 };
+  expect(ITEMS.filter((i) => isOpen(i, none)).map((i) => i.id)).toEqual(['girl', 'boy', 'own', 'own', 'own']);
+  expect(next({ total: 1900, best: 0 })?.id).toBe('lime');
+  expect(isOpen(ITEMS.find((i) => i.id === 'penguin')!, { total: 25000, best: 0 })).toBe(true);
+  expect(next({ total: 1e9, best: 1e9 })).toBeUndefined();
 });

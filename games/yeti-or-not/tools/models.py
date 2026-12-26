@@ -866,6 +866,206 @@ for i in range(22):
     c = [0xFF4B3E, 0xFFD23F, 0x46C979, 0x3F8CFF, 0xE83E8C][i % 5]
     m.add([(x - 0.17, y, 0.06), (x + 0.17, y, 0.06), (x, y - 0.46, 0.08)], [[2, 1, 0], [0, 1, 2]], lin(c), "plain", False)
 
+
+# ---------- unlockable characters ----------
+# They share the skiers' joints. Skis, and the scarf's loose end, are borrowed from the boy.
+TEAL = 0x35C4C4
+
+
+def eyes(m, x, y, z, r, look=0.0):
+    for s in (-1, 1):
+        m.ball(r, (s * x, y, z), 0xFFFFFF, n=12, sz=0.6)
+        m.ball(r * 0.5, (s * (x - look), y, z + r * 0.45), DARK, n=9, sz=0.6)
+        m.ball(r * 0.17, (s * (x - look) - r * 0.18, y + r * 0.2, z + r * 0.72), 0xFFFFFF, n=5)
+
+
+def neck(m, y, r=0.17, col=TEAL):
+    m.pipe([(math.cos(i / 18 * TAU) * r, y, 0.03 + math.sin(i / 18 * TAU) * r) for i in range(19)], 0.075, col, "plain", 8)
+
+
+def pole(m, s):
+    m.pipe([(s * 0.17, -0.08, 0.6), (s * 0.4, -0.86, -0.42)], 0.017, METAL, "plain", 6)
+    m.lathe([(0.0, 0), (0.075, 0.004), (0.0, 0.03)], 10, (s * 0.385, -0.81, -0.355), (0.9, 0, s * 0.2), 0xFFD23F)
+
+
+def limbs(who, arm, thigh, shin):
+    for s, side in ((1, "r"), (-1, "l")):
+        arm(Model("%s_arm_%s" % (who, side), 0.35, 0.2), s)
+    thigh(Model(who + "_thigh", 0.3, 0.15))
+    shin(Model(who + "_shin", 0.3, 0.2))
+
+
+BLACK, BEAK = 0x252B42, 0xFF9A1F
+m = Model("penguin_top", 0.35, 0.25)
+clay(m, ball((0, 0.1, -0.02), 0.34, (1, 1.28, 0.92)) + ball((0, -0.12, -0.02), 0.31), BLACK, 0.028, 620)
+m.ball(0.3, (0, 0.06, 0.1), 0xFFFFFF, n=18, sx=0.88, sy=1.22, sz=0.84)
+neck(m, 0.47, 0.19)
+m.ball(0.12, (0, -0.32, -0.26), BLACK, n=9, sy=0.5, sz=1.3)
+m = Model("penguin_head", 0.35, 0.2)
+m.ball(0.29, (0, 0.27, 0.02), BLACK, n=20)
+for s in (-1, 1):
+    m.ball(0.15, (s * 0.105, 0.29, 0.165), 0xFFFFFF, n=14, sz=0.75, sy=1.1)
+    m.ball(0.05, (s * 0.19, 0.18, 0.2), 0xFFB3A0, n=8, sz=0.6)
+eyes(m, 0.1, 0.31, 0.285, 0.06, 0.012)
+m.lathe([(0.085, 0), (0.05, 0.12), (0.004, 0.2)], 10, (0, 0.225, 0.26), (math.pi / 2 + 0.15, 0, 0), BEAK, sz=0.6)
+
+
+def arm(m, s):
+    clay(m, [((s * 0.17 * t * t + s * 0.09 * math.sin(t * 3), -0.2 * t, 0.52 * t), 0.105 - 0.05 * abs(t - 0.35), (0.5, 1.1, 1.0)) for t in [i / 9 for i in range(10)]], BLACK, 0.02, 260)
+    pole(m, s)
+
+
+def shin(m):
+    m.pipe([(0, 0, 0), (0, -0.42, 0)], 0.05, BEAK, "plain", 8)
+    for i in (-1, 0, 1):
+        m.ball(0.06, (i * 0.065, -0.45, 0.1), BEAK, n=8, sy=0.5, sz=2)
+
+
+limbs("penguin", arm, lambda m: clay(m, tube((0, 0.05, 0), (0, -0.2, 0), 0.15, 0.1), BLACK, 0.024, 160) or m.pipe([(0, -0.15, 0), (0, -0.4, 0)], 0.05, BEAK, "plain", 8), shin)
+
+COAL = 0x2A2C36
+m = Model("snowman_top", 0.35, 0.25)
+m.ball(0.37, (0, -0.06, 0), SNOW, n=20)
+m.ball(0.29, (0, 0.32, 0), SNOW, n=18)
+for y, z in ((0.0, 0.365), (0.24, 0.285), (0.38, 0.28)):
+    m.ball(0.035, (0, y, z), COAL, n=7)
+neck(m, 0.53)
+m = Model("snowman_head", 0.35, 0.2)
+m.ball(0.26, (0, 0.26, 0.03), SNOW, n=20)
+m.lathe([(0.05, 0), (0.004, 0.32)], 8, (0, 0.25, 0.26), (math.pi / 2, 0, 0), 0xFF8A2A)
+for s in (-1, 1):
+    m.ball(0.036, (s * 0.095, 0.34, 0.255), COAL, n=8)
+for i in range(5):
+    a = (i - 2) * 0.42
+    m.ball(0.02, (math.sin(a) * 0.14, 0.2 - math.cos(a) * 0.055, 0.265 - abs(i - 2) * 0.008), COAL, n=6)
+
+
+def arm(m, s):
+    m.pipe([(0, 0, 0), (s * 0.12, -0.13, 0.22), (s * 0.17, -0.2, 0.52)], 0.03, TRUNK, "plain", 6, 0.024)
+    for a in (-0.07, 0.0, 0.07):
+        m.pipe([(s * 0.17, -0.2, 0.5), (s * 0.17 + a, -0.17, 0.62)], 0.014, TRUNK, "plain", 5)
+    pole(m, s)
+
+
+def shin(m):
+    m.ball(0.14, (0, -0.1, 0), SNOW, n=12, sy=1.2)
+    clay(m, tube((0, -0.27, 0), (0, -0.4, 0), 0.11, 0.1) + tube((0, -0.41, -0.03), (0, -0.41, 0.16), 0.09, 0.08), COAL, 0.022, 260)
+
+
+limbs("snowman", arm, lambda m: m.ball(0.15, (0, -0.16, 0), SNOW, n=12, sy=1.4), shin)
+
+DOG, BUN = 0xD9633A, 0xEBB565
+m = Model("hotdog_top", 0.35, 0.25)
+clay(m, tube((0, -0.24, 0.05), (0, 0.55, 0.03), 0.2, 0.2), DOG, 0.026, 480)
+for s in (-1, 1):
+    clay(m, tube((s * 0.2, -0.22, -0.06), (s * 0.2, 0.4, -0.06), 0.18, 0.17), BUN, 0.028, 420, lambda x, y, z: lin(0xFFE6B8) if z > 0.06 else None)
+m.pipe([(0.09 * (1 if i % 2 else -1), -0.24 + i * 0.09, 0.262 - 0.03 * (i % 2)) for i in range(9)], 0.032, 0xFFD21F, "plain", 7)
+m = Model("hotdog_head", 0.35, 0.2)
+clay(m, tube((0, -0.05, 0.0), (0, 0.32, 0.0), 0.2, 0.19), DOG, 0.024, 460)
+eyes(m, 0.085, 0.27, 0.165, 0.075, 0.018)
+m.pipe([(math.sin(a) * 0.1, 0.14 - math.cos(a) * 0.05, 0.196 - 0.02 * abs(a)) for a in (-1.1, -0.55, 0, 0.55, 1.1)], 0.016, 0x7A2418, "plain", 6)
+for s in (-1, 1):
+    m.pipe([(s * 0.03, 0.375, 0.19), (s * 0.13, 0.4, 0.15)], 0.017, 0x7A2418, "plain", 6)
+m = Model("hotdog_tail", 0, 0.1)
+m.ball(0.03, (0, 0, 0.05), BUN, n=5)
+
+
+def arm(m, s):
+    m.pipe([(0, 0, 0), (s * 0.18, -0.2, 0.18), (s * 0.17, -0.2, 0.46)], 0.042, DOG, "plain", 8)
+    clay(m, ball((s * 0.17, -0.2, 0.52), 0.1) + ball((s * 0.08, -0.15, 0.5), 0.045), 0xFFFFFF, 0.02, 200)
+    pole(m, s)
+
+
+def shin(m):
+    m.pipe([(0, 0.02, 0), (0, -0.36, 0)], 0.05, DOG, "plain", 8)
+    clay(m, tube((0, -0.4, -0.04), (0, -0.41, 0.17), 0.095, 0.1), 0xE0343C, 0.022, 240)
+    m.box(0.17, 0.035, 0.32, (0, -0.48, 0.06), col=0xFFFFFF, mat="plain", edge=0.01)
+
+
+limbs("hotdog", arm, lambda m: m.pipe([(0, 0.05, 0), (0, -0.42, 0)], 0.055, DOG, "plain", 8), shin)
+
+m = Model("imp_top", 0.3, 0.3)  # the yeti on skis
+b = ball((0, 0.02, -0.02), 0.33, (1.05, 1.0, 0.9)) + ball((0, 0.28, 0.0), 0.28, (1.1, 0.95, 0.9))
+clay(m, b, FUR, 0.035, 520, furry(-0.3, 0.3))
+tufts(m, b, FUR, 200, 0.16, 21)
+neck(m, 0.52, 0.2)
+m = Model("imp_head", 0.3, 0.2)
+b = ball((0, 0.27, 0.02), 0.31, (1.05, 1, 0.92))
+clay(m, b, FUR, 0.035, 420, furry(-0.1, 0.2))
+tufts(m, b, FUR, 170, 0.14, 22, lambda x, y, z: not (z > 0.16 and abs(x) < 0.23 and 0.04 < y < 0.48))
+clay(m, ball((0, 0.27, 0.19), 0.215, (1.1, 1.0, 0.6)) + ball((0, 0.18, 0.24), 0.12, (1.4, 0.75, 0.8)), HIDE, 0.022, 480)
+eyes(m, 0.095, 0.35, 0.31, 0.07, 0.012)
+m.ball(0.036, (0, 0.265, 0.345), HIDE2, n=8, sx=1.5, sy=0.8)
+m.pipe([(math.sin(a) * 0.1, 0.2 - math.cos(a) * 0.05, 0.335 - 0.03 * abs(a)) for a in (-1, -0.5, 0, 0.5, 1)], 0.013, 0x2A2140, "plain", 5)
+for s in (-1, 1):
+    m.cyl(0.024, 0.003, 0.075, (s * 0.06, 0.155, 0.335), (0, 0, 0), 0xFFFFFF, n=6)
+    m.pipe([(s * 0.2, 0.5, 0.03), (s * 0.29, 0.58, 0.04), (s * 0.3, 0.71, 0.07)], 0.055, 0xE9DCC0, "plain", 8, 0.008)
+
+
+def arm(m, s):
+    b = tube((0, 0, 0), (s * 0.2, -0.2, 0.12), 0.115, 0.1) + tube((s * 0.2, -0.2, 0.12), (s * 0.17, -0.2, 0.42), 0.1, 0.09)
+    clay(m, b, FUR, 0.024, 320, furry(-0.3, 0.0))
+    tufts(m, b, FUR, 60, 0.12, 23 + s)
+    clay(m, ball((s * 0.17, -0.2, 0.53), 0.105) + ball((s * 0.08, -0.16, 0.5), 0.05), HIDE, 0.02, 220)
+    pole(m, s)
+
+
+def shin(m):
+    clay(m, tube((0, 0, 0), (0, -0.34, 0), 0.12, 0.125), FUR, 0.024, 200, furry(-0.5, 0))
+    clay(m, ball((0, -0.42, 0.06), 0.12, (1.1, 0.6, 1.5)), HIDE, 0.022, 200)
+
+
+limbs("imp", arm, lambda m: clay(m, tube((0, 0.02, 0), (0, -0.4, 0), 0.15, 0.125), FUR, 0.026, 200, furry(-0.5, 0.1)), shin)
+
+# ---------- hats: the origin sits on top of the head ----------
+m = Model("hat_propeller", 0.3, 0.2)
+n = 24
+v, c = [], []
+for j in range(7):
+    a = j / 6 * math.pi / 2
+    for i in range(n):
+        v.append((math.cos(i / n * TAU) * math.cos(a) * 0.335, -0.17 + math.sin(a) * 0.32, math.sin(i / n * TAU) * math.cos(a) * 0.335))
+cc = [0xFF4B3E, 0xFFD23F, 0x3F8CFF, 0x46C979]
+for i in range(n):
+    for j in range(6):
+        q = [j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n]
+        m.add([v[k] for k in q], [[0, 1, 2, 3]], lin(cc[i // 3 % 4]), "plain", False)
+m.pipe([(0, 0.13, 0), (0, 0.3, 0)], 0.022, METAL, "plain", 6)
+m.ball(0.04, (0, 0.31, 0), 0xFF4B3E, n=8)
+m = Model("hat_blades", 0.1, 0.1)  # turns on the propeller hat, at 0.3
+for s in (-1, 1):
+    m.box(0.3, 0.02, 0.1, (s * 0.17, 0, 0), (s * 0.35, 0, 0), 0xFFD23F, "plain", 0.004)
+m = Model("hat_cone", 0.3, 0.2)
+m.box(0.62, 0.05, 0.62, (0, -0.09, 0), col=0xFF7A1F, mat="plain", edge=0.02, much=0)
+for y0, y1, col in ((-0.07, 0.1, 0xFF7A1F), (0.1, 0.24, 0xFFFFFF), (0.24, 0.38, 0xFF7A1F), (0.38, 0.48, 0xFFFFFF), (0.48, 0.62, 0xFF7A1F)):
+    r = lambda y: 0.25 - (y + 0.07) * 0.31
+    m.lathe([(r(y0), y0), (r(y1), y1)], 20, (0, 0, 0), (0, 0, 0), col)
+m.lathe([(0.036, 0.62), (0.0, 0.625)], 12, (0, 0, 0), (0, 0, 0), 0xFF7A1F)
+m = Model("hat_crown", 0.25, 0.2)
+n = 30
+for inner in (0, 1):
+    R_ = 0.29 - inner * 0.02
+    v = [(math.cos(i / n * TAU) * R_, -0.08, math.sin(i / n * TAU) * R_) for i in range(n)] + [(math.cos(i / n * TAU) * R_ * 1.12, 0.1 + 0.17 * abs(1 - (i % 5) / 2.5), math.sin(i / n * TAU) * R_ * 1.12) for i in range(n)]
+    f = [[i, n + i, n + (i + 1) % n, (i + 1) % n] for i in range(n)]
+    m.add(v, f if not inner else [q[::-1] for q in f], lin(0xFFC21F), "plain", False)
+for i in range(6):
+    a = i / 6 * TAU
+    m.ball(0.036, (math.cos(a) * 0.325, 0.28, math.sin(a) * 0.325), 0xFFE58A, n=8)
+    a += TAU / 12
+    m.ball(0.04, (math.cos(a) * 0.3, 0.0, math.sin(a) * 0.3), [0xE0343C, 0x3F8CFF, 0x46C979][i % 3], n=8)
+m = Model("beanie", 0.3, 0.2)  # what comes back up
+m.lathe([(0.3, 0), (0.29, 0.1), (0.2, 0.24), (0.001, 0.3)], 18, (0, 0, 0), (0, 0, 0), 0xE0343C)
+m.pipe([(math.cos(i / 20 * TAU) * 0.3, 0.02, math.sin(i / 20 * TAU) * 0.3) for i in range(21)], 0.06, 0xFFFFFF, "plain", 7)
+m.ball(0.12, (0, 0.36, 0), 0xFFFFFF, n=10)
+
+m = Model("post", 0.4, 0.4, True)  # a trail sign; the game writes on the board
+for s in (-1, 1):
+    m.cyl(0.1, 0.09, 2.7, (s * 1.35, 0, -0.35), (0, 0, 0), 0x8A5A3C, n=9)
+    m.ball(0.15, (s * 1.35, 2.72, -0.35), SNOW, n=9, sy=0.6)
+    m.ball(0.42, (s * 1.35, 0, -0.35), SNOW, n=12, sy=0.45)
+m.box(3.5, 1.7, 0.12, (0, 1.75, -0.2), (-0.55, 0, 0), 0xC98B55, "plain", 0.04)
+m.ball(1.0, (0, 2.5, -0.66), SNOW, n=16, sx=1.72, sy=0.1, sz=0.14)
+
 # ---------- shadows, export ----------
 total = 0
 for k, m in Model.all.items():
@@ -996,6 +1196,9 @@ if PREVIEW:
     dog = lambda x: [("dog_body", x, 0, 0), ("dog_head", x, 0.72, 0.36), ("dog_tail", x, 0.6, -0.42)] + [("dog_leg", x + a * 0.12, 0.4, b_) for a in (-1, 1) for b_ in (-0.25, 0.25)]
     shoot("people", dog(-2.2) + kid("amy", -0.6) + kid("max", 1) + [("board", 2.4, 0, 0)], (0.8, 2.4, 7.5), (0, 0.8, 0), 34)
     shoot("ice", [("column_0", -6, 0, 0), ("column_1", -3, 0, 0), ("wall_0", 1.5, 0, -3), ("wall_1", 6, 0, -3), ("block", -1, 0, 3), ("hut", 3, 0, 2.5), ("spire_0", 7, 0, 3), ("spire_1", 10.5, 0, 2)], (4, 11, 23), (2, 1.6, 0), 36)
+    odd = lambda w, x: [p for p in kid(w, x) if p[0] in obs] + [("boy_ski", x + s * 0.17, 0, 0) for s in (-1, 1)]
+    shoot("odd", odd("penguin", -2.4) + odd("snowman", -0.8) + odd("hotdog", 0.8) + odd("imp", 2.4), (0.8, 3, 9), (0, 0.95, 0), 34)
+    shoot("hats", [("hat_propeller", -2, 0.3, 0), ("hat_blades", -2, 0.6, 0), ("hat_cone", -0.8, 0.3, 0), ("hat_crown", 0.4, 0.3, 0), ("beanie", 1.6, 0, 0), ("post", 5, -0.4, -4)], (0.5, 3, 8), (0.8, 0.5, 0), 34)
     shoot("gate", [("gate", 0, 0, 0)] + kid("boy", 0), (3, 7, 17), (0, 2.2, 0), 42)
     shoot("lodge", [("lodge", 0, 0, 0)] + kid("girl", 3.6), (5, 7, 15), (0.4, 1.9, 0), 32)
 print("DONE")

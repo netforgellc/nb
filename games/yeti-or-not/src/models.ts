@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export type Who = 'girl' | 'boy';
-type Anyone = Who | 'amy' | 'max';
+import { find, type Slot } from './unlocks';
+
+export type Wear = Record<Slot, string>;
 
 /** For scenery, and slightly shiny for the characters. */
 export const flat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -66,6 +67,26 @@ export function model(name: string, look: THREE.Material = flat): THREE.Group {
   return g;
 }
 
+/** The same shapes with one color swapped for another. Shadows baked into the color are kept. */
+function dye(g: THREE.Object3D, from: number, to: number): void {
+  const [a, b] = [new THREE.Color(from), new THREE.Color(to)];
+  const long = a.r ** 2 + a.g ** 2 + a.b ** 2;
+  g.traverse((m) => {
+    if (!(m instanceof THREE.Mesh)) return;
+    m.geometry = m.geometry.clone();
+    const c = (m.geometry.attributes.color as THREE.BufferAttribute).clone();
+    for (let i = 0; i < c.count; i++) {
+      const [x, y, z] = [c.getX(i), c.getY(i), c.getZ(i)];
+      const k = (x * a.r + y * a.g + z * a.b) / long;
+      if (k > 0.12 && Math.hypot(x - k * a.r, y - k * a.g, z - k * a.b) < 0.1 * k * Math.sqrt(long)) c.setXYZ(i, k * b.r, k * b.g, k * b.b);
+    }
+    m.geometry.setAttribute('color', c);
+  });
+}
+
+/** Parts a character doesn't have of its own come from the boy. */
+const own = (who: string, part: string) => (kit.has(`${who}_${part}`) ? `${who}_${part}` : `boy_${part}`);
+
 /** Hangs a part on another at a joint. */
 function joint(on: THREE.Object3D, name: string, x: number, y: number, z: number): THREE.Group {
   const g = model(name, toy);
@@ -93,26 +114,51 @@ export interface Skier {
   /** Left on the screen first. */
   arms: THREE.Object3D[];
   legs: Leg[];
+  /** Turns on top of the propeller hat. */
+  blades?: THREE.Object3D;
+  /** A snowman's head isn't fixed on very well. */
+  loose?: boolean;
 }
 
-export function makeSkier(who: Anyone): Skier {
+const COATS: Record<string, number> = { girl: 0x14b8b0, boy: 0xff4b3e };
+const SKIS: Record<string, number> = { girl: 0xff7ab0 };
+/** Where a hat sits above the neck, and its size. */
+const HATS: Record<string, [number, number]> = { girl: [0.66, 1.05], boy: [0.64, 1.05], penguin: [0.49, 0.85], snowman: [0.46, 0.8], hotdog: [0.44, 0.72], imp: [0.53, 0.95] };
+
+export function makeSkier(who: string, wear?: Wear): Skier {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  const top = joint(body, `${who}_top`, 0, 0, 0);
+  const top = joint(body, own(who, 'top'), 0, 0, 0);
   const legs = [-1, 1].map((s) => {
-    const thigh = joint(body, `${who}_thigh`, s * 0.13, -0.08, 0);
-    return { thigh, shin: joint(thigh, `${who}_shin`, 0, -THIGH, 0), ski: joint(body, `${who}_ski`, s * 0.18, -0.95, 0) };
+    const thigh = joint(body, own(who, 'thigh'), s * 0.13, -0.08, 0);
+    return { thigh, shin: joint(thigh, own(who, 'shin'), 0, -THIGH, 0), ski: joint(body, own(who, 'ski'), s * 0.18, -0.95, 0) };
   });
-  return {
+  const k: Skier = {
     root,
     body,
     top,
-    head: joint(top, `${who}_head`, 0, 0.5, 0.05),
-    tail: joint(top, `${who}_tail`, 0.09, 0.53, -0.1),
-    arms: [joint(top, `${who}_arm_l`, -0.25, 0.36, 0.05), joint(top, `${who}_arm_r`, 0.25, 0.36, 0.05)],
+    loose: who === 'snowman',
+    head: joint(top, own(who, 'head'), 0, 0.5, 0.05),
+    tail: joint(top, own(who, 'tail'), 0.09, 0.53, -0.1),
+    arms: [joint(top, own(who, 'arm_l'), -0.25, 0.36, 0.05), joint(top, own(who, 'arm_r'), 0.25, 0.36, 0.05)],
     legs,
   };
+  if (!wear) return k;
+  const [coat, ski] = [find('coat', wear.coat)?.color, find('ski', wear.ski)?.color];
+  if (coat) {
+    // Those without a jacket wear the color as a scarf.
+    if (COATS[who]) for (const o of [top, ...k.arms]) dye(o, COATS[who], coat);
+    else for (const o of [top, k.tail]) dye(o, 0x35c4c4, coat);
+  }
+  if (ski) for (const l of legs) dye(l.ski, SKIS[who] ?? 0xffd23f, ski);
+  if (wear.hat !== 'own') {
+    const [y, size] = HATS[who] ?? [0.6, 1];
+    const hat = joint(k.head, `hat_${wear.hat}`, 0, y, 0.02);
+    hat.scale.setScalar(size);
+    if (wear.hat === 'propeller') k.blades = joint(hat, 'hat_blades', 0, 0.3, 0);
+  }
+  return k;
 }
 
 const reach = new THREE.Vector3();

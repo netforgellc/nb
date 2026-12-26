@@ -1,9 +1,11 @@
 # Yeti or Not: game concept and spec
 
-**Status:** design agreed with the maintainer. Steps 1 (test slope), 2 (tricks, score, hunt, saving), 3 (art) and
-4 (world) of the build order are playable, with placeholder sound. The maintainer's iPhone held 60 frames per second
-both ways up after step 3; step 4 still has to be measured there. No cartridge yet. Run `npm install` and
-`npm run dev` in this folder. Models: `tools/models.py`, run in a background Blender, writes `public/models.glb`.
+**Status:** design agreed with the maintainer. Steps 1 to 5 of the build order are playable: slope, tricks and hunt, art,
+the four zones, and the lodge menu, trail signs, wardrobe, endings, sound, music and challenge links. The maintainer's
+iPhone held 60 frames per second after step 4; step 5 still has to be tried there. No cartridge yet. Run `npm install`
+and `npm run dev` in this folder. Models: `tools/models.py`, run in a background Blender, writes `public/models.glb`.
+Recordings and their licences: `public/sounds/CREDITS.md`.
+
 **Tagline:** "Ready or not, here he comes." **[assumed]**
 **Cartridge:** NB-007 (after Skyburst's NB-006) · **Folder and address:** `games/yeti-or-not/`, `/yeti-or-not/`
 **Look:** see [`docs/style-toy-diorama.jpg`](docs/style-toy-diorama.jpg), a Blender concept picture, not a screenshot

@@ -1,9 +1,11 @@
 // Draws the simulation. World axes: x across the slope, y up, z downhill.
 import * as THREE from 'three';
 import type { Person } from './crowd';
-import { CELL, ice, Mountain, rng, ZONE, type Kind, type Obstacle } from './mountain';
-import { beginnerShape, bird, boarderShape, flat, footprint, makeDog, makeFaller, makeSkier, makeYeti, model, shapes, stand, toy, type Dog, type Skier, type Who } from './models';
+import { CELL, ice, Mountain, rng, SIGN_SIDE, SIGNS, ZONE, type Kind, type Obstacle } from './mountain';
+import { beginnerShape, bird, boarderShape, flat, footprint, makeDog, makeFaller, makeSkier, makeYeti, model, shapes, stand, toy, type Dog, type Skier, type Wear } from './models';
 import { Ragdoll } from './ragdoll';
+import { Ending, type EndingName } from './endings';
+import type { Clip } from './sound';
 import { copyMood, drift, moodAt, type Mood } from './mood';
 import type { Sim } from './sim';
 
@@ -128,6 +130,7 @@ export class View {
   camera = new THREE.PerspectiveCamera(30, 1, 5, 200);
   private sun = new THREE.DirectionalLight(0xffe0a0, 2.9);
   private skier = makeSkier('girl');
+  private size = 1.15;
   private lodge = model('lodge');
   private yeti = makeYeti();
   /** Blue fur would vanish in a blue cave, so it glows a little in the dark. */
@@ -203,10 +206,15 @@ export class View {
   private perch = 0;
   private squash = 0;
   private flew = false;
-  private endFor = 0;
+  /** What the yeti is doing with you, once he has you. */
+  private ending: Ending | null = null;
+  onPlay: (clip: Clip | 'thump', loud?: number, pitch?: number) => void = () => {};
+  private wearing: Wear = { who: 'girl', coat: 'own', hat: 'own', ski: 'own' };
+  private signs: { o: THREE.Group; board: THREE.Mesh }[] = [];
   /** Before the run: 1 shows the lodge and the skier up close, 0 is the normal view. */
   title = false;
   private near = 0;
+  private close = 0;
   /** Radians the camera is turned off the fall line. */
   private angle = 0.3;
   private tall = 26;
@@ -291,12 +299,88 @@ export class View {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Change who is skiing. */
-  wear(who: Who): void {
-    this.scene.remove(this.skier.root);
-    this.skier = makeSkier(who);
+  /** Change who is skiing, and what they wear. */
+  wear(w: Wear): void {
+    this.wearing = { ...w };
+    this.skier.root.removeFromParent();
+    this.skier = makeSkier(w.who, w);
     this.skier.root.scale.setScalar(1.25);
     this.scene.add(this.skier.root);
+    // A yeti on skis can only be chased by a bigger yeti.
+    this.size = w.who === 'imp' ? 1.7 : 1.15;
+    this.yeti.root.scale.setScalar(this.size);
+  }
+
+  /** Writes on the trail signs. An empty text takes a sign away. */
+  write(words: string[]): void {
+    words.forEach((text, i) => {
+      let s = this.signs[i];
+      if (!s) {
+        const o = model('post');
+        const board = new THREE.Mesh(new THREE.PlaneGeometry(3.36, 1.58), new THREE.MeshLambertMaterial({ transparent: true }));
+        board.position.set(0, 1.795, -0.128);
+        board.rotation.x = -0.55;
+        o.add(board);
+        o.scale.setScalar(1.25);
+        this.scene.add(o);
+        this.signs.push((s = { o, board }));
+      }
+      s.o.name = text;
+      const c = document.createElement('canvas');
+      c.width = 680;
+      c.height = 320;
+      const g = c.getContext('2d')!;
+      const last = i === words.length - 1;
+      if (last) {
+        g.fillStyle = '#ffd23f';
+        g.fillRect(14, 14, 652, 292);
+        g.strokeStyle = '#22263a';
+        g.lineWidth = 12;
+        g.strokeRect(28, 28, 624, 264);
+      }
+      g.fillStyle = last ? '#22263a' : '#fff6e0';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      const lines = text.split('\n');
+      let size = lines.length > 2 ? 76 : 96;
+      const font = () => (g.font = `800 ${size}px ui-rounded, 'SF Pro Rounded', 'Trebuchet MS', sans-serif`);
+      font();
+      while (lines.some((l) => g.measureText(l).width > 480) && size > 30) {
+        size -= 4;
+        font();
+      }
+      lines.forEach((l, k) => g.fillText(l, 340, 164 + (k - (lines.length - 1) / 2) * size * 1.12));
+      const m = s.board.material as THREE.MeshLambertMaterial;
+      m.map?.dispose();
+      m.map = new THREE.CanvasTexture(c);
+      m.map.colorSpace = THREE.SRGBColorSpace;
+      m.map.anisotropy = 4;
+      m.needsUpdate = true;
+    });
+  }
+
+  /** Starts the scene where he has you. */
+  end(sim: Sim, name: EndingName): void {
+    this.doll = null;
+    this.ending = new Ending(name, {
+      scene: this.scene,
+      ground: this.mountain,
+      yeti: this.yeti,
+      skier: this.skier,
+      wear: this.wearing,
+      x: sim.yeti.x,
+      y: sim.yeti.y,
+      burst: (...a) => this.burst(...a),
+      play: (...a) => this.onPlay(...a),
+    });
+  }
+  get ended(): boolean {
+    return !this.ending || this.ending.over;
+  }
+
+  /** For people who get dizzy: no shaking. */
+  set steady(on: boolean) {
+    this.calm = on || matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
   /** Forget the last run. */
@@ -306,6 +390,17 @@ export class View {
     for (const t of this.tiles) t.name = '';
     this.doll = null;
     this.slid.set(0, 0, 0);
+    if (this.ending) {
+      this.ending.dispose();
+      this.ending = null;
+      this.wear(this.wearing);
+      this.yeti.root.rotation.set(0, 0, 0);
+    }
+    this.signs.forEach(({ o }, i) => {
+      const y = SIGNS[i];
+      const x = sim.mountain.route(y) + SIGN_SIDE;
+      o.position.set(x, this.h(x, y), y);
+    });
     this.light = copyMood(moodAt(sim.y));
     this.base = this.h(sim.x, sim.y);
     this.hidden = 0;
@@ -316,7 +411,7 @@ export class View {
       m.geometry.attributes.position.needsUpdate = true;
     }
     for (const p of this.puff) p.t = 1;
-    this.perch = this.squash = this.endFor = this.back = this.rush = 0;
+    this.perch = this.squash = this.back = this.rush = this.close = 0;
     this.focus.set(sim.x, 0, sim.y);
     this.prints.count = 0;
     this.flight = -1;
@@ -382,8 +477,12 @@ export class View {
     this.drawPeople(sim, dt);
     this.drawFallers(sim, dt);
     this.drawLifts(sim);
-    this.poseSkier(sim, dt);
-    this.poseYeti(sim, dt);
+    for (const [i, { o }] of this.signs.entries()) o.visible = !!o.name && Math.abs(SIGNS[i] - sim.y) < 90;
+    if (this.ending) this.ending.step(dt);
+    else {
+      this.poseSkier(sim, dt);
+      this.poseYeti(sim, dt);
+    }
     this.drawTracks(sim);
     this.rush += (THREE.MathUtils.clamp((sim.speed - 13) / 9, 0, 1.2) - this.rush) * ease(dt, 2.5);
     this.drawPuffs(sim, dt);
@@ -598,12 +697,12 @@ export class View {
     this.flew = air;
     this.squash *= Math.exp(-dt * 7);
 
-    root.visible = sim.state !== 'caught' || this.endFor < 0.5;
+    if (this.skier.blades) this.skier.blades.rotation.y += dt * (2 + sim.speed * 1.6);
     if (down && !this.doll) {
       const fast = Math.max(6, sim.speed / 0.72);
       this.doll = new Ragdoll(this.skier, new THREE.Vector3(Math.sin(sim.going) * fast * 0.75, 4.6 + fast * 0.2, Math.cos(sim.going) * fast * 0.75), this.mountain);
     }
-    if (this.doll && (down || sim.state === 'caught')) {
+    if (this.doll && down) {
       this.doll.step(dt, { x: sim.x, y: sim.y, vx: Math.sin(sim.going) * sim.speed, vy: Math.cos(sim.going) * sim.speed });
       this.doll.pose();
       this.dust(this.doll);
@@ -636,6 +735,8 @@ export class View {
 
     // Look where you are going. With the yeti close behind, keep glancing back.
     const scared = sim.yeti.state === 'hunt' && sim.gap < 16 && Math.sin(t * 2.6) > 0.35;
+    head.position.lerp(new THREE.Vector3(0, 0.5, 0.05), k);
+    head.rotation.z -= head.rotation.z * k;
     head.rotation.x += (-top.rotation.x * 0.75 - head.rotation.x) * k;
     head.rotation.y += ((scared ? 1.35 : THREE.MathUtils.clamp((sim.heading - sim.going) * 1.5, -0.6, 0.6)) - head.rotation.y) * slow;
 
@@ -719,18 +820,16 @@ export class View {
     const b = sim.yeti;
     root.visible = b.state === 'hunt' || b.state === 'sulk';
     if (!root.visible) return;
-    const caught = sim.state === 'caught';
-    if (caught) this.endFor += dt;
-    const running = b.state === 'hunt' && !caught;
+    const running = b.state === 'hunt';
     const sulking = b.state === 'sulk';
     const k = ease(dt, 10);
     const t = sim.time * 13;
-    const hop = running ? Math.abs(Math.sin(t)) * 0.35 : caught ? Math.abs(Math.sin(this.endFor * 9)) * 0.5 : 0;
+    const hop = running ? Math.abs(Math.sin(t)) * 0.35 : 0;
     // He arrives with one great leap out of the trees at the side.
     const leap = running ? Math.max(0, 1 - b.time / 0.9) : 0;
     // He falls off drops too, rather than snapping to the bottom.
     this.yetiY = Math.max(this.h(b.x, b.y), Math.min(this.yetiY, this.h(b.x, b.y) + 6) - 15 * dt);
-    this.sink += ((sulking ? -0.78 : 0) - this.sink) * k;
+    this.sink += ((sulking ? -0.68 * this.size : 0) - this.sink) * k;
     root.position.set(b.x - leap * 9, this.yetiY + this.sink + (sulking ? 0 : hop) + Math.sin(leap * Math.PI) * 4, b.y);
     root.rotation.y = running ? Math.atan2(sim.x - b.x, sim.y - b.y) : 0.2;
     root.rotation.x = running ? (b.stagger ? -0.35 : 0.18) : 0;
@@ -748,7 +847,7 @@ export class View {
     });
     head.rotation.x += ((sulking ? 0.5 : running ? -0.1 + Math.sin(t * 2) * 0.06 : -0.3) - head.rotation.x) * k;
     head.rotation.y = sulking ? Math.sin(sim.time * 2.2) * 0.35 : 0; // shaking it in disbelief
-    jaw.rotation.x += ((caught ? Math.abs(Math.sin(this.endFor * 9)) * 0.7 : close || b.time < 1.2 ? 0.65 : running ? 0.18 + Math.sin(t) * 0.1 : 0.05) - jaw.rotation.x) * k;
+    jaw.rotation.x += ((close || b.time < 1.2 ? 0.65 : running ? 0.18 + Math.sin(t) * 0.1 : 0.05) - jaw.rotation.x) * k;
   }
 
   private drawTracks(sim: Sim): void {
@@ -815,9 +914,11 @@ export class View {
     const hunted = sim.yeti.state === 'hunt' || (sim.yeti.state === 'near' && sim.nextHunt - sim.y < 38);
     this.lift += (((hunted ? 1.14 : 0.92) + this.rush * 0.13) - this.lift) * ease(dt, 1.5);
     this.back += ((hunted ? 1 : 0) - this.back) * ease(dt, 1.5);
+    this.close += ((this.ending ? 1 : 0) - this.close) * (dt ? ease(dt, 3.5) : 0);
     this.near += ((this.title ? 1 : 0) - this.near) * (dt ? ease(dt, 3.2) : 0);
     const upright = this.camera.aspect < 1;
-    const tall = THREE.MathUtils.lerp(this.tall * this.lift, upright ? 9.5 / this.camera.aspect : 13, this.near);
+    let tall = THREE.MathUtils.lerp(this.tall * this.lift, upright ? 9.5 / this.camera.aspect : 13, this.near);
+    tall = THREE.MathUtils.lerp(tall, (upright ? 8 / this.camera.aspect : 10.5) * (this.size > 1.5 ? 1.25 : 1), this.close);
     const tilt = 0.84;
     // How far down the slope the middle of the picture lies.
     const lead = (tall / Math.sin(tilt)) * THREE.MathUtils.lerp(0.3, 0.06, this.back);
@@ -827,6 +928,7 @@ export class View {
     const g = new THREE.Vector3(this.focus.x, this.base + sim.z * 0.35, this.focus.z + lead);
     // Keep the lodge clear of the start card, which is on the right, or at the bottom of an upright phone.
     g.lerp(new THREE.Vector3(sim.x - 2.6 + (upright ? 0 : tall * this.camera.aspect * 0.2), 0, sim.y - 1.4 + (upright ? tall * 0.4 : 0)), this.near);
+    if (this.ending) g.lerp(new THREE.Vector3(this.ending.focus.x, this.h(sim.x, sim.y) + 1.6, this.ending.focus.y + 0.6), this.close);
     const dist = tall / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
     this.shake = Math.max(0, this.shake - dt * 1.6);
     const j = this.calm ? 0 : this.shake ** 2 * 0.8 + Math.max(0, this.rush - 0.75) * 0.09;

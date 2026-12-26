@@ -54,6 +54,9 @@ export class Ragdoll {
   private long: number[];
   private size: number;
   private left = 0;
+  /** A snowman loses his head on impact. */
+  private headless = false;
+  private headRoll = new THREE.Vector3(Math.random() * 8 - 4, Math.random() * 8 - 4, Math.random() * 8 - 4);
   private roll = [Math.random() * 6, Math.random() * 6];
   time = 0;
   /** Hard knocks since the last look, for puffs of snow. */
@@ -131,9 +134,10 @@ export class Ragdoll {
         p.z += hz;
       }
     });
+    this.headless ||= !!this.who.loose && this.time > 0.12;
     for (let k = 0; k < 7; k++) {
-      STICKS.forEach(([i, j], n) => this.join(i, j, this.long[n], false));
-      for (const [i, j, far] of SPREAD) this.join(i, j, far * this.size, true);
+      STICKS.forEach(([i, j], n) => (this.headless && i === HEAD ? 0 : this.join(i, j, this.long[n], false)));
+      for (const [i, j, far] of SPREAD) if (!this.headless || (i !== HEAD && j !== HEAD)) this.join(i, j, far * this.size, true);
     }
     // Trees and rocks: pushed out sideways, or up onto the top of low things
     const solid: Obstacle[] = [];
@@ -192,7 +196,11 @@ export class Ragdoll {
       o.quaternion.setFromUnitVectors(rest, o.parent!.worldToLocal(d.copy(to)).sub(o.position).normalize());
       o.updateMatrixWorld(true);
     };
-    aim(head, UP, p[HEAD]);
+    if (this.headless) {
+      head.position.copy(top.worldToLocal(d.copy(p[HEAD]).setY(p[HEAD].y - 0.2)));
+      const roll = Math.min(this.time, 1.2);
+      head.rotation.set(this.headRoll.x * roll, this.headRoll.y * roll, this.headRoll.z * roll);
+    } else aim(head, UP, p[HEAD]);
     arms.forEach((o, i) => aim(o, REST[i], p[HAND[i]]));
     tail.rotation.x = -1 + Math.sin(this.time * 20) * 0.5;
     legs.forEach((leg, i) => {

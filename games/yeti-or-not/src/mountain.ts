@@ -51,6 +51,9 @@ export interface Ramp {
   rise: number;
 }
 
+/** Raise this whenever the mountain or the rules change, so that old challenge links say so. */
+export const WORLD = 1;
+
 export const CELL = 40;
 /** Length of a zone. They come in this order, then start again, harder. */
 export const ZONE = 1800;
@@ -113,6 +116,10 @@ const SHAPE = [
   { roll: 0, edge: 60, steep: 0, drops: 0, fall: [0, 0] },
   { roll: 0.5, edge: 17, steep: 0.8, drops: 0.6, fall: [2.6, 1.8] },
 ];
+
+/** Trail signs near the top, in metres down, standing beside the lane. The last is just before the first hunt. */
+export const SIGNS = [30, 85, 150, 225, 1090];
+export const SIGN_SIDE = 6.4;
 
 function choose(from: Mix, k: number): Kind {
   for (const [kind, share] of from) if ((k -= share) < 0) return kind;
@@ -228,6 +235,7 @@ export class Mountain {
       const [rad, half] = [k.r * size, (k.half ?? 0) * size];
       if (Math.abs(x - this.route(y)) < CLEAR + 0.4 + rad + half) return;
       if (ramps.some((p) => (p.kind === 'drop' ? Math.abs(y - p.y - 2) < 4 + rad : Math.abs(x - p.x) < p.half + 0.8 + rad + half && y > p.y - p.length - 6.6 && y < p.y + 26))) return;
+      if (y < ZONE && SIGNS.some((at) => Math.abs(y - at - 2) < 5 + rad && Math.abs(x - this.route(at) - SIGN_SIDE) < 2.6 + rad)) return;
       if (out.some((o) => Math.hypot(o.x - x, o.y - y) < 2.2 + o.r + o.half + rad + half)) return;
       out.push({ id: key + ':' + out.length, kind, x, y, r: rad, half, h: k.h * size, size, turn });
     };
