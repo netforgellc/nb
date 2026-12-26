@@ -1,12 +1,12 @@
 import './style.css';
-import { Controls } from './input';
+import { Controls, way } from './input';
 import { Sim, STEP, T, type Event, type Input } from './sim';
 import { Sound } from './sound';
 import { View } from './view';
 
 const $ = <E extends HTMLElement>(q: string) => document.querySelector<E>(q)!;
 const view = new View($('#view'));
-const controls = new Controls($('#view'), [...document.querySelectorAll<HTMLElement>('.jump')]);
+const controls = new Controls($('#view'), $('.jump'), $('#stick'));
 const sound = new Sound();
 
 type Mode = 'ready' | 'play' | 'pause' | 'over';
@@ -50,7 +50,10 @@ function show(next: Mode): void {
       ? `Score ${sim.score}. You skied ${Math.floor(sim.y)} m and escaped ${sim.escapes === 1 ? 'once' : sim.escapes + ' times'}. Best ${best}.${fps}`
       : 'Test slope: simple shapes, placeholder sound.';
   const rows = touch
-    ? [['Hold a side', 'Turn that way'], ['Swipe down, hold', 'Tuck and go faster'], ['Swipe up, hold', 'Brake'], ['Jump', 'Then hold a side to spin, or swipe to flip']]
+    ? [
+        ['Left circle', 'Ski the way you push it. Down is faster, up brakes'],
+        ['Jump', 'In the air, push the circle again: sideways to spin, up or down to flip'],
+      ]
     : [
         ['Mouse', 'Ski towards the pointer. Further down is faster, behind you brakes'],
         ['Click', 'Jump. In the air, hold it beside the skier to spin, above or below to flip'],
@@ -132,13 +135,14 @@ function react(e: Event): void {
 /** Ski towards the mouse. Far down the screen tucks, behind the skier brakes. Hold a button in the air for tricks. */
 function steer(): Partial<Input> {
   const m = controls.mouse;
-  if (!m.on || controls.touch) return {};
+  if (controls.touch) return controls.steer();
+  if (!m.on) return {};
   const me = view.project(sim.x, sim.y, sim.z);
   const dx = m.x - me.x;
   const dy = m.y - me.y;
   if (sim.state === 'air') {
     if (!m.held || !m.inAir) return {};
-    return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? { right: true } : { left: true }) : dy > 0 ? { tuck: true } : { brake: true };
+    return { [way(dx, dy)]: true };
   }
   const to = view.ground(m.x, m.y);
   const x = to.x - sim.x;
@@ -148,9 +152,9 @@ function steer(): Partial<Input> {
 }
 
 function tick(seconds: number): void {
-  controls.flying = sim.state === 'air';
+  controls.fly(sim.state === 'air');
   const mouse = steer();
-  $('#aim').classList.toggle('fast', !!mouse.tuck);
+  for (const q of ['#aim', '#stick']) $(q).classList.toggle('fast', !!mouse.tuck);
   for (let t = 0; t < seconds; t += STEP) {
     const i = controls.read(sim.state === 'down');
     // A trick must not carry on as a tuck or turn (or the other way round) if the skier lands or takes off mid-frame.

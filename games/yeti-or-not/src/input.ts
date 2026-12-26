@@ -4,20 +4,33 @@ import { NONE, type Input } from './sim';
 const KEYS: Record<string, Exclude<keyof Input, 'aim'>> = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'tuck', KeyS: 'tuck', ArrowUp: 'brake', KeyW: 'brake', Space: 'jump',
 };
-const SWIPE = 26;
-/** A finger steers only after this long, so a swipe doesn't start with a twitch to one side. */
-const SETTLE = 70;
+/** How far the stick moves, and how much of that does nothing. In pixels. */
+const REACH = 46;
+const DEAD = 10;
+
+export type Way = 'left' | 'right' | 'tuck' | 'brake';
+/** The main direction of a push: sideways, down the slope or up it. */
+export const way = (dx: number, dy: number): Way =>
+  Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'tuck' : 'brake';
 
 export class Controls {
   private keys = new Set<string>();
-  private fingers = new Map<number, { x0: number; y0: number; x: number; y: number; at: number; jump: boolean }>();
+  private fingers = new Set<number>();
+  /** The movement stick: which finger holds it, its middle, and how far it is pushed. */
+  stick = { id: -1, x0: 0, y0: 0, dx: 0, dy: 0 };
+  /** The way the stick was already pushed at take-off. That push does no tricks. */
+  stale: Way | null = null;
   /** The mouse steers from the moment it is used until a key is pressed. */
   mouse = { on: false, x: 0, y: 0, moved: 0, held: false, click: false, inAir: false };
   /** Set every frame, so that a click in the air can mean a trick instead of a jump. */
   flying = false;
   touch = matchMedia('(pointer: coarse)').matches;
 
-  constructor(pad: HTMLElement, jumps: HTMLElement[]) {
+  constructor(
+    pad: HTMLElement,
+    jump: HTMLElement,
+    private base: HTMLElement,
+  ) {
     addEventListener('keydown', (e) => {
       if (!KEYS[e.code] || (e.target as HTMLElement).tagName === 'INPUT') return;
       this.touch = false;
@@ -36,10 +49,12 @@ export class Controls {
       }
       this.touch = true;
       this.mouse.on = false;
-      this.fingers.set(e.pointerId, { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, at: performance.now(), jump });
+      // The left half of the screen is the stick, the right half jumps.
+      if (jump || e.clientX > innerWidth / 2) this.fingers.add(e.pointerId);
+      else if (this.stick.id < 0) this.grab(e);
     };
     pad.addEventListener('pointerdown', down(false));
-    for (const b of jumps) b.addEventListener('pointerdown', down(true));
+    jump.addEventListener('pointerdown', down(true));
     addEventListener('pointermove', (e) => {
       if (e.pointerType === 'mouse') {
         const m = this.mouse;
@@ -50,15 +65,75 @@ export class Controls {
         m.y = e.clientY;
         return;
       }
-      const f = this.fingers.get(e.pointerId);
-      if (f) Object.assign(f, { x: e.clientX, y: e.clientY });
+      if (e.pointerId === this.stick.id) this.push(e);
     });
-    for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, (e) => (e.pointerType === 'mouse' ? (this.mouse.held = false) : this.fingers.delete(e.pointerId)));
+    for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, (e) => (e.pointerType === 'mouse' ? (this.mouse.held = false) : this.drop(e.pointerId)));
+  }
+
+  private grab(e: PointerEvent): void {
+    this.base.style.transform = '';
+    const r = this.base.getBoundingClientRect();
+    let [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+    // Touched beside the circle: the circle comes to the thumb.
+    if (Math.hypot(e.clientX - x, e.clientY - y) > r.width / 2) {
+      this.base.style.transform = `translate(${e.clientX - x}px, ${e.clientY - y}px)`;
+      [x, y] = [e.clientX, e.clientY];
+    }
+    this.stale = null;
+    this.stick = { id: e.pointerId, x0: x, y0: y, dx: 0, dy: 0 };
+    this.push(e);
+  }
+
+  private push(e: PointerEvent): void {
+    const s = this.stick;
+    const [dx, dy] = [e.clientX - s.x0, e.clientY - s.y0];
+    const k = Math.min(1, REACH / Math.max(1, Math.hypot(dx, dy)));
+    s.dx = dx * k;
+    s.dy = dy * k;
+    this.knob();
+  }
+
+  private knob(): void {
+    (this.base.firstElementChild as HTMLElement).style.transform = `translate(${this.stick.dx}px, ${this.stick.dy}px)`;
+  }
+
+  private drop(id: number): void {
+    this.fingers.delete(id);
+    if (id === this.stick.id) this.letGo();
+  }
+
+  private letGo(): void {
+    this.stick = { id: -1, x0: 0, y0: 0, dx: 0, dy: 0 };
+    this.base.style.transform = '';
+    this.knob();
+  }
+
+  /** Which way the stick is pushed, or null when it is near the middle. */
+  get pushed(): Way | null {
+    const { dx, dy } = this.stick;
+    return Math.hypot(dx, dy) < DEAD ? null : way(dx, dy);
+  }
+
+  /** The stick points where to ski. In the air it does tricks, but only with a new push. */
+  steer(): Partial<Input> {
+    const to = this.pushed;
+    if (to !== this.stale) this.stale = null;
+    if (!to) return {};
+    if (this.flying) return this.stale ? {} : { [to]: true };
+    const { dx, dy } = this.stick;
+    return { aim: Math.atan2(dx, Math.max(dy, 0.01)), tuck: dy > REACH * 0.5, brake: dy < -REACH * 0.5 };
+  }
+
+  /** Call every frame before steering. */
+  fly(on: boolean): void {
+    if (on && !this.flying) this.stale = this.pushed;
+    this.flying = on;
   }
 
   clear(): void {
     this.keys.clear();
     this.fingers.clear();
+    this.letGo();
     this.mouse.held = this.mouse.click = false;
   }
 
@@ -66,19 +141,7 @@ export class Controls {
   read(down = false): Input {
     const i = { ...NONE };
     for (const k of this.keys) i[KEYS[k]] = true;
-    for (const f of this.fingers.values()) {
-      if (f.jump || down) {
-        i.jump = true;
-        continue;
-      }
-      const dx = f.x - f.x0;
-      const dy = f.y - f.y0;
-      if (Math.abs(dy) > SWIPE) {
-        // Swiped: tuck or brake. Slide sideways from where you started to steer as well.
-        i[dy > 0 ? 'tuck' : 'brake'] = true;
-        if (Math.abs(dx) > SWIPE) i[dx > 0 ? 'right' : 'left'] = true;
-      } else if (performance.now() - f.at > SETTLE) i[f.x < innerWidth / 2 ? 'left' : 'right'] = true;
-    }
+    if (this.fingers.size || (down && this.stick.id >= 0)) i.jump = true;
     const m = this.mouse;
     if (m.on) {
       i.jump ||= m.click || (m.held && !m.inAir);

@@ -82,7 +82,7 @@ test('speed keeps building through a tuck, and hard turns spend it', () => {
   sim.mountain.ramp = () => null;
   run(sim, 3, { tuck: true });
   const early = sim.speed;
-  run(sim, 6, { tuck: true });
+  run(sim, T.build, { tuck: true });
   expect(sim.speed).toBeGreaterThan(early + 3);
   expect(sim.speed).toBeCloseTo(T.tuck[1], 0);
   run(sim, 2, { aim: 1.2 });

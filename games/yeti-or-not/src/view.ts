@@ -6,7 +6,6 @@ import type { Sim } from './sim';
 
 const TRACK = 500;
 const PUFFS = 280;
-const STREAKS = 36;
 /** The snow picture covers this many metres, and must divide CELL. */
 const SNOW = 10;
 const KINDS: Kind[] = ['tree', 'sapling', 'rock'];
@@ -63,8 +62,6 @@ export class View {
   private puff = Array.from({ length: PUFFS }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: 0, t: 1 }));
   private puffNext = 0;
 
-  private streaks: THREE.InstancedMesh;
-  private streak = Array.from({ length: STREAKS }, () => ({ x: 0, y: -1e9, up: 0, long: 1 }));
   /** How fast it should look, 0 to 1, following the real speed with a little delay. */
   private rush = 0;
   private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -127,9 +124,7 @@ export class View {
     }
     this.puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x33435c }), PUFFS);
     this.puffs.frustumCulled = false;
-    this.streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.05, 1), new THREE.MeshBasicMaterial({ color: 0x86a9dc, transparent: true, depthWrite: false }), STREAKS);
-    this.streaks.frustumCulled = false;
-    s.add(this.streaks, this.puffs, this.skier.root, this.yeti.root);
+    s.add(this.puffs, this.skier.root, this.yeti.root);
     this.skier.root.scale.setScalar(1.25);
     this.yeti.root.scale.setScalar(1.15);
     this.resize();
@@ -160,7 +155,6 @@ export class View {
     }
     for (const p of this.puff) p.t = 1;
     this.endFor = this.tumble = this.back = this.rush = 0;
-    for (const k of this.streak) k.y = -1e9;
     this.focus.set(sim.x, 0, sim.y);
   }
 
@@ -184,9 +178,8 @@ export class View {
     this.poseSkier(sim, dt);
     this.poseYeti(sim, dt);
     this.drawTracks(sim);
-    this.rush += (THREE.MathUtils.clamp((sim.speed - 13) / 11, 0, 1.2) - this.rush) * ease(dt, 2.5);
+    this.rush += (THREE.MathUtils.clamp((sim.speed - 13) / 9, 0, 1.2) - this.rush) * ease(dt, 2.5);
     this.drawPuffs(sim, dt);
-    this.drawStreaks(sim);
     this.aim(sim, dt);
     this.renderer.render(this.scene, this.camera);
   }
@@ -333,29 +326,6 @@ export class View {
       this.puffs.setMatrixAt(i, M.makeScale(r, r, r).setPosition(p.p));
     });
     this.puffs.instanceMatrix.needsUpdate = true;
-  }
-
-  /** Thin lines of wind that hang in the air, so they rush past as you do. */
-  private drawStreaks(sim: Sim): void {
-    const show = this.calm ? 0 : THREE.MathUtils.clamp((this.rush - 0.35) * 1.5, 0, 1);
-    this.streaks.visible = show > 0.01;
-    if (!this.streaks.visible) return;
-    (this.streaks.material as THREE.MeshBasicMaterial).opacity = show * 0.55;
-    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), sim.going);
-    const M = new THREE.Matrix4();
-    this.streak.forEach((k, i) => {
-      if (k.y < sim.y - 22 || k.y > sim.y + 60) {
-        const first = k.y < -1e8 || k.y > sim.y + 60;
-        k.y = sim.y + (first ? Math.random() * 55 - 20 : 24 + Math.random() * 14);
-        // Never right in front of the skier, where they would hide what is coming.
-        k.x = sim.x + Math.tan(sim.going) * (k.y - sim.y) + (Math.random() < 0.5 ? -1 : 1) * (2.2 + Math.random() * 16);
-        k.up = 0.6 + Math.random() * 3;
-        k.long = 2 + Math.random() * 3.5;
-      }
-      M.compose(new THREE.Vector3(k.x, height(k.x, k.y) + k.up, k.y), q, new THREE.Vector3(1, 1, k.long * (0.5 + this.rush)));
-      this.streaks.setMatrixAt(i, M);
-    });
-    this.streaks.instanceMatrix.needsUpdate = true;
   }
 
   private aim(sim: Sim, dt: number): void {

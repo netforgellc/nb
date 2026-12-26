@@ -7,9 +7,9 @@ export const STEP = 1 / 120;
 export const T = {
   /** Speeds without and with full momentum. */
   cruise: [13, 15],
-  tuck: [17, 24],
+  tuck: [17, 22],
   /** Seconds of clean tucking to build full momentum. */
-  build: 8,
+  build: 13,
   brake: 3,
   push: 7, // speeding up, m/s per second
   turn: 2.7,
@@ -30,8 +30,8 @@ export const T = {
   huntEvery: 600,
   warn: 140,
   /** His speed in the first hunt, and the most he ever reaches. */
-  yeti: 23.4,
-  yetiMax: 25,
+  yeti: 22,
+  yetiMax: 23.6,
   huntGap: 24,
   escapeGap: 40,
 };

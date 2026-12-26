@@ -59,11 +59,11 @@ Always in this order. After zone 4 it loops, harder and at a different time of d
 | Up | Brake |
 | Jump | Hop on flat snow; more height with speed or off a ramp |
 
-**Speed builds.** A tuck starts at about 17 m/s and climbs to 24 over 8 seconds. Clean tricks add momentum; hard
+**Speed builds.** A tuck starts at about 17 m/s and climbs to 22 over 13 seconds. Clean tricks add momentum; hard
 turns, braking, wobbles and crashes spend it. Without tucking you do 13 to 15 m/s. The yeti's first hunt is at
-23.4 m/s. Going faster also shows: the snow has faint marks that rush past, the skis throw plumes, wind lines
-appear, the wind gets louder and higher, and the camera pulls back so there is still time to react. Devices set to
-reduce motion get no wind lines or camera shake.
+22 m/s. Going faster also shows: the snow has faint marks that rush past, the skis throw plumes, the wind gets louder and higher, and the camera pulls back so there is still time to react. Devices set to
+reduce motion get no camera shake. (Lines of wind in the air were tried and
+dropped: they looked bad and seemed to turn with the skier.)
 
 **Camera:** fixed high angle, only about 5° off the fall line, never rotates. (At 20° "straight on" drifted sideways
 and the maintainer found the keys felt backwards.) The skier sits in the upper part of the picture so
@@ -199,15 +199,16 @@ show how close he is.
 
 | Action | Mouse | Keyboard | Touch | Console |
 |---|---|---|---|---|
-| Carve / spin | Ski towards the pointer / hold a button beside the skier | ← → or A D | Hold left or right side | D-pad ← → |
-| Tuck / flip forward | Point far down / hold a button below | ↓ or S | Swipe down and hold | D-pad ↓ |
-| Brake / flip back | Point behind the skier / hold a button above | ↑ or W | Swipe up and hold | D-pad ↑ |
+| Carve / spin | Ski towards the pointer / hold a button beside the skier | ← → or A D | Push the stick that way | D-pad ← → |
+| Tuck / flip forward | Point far down / hold a button below | ↓ or S | Push the stick down | D-pad ↓ |
+| Brake / flip back | Point behind the skier / hold a button above | ↑ or W | Push the stick up | D-pad ↑ |
 | Jump | Click | Space | Jump button | A |
 | Grab | Right button **[assumed]** | Shift or E | Grab button | B |
 | Pause | Pause button | Esc | Pause button | START |
 
-The swipe up is **[assumed]**. In the air, holding a side spins. One thumb steers while the other presses
-Jump. There is a Jump button in both bottom corners, so either thumb can steer; they never count as steering.
+The touch stick is a circle in the bottom left corner; it points where to ski. Touching elsewhere on the left half
+brings it to the thumb. The right half of the screen jumps. A push still held from take-off does no tricks until it
+is let go or changes direction.
 
 **Comfort settings [assumed]:** camera shake off, reduced flashing, larger buttons, left-handed layout.
 
