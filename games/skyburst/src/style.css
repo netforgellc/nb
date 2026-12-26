@@ -545,9 +545,6 @@ legend {
   padding: 0 10px;
   border-left: 10px solid var(--c);
 }
-#bench.browsing #types button {
-  opacity: 0.7;
-}
 #bench #watch {
   flex-shrink: 0;
   min-width: 44px;
@@ -598,11 +595,58 @@ legend {
 #bench .saved .open {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 6px;
   text-align: left;
+}
+.open svg {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  fill: none;
+  stroke: #3a2a1c;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.open .P {
+  fill: var(--c);
+}
+.open .band {
+  stroke: #e0ad3c;
+  stroke-width: 2.4;
+  stroke-linecap: butt;
+}
+.open .tube,
+.open .dot {
+  fill: #d8c49a;
+}
+.open :is(.spark, .cord) {
+  stroke: #b8651a;
+  stroke-width: 2;
+}
+.open .stick {
+  stroke: #8a5a30;
+  stroke-width: 2.4;
+}
+.open span {
+  flex: 1;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  border-left: 12px solid var(--c);
+}
+.open > i {
+  display: flex;
+  flex-shrink: 0;
+}
+.open u {
+  width: 13px;
+  height: 13px;
+  margin-left: -4px;
+  border: 1.5px solid #3a2a1c;
+  border-radius: 50%;
 }
 #bench.browsing :is(#watch, .flight) {
   display: none;

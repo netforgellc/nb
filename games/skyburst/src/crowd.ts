@@ -1,44 +1,6 @@
-// The people across the lake, and the boats that came out to watch. They like what you do. Mostly.
+// The people across the lake, and the boats that came out to watch. They are too far away to hear.
 import * as THREE from 'three';
 import { model } from './models';
-
-export type Noise = 'ooh' | 'cheer' | 'aww' | 'applause';
-/** How the crowd feels. No drawing and no sound in here. */
-export class Mood {
-  /** About 1 for each ordinary shell in the last few seconds. */
-  thrill = 0;
-  /** The most thrilled they have been since they last clapped. */
-  peak = 0;
-  private quiet = 99;
-  private cheered = 99;
-  /** Something went off. Size is 1 for an ordinary shell. */
-  burst(size: number): Noise | null {
-    const waited = this.quiet;
-    this.quiet = 0;
-    // Twenty little stars are nice, but they are not twenty shells
-    this.thrill += size > 0.5 ? size : size * 0.35;
-    this.peak = Math.max(this.peak, this.thrill);
-    if (this.thrill > 3 && this.cheered > 7) {
-      this.cheered = 0;
-      return 'cheer';
-    }
-    return size > 0.5 && waited > 5 ? 'ooh' : null;
-  }
-  /** Returns 'applause' once, when a show worth clapping for is over. */
-  update(dt: number): Noise | null {
-    this.quiet += dt;
-    this.cheered += dt;
-    this.thrill *= Math.exp(-0.16 * dt);
-    if (this.quiet < 3.4 || !this.peak) return null;
-    const good = this.peak >= 0.8;
-    if (!good) this.peak = 0;
-    return good ? 'applause' : null;
-  }
-  /** Call after reading `peak`, once they have clapped. */
-  settle(): void {
-    this.peak = 0;
-  }
-}
 
 const FLASHES = 70;
 interface Boat {
@@ -51,16 +13,14 @@ interface Boat {
 }
 export class Crowd {
   readonly group = new THREE.Group();
-  readonly mood = new Mood();
+  /** About 1 for each ordinary shell in the last few seconds. */
+  private thrill = 0;
   private boats: Boat[] = [];
   private wheel = model('wheel');
   private flash: THREE.Points;
   private lit = new Float32Array(FLASHES);
 
-  constructor(
-    private hooks: { noise: (kind: Noise, strength: number) => void; horn: (distance: number) => void },
-    moored: { x: number; z: number },
-  ) {
+  constructor(moored: { x: number; z: number }) {
     this.group.add(model('town'));
     this.wheel.position.set(-75, 20, -396);
     this.group.add(this.wheel);
@@ -91,34 +51,24 @@ export class Crowd {
     this.flash.frustumCulled = false;
     this.group.add(this.flash);
   }
-  private shout(kind: Noise | null): void {
-    if (kind) this.hooks.noise(kind, Math.min(1, this.mood.peak / 6));
-  }
+  /** Something went off. Size is 1 for an ordinary shell. */
   burst(size: number): void {
-    this.shout(this.mood.burst(size));
-  }
-  /** A shell that did nothing, or a player lying on their back. */
-  pity(kind: 'ooh' | 'aww'): void {
-    this.shout(kind);
+    // Twenty little stars are nice, but they are not twenty shells
+    this.thrill += size > 0.5 ? size : size * 0.35;
   }
   /** `soft` turns off the camera flashes. */
   update(dt: number, t: number, soft: boolean): void {
-    const end = this.mood.update(dt);
-    if (end) {
-      this.shout(end);
-      if (this.mood.peak > 4) for (const b of this.boats) if (b.size < 1) this.hooks.horn(Math.hypot(b.x, b.z));
-      this.mood.settle();
-    }
+    this.thrill *= Math.exp(-0.16 * dt);
     this.wheel.rotation.z = t * 0.09;
     const c = this.flash.geometry.attributes.color as THREE.BufferAttribute;
-    const eager = soft ? 0 : Math.min(1, this.mood.thrill / 4) * 0.6;
+    const eager = soft ? 0 : Math.min(1, this.thrill / 4) * 0.6;
     this.lit.forEach((v, i) => {
       this.lit[i] = Math.random() < eager * dt ? 1 : v * Math.exp(-dt * 11);
       const k = this.lit[i] * 2.4;
       c.setXYZ(i, k, k, k * 1.1);
     });
     c.needsUpdate = true;
-    const hop = Math.min(1, this.mood.thrill / 2);
+    const hop = Math.min(1, this.thrill / 2);
     for (const b of this.boats) {
       const s = t * 0.9 + b.phase;
       b.group.position.set(b.x, 0.05 + Math.sin(s) * 0.05 * b.size, b.z);

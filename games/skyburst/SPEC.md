@@ -125,9 +125,9 @@ links short.
   dock. Change both together. `SOLID` in the same file lists what you bump into.
 - **Water** is clear at the edge, with foam that slides up and down, rings where something splashes, and paths
   of light under the moon and under bursts. Its shader repeats `groundAt()`.
-- **The crowd** (`src/crowd.ts`) says ooh at the first shell after a pause, cheers when a lot goes off, says aww
-  at a dud, and claps when a show is over, longer for a better one. Cameras flash on the quay, unless "Reduce
-  flashing" is on. The rowing boats' crews jump, and the sailing boats sound their horns after a big show.
+- **The crowd** (`src/crowd.ts`) is seen but not heard, because it is 360 m away. Cameras flash on the quay when
+  a lot goes off, unless "Reduce flashing" is on, and the rowing boats' crews jump. Made-up voices, clapping
+  and boat horns were tried and sounded wrong.
 
 ### Real-world safety
 
@@ -226,7 +226,7 @@ first build is offered and can be skipped.
 ## 9. Sound
 
 - Booms arrive late, by distance, and echo off the hills. Fuses hiss, tails whistle, crackle crackles.
-- Crickets and lapping water, and a far-off crowd that reacts to what it sees.
+- Crickets, lapping water and an owl. The crowd is too far away to hear.
 - Optional soft music from the shed radio. None outside.
 
 ## 10. Saving and sharing

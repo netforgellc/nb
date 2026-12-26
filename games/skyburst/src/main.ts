@@ -116,9 +116,7 @@ function boot(): void {
     thud(at, left) {
       sound.thump(away(at));
       lay(at, left);
-      if (left !== null) return;
-      ducks.inspect(at);
-      crowd.pity('aww');
+      if (left === null) ducks.inspect(at);
     },
     burst(at, size, crackles, crackleIn) {
       sound.boom(away(at), size);
@@ -149,7 +147,7 @@ function boot(): void {
   const palm = new THREE.Group();
   cam.add(remote.group, palm);
   const ducks = new Ducks((at) => sound.quack(away(at)));
-  const crowd = new Crowd({ noise: (kind, much) => sound.crowd(kind, much), horn: (far) => sound.horn(far) }, { x: DOCK.x + 2.3, z: -8 });
+  const crowd = new Crowd({ x: DOCK.x + 2.3, z: -8 });
   scene.add(cam, barrow.group, stack.group, ghost.group, ducks.group, crowd.group);
   let tubes: TubeView[] = [];
   /** `tubes` and `yard.tubes` are always in the same order. */
@@ -556,7 +554,6 @@ function boot(): void {
     down = 0;
     sound.ring();
     sound.thump(0);
-    crowd.pity('ooh');
     const soot = $('#soot');
     soot.hidden = true;
     void soot.offsetWidth; // restarts the fade
