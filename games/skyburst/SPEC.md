@@ -1,7 +1,7 @@
 # Skyburst: game concept and spec
 
 **Status:** approved by the maintainer. Steps 1 (proof), 2 (bench) and 3 (outside) of the build order are
-playable, and so are step 4 (all five types) and step 5 (the world). Of step 6, the request notes and the discovery book are in. Sharing, star placement and the drone are next.
+playable, and so are step 4 (all five types) and step 5 (the world). Of step 6, the request notes, the discovery book and sharing are in. Star placement and the drone are next.
 Measured on the maintainer's iPhone after step 1: 60 frames per second, 55 during a Gold Willow.
 **Tagline:** "Build it, light it, and run!"
 **Cartridge:** NB-006 · **Folder and address:** `games/skyburst/`, `/skyburst/`
@@ -245,11 +245,19 @@ first build is offered and can be skipped.
 ## 10. Saving and sharing
 
 - Designs are saved on the player's device.
-- **Share link:** the whole design is packed into the address, after the `#`. No server, no accounts.
-  Opening a link offers "Launch it" and "Take it apart". Link contents are untrusted: every value is
-  checked and limited, and names are shown as plain text.
-- **Picture or short video** of the burst, using the phone's share menu where available. If a browser
-  can't record video, only the picture is offered.
+- **Sharing** starts from the arrow on a picture in the catalog, or from "Share it" (`P`), which shows for a few seconds
+  after a launch. The sheet offers a link, a picture and a video.
+- **Link:** the whole design is packed into the address after `#f=`, one byte for each setting (`src/sharecode.ts`). No
+  server, no accounts. A shell is about 60 characters, the biggest cake a few hundred. Opening one offers "Light it",
+  "Take it apart" and "Play without it". The first two save it in the catalog, once. Link contents are untrusted: a
+  checksum catches damage, every value is checked like saved data, and names are shown as plain text.
+- **Picture:** a postcard made of the firework's own wrapping paper. The game takes a photo by itself when you watch a
+  shell, rocket or fountain go off. Candles, cakes and anything not launched yet use the catalog's drawing.
+- **Video:** "Film it" lights a copy on free ground by the shore, films it with sound for up to 20 seconds, then puts
+  you back where you were. H.264 where the browser can make it, because phones can play that. If a browser can't record
+  video, the button is not shown.
+- Phones use their own share menu, which browsers only allow on secure (https) pages. Elsewhere the link is copied and
+  files are saved.
 
 ## 11. Controls
 

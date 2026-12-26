@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <link rel="icon" href="data:," />
     <title>Skyburst</title>
+    <meta name="description" content="Build fireworks in a lakeside shed, carry them out, light them, and run." />
+    <meta property="og:title" content="Skyburst" />
+    <meta property="og:description" content="Somebody built a firework. Light it, and run!" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -21,6 +24,7 @@
         </div>
         <p id="say" aria-live="polite"></p>
         <p id="plan"></p>
+        <button id="offer" hidden>Share it <kbd>P</kbd></button>
       </div>
       <div id="does">
         <button id="alt" hidden><span></span> <kbd>Q</kbd></button>
@@ -71,6 +75,13 @@
       <div class="paper">
         <h1>Skyburst</h1>
         <p class="tag">Build it, light it, and run!</p>
+        <div id="gift" hidden>
+          <img alt="" />
+          <p>Somebody sent you a firework!</p>
+          <h2></h2>
+          <button id="gift-light">Light it</button>
+          <button id="gift-apart">Take it apart</button>
+        </div>
         <p id="how"></p>
         <button id="go" disabled>Loading…</button>
         <label><input type="checkbox" id="soft" /> Reduce flashing</label>
@@ -79,6 +90,23 @@
         <p class="fine">This game is make-believe. Leave real fireworks to the professionals.</p>
       </div>
     </div>
+    <section id="share" aria-label="Share this firework" hidden>
+      <div class="paper">
+        <button id="shut" aria-label="Close" title="Close">✕</button>
+        <img id="card-picture" alt="" />
+        <div>
+          <h2></h2>
+          <button id="send-link">Send link</button>
+          <div class="link"><input id="link" readonly aria-label="Link to this firework" /><button id="copy">Copy</button></div>
+          <button id="send-picture">Save picture</button>
+          <button id="film">Film it</button>
+          <button id="again" hidden>Film it again</button>
+          <p id="share-says" aria-live="polite"></p>
+          <p class="fine">The link holds the whole firework. Anyone who opens it can light it or take it apart.</p>
+        </div>
+      </div>
+    </section>
+    <button id="cut" hidden><i></i> Filming. Stop</button>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

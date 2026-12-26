@@ -49,6 +49,11 @@ import { DiscoveryView } from './discoveries';
 import { BoardView, BooksView, CATALOG, Reader, type Reading } from './paper';
 import { wrapName } from './wraps';
 import { OFF, RemoteView, type RemoteKey } from './remote';
+import { Film } from './film';
+import { photograph, titleOf } from './postcard';
+import { portrait } from './portrait';
+import { ShareSheet } from './share';
+import { codeIn, sameDesign, unpack } from './sharecode';
 import { newId, read, Shelf, write } from './shelf';
 import { flightAt, type Flight, type Vec } from './sim';
 import { makeWorld } from './world';
@@ -146,7 +151,8 @@ function boot(): void {
   const yard = cleanYard(read('skyburst-yard'));
   /** Save the set-up. Whatever is in your hands is saved in the wheelbarrow. */
   const keep = () => {
-    const held = typeof hands === 'object' ? hands.shell : null;
+    const mine = staged?.film ? staged.hands : hands; // put down while filming
+    const held = typeof mine === 'object' ? mine.shell : null;
     const load = held ? [...yard.barrow.load, held] : yard.barrow.load;
     write('skyburst-yard', { ...yard, barrow: { ...yard.barrow, load } });
   };
@@ -223,6 +229,7 @@ function boot(): void {
       openBench(mine ? structuredClone(p) : { ...structuredClone(p), id: newId(), name: `My ${p.name}`.slice(0, 32) });
     },
     close: () => readUp(null),
+    share: (p) => openShare(p),
     changed: stock,
     click: (ok) => sound.clink(ok),
   });
@@ -254,6 +261,22 @@ function boot(): void {
   }
   let speed = 1;
   let playing = false;
+  /** A firework lit for you, away from your own: one from a link, or one being filmed. */
+  interface Staged {
+    piece: Piece;
+    tube: TubeView;
+    /** Seconds since it was set up, and when it is all over. */
+    t: number;
+    end: number;
+    /** Its flight, once it is up. The view follows this one and no other. */
+    watch?: Watched;
+    film: Film | null;
+    quiet?: () => void;
+    /** What to go back to after filming. */
+    hands: typeof hands;
+    was: { x: number; z: number; yaw: number; pitch: number };
+  }
+  let staged: Staged | null = null;
   interface Watched {
     recipe: Piece;
     /** Set for shells. */
@@ -264,6 +287,10 @@ function boot(): void {
     /** Where to look at time t, or null to leave the view alone. */
     at(t: number): Vec | null;
     told: boolean;
+    /** A photo was taken, or it was not worth one. */
+    snapped?: boolean;
+    /** Where it stands, for things that never leave the ground. */
+    mouth?: Vec;
   }
   /** Everything in the air. The view follows the first one until it is over. */
   let flying: Watched[] = [];
@@ -449,7 +476,7 @@ function boot(): void {
   }
   let now: ReturnType<typeof deeds> = {};
   const does = (which: 'act' | 'alt') => {
-    if (bench.active) return;
+    if (bench.active || staged?.film) return;
     deeds()[which]?.go?.();
     now = deeds();
   };
@@ -488,7 +515,7 @@ function boot(): void {
   }
   /** Use what was tapped. */
   function tap(x: number, y: number): void {
-    if (!playing || bench.active || remoteOpen || bookOf(reading)) return;
+    if (!playing || bench.active || remoteOpen || bookOf(reading) || staged?.film) return;
     if (reading) return does('act');
     cam.updateMatrixWorld();
     // Fingers are wide, so look around the spot too
@@ -767,7 +794,7 @@ function boot(): void {
       // Watch the middle of the air it fires into, rather than chasing every star
       if (shots.length) look = outlook(piece, mouth, aim).points[26];
     }
-    flying.push({ t: 0, recipe: piece, told: false, over: over + 0.4, at: () => look });
+    flying.push({ t: 0, recipe: piece, told: false, over: over + 0.4, at: () => look, mouth });
     keep();
   }
   /** Fire the shots that are due. A star from a fallen candle can bowl you over. */
@@ -882,10 +909,141 @@ function boot(): void {
     );
   }
 
+  // ---------- sharing ----------
+  /** Photos of what you launched, by design. Only the last few. */
+  const photos = new Map<string, HTMLCanvasElement>();
+  const keyOf = (p: Piece) => JSON.stringify({ ...p, id: '', name: '', named: false });
+  /** Take one of this after the next frame is drawn. */
+  let snap: { piece: Piece; at: Vec | null } | null = null;
+  let snappedAt = -1e9;
+  /** What the Share button offers, and for how many more seconds. */
+  let offered: Piece | null = null;
+  let offerFor = 0;
+  const sheet = new ShareSheet({ closed: () => play(true), film: (p) => film(p) });
+  function openShare(p: Piece, video: File | null = null, problem = ''): void {
+    offerFor = 0;
+    if (remoteOpen) toggleRemote(false);
+    play(false);
+    $('#card').hidden = true;
+    sheet.open(structuredClone(p), photos.get(keyOf(p)), video, problem);
+  }
+  /** Is it worth a photo? Only if you are outside and looking at it. */
+  function inView(p: Vec | null): boolean {
+    if (!p || inShed(feet.x, feet.z) || reading || remoteOpen) return false;
+    const to = new THREE.Vector3(...p).sub(cam.position);
+    return to.angleTo(cam.getWorldDirection(new THREE.Vector3())) < 0.5;
+  }
+  function develop(): void {
+    if (!snap) return;
+    const key = keyOf(snap.piece);
+    // Close in on a burst. A fountain gets the whole view.
+    const p = snap.at && new THREE.Vector3(...snap.at).project(cam);
+    const photo = p ? photograph(gl.domElement, (p.x + 1) / 2, (1 - p.y) / 2 + 0.03, 0.74) : photograph(gl.domElement);
+    snap = null;
+    snappedAt = performance.now();
+    photos.delete(key);
+    photos.set(key, photo);
+    if (photos.size > 6) photos.delete(photos.keys().next().value!);
+  }
+  /** Set a firework up on free ground by the shore, and stand back from it. */
+  function stage(piece: Piece, camera: boolean): boolean {
+    endStage();
+    const spots = [0, -3, 3, -6, 6, -9, 9, 12, -12].flatMap((x) => [8, 10, 6, 12].map((z) => [2.5 + x, z]));
+    const far = piece.type === 'fountain' ? 8 : 9;
+    const things = [STACK, yard.barrow, ...yard.tubes];
+    const clear = ([x, z]: number[]) => things.every((o) => o.z < z - 1 || o.z > z + far + 1 || Math.abs(o.x - x - (0.8 * (o.z - z)) / far) > 1.6);
+    const open = spots.filter(([x, z]) => !blocked(x, z, yard) && Math.abs(x - DOCK.x) > 3 && floorAt(x + 0.8, z + far) !== null);
+    const free = open.find(clear) ?? open[0];
+    const at = free ?? (camera ? spots[0] : null);
+    if (!at) return false;
+    const [x, z] = at;
+    const lean = piece.type === 'shell' ? 2 : piece.type === 'rocket' || piece.type === 'candle' ? 1 : 0;
+    const tube = new TubeView({ x, z, yaw: 0, lean, shell: structuredClone(piece), spent: false, slot: 0, fired: 0 });
+    scene.add(tube.group);
+    staged = { piece, tube, t: 0, end: Infinity, film: null, hands, was: { x: feet.x, z: feet.z, yaw: controls.yaw, pitch: controls.pitch } };
+    feet.set(x + 0.8, groundAt(x + 0.8, z + far), z + far);
+    walk.set(0, 0);
+    controls.yaw = Math.atan2(0.8, far);
+    controls.pitch = piece.type === 'fountain' ? 0.24 : 0;
+    controls.steeredAt = -1e9;
+    // Long enough to read what it is before it goes
+    tube.light(camera ? 1.6 : 3, false);
+    sound.fuse(true);
+    return true;
+  }
+  /** What to do when the last spark is gone, or when you have seen enough. */
+  function endStage(): void {
+    if (!staged) return;
+    if (staged.tube.hissing && !tubes.some((x) => x.hissing)) sound.fuse(false);
+    staged.tube.dispose();
+    staged = null;
+  }
+  function tickStage(dt: number): void {
+    const s = staged;
+    if (!s) return;
+    s.t += dt;
+    if (s.tube.update(dt)) {
+      fire(s.tube);
+      const w = (s.watch = flying[flying.length - 1]);
+      s.end = s.t + Math.min(18, w.flight ? w.flight.end + 0.3 : w.over + 2.2);
+    }
+    if (s.t < s.end && !s.film?.long) return;
+    if (s.film) void wrap();
+    else endStage();
+  }
+  function film(p: Piece): void {
+    sheet.hide();
+    if (reading) readUp(null, false);
+    if (hands === 'barrow') letGo();
+    if (speed !== 1) slowMotion();
+    sound.start();
+    const old = hands;
+    if (!stage(p, true) || !staged) return;
+    hands = 'free';
+    const s: Staged = staged;
+    s.hands = old;
+    say('');
+    playing = true;
+    last = performance.now();
+    sound.pause(false);
+    controls.enabled = false;
+    controls.release();
+    barrow.outline(-1);
+    const tape = sound.record();
+    s.quiet = tape?.stop;
+    try {
+      s.film = new Film(gl.domElement, titleOf(p), tape?.stream ?? null);
+    } catch {
+      return void wrap('This browser could not make a video. The picture and the link still work.');
+    }
+    $('#cut').hidden = false;
+  }
+  /** That's a wrap: stop the camera, go back to where you were, and show the result. */
+  async function wrap(problem = ''): Promise<void> {
+    const s = staged;
+    if (!s) return;
+    endStage();
+    $('#cut').hidden = true;
+    hands = s.hands;
+    feet.set(s.was.x, floorAt(s.was.x, s.was.z) ?? feet.y, s.was.z);
+    controls.yaw = s.was.yaw;
+    controls.pitch = s.was.pitch;
+    down = -1;
+    soot = 0;
+    play(false);
+    $('#card').hidden = true;
+    // The page may be hidden by now, but the tape still has to be finished
+    const video = (await s.film?.stop()) ?? null;
+    s.quiet?.();
+    openShare(s.piece, video, problem || (video ? '' : 'The video did not work. The picture and the link still do.'));
+  }
+
   /** After the burst, say what it was. Shells without a name of their own get one now. */
   function review(recipe: Piece, flight?: Flight): void {
     if (flight?.dud) return tell(flight.lands?.wet ? 'Plop. No burst powder in that one.' : 'Thud. No burst powder in that one.', 5);
     if (flight?.lands?.wet) return tell('Splash. It hit the lake before the timer ran out.', 5);
+    offered = recipe;
+    offerFor = 9;
     const what = describePiece(recipe);
     const known = recognisePiece(recipe);
     const had = shelf.found.size;
@@ -937,7 +1095,7 @@ function boot(): void {
   // Everything else you can click or tap. With the mouse caught, a click does the same as E.
   const pressed = new Map<number, { x: number; y: number; at: number }>();
   gl.domElement.addEventListener('pointerdown', (e) => {
-    if (!playing || bench.active || e.button) return;
+    if (!playing || bench.active || staged?.film || e.button) return;
     if (e.pointerType === 'mouse' && controls.locked) {
       e.stopImmediatePropagation(); // or the bench it opens would take the same click
       return does('act');
@@ -1034,6 +1192,8 @@ function boot(): void {
   button('#alt', () => does('alt'));
   button('#remote', () => toggleRemote());
   button('#slow', slowMotion);
+  button('#offer', () => offered && openShare(offered));
+  button('#cut', () => void wrap());
   let unlockedAt = 0;
   let escapedAt = -1e9;
   /** Esc puts away whatever you hold up, and only pauses when your hands are free. False if there was nothing. */
@@ -1061,6 +1221,8 @@ function boot(): void {
   });
   addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (staged?.film) return void (e.code === 'Escape' && wrap());
+    if (sheet.piece) return void (e.code === 'Escape' && sheet.close());
     if (e.code === 'Escape' && playing && (performance.now() - escapedAt < 300 || putAway())) return;
     if (e.code === 'Escape' && performance.now() - unlockedAt > 300) {
       if (!playing) sound.start();
@@ -1089,10 +1251,12 @@ function boot(): void {
       sound.clink(true);
       if (!remoteOpen) tell(`Set ${SETS[yard.set]}`, 1.5);
     }
+    if (e.code === 'KeyP' && offered && offerFor > 0 && !bench.active) openShare(offered);
     if (e.code === 'KeyT') slowMotion();
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   });
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden && staged?.film) return void wrap();
     if (document.hidden && playing) play(false);
   });
   const remember = (id: string, key: string, apply: (on: boolean) => void) => {
@@ -1115,6 +1279,46 @@ function boot(): void {
   remember('#rate', 'skyburst-fps', (on) => {
     $('#fps').hidden = !on;
   });
+
+  // ---------- a firework from a link ----------
+  const code = codeIn(location.hash);
+  const gift = code === null ? null : unpack(code, newId());
+  if (code !== null) {
+    // Used up, so that reloading later does not hand it over again
+    const take = () => history.replaceState(null, '', location.pathname + location.search);
+    if (!gift) {
+      take();
+      $('#how').textContent = 'That link is damaged or cut short, so there is no firework in it. Ask for it again, or build your own!';
+    } else {
+      $('#card').classList.add('gifted');
+      $('#gift').hidden = false;
+      $('#gift h2').textContent = titleOf(gift);
+      $<HTMLImageElement>('#gift img').src = portrait(gift, 400).toDataURL();
+      $('#go').textContent = 'Play without it';
+      const accept = (then: (p: Piece, kept: boolean) => void) => () => {
+        take();
+        $('#card').classList.remove('gifted');
+        $('#gift').hidden = true;
+        sound.start();
+        const mine = shelf.mine.find((p) => sameDesign(p, gift));
+        const kept = !!mine || shelf.save(gift);
+        play(true);
+        then(mine ?? gift, kept);
+      };
+      $('#gift-light').onclick = accept((p, kept) => {
+        const lit = stage(p, false);
+        tell(`${titleOf(p)}, from a friend. Stand back!${kept ? '\nIt is in your catalog now.' : ''}${lit ? '' : '\nThere is no room to light it here.'}`, 5);
+      });
+      $('#gift-apart').onclick = accept((p) => openBench({ ...structuredClone(p), id: newId() }));
+      $('#go').addEventListener('click', () => {
+        take();
+        $('#card').classList.remove('gifted');
+        $('#gift').hidden = true;
+      });
+    }
+  }
+  // Pasting a link while the game is open only changes the part after the #
+  addEventListener('hashchange', () => codeIn(location.hash) !== null && location.reload());
 
   // ---------- loop ----------
   function move(dt: number): void {
@@ -1173,8 +1377,15 @@ function boot(): void {
   /** Tilt the view towards the shell unless the player is steering. */
   function helpLook(dt: number): void {
     if (sayFor > 0 && (sayFor -= dt) <= 0) say('');
+    if (offerFor > 0) offerFor -= dt;
     for (const w of flying) {
       w.t += dt * speed;
+      // Candles and cakes are never all in the air at once, so their postcard uses the drawing instead
+      const [best, spot] = w.flight ? [w.over + 1.1, w.at(w.over)] : [w.over * 0.6, w.recipe.type === 'fountain' ? (w.mouth ?? null) : null];
+      if (!w.snapped && w.t > best) {
+        w.snapped = true;
+        if (performance.now() - snappedAt > 1200 && inView(spot)) snap = { piece: w.recipe, at: w.flight ? spot : null };
+      }
       if (w.t > w.over + 0.7 && !w.told) {
         w.told = true;
         review(w.recipe, w.flight);
@@ -1183,7 +1394,7 @@ function boot(): void {
     flying = flying.filter((w) => w.t <= w.over + 1.5);
     if (news.length && !flying.length && sayFor <= 0) tell(news.shift()!, 6);
     if (reading || down >= 0 || inShed(feet.x, feet.z) || holding('tube') || bench.active || performance.now() - controls.steeredAt < 1200) return;
-    const first = flying.find((w) => w.at(w.t));
+    const first = staged ? staged.watch : flying.find((w) => w.at(w.t));
     const p = first?.at(first.t);
     if (!p) return;
     const d = new THREE.Vector3(...p).sub(cam.position);
@@ -1212,6 +1423,7 @@ function boot(): void {
       }
       if (t.update(dt)) fire(t);
     }
+    tickStage(dt);
     shoot(dt);
     for (const l of lying) {
       l.left -= dt;
@@ -1257,6 +1469,7 @@ function boot(): void {
     books.outline(booked);
     leverRim.visible = levered;
     aimLine(piece);
+    $('#offer').hidden = offerFor <= 0 || !!reading;
   }
   /** The shell in your hand, low on the right. */
   let held: Piece | null = null;
@@ -1355,7 +1568,8 @@ function boot(): void {
       helpLook(dt);
       tick(dt * speed);
       fx.update(dt * speed);
-      hud();
+      if (staged?.film) ghost.group.visible = palm.visible = false;
+      else hud();
     } else {
       move(0);
     }
@@ -1379,6 +1593,8 @@ function boot(): void {
     world.update(waves);
     if (composer) composer.render();
     else gl.render(scene, cam);
+    develop();
+    staged?.film?.frame();
     measure(now);
   }
   addEventListener('resize', setup);
@@ -1435,6 +1651,11 @@ function boot(): void {
       discoveries,
       wall,
       soot: () => soot,
+      sheet,
+      staged: () => staged,
+      photos,
+      openShare,
+      stageIt: (p: Piece) => stage(p, false),
       bench,
       status: () => ({ hands: typeof hands === 'string' ? hands : `${hands.kind}:${hands.shell?.name ?? ''}`, remoteOpen, eyed, down, act: now.act?.label, alt: now.alt?.label, playing, quality, speed, live: fx.busy, atBench: bench.active, locked: controls.locked }),
     },
@@ -1447,7 +1668,7 @@ loadModels().then(
     try {
       boot();
       go.disabled = false;
-      go.textContent = 'Start';
+      if (go.textContent === 'Loading…') go.textContent = 'Start';
     } catch (e) {
       console.error(e);
       $('#how').textContent = 'Skyburst needs 3D graphics (WebGL), and this browser would not provide them.';
