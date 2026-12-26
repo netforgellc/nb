@@ -1,0 +1,161 @@
+// Every sound is made from noise and simple waves, so there is nothing to download.
+type Ctx = AudioContext;
+
+export class Sound {
+  private ctx: Ctx | null = null;
+  private out!: GainNode;
+  private noise!: AudioBuffer;
+  private hiss: GainNode | null = null;
+
+  /** Browsers only allow sound after a tap or key press, so call this from one. */
+  start(): void {
+    if (this.ctx) return void this.ctx.resume();
+    try {
+      this.ctx = new AudioContext();
+    } catch {
+      return;
+    }
+    const c = this.ctx;
+    const limit = c.createDynamicsCompressor();
+    limit.threshold.value = -14;
+    limit.ratio.value = 8;
+    this.out = c.createGain();
+    this.out.gain.value = 0.8;
+    this.out.connect(limit).connect(c.destination);
+    this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.lake();
+    this.crickets();
+  }
+  pause(on: boolean): void {
+    if (on) void this.ctx?.suspend();
+    else void this.ctx?.resume();
+  }
+
+  private rush(at: number, dur: number, vol: number, type: BiquadFilterType, from: number, to: number, attack = 0.004): void {
+    const c = this.ctx!;
+    const s = c.createBufferSource();
+    const f = c.createBiquadFilter();
+    const g = c.createGain();
+    s.buffer = this.noise;
+    f.type = type;
+    f.frequency.setValueAtTime(from, at);
+    f.frequency.exponentialRampToValueAtTime(to, at + dur);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    s.connect(f).connect(g).connect(this.out);
+    s.start(at, Math.random() * 1.5);
+    s.stop(at + dur);
+  }
+  private thud(at: number, dur: number, vol: number, from: number, to: number): void {
+    const c = this.ctx!;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.frequency.setValueAtTime(from, at);
+    o.frequency.exponentialRampToValueAtTime(to, at + dur * 0.6);
+    g.gain.setValueAtTime(vol, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(g).connect(this.out);
+    o.start(at);
+    o.stop(at + dur);
+  }
+
+  private lake(): void {
+    const c = this.ctx!;
+    const s = c.createBufferSource();
+    const f = c.createBiquadFilter();
+    const g = c.createGain();
+    const lfo = c.createOscillator();
+    const depth = c.createGain();
+    s.buffer = this.noise;
+    s.loop = true;
+    f.type = 'lowpass';
+    f.frequency.value = 420;
+    g.gain.value = 0.02;
+    lfo.frequency.value = 0.23;
+    depth.gain.value = 0.013;
+    lfo.connect(depth).connect(g.gain);
+    s.connect(f).connect(g).connect(this.out);
+    s.start();
+    lfo.start();
+  }
+  private crickets(): void {
+    const c = this.ctx!;
+    for (const [hz, rate, pan] of [
+      [4300, 0.9, -0.6],
+      [4750, 1.25, 0.7],
+    ]) {
+      const chirp = () => {
+        if (c.state === 'running') {
+          for (let i = 0; i < 3; i++) {
+            const at = c.currentTime + i * 0.055;
+            const o = c.createOscillator();
+            const g = c.createGain();
+            const p = c.createStereoPanner();
+            p.pan.value = pan;
+            o.frequency.value = hz;
+            g.gain.setValueAtTime(0, at);
+            g.gain.linearRampToValueAtTime(0.007, at + 0.012);
+            g.gain.linearRampToValueAtTime(0, at + 0.04);
+            o.connect(g).connect(p).connect(this.out);
+            o.start(at);
+            o.stop(at + 0.05);
+          }
+        }
+        setTimeout(chirp, (0.7 + Math.random() * 0.6) * rate * 1000);
+      };
+      chirp();
+    }
+  }
+
+  fuse(on: boolean): void {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    this.hiss?.gain.setTargetAtTime(0, c.currentTime, 0.03);
+    this.hiss = null;
+    if (!on) return;
+    const s = c.createBufferSource();
+    const f = c.createBiquadFilter();
+    const g = (this.hiss = c.createGain());
+    s.buffer = this.noise;
+    s.loop = true;
+    f.type = 'highpass';
+    f.frequency.value = 3800;
+    g.gain.setValueAtTime(0, c.currentTime);
+    g.gain.linearRampToValueAtTime(0.09, c.currentTime + 0.15);
+    s.connect(f).connect(g).connect(this.out);
+    s.start();
+    s.stop(c.currentTime + 12);
+  }
+  lift(distance: number): void {
+    if (!this.ctx) return;
+    const at = this.ctx.currentTime + distance / 343;
+    const near = 1 / (1 + distance * 0.03);
+    this.thud(at, 0.35, 0.9 * near, 130, 38);
+    this.rush(at, 0.4, 0.6 * near, 'lowpass', 1800, 120);
+    this.rush(at + 0.05, 1.6, 0.1 * near, 'bandpass', 2600, 700, 0.1);
+  }
+  /** Sound is slower than light, so the boom arrives after the flash and then rolls off the hills. */
+  boom(distance: number, size: number): void {
+    if (!this.ctx) return;
+    const at = this.ctx.currentTime + distance / 343;
+    const vol = size * Math.min(1, 95 / distance);
+    this.thud(at, 0.9, vol, 95, 26);
+    this.rush(at, 0.16, 0.5 * vol, 'lowpass', 5000, 900);
+    this.rush(at, 1.5, 0.75 * vol, 'lowpass', 700, 60);
+    for (const [late, much] of [
+      [0.75, 0.2],
+      [1.5, 0.13],
+      [2.4, 0.07],
+    ])
+      this.rush(at + late, 1.6, much * vol, 'lowpass', 320, 60, 0.12);
+  }
+  crackle(distance: number, after: number): void {
+    if (!this.ctx) return;
+    const at = this.ctx.currentTime + distance / 343 + after;
+    for (let i = 0; i < 70; i++)
+      this.rush(at + Math.random() * 1.2, 0.03, 0.05 + Math.random() * 0.13, 'bandpass', 2500 + Math.random() * 3000, 1500, 0.002);
+  }
+}

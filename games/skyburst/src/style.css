@@ -1,0 +1,229 @@
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #05070f;
+  color: #fff3dc;
+  font: 16px/1.4 system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+[hidden] {
+  display: none !important;
+}
+#view,
+#view canvas {
+  position: fixed;
+  inset: 0;
+  display: block;
+  touch-action: none;
+}
+button {
+  font: inherit;
+  color: inherit;
+  min-height: 48px;
+  border: 1px solid #ffe2a83d;
+  border-radius: 10px;
+  background: #0b1020b8;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #ffc64a;
+  outline-offset: 2px;
+}
+kbd {
+  font: inherit;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #fff3;
+}
+.touch kbd {
+  display: none;
+}
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+#hud button {
+  pointer-events: auto;
+}
+#dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px;
+  border-radius: 50%;
+  background: #fff9;
+}
+#menu {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  width: 48px;
+}
+#fps {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  left: calc(12px + env(safe-area-inset-left));
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #000a;
+  font-variant-numeric: tabular-nums;
+}
+#say {
+  position: absolute;
+  top: calc(68px + env(safe-area-inset-top));
+  left: 20px;
+  right: 20px;
+  margin: 0;
+  text-align: center;
+  text-shadow: 0 1px 6px #000;
+}
+#tools {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
+  translate: -50%;
+  display: flex;
+  gap: 8px;
+}
+#tools button {
+  padding: 4px 14px;
+  text-align: left;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+#tools small,
+#tools b {
+  display: block;
+}
+#tools small {
+  opacity: 0.75;
+  font-size: 12px;
+}
+#act {
+  position: absolute;
+  left: 50%;
+  bottom: calc(18% + env(safe-area-inset-bottom));
+  translate: -50%;
+  padding: 0 22px;
+  background: #b3261e;
+  border-color: #ffc64a;
+  font-weight: 700;
+}
+.touch #act {
+  left: auto;
+  translate: none;
+  right: calc(20px + env(safe-area-inset-right));
+  bottom: calc(40px + env(safe-area-inset-bottom));
+  min-height: 72px;
+}
+#stick {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  margin: -60px;
+  border-radius: 50%;
+  border: 2px solid #fff5;
+}
+#stick i {
+  position: absolute;
+  left: 34px;
+  top: 34px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #fff7;
+}
+#card {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 16px;
+  background: #05070f8c;
+}
+.paper {
+  width: min(400px, 100%);
+  padding: 22px 26px;
+  text-align: center;
+  color: #ffe9b8;
+  background: #a3211b;
+  border: 3px double #ffc64a;
+  border-radius: 6px;
+  box-shadow: 0 20px 60px #000b;
+}
+.paper h1 {
+  margin: 0;
+  font: 800 46px/1 Georgia, serif;
+  color: #ffd25e;
+}
+.tag {
+  margin: 6px 0 14px;
+  font: italic 18px Georgia, serif;
+}
+#how {
+  margin: 0 0 16px;
+  white-space: pre-line;
+}
+.paper button {
+  width: 100%;
+  margin-bottom: 8px;
+}
+#go {
+  color: #7a120d;
+  background: #ffd25e;
+  font-weight: 800;
+  font-size: 19px;
+}
+.paper label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 40px;
+}
+.paper input {
+  width: 20px;
+  height: 20px;
+  accent-color: #ffd25e;
+}
+.fine {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  #tools {
+    left: calc(12px + env(safe-area-inset-left));
+    translate: none;
+  }
+  #fps {
+    top: calc(68px + env(safe-area-inset-top));
+  }
+  #say {
+    top: calc(104px + env(safe-area-inset-top));
+  }
+}
+@media (max-height: 480px) {
+  .paper {
+    width: min(620px, 100%);
+    padding: 12px 22px;
+  }
+  .paper h1 {
+    font-size: 30px;
+  }
+  .tag,
+  #how {
+    margin-bottom: 8px;
+  }
+}

@@ -29,6 +29,12 @@ export class Player {
     this.onButton = onButton;
     this.frame = null;
     this.held = new Set();
+    /** Called when a full-window game asks to go back to the console. */
+    this.onExit = () => {};
+    addEventListener('message', (e) => {
+      const ours = e.origin === location.origin && e.source === this.frame?.contentWindow;
+      if (ours && e.data === 'nb:exit') this.onExit();
+    });
     this.pad();
   }
   load(game) {

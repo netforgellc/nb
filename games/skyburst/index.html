@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <link rel="icon" href="data:," />
+    <title>Skyburst</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="hud" hidden>
+      <i id="dot"></i>
+      <button id="menu" aria-label="Menu">☰</button>
+      <output id="fps" hidden></output>
+      <p id="say" aria-live="polite"></p>
+      <div id="tools">
+        <button id="shell"><small>Shell <kbd>Q</kbd></small><b></b></button>
+        <button id="slow" aria-pressed="false"><small>Slow motion <kbd>T</kbd></small><b>Off</b></button>
+      </div>
+      <button id="act" hidden>Light the fuse <kbd>E</kbd></button>
+      <div id="stick" hidden><i></i></div>
+    </div>
+    <div id="card">
+      <div class="paper">
+        <h1>Skyburst</h1>
+        <p class="tag">Build it, light it, and run!</p>
+        <p id="how"></p>
+        <button id="go">Start</button>
+        <label><input type="checkbox" id="soft" /> Reduce flashing</label>
+        <label><input type="checkbox" id="rate" /> Show frame rate</label>
+        <button id="exit">Back to the console</button>
+        <p class="fine">This game is make-believe. Leave real fireworks to the professionals.</p>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

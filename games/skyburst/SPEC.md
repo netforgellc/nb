@@ -1,6 +1,7 @@
 # Skyburst: game concept and spec
 
-**Status:** draft 1, for the maintainer to mark up. No code exists yet.
+**Status:** approved by the maintainer. Step 1 of the build order (the proof) is playable.
+**Tagline:** "Build it, light it, and run!"
 **Cartridge:** NB-006 · **Folder and address:** `games/skyburst/`, `/skyburst/`
 
 Items marked **[assumed]** were filled in by the writer and have not been discussed. Change them freely.
@@ -169,27 +170,32 @@ first build is offered and can be skipped.
 
 ## 11. Controls
 
-| Action | Computer | Phone, full screen | Console buttons |
+The game always fills the window (section 12), so the console's own on-screen buttons are never used.
+
+| Action | Computer | Phone | Gamepad |
 |---|---|---|---|
-| Walk | WASD | Left thumbstick | D-pad up and down |
-| Look | Mouse | Drag on the right | D-pad left and right to turn; L and R to look down and up |
-| Pick up, place, light | E or click | Big button | A |
-| Remote, or back | Q | Button | B |
+| Walk | WASD, Shift to run | Left thumb | D-pad or stick, up and down |
+| Look | Mouse, or drag | Right thumb | Left and right to turn; L and R to look down and up |
+| Pick up, place, light | E | Big button | A |
+| Change shell (proof only), remote, back | Q | Button | B |
+| Slow motion | T | Button | |
+| Menu | Esc | Button | Start |
 | Build | Click or drag | Tap a part, tap its spot, swipe to spin | D-pad moves, A picks, B goes back, L and R change layer |
 
 ## 12. Fitting the site
 
-- **Small screen:** the handheld draws games 1024 units wide and shrinks them to fit a phone, so ordinary
-  text and buttons become tiny. The game needs a large-control layout there. Detailed building is best in
-  full screen, and the game should suggest it.
-- **Steering in the 3D TV:** mouse-look needs the browser's pointer lock inside the console's frame, and
-  `Esc` both releases the mouse and acts as START. This must be tested early. Drag-to-look is the fallback.
+- **Full window:** putting the cartridge in plays the usual start-up, then the camera keeps going into the
+  TV until the picture fills the window and no console is left. On phones the screen grows out of the
+  handheld in the same way. Any game can ask for this with `fill: true` in `site/src/games.js`.
+- **Leaving:** the game's menu has "Back to the console". It sends the page the message `nb:exit`, and the
+  console takes the cartridge out.
+- **Mouse-look:** `Esc` releases the mouse and opens the game's menu. If the browser refuses to lock the
+  mouse, dragging to look works instead.
 - **Menu buttons:** the console's A and START buttons click any visible button whose label begins with
   Play, Start, Resume, Again, Retry or Restart. Avoid those words except where that is wanted.
 - **Cartridge:** needs an entry in `site/src/games.js`, `site/public/art/skyburst.svg`, and a link in
   `site/public/index.html`.
 - **Label:** vintage firework wrapper, bold red and gold print, with a shell bursting over a lake.
-- **Tagline [assumed]:** "Build it, light it, back away slowly."
 
 ## 13. Technical approach
 

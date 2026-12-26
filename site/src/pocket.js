@@ -9,7 +9,9 @@ function fitScreen(box, crtEl) {
       h = box.clientHeight,
       full = document.body.classList.contains('full'),
       // Games get at least 640x600 to lay out their menus, then shrink to fit small phones.
-      scale = full ? Math.min(1, w / 640, h / 600) : w / 1024;
+      // `fill` games are made for small screens, so they get the real size.
+      fill = document.body.classList.contains('fill'),
+      scale = fill ? 1 : full ? Math.min(1, w / 640, h / 600) : w / 1024;
     crtEl.style.width = (full ? w / scale : 1024) + 'px';
     crtEl.style.height = (full ? h / scale : 768) + 'px';
     crtEl.style.transform = `scale(${scale})`;
@@ -256,10 +258,14 @@ async function run(o) {
   if (!ok) {
     $('#fix').hidden = false;
     $('#blow').focus({ preventScroll: true });
+  } else if (o.g.fill) {
+    document.body.classList.add('fill');
+    setFull(true);
   } else zoom(true);
 }
 async function off() {
   setFull(false);
+  document.body.classList.remove('fill');
   $('#full').disabled = true;
   zoom(false);
   $('#fix').hidden = true;
@@ -407,6 +413,7 @@ function wire(o) {
     if (!busy && !d && !current) cap();
   });
 }
+player.onExit = eject;
 $('#eject').onclick = eject;
 $('#blow').onclick = blow;
 const label = () => {
@@ -460,7 +467,7 @@ $('#full').onclick = () => {
 };
 // Esc or a swipe leaves the browser's full screen without touching our button.
 document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement) setFull(false);
+  if (!document.fullscreenElement && !document.body.classList.contains('fill')) setFull(false);
 });
 cap();
 // Handy in the browser's dev tools: __nb.insert(0) plays the first cartridge.
