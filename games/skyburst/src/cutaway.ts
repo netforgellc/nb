@@ -1,7 +1,7 @@
 // The shell on the bench, sliced in half so you can see what is packed inside.
 // The open side faces -z, towards the player.
 import * as THREE from 'three';
-import { COLORS, SLOTS, type Recipe, type Slot } from './recipe';
+import { COLORS, inksOf, SLOTS, type Recipe, type Slot } from './recipe';
 import { wrapping } from './wraps';
 import { random } from './sim';
 
@@ -154,9 +154,10 @@ export class Cutaway implements Model<Recipe> {
       glow.geometry.dispose();
       glow.geometry = this.pane(lo, hi);
       const f = r[slot];
+      const own = f?.layout === 'hand' ? inksOf(f).map((c) => new THREE.Color(COLORS[c].hex)) : null;
       const room = (this.rooms[slot] = new THREE.Group());
       this.body.add(room);
-      if (!f) continue;
+      if (!f || own?.length === 0) continue;
       const a = new THREE.Color(COLORS[f.color].hex);
       const b = new THREE.Color(COLORS[f.to >= 0 ? f.to : f.color].hex);
       if (f.kind === 'shells') {
@@ -179,7 +180,7 @@ export class Cutaway implements Model<Recipe> {
       const ball = new THREE.InstancedMesh(new THREE.SphereGeometry(star, 10, 7), m, spots.length);
       spots.forEach(([x, y], i) => {
         ball.setMatrixAt(i, m4.makeTranslation(x, y, 0));
-        const c = (i % 2 ? b : a).clone();
+        const c = (own ? own[i % own.length] : i % 2 ? b : a).clone();
         if (f.effect === 'crackle' && i % 4 === 0) c.set(0xffe6a8);
         ball.setColorAt(i, c);
       });

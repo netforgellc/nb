@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { onFace, type Model } from './cutaway';
 import { ROWS, stickNeeded, toShots, type Cake, type Piece, type Rocket } from './pieces';
-import { COLORS, SLOTS, WRAPS, type Filling } from './recipe';
+import { COLORS, inksOf, SLOTS, WRAPS, type Filling } from './recipe';
 import { wrapping } from './wraps';
 import { random } from './sim';
 
@@ -218,14 +218,15 @@ export class RocketCut extends Bench3D<Rocket> {
     const inks = (f: Filling) => {
       const a = new THREE.Color(hex(f.color)).multiplyScalar(0.85);
       const b = new THREE.Color(hex(f.to >= 0 ? f.to : f.color)).multiplyScalar(0.85);
+      const own = f.layout === 'hand' ? inksOf(f).map((c) => new THREE.Color(hex(c)).multiplyScalar(0.85)) : null;
       const spice = new THREE.Color(f.effect === 'strobe' ? 0xffffff : 0xffe6a8);
-      return (i: number) => (f.effect !== 'plain' && i % 4 === 0 ? spice : i % 2 ? b : a);
+      return (i: number) => (f.effect !== 'plain' && i % 4 === 0 ? spice : own ? own[i % own.length] : i % 2 ? b : a);
     };
     for (const slot of ['outer', 'core'] as const) {
       const room = (this.rooms[slot] = new THREE.Group());
       this.body.add(room);
       const f = p[slot];
-      if (!f) continue;
+      if (!f || !inksOf(f).length) continue;
       const size = [0.0085, 0.0115, 0.017][f.size];
       this.grains(room, slot === 'outer' ? this.pack(0.108, 0.075, 0.275, size, 0.052) : this.pack(0.042, 0.102, 0.228, size), size, inks(f));
     }

@@ -6,7 +6,7 @@ export const GRAVITY = 9.81;
 /** How strongly air slows the whole shell on its way up. */
 export const SHELL_DRAG = 0.35;
 
-export type Layout = 'sphere' | 'ring' | 'heart' | 'spiral';
+export type Layout = 'sphere' | 'ring' | 'heart' | 'spiral' | 'hand';
 export interface StarLayer {
   count: number;
   layout: Layout;
@@ -24,6 +24,8 @@ export interface StarLayer {
   crackle?: boolean;
   /** Star size in metres. */
   size: number;
+  /** For layout 'hand': across and up from the middle, -1 to 1, and each star's own color. */
+  spots?: Vec[];
   /** Which layer of the shell these came from, for the bench's preview. */
   from?: string;
 }
@@ -97,6 +99,8 @@ export function pathAt(from: Vec, v: Vec, drag: number, t: number): Vec {
 }
 
 function directions(layer: StarLayer, rnd: () => number): Vec[] {
+  // Placed by hand: flat, upright and facing the shore, like the heart below
+  if (layer.layout === 'hand') return (layer.spots ?? []).map(([x, y]) => [x, y, 0]);
   const out: Vec[] = [];
   const spin = rnd() * Math.PI * 2;
   const tilt = 0.5 + rnd() * 0.7;
@@ -133,6 +137,8 @@ function pack(layers: StarLayer[], rnd: () => number): Burst['layers'] {
   return layers.map((layer) => ({
     layer,
     velocities: directions(layer, rnd).map((d) => {
+      // A picture has to stay readable, so its stars fly almost exactly where they were put
+      if (layer.layout === 'hand') return d.map((x) => (x + (rnd() - 0.5) * 0.012) * layer.speed) as Vec;
       const s = layer.speed * (0.95 + rnd() * 0.1);
       const j = () => (rnd() - 0.5) * 0.06;
       return [(d[0] + j()) * s, (d[1] + j()) * s, (d[2] + j()) * s] as Vec;

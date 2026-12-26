@@ -27,6 +27,7 @@ const SAYS: Record<Known, string> = {
   cake: 'Lots of tubes, one fuse, no icing.',
   rocket: 'A shell with a stick and ambition.',
   corkscrew: 'The stick was too short. Everybody saw.',
+  hand: 'Every star put there on purpose. Mostly.',
 };
 const ALL = Object.keys(KNOWN).length;
 export const TITLE = 'The Big Book of Booms';
@@ -96,6 +97,7 @@ function sketch(g: Pen, k: Known, s: number, colors: number[]): void {
     cake: () => ((g.fillStyle = '#b3261e'), g.fillRect(34, 78, 32, 18), [-2, -1, 0, 1, 2].forEach((x, i) => (curve(50 + x * 5, 78, 50 + x * 9, 50, 50 + x * 18, 26 + x * x * 3, 2, i % 2 ? b : a), dot(50 + x * 18, 26 + x * x * 3, 4, i % 2 ? b : a)))),
     rocket: () => (curve(44, 98, 48, 70, 56, 40, 4, 2), curve(56, 40, 58, 32, 60, 26, 8, 0), curve(50, 66, 54, 50, 56, 40, 1.6, 9), dot(62, 19, 4, 0)),
     corkscrew: () => ((g.strokeStyle = css(a)), (g.lineWidth = 2.6), g.beginPath(), Array.from({ length: 90 }, (_, i) => i / 89).forEach((t) => g.lineTo(18 + t * 60 + Math.cos(t * 26) * 11, 92 - t * 70 + Math.sin(t * 26) * 7)), g.stroke()),
+    hand: () => (Array.from({ length: 28 }, (_, i) => (i / 28) * 6.283).forEach((t) => dot(50 + Math.cos(t) * 37, 48 + Math.sin(t) * 37, 2.5)), dot(37, 37, 4, b), dot(63, 37, 4, b), Array.from({ length: 9 }, (_, i) => 0.45 + i * 0.28).forEach((t) => dot(50 + Math.cos(t) * 21, 49 + Math.sin(t) * 20, 2.5, b))),
   };
   picture[k]();
   g.restore();

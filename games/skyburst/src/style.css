@@ -562,6 +562,54 @@ body:not(.touch) .reading #does {
   border-color: #ffc64a;
 }
 
+/* The star tray covers the picture while it is out */
+#tray {
+  position: absolute;
+  left: 14px;
+  right: calc(min(440px, 54%) + 14px);
+  top: 14px;
+  bottom: 14px;
+  display: none;
+  place-items: center;
+  container-type: size;
+  transition: opacity 0.25s;
+}
+.drawing #tray {
+  display: grid;
+}
+#tray canvas {
+  width: min(100cqw, 100cqh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  touch-action: none;
+  cursor: crosshair;
+  pointer-events: auto;
+}
+.peek #tray {
+  opacity: 0;
+}
+.drawing :is(#parts, #lines) {
+  visibility: hidden;
+}
+.drawing :is(.now, .flight, footer, #dice) {
+  display: none;
+}
+/* All the colors at once, because you change them a lot */
+#bench.drawing .jars {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+#bench.drawing .jars button {
+  flex: 1 1 0;
+  min-width: 0;
+}
+#bench .seg .main {
+  color: #fff3dc;
+  font-weight: 700;
+  background: #b3261e;
+  border-color: #b3261e;
+}
+
 .sheet {
   position: absolute;
   top: 0;
@@ -856,8 +904,25 @@ legend {
     border-left: 0;
     border-top: 4px solid #8a5a30;
   }
+  /* A bigger tray, and only as much sheet as it needs */
+  .drawing .sheet {
+    top: auto;
+    height: calc(206px + env(safe-area-inset-bottom));
+  }
+  #tray {
+    left: 6px;
+    right: 6px;
+    top: calc(56px + env(safe-area-inset-top));
+    bottom: calc(212px + env(safe-area-inset-bottom));
+  }
 }
 @media (orientation: landscape) and (max-height: 480px) {
+  #tray {
+    left: calc(6px + env(safe-area-inset-left));
+    right: calc(54% + 6px);
+    top: 56px;
+    bottom: 6px;
+  }
   #parts {
     right: calc(54% + 6px);
     bottom: 34px;

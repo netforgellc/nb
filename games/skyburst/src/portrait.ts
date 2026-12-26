@@ -21,13 +21,14 @@ function mix(a: number, b: number, k: number): string {
 }
 function starsOf(layer: StarLayer, velocities: Vec[], from: Vec, age: number, rnd: () => number): Mark[] {
   const t = Math.min(age, layer.burn * 0.92);
-  const each = Math.max(1, Math.ceil(velocities.length / 150));
+  const each = layer.spots ? 1 : Math.max(1, Math.ceil(velocities.length / 150));
   const bits = layer.trail ? 7 : 1;
   return velocities
     .filter((_, i) => i % each === 0)
-    .flatMap((v): Mark[] => {
+    .flatMap((v, i): Mark[] => {
+      const own = layer.spots?.[i]?.[2] ?? layer.color;
       const path = Array.from({ length: bits }, (_, i) => flat(pathAt(from, v, layer.drag, Math.max(0, t - layer.trail * 0.8 * (1 - (i + 1) / bits)))));
-      const color = mix(layer.color, layer.colorTo ?? layer.color, Math.min(1, Math.max(0, (t / layer.burn - 0.3) * 2)));
+      const color = mix(own, layer.colorTo ?? own, Math.min(1, Math.max(0, (t / layer.burn - 0.3) * 2)));
       const lit = age > layer.burn ? 0.25 : 1;
       const star: Mark = { path, color, size: layer.size, glow: layer.strobe && rnd() > 0.45 ? lit * 0.2 : lit, kind: layer.strobe ? 'flash' : 'dot' };
       if (!layer.crackle) return [star];
@@ -69,7 +70,7 @@ export function marksOf(p: Piece): Mark[] {
       const out: Mark[] = tail ? [{ path: [1, 0.66, 0.33, 0].map((b) => flat(at(t - long * b))), color: mix(tail.color, tail.colorTo ?? tail.color, 0.3), size: tail.size * 0.55, glow: 0.9, kind: tail.strobe ? 'flash' : 'dot' }] : [];
       if (k < 0.75) return out;
       const f = fly({ ...d, fuse: 0.01, lift: 0 }, at(t), [0, 1, 0], i);
-      return [...out, ...f.bursts.flatMap((b) => b.layers.flatMap(({ layer, velocities }) => starsOf({ ...layer, trail: 0, size: layer.size * 0.7 }, velocities.filter((_, n) => n % 3 === 0), b.at, layer.burn * 0.4, rnd)))];
+      return [...out, ...f.bursts.flatMap((b) => b.layers.flatMap(({ layer, velocities }) => starsOf({ ...layer, trail: 0, size: layer.size * 0.7 }, layer.spots ? velocities : velocities.filter((_, n) => n % 3 === 0), b.at, layer.burn * 0.4, rnd)))];
     });
   }
   const d = p.type === 'rocket' ? toRocket(p) : toShell(p);

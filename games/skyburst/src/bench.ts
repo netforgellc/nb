@@ -30,6 +30,7 @@ import {
 import {
   CLASSICS,
   COLORS,
+  inksOf,
   mostShells,
   sillyName,
   SLOTS,
@@ -41,6 +42,8 @@ import {
 } from './recipe';
 import { MOST, newId, type Shelf } from './shelf';
 import { CakeCut, RocketCut } from './rackcut';
+import { MOST_SPOTS, reflect } from './spots';
+import { Tray } from './tray';
 import { CandleCut, FountainCut } from './standcut';
 import { tile, wrapName } from './wraps';
 
@@ -100,7 +103,7 @@ const PARTS: Record<PieceType, PartInfo[]> = {
 };
 PARTS.candle.push(...PARTS.candle.splice(4, 2)); // launch and timing sit above the last two shots
 const TYPE_NAMES: Record<PieceType, string> = { shell: 'Shell', fountain: 'Fountain', candle: 'Candle', cake: 'Cake', rocket: 'Rocket' };
-const SHAPES = { sphere: 'ball', ring: 'ring', heart: 'heart', spiral: 'spiral' };
+const SHAPES = { sphere: 'ball', ring: 'ring', heart: 'heart', spiral: 'spiral', hand: 'picture' };
 const force = (v: number) => (v === 0 ? 'None' : v <= 3 ? 'Soft' : v <= 7 ? 'Strong' : 'Violent');
 const push = (v: number) => (v <= 3 ? 'Timid' : v <= 7 ? 'Healthy' : 'Enormous');
 const TAILS = { none: 'None', gold: 'Gold', silver: 'Silver', thick: 'Thick gold', whistle: 'Whistle' };
@@ -110,9 +113,12 @@ function reading(p: string, r: Piece): { text: string; dots: number[] } {
   if (f === null) return { text: 'Empty', dots: [] };
   if (f) {
     const name = COLORS[f.color].name;
-    const dots = [COLORS[f.color].hex, ...(f.to >= 0 ? [COLORS[f.to].hex] : [])];
+    let dots = [COLORS[f.color].hex, ...(f.to >= 0 ? [COLORS[f.to].hex] : [])];
     if ('burn' in f && 'layout' in f) {
+      const own = inksOf(f);
+      if (f.layout === 'hand') dots = own.slice(0, 2).map((c) => COLORS[c].hex);
       if (f.kind === 'shells') return { text: f.count === 1 ? '1 shell' : `${f.count} shells`, dots };
+      if (f.layout === 'hand') return { text: own.length ? 'Picture' : 'Empty tray', dots };
       return { text: `${name} ${SHAPES[f.layout]}`, dots };
     }
     if ('shell' in f && f.shell) return { text: f.shell.name, dots: colorsOf(f.shell).slice(0, 1).map((c) => COLORS[c].hex) };
@@ -174,6 +180,11 @@ export class Bench {
   private labelled: PieceType | null = null;
   readonly preview = new Preview();
   private stage = { x: 0, y: 0, w: 1, h: 1 };
+  /** Placing stars by hand. */
+  readonly tray = new Tray();
+  private drawing = false;
+  /** The tray steps aside while the preview plays. */
+  private peek = false;
   private lines = new Map<string, SVGPolylineElement>();
   private past: string[] = [];
   private future: string[] = [];
@@ -252,6 +263,7 @@ export class Bench {
   close(): void {
     if (!this.active) return;
     this.active = false;
+    this.putAway();
     this.preview.stop();
     this.root.hidden = true;
     (document.activeElement as HTMLElement | null)?.blur();
@@ -292,7 +304,7 @@ export class Bench {
         try {
           for (const k of [this.r.type, 'last'] as const) localStorage.setItem(this.draftKey(k), now);
         } catch {}
-        this.watch(null);
+        if (!this.drawing) this.watch(null);
       }
       this.draw();
     }
@@ -308,7 +320,7 @@ export class Bench {
     if (!this.parts().some((p) => p.part === this.part)) this.part = this.parts()[0].part;
     this.draw();
     this.flight();
-    this.watch(null);
+    if (!this.drawing) this.watch(null);
   }
   private start(r: Piece): void {
     this.r = r;
@@ -383,6 +395,70 @@ export class Bench {
     return ok;
   }
 
+  // ---------- placing stars by hand ----------
+  /** The picture being worked on, if this part has one. */
+  private hand(): Filling | null {
+    const f = filling(this.part, this.r);
+    return f && 'layout' in f && f.layout === 'hand' ? f : null;
+  }
+  private takeOut(f: Filling): void {
+    this.drawing = true;
+    this.tray.drop();
+    this.tray.color = inksOf(f)[0] ?? f.color;
+    this.preview.stop();
+  }
+  private putAway(): void {
+    this.drawing = this.peek = false;
+    this.tray.drop();
+    this.root.classList.remove('drawing', 'peek');
+  }
+  private done(): void {
+    this.putAway();
+    this.draw();
+    this.tune.querySelector<HTMLElement>('[data-k="tray"]')?.focus();
+    this.watch(null);
+  }
+  /** What the sheet shows while the tray is out. */
+  private drawTray(f: Filling): void {
+    const { tray } = this;
+    const list = f.spots ?? [];
+    tray.size = f.size;
+    tray.show(list);
+    this.hint(!list.length ? 'Tap the tray to place a star. Drag to draw a line.' : list.length >= MOST_SPOTS ? `All ${MOST_SPOTS} stars are used. Tap one to take it away.` : `${list.length} of ${MOST_SPOTS} stars. Tap one to take it away.`);
+    const pen = (c: number) => {
+      tray.color = c;
+      this.draw();
+    };
+    this.swatches('Color of the next star', COLORS, tray.color, pen, undefined, true);
+    const row = document.createElement('div');
+    row.className = 'seg';
+    const add = (k: string, text: string, go: () => void, off = false) => {
+      const b = document.createElement('button');
+      b.textContent = text;
+      b.dataset.k = k;
+      b.disabled = off;
+      b.onclick = go;
+      row.append(b);
+      return b;
+    };
+    add('mirror', 'Mirror', () => {
+      tray.mirror = !tray.mirror;
+      if (tray.mirror) f.spots = reflect(list);
+      this.apply();
+    }).setAttribute('aria-pressed', String(tray.mirror));
+    add('clear', 'Clear', () => {
+      f.spots = [];
+      this.apply();
+    }, !list.length);
+    add('peek', '▶ Watch', () => {
+      this.peek = true;
+      this.root.classList.add('peek');
+      this.watch(this.r.type === 'rocket' ? 'all' : null, 0);
+    }, !list.length);
+    add('done', 'Done', () => this.done()).className = 'main';
+    this.tune.append(row);
+  }
+
   // ---------- drawing the panel ----------
   private show(p: string): void {
     this.part = p;
@@ -400,7 +476,12 @@ export class Bench {
     $<HTMLButtonElement>('#redo').disabled = !this.future.length;
     this.hint(this.parts().find((x) => x.part === this.part)!.about);
     this.tune.replaceChildren();
-    if (this.r.type === 'fountain') this.drawFountain(this.r, this.part);
+    // Undo can take the picture away while the tray is out
+    const picture = this.drawing ? this.hand() : null;
+    if (this.drawing && !picture) this.putAway();
+    this.root.classList.toggle('drawing', !!picture);
+    if (picture) this.drawTray(picture);
+    else if (this.r.type === 'fountain') this.drawFountain(this.r, this.part);
     else if (this.r.type === 'candle') this.drawCandle(this.r, this.part);
     else if (this.r.type === 'cake') this.drawCake(this.r, this.part);
     else if (this.r.type === 'rocket') this.drawRocket(this.r, this.part);
@@ -597,8 +678,9 @@ export class Bench {
     if (part === 'motor') return this.slider('Motor', 1, 10, 0.5, r.motor, motorOf, (v) => (r.motor = v));
     if (part === 'stick') return this.slider('Stick length', 1, 10, 0.5, r.stick, () => (wobbleOf(r) > 0.12 ? 'Too short!' : 'Balanced'), (v) => (r.stick = v));
     const slot = part as 'outer' | 'core';
-    this.fillRows(slot, [['stars', 'Stars']], 'Color');
     const f = r[slot];
+    if (f?.layout === 'hand') this.choice('Fill this with', [['nothing', 'Nothing'], ['stars', 'Stars']], 'stars', (what) => this.fill(slot, what));
+    else this.fillRows(slot, [['stars', 'Stars']], 'Color');
     if (f) this.drawStars(f);
   }
   private drawFilling(r: Recipe, slot: Slot): void {
@@ -609,7 +691,8 @@ export class Bench {
       f?.kind ?? 'nothing',
       (what) => this.fill(slot, what),
     );
-    this.swatches(f?.kind === 'shells' ? 'Color of the stars inside' : 'Color', COLORS, f?.color ?? -2, (color) => this.fill(slot, f?.kind ?? 'stars', color), undefined, true);
+    // In a picture, every star has its own color
+    if (f?.layout !== 'hand') this.swatches(f?.kind === 'shells' ? 'Color of the stars inside' : 'Color', COLORS, f?.color ?? -2, (color) => this.fill(slot, f?.kind ?? 'stars', color), undefined, true);
     if (!f) return;
     const set = (more: Partial<Filling>) => Object.assign(f, more);
     if (f.kind === 'shells' && mostShells(slot) > 1)
@@ -619,17 +702,36 @@ export class Bench {
   /** Everything about loose stars, wherever they are packed. */
   private drawStars(f: Filling): void {
     const set = (more: Partial<Filling>) => Object.assign(f, more);
+    const hand = f.layout === 'hand';
     this.choice(
       'Pattern',
-      [['sphere', 'Ball'], ['ring', 'Ring'], ['heart', 'Heart'], ['spiral', 'Spiral']],
+      [['sphere', 'Ball'], ['ring', 'Ring'], ['heart', 'Heart'], ['spiral', 'Spiral'], ['hand', 'Picture']],
       f.layout,
-      (layout) => set({ layout }),
+      (layout) => {
+        set({ layout });
+        if (layout !== 'hand') return;
+        f.spots ??= [];
+        this.takeOut(f);
+      },
     );
+    if (hand) {
+      const row = this.row('Your picture');
+      row.className = 'seg';
+      const b = document.createElement('button');
+      const n = f.spots?.length ?? 0;
+      b.textContent = n ? `Open the tray (${n} star${n > 1 ? 's' : ''})` : 'Open the tray';
+      b.dataset.k = 'tray';
+      b.onclick = () => {
+        this.takeOut(f);
+        this.draw();
+      };
+      row.append(b);
+    }
     this.choice('Trail', [[0, 'None'], [1, 'Short'], [2, 'Medium'], [3, 'Long']], f.trail, (trail) => set({ trail }));
     this.choice('Special', [['plain', 'None'], ['strobe', 'Strobe'], ['crackle', 'Crackle']], f.effect, (effect) => set({ effect }));
-    this.swatches('Changes color to', COLORS, f.to, (to) => set({ to: to === f.color ? -1 : to }), 'Same');
+    this.swatches('Changes color to', COLORS, f.to, (to) => set({ to: to === f.color && !hand ? -1 : to }), 'Same');
     this.slider('Burns for', 1, 5, 0.1, f.burn, (v) => `${v.toFixed(1)} s`, (burn) => set({ burn }));
-    this.choice('Star size', [[0, 'Many small'], [1, 'Medium'], [2, 'Few big']], f.size, (size) => set({ size }));
+    this.choice('Star size', hand ? [[0, 'Small'], [1, 'Medium'], [2, 'Big']] : [[0, 'Many small'], [1, 'Medium'], [2, 'Few big']], f.size, (size) => set({ size }));
   }
   private drawPart(r: Recipe, p: string): void {
     if (p === 'tail')
@@ -671,6 +773,24 @@ export class Bench {
 
   // ---------- input ----------
   private wire(): void {
+    this.tray.ready = () => {
+      if (!this.peek) return this.drawing;
+      // Touching the tray during the preview brings it back
+      this.peek = false;
+      this.preview.stop();
+      this.root.classList.remove('peek');
+      return false;
+    };
+    this.tray.changed = (list) => {
+      const f = this.hand();
+      if (!f) return;
+      const more = list.length > (f.spots?.length ?? 0);
+      const same = JSON.stringify(list) === JSON.stringify(f.spots);
+      f.spots = list;
+      f.color = inksOf(f)[0] ?? f.color;
+      if (!same) this.hooks.clink(more);
+      this.apply();
+    };
     for (const type of TYPES) {
       const b = document.createElement('button');
       b.textContent = TYPE_NAMES[type];
@@ -685,7 +805,7 @@ export class Bench {
     // A jar can also be dragged with the mouse straight onto any layer
     this.tune.addEventListener('pointerdown', (e) => {
       const jar = (e.target as HTMLElement).closest<HTMLElement>('[data-jar]');
-      if (!jar || e.pointerType !== 'mouse') return;
+      if (!jar || e.pointerType !== 'mouse' || this.drawing) return;
       const color = Number(jar.dataset.jar);
       const up = (u: PointerEvent) => {
         if (document.elementFromPoint(u.clientX, u.clientY) !== this.canvas) return;
@@ -730,7 +850,7 @@ export class Bench {
     };
 
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (!this.active || this.press) return;
+      if (!this.active || this.press || this.drawing) return;
       this.press = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, spin: this.cut.spin };
       this.canvas.setPointerCapture(e.pointerId);
     });
@@ -782,6 +902,7 @@ export class Bench {
     if (e.code === 'Escape') {
       take();
       if (typing) el.blur();
+      else if (this.drawing) this.done();
       else this.close();
       return;
     }
@@ -794,6 +915,7 @@ export class Bench {
     const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
     if (dir) {
       take();
+      if (el === this.tray.canvas && this.tray.nudge(dir[0], dir[1])) return;
       if (el instanceof HTMLInputElement && el.type === 'range' && dir[0]) {
         if (dir[0] > 0) el.stepUp();
         else el.stepDown();
@@ -802,12 +924,19 @@ export class Bench {
       } else this.step(el, dir[0], dir[1]);
     } else if (e.code === 'KeyE') {
       take();
-      if (!e.repeat) el?.click();
+      if (e.repeat) return;
+      if (el === this.tray.canvas) this.tray.press();
+      else el?.click();
     } else if (e.code === 'KeyQ') {
       take();
-      this.close();
+      if (this.drawing) this.done();
+      else this.close();
     } else if (e.code === 'KeyF' || e.code === 'KeyR') {
       take();
+      if (this.drawing) {
+        this.tray.color = (this.tray.color + (e.code === 'KeyR' ? 1 : COLORS.length - 1)) % COLORS.length;
+        return this.draw();
+      }
       const list = this.parts();
       const i = list.findIndex((x) => x.part === this.part);
       const n = list.length;
@@ -819,6 +948,8 @@ export class Bench {
   private step(from: HTMLElement | null, dx: number, dy: number): void {
     const all = [...this.root.querySelectorAll<HTMLElement>('button:not(:disabled), input')].filter((b) => b.getClientRects().length);
     if (!from || !this.root.contains(from)) return this.root.querySelector<HTMLElement>('#parts [aria-pressed="true"]')?.focus();
+    // From the tray, down or right leads to the jars
+    if (from === this.tray.canvas) return this.tune.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
     const a = from.getBoundingClientRect();
     let best: HTMLElement | null = null;
     let least = Infinity;
@@ -836,6 +967,7 @@ export class Bench {
         best = b;
       }
     }
+    if (!best && this.drawing && (dx < 0 || dy < 0)) best = this.tray.canvas;
     best?.focus();
     best?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
@@ -847,6 +979,11 @@ export class Bench {
     this.blend = calm ? goal : THREE.MathUtils.clamp(this.blend + Math.sign(goal - this.blend) * dt * 2.2, 0, 1);
     this.cut.update(dt, t, this.part);
     this.preview.update(dt);
+    if (this.peek && !this.preview.showing) {
+      this.peek = false;
+      this.root.classList.remove('peek');
+    }
+    if (this.drawing) this.tray.render();
     if (!this.blend) {
       if (cam.view) cam.clearViewOffset();
       return;

@@ -1,7 +1,8 @@
 // Packs a whole firework into a short code for a link, and back. One byte for each setting. What comes out of a link is
 // not trusted: it goes through the same checks as saved data. No drawing in here, so it can all be tested.
 import { cleanPiece, NOSES, ORDERS, ROW_KINDS, ROWS, SHOT_KINDS, STAGE_EFFECTS, TYPES, MOST_SHOTS, type Piece } from './pieces';
-import { EFFECTS, LAYOUTS, TAILS } from './recipe';
+import { ALL_LAYOUTS, EFFECTS, TAILS } from './recipe';
+import { MOST_SPOTS, type Spot } from './spots';
 
 const VERSION = 1;
 type Loose = Record<string, unknown>;
@@ -34,14 +35,28 @@ class Tape {
     return new TextDecoder().decode(new Uint8Array(out)).replace(/[\p{C}\p{Zl}\p{Zp}\ufffd]/gu, '');
   }
 }
-const filling = (t: Tape) => (f: Loose) => ({
+/** Two bytes for each star: 6 bits across, 6 up and 4 for the color. */
+function picture(t: Tape, v: unknown): Spot[] {
+  const list = (v ?? []) as Spot[];
+  return Array.from({ length: Math.min(MOST_SPOTS, t.n(list.length)) }, (_, i): Spot => {
+    const [x, y, c] = list[i] ?? [0, 0, 0];
+    const high = t.n((x << 2) | (y >> 4));
+    const low = t.n(((y & 15) << 4) | c);
+    return [high >> 2, ((high & 3) << 4) | (low >> 4), low & 15];
+  });
+}
+const filling = (t: Tape) => (f: Loose) => {
+  const base = simple(t)(f);
+  return base.layout === 'hand' ? { ...base, spots: picture(t, f.spots) } : base;
+};
+const simple = (t: Tape) => (f: Loose) => ({
   kind: t.pick(f.kind, ['stars', 'shells']),
   color: t.n(f.color),
   to: t.n(f.to, 1, 1),
   trail: t.n(f.trail),
   burn: t.n(f.burn, 10),
   effect: t.pick(f.effect, EFFECTS),
-  layout: t.pick(f.layout, LAYOUTS),
+  layout: t.pick(f.layout, ALL_LAYOUTS),
   size: t.n(f.size),
   count: t.n(f.count),
 });
@@ -94,7 +109,7 @@ export function pack(p: Piece): string {
 }
 /** The firework in a code, or null if it is damaged. Its id is up to you. */
 export function unpack(code: string, id: string): Piece | null {
-  if (!/^[\w-]{8,1400}$/.test(code)) return null;
+  if (!/^[\w-]{8,6000}$/.test(code)) return null;
   try {
     const bytes = [...atob(code.replace(/-/g, '+').replace(/_/g, '/'))].map((c) => c.charCodeAt(0));
     const sum = bytes.pop();

@@ -1,6 +1,7 @@
 // What a player builds at the bench, and what it turns into. A recipe lists parts, never effects:
 // "willow" is something the game notices afterwards. No drawing in here, so it can all be tested.
-import type { Layout, ShellDesign, StarLayer } from './sim';
+import type { Layout, ShellDesign, StarLayer, Vec } from './sim';
+import { cleanSpots, inks, MID, type Spot } from './spots';
 
 export const COLORS = [
   { name: 'Red', hex: 0xff1208 },
@@ -22,6 +23,8 @@ export const WRAPS = [
 export const PLAIN = 8;
 export const SLOTS = ['outer', 'middle', 'core'] as const;
 export const LAYOUTS: Layout[] = ['sphere', 'ring', 'heart', 'spiral'];
+/** With pictures, which nobody gets by chance. Links store a place in this list, so only add at the end. */
+export const ALL_LAYOUTS: Layout[] = [...LAYOUTS, 'hand'];
 export const EFFECTS = ['plain', 'strobe', 'crackle'] as const;
 export const TAILS = ['none', 'gold', 'silver', 'thick', 'whistle'] as const;
 export type Slot = (typeof SLOTS)[number];
@@ -39,6 +42,8 @@ export interface Filling {
   burn: number;
   effect: (typeof EFFECTS)[number];
   layout: Layout;
+  /** For layout 'hand': the picture. `color` is then the color it uses most. */
+  spots?: Spot[];
   /** 0 small and many, 1 medium, 2 big and few. */
   size: number;
   /** How many small shells. */
@@ -126,14 +131,16 @@ const ROOM = { outer: 260, middle: 130, core: 72 };
 /** Stars further from the middle are thrown harder. */
 const REACH = { outer: 1, middle: 0.68, core: 0.41 };
 const WEIGHT = { outer: 0.5, middle: 0.3, core: 0.2 };
-const LAYOUT_COUNT = { sphere: 1, ring: 0.28, heart: 0.36, spiral: 0.45 };
+const LAYOUT_COUNT = { sphere: 1, ring: 0.28, heart: 0.36, spiral: 0.45, hand: 0 };
 const CASE = [
   { room: 0.6, speed: 0.75, weight: 0.5 },
   { room: 1, speed: 1, weight: 1 },
   { room: 1.3, speed: 1.2, weight: 1.9 },
 ];
 
-const filled = (r: Recipe) => SLOTS.flatMap((slot) => (r[slot] ? [{ slot, f: r[slot] }] : []));
+/** The colors of its stars. None if it is a picture with nothing on it yet. */
+export const inksOf = (f: Filling | null) => (!f ? [] : f.layout === 'hand' ? inks(f.spots ?? []) : [f.color]);
+const filled = (r: Recipe) => SLOTS.flatMap((slot) => (r[slot] && inksOf(r[slot]).length ? [{ slot, f: r[slot] }] : []));
 
 /** Relative weight. An ordinary medium shell is about 0.9. */
 export function weigh(r: Recipe): number {
@@ -142,9 +149,11 @@ export function weigh(r: Recipe): number {
 }
 
 function layer(from: Slot, f: Filling, count: number, speed: number, size: number): StarLayer {
+  const spots = f.layout === 'hand' ? (f.spots ?? []).map(([x, y, c]): Vec => [x / MID - 1, y / MID - 1, COLORS[c].hex]) : undefined;
   return {
     from,
-    count: Math.max(5, Math.round(count * LAYOUT_COUNT[f.layout] * [1.35, 1, 0.35][f.size] * (f.effect === 'strobe' ? 1.25 : 1))),
+    ...(spots && { spots }),
+    count: spots?.length ?? Math.max(5, Math.round(count * LAYOUT_COUNT[f.layout] * [1.35, 1, 0.35][f.size] * (f.effect === 'strobe' ? 1.25 : 1))),
     layout: f.layout,
     speed,
     drag: DRAG[f.trail],
@@ -154,7 +163,8 @@ function layer(from: Slot, f: Filling, count: number, speed: number, size: numbe
     trail: TRAIL[f.trail],
     strobe: f.effect === 'strobe',
     crackle: f.effect === 'crackle',
-    size: size * [0.75, 1, 1.7][f.size],
+    // Every star in a picture matters, so they are bigger
+    size: size * [0.75, 1, 1.7][f.size] * (spots ? 1.6 : 1),
   };
 }
 
@@ -220,6 +230,7 @@ export const KNOWN = {
   cake: 'Cake',
   rocket: 'Stick Rocket',
   corkscrew: 'Corkscrew',
+  hand: 'Picture',
 };
 export type Known = keyof typeof KNOWN;
 
@@ -250,7 +261,7 @@ export function describe(r: Recipe): string {
   if (!r.burst) return 'Dud';
   const first = filled(r)[0]?.f;
   if (!first) return found.length ? 'Loud Salute' : 'Expensive Pop';
-  const words = [COLORS[first.color].name];
+  const words = [inksOf(first).length > 1 ? 'Colorful' : COLORS[first.color].name];
   if (found.includes('strobe')) words.push('Strobe');
   if (found.includes('crackle')) words.push('Crackling');
   words.push(KNOWN[found[0]]);
@@ -278,14 +289,17 @@ export function clean(raw: unknown): Recipe | null {
   const fill = (v: unknown, slot: Slot): Filling | null => {
     if (!v || typeof v !== 'object') return null;
     const f = v as Record<string, unknown>;
+    const layout = pick(f.layout, ALL_LAYOUTS, 'sphere');
+    const spots = layout === 'hand' ? cleanSpots(f.spots, COLORS.length) : null;
     return {
       kind: pick(f.kind, ['stars', 'shells'] as const, 'stars'),
-      color: num(f.color, 0, COLORS.length - 1, 0),
+      color: inks(spots ?? [])[0] ?? num(f.color, 0, COLORS.length - 1, 0),
       to: num(f.to, -1, COLORS.length - 1, -1),
       trail: num(f.trail, 0, 3, 0),
       burn: tidy(num(f.burn, 1, 5, 2.3, 0.1)),
       effect: pick(f.effect, EFFECTS, 'plain'),
-      layout: pick(f.layout, LAYOUTS, 'sphere'),
+      layout,
+      ...(spots && { spots }),
       size: num(f.size, 0, 2, 1),
       count: num(f.count, 1, f.kind === 'shells' ? mostShells(slot) : 6, 1),
     };
