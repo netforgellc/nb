@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { CLEAR, Mountain } from '../src/mountain';
+import { apart, CLEAR, ice, KINDS, Mountain, ZONE, type Kind } from '../src/mountain';
 import { NONE, Sim, STEP, T, type Input } from '../src/sim';
 import { parse, record } from '../src/save';
 import { play } from './bot';
@@ -21,9 +21,9 @@ test('there is always a clear lane down the mountain', () => {
   let tightest = Infinity;
   for (const seed of seeds) {
     const m = new Mountain(seed);
-    for (let y = 0; y < 4000; y += 1)
+    for (let y = 0; y < ZONE * 5; y += 1)
       m.around(m.route(y), y, 4, (o) => {
-        tightest = Math.min(tightest, Math.hypot(o.x - m.route(y), o.y - y) - o.r);
+        tightest = Math.min(tightest, apart(o, m.route(y), y) - o.r);
       });
   }
   expect(tightest).toBeGreaterThan(CLEAR - 1);
@@ -80,6 +80,7 @@ test('pressing quickly gets you up sooner, but never instantly', () => {
 test('speed keeps building through a tuck, and hard turns spend it', () => {
   const sim = new Sim(1);
   sim.mountain.around = () => {}; // an empty slope
+  sim.crowd.step = () => {};
   sim.mountain.ramp = () => null;
   run(sim, 3, { tuck: true });
   const early = sim.speed;
@@ -91,19 +92,19 @@ test('speed keeps building through a tuck, and hard turns spend it', () => {
 });
 
 test('skiing without tucking never escapes the yeti', () => {
-  for (const seed of seeds) expect(play(seed, { tuck: false, tricks: false, seconds: 200 }).sim.state).toBe('caught');
+  for (const seed of seeds) expect(play(seed, { tuck: false, tricks: false, seconds: 400 }).sim.state).toBe('caught');
 }, 30000);
 
 test('tucking and tricks usually beat the first hunt', () => {
-  const won = seeds.filter((s) => play(s, { tuck: true, tricks: true, seconds: 200 }).sim.escapes === 1);
+  const won = seeds.filter((s) => play(s, { tuck: true, tricks: true, seconds: 400 }).sim.escapes === 1);
   expect(won.length).toBeGreaterThan(seeds.length * 0.7);
 }, 30000);
 
 test('even the hardest hunt can be beaten', () => {
   let won = 0;
   for (const seed of seeds) {
-    const { sim } = play(seed, { tuck: true, tricks: true, seconds: 200, hunts: 9, escapes: 8 });
-    if (sim.escapes === 9) won++;
+    const { sim } = play(seed, { tuck: true, tricks: true, seconds: 400, hunts: 1, start: 12 });
+    if (sim.escapes === 1) won++;
   }
   expect(won).toBeGreaterThan(0);
 }, 30000);
@@ -167,7 +168,7 @@ test('jump pressed just before landing hops again instead of spoiling the landin
 test('a near miss counts once', () => {
   const sim = Object.assign(new Sim(1), { speed: 14 }) as Sim;
   sim.mountain.ramp = () => null;
-  sim.mountain.around = (_x, _y, _r, fn) => fn({ id: 'a', kind: 'tree', x: 1.4, y: 5, r: 0.5, h: 3, size: 1, turn: 0 });
+  sim.mountain.around = (_x, _y, _r, fn) => fn({ id: 'a', kind: 'tree', x: 1.4, y: 5, r: 0.5, half: 0, h: 3, size: 1, turn: 0 });
   run(sim, 1);
   expect(sim.won.near).toBe(25);
 });
@@ -180,4 +181,104 @@ test('damaged or edited saves are repaired', () => {
   expect(record(s, { score: 10, metres: 7, combo: 2, escapes: 0 })).toBe(true);
   expect(record(s, { score: 9, metres: 7, combo: 1, escapes: 1 })).toBe(false);
   expect(parse(JSON.stringify(s))).toMatchObject({ best: 10, total: 14, combo: 2, escapes: 1, runs: 2 });
+});
+
+/** A skier on an empty slope, at a given place. */
+function alone(y: number): Sim {
+  const sim = Object.assign(new Sim(1, y), { speed: 16 }) as Sim;
+  sim.mountain.around = () => {};
+  sim.crowd.step = () => {};
+  return sim;
+}
+
+test('every zone has its own things in it, and the gate line is open', () => {
+  const m = new Mountain(4);
+  const seen = [0, 1, 2, 3].map(() => new Set<Kind>());
+  for (let cy = 0; cy < (ZONE * 4) / 40; cy++) for (let cx = -2; cx < 2; cx++) for (const o of m.cell(cx, cy)) seen[Math.floor(o.y / ZONE)].add(o.kind);
+  expect([...seen[0]].sort()).toEqual(['rock', 'sapling', 'tree']);
+  for (const k of ['house', 'fence', 'flag', 'lamp', 'snowman'] as const) expect(seen[1]).toContain(k);
+  for (const k of ['hut', 'block', 'column', 'wall'] as const) expect(seen[2]).toContain(k);
+  expect(seen[3]).toContain('spire');
+});
+
+test('ice is slippery: turning takes hold more slowly', () => {
+  const slip = (y: number) => {
+    const sim = alone(y);
+    sim.mountain.ramp = () => null;
+    run(sim, 0.3, { right: true });
+    return sim.heading - sim.going;
+  };
+  expect(ice(ZONE * 2 + 300)).toBe(1);
+  expect(slip(ZONE * 2 + 300)).toBeGreaterThan(slip(300) * 1.5);
+});
+
+test('passing a gate ends the hunt and sets up a harder one', () => {
+  const sim = alone(ZONE - 30);
+  Object.assign(sim.yeti, { state: 'hunt', x: sim.x, y: sim.y - 20, speed: 10 });
+  const before = sim.yetiSpeed;
+  run(sim, 3, { tuck: true });
+  expect(sim.events.map((e) => e.type)).toEqual(expect.arrayContaining(['escape', 'gate']));
+  expect(sim.yetiSpeed).toBeGreaterThan(before);
+  expect(sim.nextHunt).toBeGreaterThan(ZONE);
+  expect(sim.nextHunt).toBeLessThan(ZONE * 2);
+});
+
+test('a drop throws you into the air', () => {
+  const sim = alone(ZONE * 3 + 200);
+  let row = Math.floor(sim.y / 40);
+  while (sim.mountain.ramp(row)?.kind !== 'drop') row++;
+  sim.y = sim.mountain.ramp(row)!.y - 2;
+  sim.x = sim.mountain.centre(sim.y);
+  sim.going = sim.heading = 0;
+  run(sim, 0.25);
+  expect(sim.state).toBe('air');
+  expect(sim.z).toBeGreaterThan(2);
+  run(sim, 2.5);
+  expect(sim.state).toBe('ski');
+});
+
+test('a roof is a ramp from behind and a wall from the side', () => {
+  const m = new Mountain(1);
+  let row = ZONE / 40;
+  while (m.ramp(row)?.kind !== 'roof') row++;
+  const r = m.ramp(row)!;
+  const up = alone(r.y - r.length - 3);
+  up.x = r.x;
+  run(up, 0.75);
+  expect(up.events.map((e) => e.type)).toContain('ramp');
+  const side = alone(r.y - 1.5);
+  Object.assign(side, { x: r.x - r.half - 1, heading: 1.3, going: 1.3 });
+  run(side, 0.3, { aim: 1.3 });
+  expect(side.state).toBe('down');
+});
+
+test('flags and snowmen only make you wobble, once', () => {
+  expect(KINDS.flag.soft && KINDS.snowman.soft).toBe(true);
+  const sim = alone(300);
+  const x = sim.x;
+  sim.mountain.ramp = () => null;
+  sim.mountain.around = (_x, _y, _r, fn) => fn({ id: 's', kind: 'snowman', x, y: 303, r: 0.5, half: 0, h: 1.8, size: 1, turn: 0 });
+  run(sim, 0.8);
+  expect(sim.state).toBe('ski');
+  expect(sim.events.filter((e) => e.type === 'clip').length).toBe(1);
+});
+
+test('hitting a beginner takes you both down, and a dog is always fine', () => {
+  for (const who of ['beginner', 'dog'] as const) {
+    const sim = alone(300);
+    sim.mountain.ramp = () => null;
+    sim.crowd.people = [{ id: 'p', who, x: sim.x, y: 303, z: 0, vz: 0, dir: 0, speed: 0, mood: 'calm', time: 0, own: 0 }];
+    run(sim, 0.4);
+    expect(sim.state).toBe('down');
+    expect(sim.crowd.people[0].mood).toBe(who === 'dog' ? 'calm' : 'down');
+  }
+});
+
+test('the same skiing meets the same crowd', () => {
+  const at = () => {
+    const sim = new Sim(9, ZONE + 5);
+    run(sim, 12);
+    return JSON.stringify([sim.x, sim.y, sim.crowd.people]);
+  };
+  expect(at()).toBe(at());
 });

@@ -1,4 +1,5 @@
 // A simple computer player: follows the clear lane, and can do tricks off ramps.
+import { ZONE } from '../src/mountain';
 import { NONE, Sim, type Input } from '../src/sim';
 
 export function drive(sim: Sim, o: { tuck: boolean; tricks: boolean }): Input {
@@ -14,16 +15,21 @@ export function drive(sim: Sim, o: { tuck: boolean; tricks: boolean }): Input {
     return i;
   }
   const look = 5 + sim.speed * 0.35;
-  const aim = Math.atan2(sim.mountain.route(sim.y + look) - sim.x, look);
+  let to = sim.mountain.route(sim.y + look);
+  // Give people ahead a wide berth.
+  for (const p of sim.crowd.people) {
+    const gap = p.y - sim.y;
+    if (gap > 0 && gap < 5 + sim.speed * 0.6 && Math.abs(p.x - sim.x) < 2.2) to = p.x + (sim.x < p.x ? -2.3 : 2.3);
+  }
+  const aim = Math.atan2(to - sim.x, look);
   if (aim - sim.heading > 0.05) i.right = true;
   if (aim - sim.heading < -0.05) i.left = true;
   i.tuck = o.tuck;
   return i;
 }
 
-export function play(seed: number, o: { tuck: boolean; tricks: boolean; hunts?: number; escapes?: number; seconds: number }) {
-  const sim = new Sim(seed);
-  sim.escapes = o.escapes ?? 0;
+export function play(seed: number, o: { tuck: boolean; tricks: boolean; hunts?: number; start?: number; seconds: number }) {
+  const sim = new Sim(seed, (o.start ?? 0) * ZONE + (o.start ? 5 : 0));
   const count: Record<string, number> = {};
   let closest = Infinity;
   while (sim.time < o.seconds && sim.state !== 'caught' && sim.escapes < (o.hunts ?? 1)) {

@@ -377,9 +377,9 @@ def skier(who, jacket, stripe, pants, scarf, ski, ski2, hair):
     # Goggles: strap, frame, lens and a highlight
     head.pipe([(math.cos(i / 16 * TAU) * 0.285, 0.385, 0.05 + math.sin(i / 16 * TAU) * 0.285) for i in range(17)], 0.034, DARK, "plain", 6)
     head.ball(0.2, (0, 0.365, 0.215), 0xFFFFFF, n=20, sy=0.62, sx=1.14, sz=0.72)
-    head.ball(0.185, (0, 0.365, 0.242), 0x1E2A55 if who == "boy" else 0x5A1E5E, n=20, sy=0.52, sx=1.1, sz=0.72)
+    head.ball(0.185, (0, 0.365, 0.242), {"boy": 0x1E2A55, "max": 0xD9502E}.get(who, 0x5A1E5E), n=20, sy=0.52, sx=1.1, sz=0.72)
     head.ball(0.032, (-0.1, 0.405, 0.35), 0xBFE4FF, n=8, sy=0.6, sx=1.3, sz=0.4, rot=(0, -0.5, 0.4))
-    if who == "boy":
+    if who in ("boy", "max"):
         shell = [(max(1e-4, math.cos(a) * 0.32), 0.4 + math.sin(a) * 0.29) for a in [i / 8 * math.pi / 2 for i in range(9)]]
         head.lathe([(0.29, 0.38), (0.325, 0.38)] + shell, 20, (0, 0, 0.035), (-0.1, 0, 0), ski)
         head.pipe([(0, 0.4 + math.sin(a) * 0.3, 0.035 + math.cos(a) * 0.322) for a in [0.55 + i / 12 * 2.2 for i in range(13)]], 0.03, 0xFFFFFF, "plain", 6)
@@ -387,7 +387,7 @@ def skier(who, jacket, stripe, pants, scarf, ski, ski2, hair):
             head.ball(0.085, (s * 0.29, 0.31, 0.04), DARK, n=10, sx=0.6)
     else:
         cap = [(max(1e-4, math.cos(a) * 0.305), 0.5 + math.sin(a) * 0.25) for a in [i / 8 * math.pi / 2 for i in range(9)]]
-        head.lathe(cap, 20, (0, 0, 0.03), (-0.12, 0, 0), 0xE83E8C)
+        head.lathe(cap, 20, (0, 0, 0.03), (-0.12, 0, 0), 0x3D7BE0 if who == "amy" else 0xE83E8C)
         head.pipe([(math.cos(i / 20 * TAU) * 0.3, 0.505 - 0.02 * math.sin(i / 20 * TAU), 0.03 + math.sin(i / 20 * TAU) * 0.3) for i in range(21)], 0.055, 0xFFFFFF, "plain", 7)
         for i in range(16):  # bobble
             d = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1))).normalized() * 0.06
@@ -402,6 +402,8 @@ def skier(who, jacket, stripe, pants, scarf, ski, ski2, hair):
         clay(arm, tube((0, 0, 0), (s * 0.2, -0.2, 0.1), 0.112, 0.098) + tube((s * 0.2, -0.2, 0.1), (s * 0.17, -0.2, 0.42), 0.098, 0.088), jacket, 0.02, 420)
         arm.lathe([(0.1, 0), (0.106, 0.01), (0.106, 0.07), (0.098, 0.08)], 12, (s * 0.171, -0.2, 0.37), (math.pi / 2, 0, 0), stripe)
         clay(arm, ball((s * 0.17, -0.2, 0.52), 0.1, (0.9, 0.95, 1.15)) + ball((s * 0.09, -0.16, 0.5), 0.045), DARK, 0.018, 220)
+        if who == "max":  # snowboarders carry no poles
+            continue
         arm.pipe([(s * 0.17, -0.08, 0.6), (s * 0.4, -0.86, -0.42)], 0.017, METAL, "plain", 6)
         arm.pipe([(s * 0.17, -0.06, 0.63), (s * 0.19, -0.14, 0.52)], 0.03, DARK, "plain", 6)
         arm.lathe([(0.0, 0), (0.075, 0.004), (0.0, 0.03)], 10, (s * 0.385, -0.81, -0.355), (0.9, 0, s * 0.2), ski)
@@ -632,6 +634,238 @@ for i, c in enumerate((0xFF4B3E, 0x3F8CFF, 0xFFD23F, 0x46C979)):  # skis leaning
 m.ball(1.0, (-2.3, 0, 2.15), SNOW, n=16, sx=1.2, sy=0.42, sz=0.55)
 m.ball(1.0, (2.65, 0, -1.2), SNOW, n=16, sx=0.6, sy=0.45, sz=1.3)
 
+
+# ---------- other people, and a dog ----------
+skier("amy", 0xFF9F1C, 0xFFFFFF, 0x2E7D5B, 0xE83E8C, 0x7AD3FF, 0xFFFFFF, 0x3A2416)
+skier("max", 0x6C3BD1, 0xB6FF3C, 0x23252F, 0xFF5D3A, 0xB6FF3C, 0x23252F, 0x222222)
+b = Model("board", 0.3, 0.2)
+n, v = 17, []
+for i in range(n):
+    z = -0.85 + i / (n - 1) * 1.7
+    e = abs(z) / 0.85
+    wd, up = 0.17 * (1 - max(0, (e - 0.78) / 0.24) ** 2 * 0.8), 0.16 * max(0, e - 0.72) ** 1.5 * 3
+    v += [(-wd, up, z), (wd, up, z), (wd, up + 0.04, z), (-wd, up + 0.04, z)]
+f = [[a * 4 + j, a * 4 + (j + 1) % 4, a * 4 + 4 + (j + 1) % 4, a * 4 + 4 + j] for a in range(n - 1) for j in range(4)] + [[0, 3, 2, 1], [n * 4 - 4, n * 4 - 3, n * 4 - 2, n * 4 - 1]]
+b.add(v, f, [lin([0x23252F, 0xB6FF3C][(i // 4 // 3) % 2]) for i in range(n * 4)], "plain", False, solid=True)
+
+COAT, CREAM = 0xD98B45, 0xFFF0DA
+m = Model("dog_body", 0.4, 0.3)
+clay(m, tube((0, 0.5, -0.3), (0, 0.54, 0.26), 0.2, 0.23), COAT, 0.026, 520, lambda x, y, z: lin(CREAM) if y < 0.42 or (z > 0.36 and y < 0.6) else None)
+m.pipe([(math.cos(i / 14 * TAU) * 0.2, 0.68 + 0.05 * math.sin(i / 14 * TAU), 0.29 + math.sin(i / 14 * TAU) * 0.17) for i in range(15)], 0.035, 0xE0343C, "plain", 6)
+m = Model("dog_head", 0.4, 0.25)  # origin at the neck
+clay(m, ball((0, 0.14, 0.08), 0.21, (1.05, 0.95, 0.95)) + tube((0, 0.07, 0.2), (0, 0.06, 0.36), 0.115, 0.085), COAT, 0.022, 560, lambda x, y, z: lin(CREAM) if (z > 0.2 and y < 0.13) or y < 0.0 else None)
+m.ball(0.045, (0, 0.105, 0.445), DARK, n=9, sx=1.25)
+m.ball(0.06, (0, -0.045, 0.36), 0xFF7A8A, n=9, sy=0.35, sz=1.3)
+for s in (-1, 1):
+    m.ball(0.034, (s * 0.088, 0.2, 0.262), DARK, n=8)
+    clay(m, tube((s * 0.13, 0.28, 0.04), (s * 0.18, 0.42, 0.03), 0.075, 0.03), COAT, 0.02, 120)
+m = Model("dog_leg", 0.3, 0.2)
+clay(m, tube((0, 0.02, 0), (0, -0.3, 0), 0.078, 0.062) + ball((0, -0.33, 0.03), 0.075, (1, 0.8, 1.2)), COAT, 0.022, 170, lambda x, y, z: lin(CREAM) if y < -0.24 else None)
+m = Model("dog_tail", 0.3, 0.2)
+clay(m, tube((0, 0, 0), (0, 0.17, -0.12), 0.055, 0.075) + tube((0, 0.17, -0.12), (0, 0.29, -0.02), 0.075, 0.05), COAT, 0.022, 180, lambda x, y, z: lin(CREAM) if y > 0.24 else None)
+
+
+# ---------- village ----------
+def house(name, w, d, wall, trim, door, seed):
+    """A small chalet. The front faces downhill (+z)."""
+    m = Model(name, 0.55, 0.8, True)
+    r = random.Random(seed)
+    H = 2.1
+    m.box(w, 0.7, d, (0, 0.3, 0), col=ROCK, mat="plain", edge=0.05)
+    m.box(w - 0.1, H, d - 0.1, (0, 0.6 + H / 2, 0), col=wall, mat="plain", edge=0.03)
+    A, top = 0.72, 0.6 + H
+    half = w / 2 + 0.45
+    peak = top + (w / 2) * math.tan(A)
+    for s in (-1, 1):
+        m.add([(-w / 2 + 0.06, top - 0.02, s * (d / 2 - 0.06)), (w / 2 - 0.06, top - 0.02, s * (d / 2 - 0.06)), (0, peak - 0.05, s * (d / 2 - 0.06))], [[0, 1, 2] if s > 0 else [2, 1, 0]], vary(trim, 0.04), "plain")
+        L = half / math.cos(A)
+        m.box(L, 0.12, d + 0.9, (s * half / 2, peak - half / 2 * math.tan(A) + 0.05, 0), (0, 0, -s * A), 0x6A3E26, "plain", 0.02)
+        k, n = 6, 9
+        v = []
+        for j in range(n):
+            z = (j / (n - 1) - 0.5) * (d + 1.0)
+            e = abs(2 * j / (n - 1) - 1) ** 6
+            for i in range(k):
+                t = i / (k - 1)
+                q = t * (L + 0.1 + 0.05 * math.sin(j * 1.7 + seed))
+                fat = 0.36 * (1 - 0.7 * e) * (1 - 0.65 * t ** 6) + 0.08
+                v.append((s * q * math.cos(A), peak + 0.06 - q * math.sin(A) + fat, z))
+        base = len(v)
+        for j in range(n):  # the edge, folded down to the roof
+            x, y, z = v[j * k + k - 1]
+            v.append((x - s * 0.02, y - 0.3, z))
+        for j in (0, n - 1):
+            for i in range(k):
+                x, y, z = v[j * k + i]
+                v.append((x, y - 0.32, z))
+        f = [[j * k + i, (j + 1) * k + i, (j + 1) * k + i + 1, j * k + i + 1] for j in range(n - 1) for i in range(k - 1)]
+        f += [[j * k + k - 1, (j + 1) * k + k - 1, base + j + 1, base + j] for j in range(n - 1)]
+        f += [[i + 1, base + n + i + 1, base + n + i, i] for i in range(k - 1)] + [[(n - 1) * k + i, base + n + k + i, base + n + k + i + 1, (n - 1) * k + i + 1] for i in range(k - 1)]
+        m.add(v, f if s > 0 else [q[::-1] for q in f], lin(SNOW), "plain", True, solid=False)
+    front = d / 2
+    m.box(0.72, 1.35, 0.1, (-w * 0.22, 1.27, front), col=door, mat="plain", edge=0.02)
+    for x, y, a in ((w * 0.2, 1.65, 0.8), (0, top + 0.45, 0.6)):
+        m.box(a, a * 0.9, 0.06, (x, y, front + 0.01), col=0xFFC766, mat="glow", edge=0.004, much=0)
+        for q in (-1, 1):
+            m.box(0.2, a, 0.06, (x + q * (a / 2 + 0.12), y, front + 0.03), col=door, mat="plain", edge=0.01)
+        m.box(0.05, a * 0.9, 0.09, (x, y, front + 0.02), col=0xF3E6CF, mat="plain", edge=0.01)
+        m.box(a + 0.5, 0.12, 0.2, (x, y - a / 2 - 0.02, front + 0.08), col=SNOW, mat="plain", edge=0.04)
+    m.box(0.5, 1.5, 0.5, (w * 0.25, peak - 0.1, -d * 0.2), col=0x9A5B4A, mat="plain", edge=0.03)
+    m.ball(0.34, (w * 0.25, peak + 0.68, -d * 0.2), SNOW, n=10, sy=0.45)
+    m.ball(1.0, (w * 0.42, 0, front + 0.1), SNOW, n=12, sx=0.9, sy=0.35, sz=0.5)
+
+
+house("house_0", 3.9, 3.7, 0xF2D9A8, 0x9A5C36, 0x2F6F8F, 1)
+house("house_1", 3.6, 4.0, 0xD9634C, 0x8A3B2E, 0x3A6B45, 2)
+house("house_2", 4.1, 3.5, 0x7FB3C8, 0x8C5A3A, 0xB8392F, 3)
+
+m = Model("roof", 0.45, 0.5, True)  # a house drifted over at the back: ski up it. The lip is at z = 0.1
+W, L, RISE = 2.4, 6.4, 2.3
+rise = lambda z: RISE * max(0, min(1, (z + L) / L)) ** 1.25
+rows = 11
+v = [(x * (1.0 + 0.02 * math.sin(j * 2)), rise(-L + j / (rows - 1) * L) + 0.03 + (0.05 if abs(x) < W else -0.02), 0.1 - L + j / (rows - 1) * L) for j in range(rows) for x in (-W - 0.15, -W * 0.5, 0, W * 0.5, W + 0.15)]
+m.add(v, [[j * 5 + i, j * 5 + 5 + i, j * 5 + 6 + i, j * 5 + 1 + i] for j in range(rows - 1) for i in range(4)], lin(SNOW), "plain", True, solid=False)
+for s in (-1, 1):
+    v = [(s * W, rise(-L * 0.62) - 0.05, -L * 0.62), (s * W, rise(0) - 0.05, 0), (s * W, -0.1, 0), (s * W, -0.1, -L * 0.62)]
+    m.add(v, [[0, 1, 2, 3] if s > 0 else [3, 2, 1, 0]], [vary(0xC98B55, 0.03)] * 4, "plain", False, solid=False)
+    v = [(s * (W + 0.15), rise(-L) - 0.0, 0.1 - L), (s * (W + 0.15), rise(-L * 0.55), -L * 0.55), (s * (W + 0.9), -0.1, -L * 0.5), (s * (W + 0.4), -0.1, -L)]
+    m.add(v, [[0, 1, 2, 3] if s > 0 else [3, 2, 1, 0]], lin(SNOW), "plain", True, solid=False)
+    for i in range(6):
+        y = 0.15 + i * 0.33
+        z0 = -L + L * (max(0, y + 0.12) / RISE) ** 0.8
+        m.pipe([(s * W, y, min(-0.4, z0)), (s * W, y, 0.02)], 0.16, 0xB0703F if i % 2 else 0xC08149, "plain", 7)
+m.box(2 * W, RISE - 0.1, 0.12, (0, RISE / 2 - 0.05, -0.02), col=0xC08149, mat="plain", edge=0.02)
+for x in (-1.3, 1.3):
+    m.box(0.85, 0.75, 0.05, (x, 1.15, 0.05), col=0xFFC766, mat="plain", edge=0.004, much=0)
+    m.box(0.07, 0.8, 0.07, (x, 1.15, 0.07), col=0xF3E6CF, mat="plain", edge=0.01)
+    m.box(1.05, 0.1, 0.12, (x, 0.74, 0.1), col=SNOW, mat="plain", edge=0.03)
+m.box(0.8, 1.45, 0.06, (0, 0.72, 0.05), col=0x8E2F2A, mat="plain", edge=0.02)
+m.box(2 * W + 0.3, 0.2, 0.24, (0, RISE + 0.0, 0.08), col=SNOW, mat="plain", edge=0.07)
+for i, c in enumerate((0xFF4B3E, 0xFFD23F, 0x3F8CFF)):  # arrows pointing the way
+    z = -3.6 + i * 1.15
+    y = rise(z - 0.1) + 0.12
+    for s in (-1, 1):
+        m.box(0.95, 0.03, 0.26, (s * 0.38, y, z), (-0.42, s * 0.75, 0), c, "plain", 0.005)
+
+m = Model("fence", 0.4, 0.3, True)
+for x in (-1.45, 0, 1.45):
+    m.cyl(0.09, 0.08, 0.95, (x, 0, 0), col=0x8A5A3C, n=7)
+    m.ball(0.12, (x, 0.98, 0), SNOW, n=8, sy=0.6)
+for y in (0.36, 0.7):
+    m.box(3.2, 0.13, 0.07, (0, y, 0.08), (0, 0, 0.02), 0xA9713F, "plain", 0.015)
+    m.box(3.1, 0.05, 0.1, (0, y + 0.08, 0.08), (0, 0, 0.02), SNOW, "plain", 0.02)
+m = Model("lamp", 0.3, 0.3)
+m.cyl(0.13, 0.09, 0.4, (0, 0, 0), col=0x2E3448, n=9)
+m.cyl(0.055, 0.05, 2.7, (0, 0.2, 0), col=0x2E3448, n=8)
+m.lathe([(0.12, 0), (0.2, 0.38)], 6, (0, 2.85, 0), (0, 0, 0), 0xFFD27A, "glow", smooth=False)
+m.lathe([(0.27, 0), (0.05, 0.2)], 6, (0, 3.22, 0), (0, 0, 0), 0x2E3448, smooth=False)
+m.ball(0.2, (0, 3.38, 0), SNOW, n=9, sy=0.5)
+for k, c in enumerate((0xF0403A, 0x2F7DF0)):
+    m = Model("flag_%d" % k, 0.2, 0.2)
+    m.cyl(0.035, 0.03, 1.75, (0, 0, 0), col=c, n=6)
+    v = [(0.03, 1.68, 0), (0.75, 1.6, 0.06), (0.72, 1.12, -0.04), (0.03, 1.05, 0)]
+    m.add(v + [(x, y, z - 0.012) for x, y, z in v], [[3, 2, 1, 0], [4, 5, 6, 7]], lin(c), "plain", False)
+m = Model("snowman", 0.4, 0.3, True)
+for y, r in ((0.42, 0.52), (1.08, 0.38), (1.6, 0.27)):
+    m.ball(r, (0, y, 0), SNOW, n=14)
+m.lathe([(0.055, 0), (0.004, 0.36)], 7, (0, 1.6, 0.24), (math.pi / 2, 0, 0), 0xFF8A2A)
+for s in (-1, 1):
+    m.ball(0.035, (s * 0.1, 1.68, 0.235), DARK, n=7)
+    m.pipe([(s * 0.3, 1.15, 0), (s * 0.68, 1.4, 0.05), (s * 0.85, 1.36, 0.08)], 0.028, TRUNK, "plain", 5)
+for y in (0.95, 1.12, 1.28):
+    m.ball(0.035, (0, y, 0.37 - abs(y - 1.1) * 0.3), DARK, n=7)
+m.pipe([(math.cos(i / 14 * TAU) * 0.24, 1.37, math.sin(i / 14 * TAU) * 0.24) for i in range(15)], 0.06, 0xE0343C, "plain", 6)
+m.cyl(0.3, 0.3, 0.04, (0, 1.82, 0), (0.05, 0, 0.1), DARK, n=14)
+m.cyl(0.19, 0.2, 0.3, (0, 1.84, 0), (0.05, 0, 0.1), DARK, n=14)
+
+m = Model("pylon", 0.3, 0.5, True)
+m.cyl(0.3, 0.17, 7.2, (0, 0, 0), col=0x5D6B85, n=10)
+m.box(0.3, 0.3, 3.0, (0, 7.2, 0), col=0x5D6B85, mat="plain", edge=0.04)
+m.box(0.34, 0.12, 3.0, (0, 7.4, 0), col=SNOW, mat="plain", edge=0.04)
+for z in (-1.3, 1.3):
+    m.ball(0.2, (0, 7.05, z), 0xFFD23F, n=10, sz=0.4)
+m = Model("chair", 0.35, 0.3)  # hangs from the cable at the origin
+m.pipe([(0, 0, 0), (0, -0.5, 0), (0, -1.0, -0.12), (0, -1.75, -0.12)], 0.04, 0x5D6B85, "plain", 6)
+m.box(1.5, 0.09, 0.55, (0, -2.1, 0.14), col=0xE0343C, mat="plain", edge=0.03)
+m.box(1.5, 0.6, 0.08, (0, -1.75, -0.14), col=0xE0343C, mat="plain", edge=0.03)
+for x, coat, hat in ((-0.36, 0x3F8CFF, 0xFFD23F), (0.36, 0x46C979, 0xE83E8C)):
+    clay(m, tube((x, -1.92, 0.08), (x, -1.55, 0.05), 0.2, 0.18), coat, 0.03, 220)
+    m.ball(0.2, (x, -1.2, 0.08), SKIN, n=12)
+    m.lathe([(0.215, 0), (0.2, 0.09), (0.12, 0.19), (0.001, 0.23)], 12, (x, -1.17, 0.07), (-0.15, 0, 0), hat)
+    m.ball(0.07, (x, -0.94, 0.03), 0xFFFFFF, n=7)
+    clay(m, tube((x, -1.98, 0.2), (x, -2.0, 0.5), 0.11, 0.1) + tube((x, -2.0, 0.5), (x, -2.4, 0.55), 0.1, 0.09), 0x2B3A67, 0.03, 160)
+    m.box(0.12, 0.04, 1.3, (x, -2.52, 0.7), (0.12, 0, 0), hat, "plain", 0.01)
+
+# ---------- ice ----------
+def crystal(m, at, r, h, col, tip, seed, lean=(0, 0), n=6, blunt=0.0):
+    R = random.Random(seed)
+    a0 = R.random() * 6
+    ring = lambda y, k, sh: [(at[0] + lean[0] * y + math.cos(a0 + i / n * TAU) * r * k * (0.85 + 0.3 * ((i * 7 + seed) % 3) / 2), at[1] + y + sh * math.sin(i * 2.1), at[2] + lean[1] * y + math.sin(a0 + i / n * TAU) * r * k * (0.85 + 0.3 * ((i * 7 + seed) % 3) / 2)) for i in range(n)]
+    v = ring(-0.1, 1, 0) + ring(h * 0.7, 0.86, 0.06 * h) + ring(h, blunt, 0.0) if blunt else ring(-0.1, 1, 0) + ring(h * 0.7, 0.86, 0.06 * h) + [(at[0] + lean[0] * h, at[1] + h, at[2] + lean[1] * h)]
+    f = [[i, n + i, n + (i + 1) % n, (i + 1) % n] for i in range(n)]
+    f += [[n + i, 2 * n + i, 2 * n + (i + 1) % n, n + (i + 1) % n] for i in range(n)] + [[2 * n + i for i in range(n)][::-1]] if blunt else [[n + i, 2 * n, n + (i + 1) % n] for i in range(n)]
+    # Each side its own points, for hard edges
+    for q in f:
+        k = R.uniform(0.88, 1.1)
+        cs = [[min(1, c * k) for c in (lin(col) if p < n else mixc(lin(col), lin(tip), 0.55) if p < 2 * n else lin(tip))] for p in q]
+        m.add([v[p] for p in q], [list(range(len(q)))], cs, "plain", False, solid=False)
+
+
+ICE, ICE2, TIP = 0x5FA8E0, 0x3E7FC4, 0xE4F7FF
+for k in range(2):
+    m = Model("column_%d" % k, 0.35, 0.5, True)
+    crystal(m, (0, 0, 0), 0.78, 3.6 + k * 0.8, ICE, TIP, 3 + k, (0.04, 0.03))
+    for i in range(4):
+        a = i * 1.7 + k
+        crystal(m, (math.cos(a) * 0.62, 0, math.sin(a) * 0.62), 0.34, 1.2 + (i * 5 % 3) * 0.55, ICE2, TIP, 9 + i + k * 5, (math.cos(a) * 0.22, math.sin(a) * 0.22), 5)
+for k in range(2):
+    m = Model("wall_%d" % k, 0.4, 0.9, True)
+    for i in range(8):
+        a = i * 2.4 + k
+        d = 0.35 + (i % 4) * 0.55
+        crystal(m, (math.cos(a) * d, 0, math.sin(a) * d * 1.15), 1.05 - (i % 3) * 0.17, 5.4 - d * 1.2 + (i * 3 % 4) * 0.5, [ICE2, ICE, 0x3470B4][i % 3], [TIP, 0xBFE6FA][i % 2], 30 + i + k * 10, (math.cos(a) * 0.06, math.sin(a) * 0.06))
+m = Model("block", 0.35, 0.3, True)
+for i, (x, y, z, s, r) in enumerate(((0, 0.36, 0, 0.82, 0.3), (0.62, 0.24, 0.3, 0.55, 1.1), (-0.5, 0.2, 0.36, 0.45, 0.6))):
+    m.box(s, s * 0.85, s, (x, y, z), (0.12 * i, r, 0.1), [0x9FD6F5, 0x86C4EC, 0xB9E4FA][i], "plain", 0.05)
+    m.box(s * 0.82, 0.06, s * 0.82, (x, y + s * 0.44, z), (0.12 * i, r, 0.1), SNOW, "plain", 0.025)
+m = Model("hut", 0.5, 0.5, True)
+m.box(1.9, 1.7, 1.8, (0, 0.95, 0), col=0xD8503F, mat="plain", edge=0.04)
+for x in (-0.65, 0, 0.65):
+    m.box(0.07, 1.6, 0.05, (x, 0.95, 0.91), col=0xB03A2C, mat="plain", edge=0.01)
+m.box(0.6, 1.2, 0.08, (0.3, 0.8, 0.93), col=0xF3E6CF, mat="plain", edge=0.02)
+m.box(0.42, 0.38, 0.05, (-0.52, 1.2, 0.93), col=0xFFC766, mat="glow", edge=0.004, much=0)
+m.box(2.3, 0.12, 2.2, (0, 1.9, 0), (0.12, 0, 0), 0x5A3420, "plain", 0.03)
+m.box(2.35, 0.26, 2.25, (0, 2.05, 0), (0.12, 0, 0), SNOW, "plain", 0.12)
+m.cyl(0.09, 0.09, 0.9, (-0.6, 1.9, -0.5), col=0x3A3F50, n=8)
+for s in (-1, 1):
+    m.box(0.12, 0.12, 2.3, (s * 0.8, 0.08, 0), col=TRUNK, mat="plain", edge=0.02)
+
+# ---------- ridge ----------
+for k in range(2):
+    m = Model("spire_%d" % k, 0.45, 0.6, True)
+    for i, (x, z, r, h) in enumerate(((0, 0, 0.85, 3.4 + k * 0.9), (0.6, 0.25, 0.5, 1.9), (-0.55, 0.3, 0.55, 2.3 - k * 0.6))):
+        crystal(m, (x, 0, z), r, h, 0x5B6076, 0x8D93AB, 50 + i + k * 4, ((-0.05, 0.03)[i % 2], 0.02), 7, 0.28)
+        m.ball(r * 0.42, (x + (-0.05, 0.03)[i % 2] * h, h, z + 0.02 * h), SNOW, n=10, sy=0.5)
+        m.ball(r * 0.5, (x + 0.1, h * 0.7, z + r * 0.42), SNOW, n=9, sy=0.35, sx=1.2)
+    m.ball(1.25, (0, -0.1, 0.1), SNOW, n=14, sy=0.32)
+
+# ---------- the gate at the end of a zone ----------
+m = Model("gate", 0.45, 0.6, True)
+for s in (-1, 1):
+    m.lathe([(0.34, 0), (0.26, 0.4), (0.24, 5.0), (0.27, 5.1), (0.001, 5.12)], 10, (s * 5.2, 0, 0), (0, 0, 0), 0x9A5F38)
+    m.ball(0.36, (s * 5.2, 5.15, 0), SNOW, n=12, sy=0.55)
+    m.ball(1.1, (s * 5.2, 0, 0), SNOW, n=14, sy=0.45)
+    m.box(0.16, 1.5, 0.16, (s * 4.7, 4.3, 0), (0, 0, s * 0.75), 0x9A5F38, "plain", 0.03)
+    m.lathe([(0.12, 0), (0.18, 0.3)], 6, (s * 4.45, 3.2, 0.1), (0, 0, 0), 0xFFD27A, "glow", smooth=False)
+    m.lathe([(0.24, 0), (0.05, 0.18)], 6, (s * 4.45, 3.48, 0.1), (0, 0, 0), 0x2E3448, smooth=False)
+m.box(11.2, 0.34, 0.34, (0, 4.85, 0), col=0x9A5F38, mat="plain", edge=0.06)
+m.ball(1.0, (0, 5.02, 0), SNOW, n=18, sx=5.4, sy=0.17, sz=0.24)
+for i in range(22):
+    x = -4.4 + i * 0.4
+    y = 4.55 - 0.5 * (1 - (x / 4.4) ** 2)
+    c = [0xFF4B3E, 0xFFD23F, 0x46C979, 0x3F8CFF, 0xE83E8C][i % 5]
+    m.add([(x - 0.17, y, 0.06), (x + 0.17, y, 0.06), (x, y - 0.46, 0.08)], [[2, 1, 0], [0, 1, 2]], lin(c), "plain", False)
+
 # ---------- shadows, export ----------
 total = 0
 for k, m in Model.all.items():
@@ -758,5 +992,10 @@ if PREVIEW:
     shoot("kids", kid("girl", -0.85) + kid("boy", 0.85), (1.2, 2.6, 7), (0, 0.95, 0), 26)
     shoot("yeti", YETI, (1.5, 3.6, 10), (0, 1.95, 0), 28)
     shoot("slope", [("tree_0", -4, 0, 0), ("tree_1", -1.2, 0, -1), ("tree_2", 1.8, 0, 0), ("sapling", 3.8, 0, 1), ("rock_0", -2.4, 0, 3), ("rock_1", 0.6, 0, 3.4), ("ramp", 5.8, 0, 0), ("sign", 3.4, 0, 4)], (3, 9, 19), (1, 1.4, 0), 32)
+    shoot("village", [("house_0", -8, 0, -3), ("house_1", -2.6, 0, -4), ("house_2", 2.8, 0, -3), ("roof", 8.4, 0, 0), ("fence", -5, 0, 2.5), ("lamp", -1, 0, 2), ("flag_0", 0.8, 0, 3), ("flag_1", 2, 0, 3), ("snowman", 4, 0, 2.5), ("pylon", 13, 0, -4), ("chair", 11, 4, 2)], (4, 13, 27), (2, 1.8, 0), 34)
+    dog = lambda x: [("dog_body", x, 0, 0), ("dog_head", x, 0.72, 0.36), ("dog_tail", x, 0.6, -0.42)] + [("dog_leg", x + a * 0.12, 0.4, b_) for a in (-1, 1) for b_ in (-0.25, 0.25)]
+    shoot("people", dog(-2.2) + kid("amy", -0.6) + kid("max", 1) + [("board", 2.4, 0, 0)], (0.8, 2.4, 7.5), (0, 0.8, 0), 34)
+    shoot("ice", [("column_0", -6, 0, 0), ("column_1", -3, 0, 0), ("wall_0", 1.5, 0, -3), ("wall_1", 6, 0, -3), ("block", -1, 0, 3), ("hut", 3, 0, 2.5), ("spire_0", 7, 0, 3), ("spire_1", 10.5, 0, 2)], (4, 11, 23), (2, 1.6, 0), 36)
+    shoot("gate", [("gate", 0, 0, 0)] + kid("boy", 0), (3, 7, 17), (0, 2.2, 0), 42)
     shoot("lodge", [("lodge", 0, 0, 0)] + kid("girl", 3.6), (5, 7, 15), (0.4, 1.9, 0), 32)
 print("DONE")

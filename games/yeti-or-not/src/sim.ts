@@ -1,5 +1,6 @@
 // The rules of the game, stepped at a fixed rate. No drawing, no sound, no clock.
-import { Mountain, RAMP, type Obstacle } from './mountain';
+import { Crowd, type Lump, type Person } from './crowd';
+import { apart, CELL, ice, KINDS, level, Mountain, ZONE, type Obstacle } from './mountain';
 
 export const STEP = 1 / 120;
 
@@ -31,12 +32,12 @@ export const T = {
   comboMax: 10,
   /** How close to an obstacle counts as a near miss, in metres of daylight. */
   close: 0.8,
-  firstHunt: 500,
-  huntEvery: 600,
+  /** Length of the first hunt in metres, what each later one adds, and the longest. All end at the gate. */
+  hunt: [530, 30, 760],
   warn: 140,
   /** His speed in the first hunt, and the most he ever reaches. */
   yeti: 22,
-  yetiMax: 23.6,
+  yetiMax: 23.4,
   huntGap: 24,
   escapeGap: 40,
 };
@@ -57,13 +58,18 @@ const KEYS = ['left', 'right', 'tuck', 'brake', 'jump', 'grab'] as const;
 export type Event =
   | { type: 'jump' | 'ramp' | 'crash' | 'up' | 'warn' | 'hunt' | 'escape' | 'caught' | 'stagger' }
   | { type: 'land' | 'wobble'; trick: string; points: number }
-  | { type: 'near'; points: number };
+  | { type: 'near'; points: number }
+  | { type: 'drop' | 'lump' }
+  | { type: 'gate'; level: number }
+  | { type: 'bump'; who: Person['who'] }
+  | { type: 'clip'; hit: Obstacle };
 
 const turnOf = (a: number) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
 const toward = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
 
 export class Sim {
   readonly mountain: Mountain;
+  readonly crowd: Crowd;
   events: Event[] = [];
   time = 0;
   /** Where the score came from. */
@@ -99,8 +105,12 @@ export class Sim {
   downFor = 0;
   safe = 0;
 
-  yeti = { state: 'away' as 'away' | 'near' | 'hunt' | 'sulk', x: 0, y: 0, speed: 0, stagger: 0, cool: 0, time: 0, ahead: 0 };
+  yeti = { state: 'away' as 'away' | 'near' | 'hunt' | 'sulk', x: 0, y: 0, speed: 0, stagger: 0, cool: 0, time: 0, ahead: 0, side: 0 };
   nextHunt: number;
+  /** Zones finished before this one, from the top of the mountain. */
+  level: number;
+  /** On a roof, having skied or dropped onto it. */
+  private riding = false;
 
   private last: Input = NONE;
   private lastTrick = '';
@@ -114,7 +124,9 @@ export class Sim {
     this.mountain = new Mountain(seed);
     this.y = start;
     this.x = start ? this.mountain.route(start) : 0;
-    this.nextHunt = T.firstHunt;
+    this.level = level(start);
+    this.nextHunt = this.huntAt(this.level);
+    this.crowd = new Crowd(this.mountain, start);
   }
 
   get score(): number {
@@ -126,12 +138,12 @@ export class Sim {
     return Math.hypot(this.x - this.yeti.x, this.y - this.yeti.y);
   }
 
-  get huntLength(): number {
-    return Math.min(45, 26 + this.escapes * 3);
+  private huntAt(n: number): number {
+    return (n + 1) * ZONE - Math.min(T.hunt[2], T.hunt[0] + n * T.hunt[1]);
   }
 
   get yetiSpeed(): number {
-    return Math.min(T.yetiMax, T.yeti + this.escapes * 0.3);
+    return Math.min(T.yetiMax, T.yeti + this.level * 0.2);
   }
 
   step(input: Input): void {
@@ -147,6 +159,8 @@ export class Sim {
       else if (this.state === 'air') this.air(input, dt);
       else this.lie(pressed, dt);
       this.move(dt);
+      this.crowd.step(this, dt);
+      this.meet();
     }
     this.hunt(dt);
     this.last = { ...input };
@@ -164,7 +178,7 @@ export class Sim {
       this.heading = Math.max(-T.maxHeading, Math.min(T.maxHeading, this.heading + dir * rate * dt));
       this.speed -= this.speed * T.scrub * dt * (this.tucked ? 1 : 1.6);
     } else if (input.aim === undefined) this.heading = toward(this.heading, 0, 0.5 * dt);
-    this.going += (this.heading - this.going) * Math.min(1, 8 * dt);
+    this.going += (this.heading - this.going) * Math.min(1, (8 - 5.6 * ice(this.y)) * dt);
 
     const hard = Math.abs(this.heading) > 0.75;
     const gain = input.brake ? -0.7 : hard ? -0.15 : this.tucked ? 1 / T.build : this.flow > 0.4 ? -0.05 : 0.05;
@@ -172,16 +186,15 @@ export class Sim {
     const [low, high] = this.tucked ? T.tuck : T.cruise;
     const steep = Math.cos(this.heading) ** 0.7;
     const want = input.brake ? T.brake : (low + (high - low) * this.flow) * steep * (this.wobbling ? 0.75 : 1) + this.boost;
-    this.speed = toward(this.speed, want, (this.speed < want ? T.push * (this.boost ? 2 : 1) : input.brake ? 15 : 5) * dt);
+    this.speed = toward(this.speed, want, (this.speed < want ? T.push * (this.boost ? 2 : 1) : input.brake ? 15 - 10 * ice(this.y) : 5) * dt);
 
     const jump = (input.jump && !this.last.jump) || this.again;
     this.again = false;
-    const row = Math.floor(this.y / 40);
-    const ramp = this.mountain.ramp(row);
-    const on = ramp && Math.abs(this.x - ramp.x) < RAMP.half && this.y > ramp.y - 0.4 && this.y < ramp.y + 0.6;
+    const ramp = this.mountain.ramp(Math.floor(this.y / CELL));
+    const on = ramp && ramp.kind !== 'drop' && Math.abs(this.x - ramp.x) < ramp.half && this.y > ramp.y - 0.4 && this.y < ramp.y + 0.6;
     if (on) {
       this.speed += 1.5;
-      this.leave(Math.min(11, 2.2 + this.speed * 0.42) + (input.jump ? 1.3 : 0), input);
+      this.leave(Math.min(11, 2.2 + this.speed * 0.42) + (ramp.kind === 'roof' ? 1.4 : 0) + (input.jump ? 1.3 : 0), input);
       this.events.push({ type: 'ramp' });
     } else if (jump) {
       this.leave(T.hop + this.speed * 0.08, input);
@@ -298,30 +311,93 @@ export class Sim {
   }
 
   private move(dt: number): void {
+    const from = this.y;
     this.x += Math.sin(this.going) * this.speed * dt;
     this.y += Math.cos(this.going) * this.speed * dt;
+    const ramp = this.mountain.ramp(Math.floor(from / CELL));
+    if (ramp?.kind === 'drop' && from <= ramp.y && this.y > ramp.y) {
+      // The ground falls away: whatever you were doing, you are now that much higher.
+      if (this.state === 'ski') {
+        this.leave(3.4, this.last);
+        this.events.push({ type: 'drop' });
+      }
+      this.z += ramp.rise;
+    }
+    if (this.y > (this.level + 1) * ZONE) this.gate();
+    const roof = this.mountain.onRamp(this.x, this.y);
+    const onto = this.riding;
+    this.riding = roof?.ramp.kind === 'roof' && (onto || roof.up < 0.7 || this.z > roof.up * 0.6);
     if (this.state === 'down' || this.safe) return;
     this.brush();
-    let hit: Obstacle | null = null;
-    this.mountain.around(this.x, this.y, 2, (o) => {
-      if (this.z < o.h && Math.hypot(o.x - this.x, o.y - this.y) < o.r + 0.3) hit = o;
+    if (roof?.ramp.kind === 'roof' && !this.riding && this.state === 'ski') return this.crash(); // into its side wall
+    let hit: Obstacle | null = null as Obstacle | null;
+    this.mountain.around(this.x, this.y, 3, (o) => {
+      if (this.z < o.h && apart(o, this.x, this.y) < o.r + 0.3 && !this.clipped.has(o.id)) hit = o;
     });
-    if (hit) this.crash();
+    if (!hit) return;
+    if (!KINDS[hit.kind].soft) return this.crash();
+    this.clipped.add(hit.id);
+    this.combo = 1;
+    this.wobbling = 0.7;
+    this.speed *= 0.85;
+    this.events.push({ type: 'clip', hit });
+  }
+  /** Flags and snowmen already knocked over. */
+  readonly clipped = new Set<string>();
+
+  private gate(): void {
+    this.level++;
+    const chased = this.yeti.state === 'hunt';
+    if (chased) this.escape();
+    this.nextHunt = this.huntAt(this.level);
+    this.events.push({ type: 'gate', level: this.level });
+  }
+
+  /** Bumping into people, or just missing them. */
+  private meet(): void {
+    if (this.state === 'down' || this.state === 'caught') return;
+    for (const p of this.crowd.people) {
+      const d = Math.hypot(p.x - this.x, p.y - this.y);
+      if (d > 2.4 || p.mood === 'down') continue;
+      const dog = p.who === 'dog';
+      const high = Math.abs(this.z - p.z) > (dog ? 0.9 : 1.6);
+      if (d < (dog ? 0.75 : 0.95) && !high && !this.safe && p.mood !== 'chase') {
+        if (!dog) p.mood = 'down';
+        p.time = 0;
+        this.crash();
+        this.events.push({ type: 'bump', who: p.who });
+        return;
+      }
+      if (p.y < this.y && p.y > this.y - 0.7 && this.speed > 12 && p.mood === 'calm' && d < 1.9) this.close(p.id);
+    }
+  }
+
+  /** Called when a lump of snow reaches the ground. */
+  lumpLands(l: Lump): void {
+    this.events.push({ type: 'lump' });
+    if (this.state === 'down' || this.state === 'caught' || this.safe || this.z > 2 || Math.hypot(l.x - this.x, l.y - this.y) > 1.35) return;
+    this.crash();
+    this.downFor = 1.3;
   }
 
   /** Skimming past something, or just over it, at speed. */
   private brush(): void {
     if (this.speed < 12) return;
-    this.mountain.around(this.x, this.y, 2, (o) => {
+    this.mountain.around(this.x, this.y, 4, (o) => {
       if (o.y > this.y || o.y < this.y - 0.5 || this.passed.has(o.id)) return;
-      const gap = Math.abs(o.x - this.x) - o.r - 0.3;
-      if (gap > T.close || this.z > o.h + T.close) return;
-      if (this.passed.size > 200) this.passed.clear();
-      this.passed.add(o.id);
-      this.won.near += 25;
-      if (this.combo > 1) this.comboLeft = T.combo;
-      this.events.push({ type: 'near', points: 25 });
+      const gap = Math.abs(o.x - this.x) - o.half - o.r - 0.3;
+      if (gap > T.close || this.z > o.h + T.close || this.clipped.has(o.id)) return;
+      this.close(o.id);
     });
+  }
+
+  private close(id: string): void {
+    if (this.passed.has(id)) return;
+    if (this.passed.size > 200) this.passed.clear();
+    this.passed.add(id);
+    this.won.near += 25;
+    if (this.combo > 1) this.comboLeft = T.combo;
+    this.events.push({ type: 'near', points: 25 });
   }
 
   private hunt(dt: number): void {
@@ -329,7 +405,7 @@ export class Sim {
     if (this.state === 'caught') return;
     if (b.state === 'away' || b.state === 'sulk') {
       if (b.state === 'sulk' && this.y - b.y > 90) b.state = 'away';
-      if (this.y > this.nextHunt - T.warn) {
+      if (this.y > this.nextHunt - T.warn && this.y < this.nextHunt) {
         b.state = 'near';
         this.events.push({ type: 'warn' });
       }
@@ -337,7 +413,7 @@ export class Sim {
     }
     if (b.state === 'near') {
       if (this.y > this.nextHunt) {
-        Object.assign(b, { state: 'hunt', x: this.x - 3, y: this.y - T.huntGap, speed: 14, stagger: 0, cool: 1, time: 0, ahead: 0 });
+        Object.assign(b, { state: 'hunt', x: this.x - 3, y: this.y - T.huntGap, speed: 14, stagger: 0, cool: 1, time: 0, ahead: 0, side: 0 });
         this.events.push({ type: 'hunt' });
       }
       return;
@@ -352,11 +428,15 @@ export class Sim {
     if (b.stagger) want = 6;
     b.speed = toward(b.speed, want, (b.speed > want ? 60 : 14) * dt);
     const reach = Math.min(1, (b.speed * dt) / Math.max(gap, 0.01));
-    b.x += (this.x - b.x) * reach;
-    b.y += (this.y - b.y) * reach;
+    // On ice he can't turn quickly either: his sideways speed takes a while to change.
+    const [dx, dy] = [(this.x - b.x) * reach, (this.y - b.y) * reach];
+    const hold = Math.min(1, dt * (30 - 26 * ice(b.y)));
+    b.side += (dx / dt - b.side) * hold;
+    b.x += b.side * dt;
+    b.y += dy;
     if (!b.cool)
-      this.mountain.around(b.x, b.y, 2, (o) => {
-        if (b.cool || o.kind === 'sapling' || Math.hypot(o.x - b.x, o.y - b.y) > o.r + 0.6) return;
+      this.mountain.around(b.x, b.y, 4, (o) => {
+        if (b.cool || KINDS[o.kind].soft || o.h < 0.7 || o.kind === 'sapling' || apart(o, b.x, b.y) > o.r + 0.6) return;
         b.stagger = 0.5;
         b.cool = 4;
         this.events.push({ type: 'stagger' });
@@ -368,12 +448,14 @@ export class Sim {
       return;
     }
     b.ahead = gap > T.escapeGap ? b.ahead + dt : 0;
-    if (b.ahead > 3 || b.time > this.huntLength) {
-      b.state = 'sulk';
-      this.escapes++;
-      this.won.yeti += 1000 * this.escapes;
-      this.nextHunt = this.y + T.huntEvery;
-      this.events.push({ type: 'escape' });
-    }
+    if (b.ahead > 3) this.escape();
+  }
+
+  private escape(): void {
+    this.yeti.state = 'sulk';
+    this.escapes++;
+    this.won.yeti += 1000 * this.escapes;
+    this.nextHunt = this.huntAt(this.level + 1);
+    this.events.push({ type: 'escape' });
   }
 }

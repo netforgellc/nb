@@ -1,5 +1,6 @@
 import './style.css';
 import { Controls, way } from './input';
+import { CAVE, level, ZONE, ZONES } from './mountain';
 import { Sim, STEP, T, type Event, type Input } from './sim';
 import { load, record, store } from './save';
 import { Sound } from './sound';
@@ -27,9 +28,11 @@ let frames = 0;
 let played = 0;
 let sayUntil = 0;
 
-function fresh(nearYeti = false): void {
-  const seed = Math.floor(Math.random() * 2 ** 31);
-  sim = new Sim(seed, nearYeti ? T.firstHunt - T.warn - 40 : 0);
+/** Trying out a place further down doesn't count towards the records. */
+let practice = false;
+function fresh(from = 0): void {
+  practice = from > 0;
+  sim = new Sim(Math.floor(Math.random() * 2 ** 31), from);
   view.reset(sim);
 }
 
@@ -67,11 +70,12 @@ function show(next: Mode): void {
   $('#help').hidden = next === 'over';
   $<HTMLDetailsElement>('#help').open = innerHeight > 600 && (next === 'pause' || (!save.runs && innerWidth > innerHeight));
   $('#result').hidden = next !== 'over';
+  $('#start').hidden = next === 'pause';
   $('#who').hidden = next === 'pause';
   $('#go').textContent = { ready: 'Start', pause: 'Resume', over: 'Again', play: '' }[next];
   $('h1').textContent = { ready: 'Yeti or Not', pause: 'Paused', over: newBest ? 'New best!' : 'He got you!', play: '' }[next];
   const fps = played > 3 ? ` Average ${Math.round(frames / played)} frames per second.` : '';
-  $('#info').textContent = next === 'over' ? `Score ${sim.score}.${fps}` : save.runs ? `Best score ${save.best}` : controls.touch ? 'Push the circle where you want to ski. Jump, then push it again for tricks.' : 'Ski fast, land tricks, and listen for footsteps.';
+  $('#info').textContent = next === 'over' ? `Score ${sim.score}.${practice ? ' Practice, so not saved.' : ''}${fps}` : save.runs ? `Best score ${save.best}` : controls.touch ? 'Push the circle where you want to ski. Jump, then push it again for tricks.' : 'Ski fast, land tricks, and listen for footsteps.';
   const rows = touch
     ? [
         ['Left circle', 'Ski the way you push it. Down is faster, up brakes'],
@@ -86,6 +90,7 @@ function show(next: Mode): void {
         ['Space', 'Jump, then hold an arrow to spin or flip, or Space again to grab'],
       ];
   const result = [
+    ['Reached', ZONES[level(sim.y) % 4] + (sim.level > 3 ? `, lap ${Math.floor(sim.level / 4) + 1}` : '')],
     ['Distance', `${Math.floor(sim.y)} (furthest ${save.furthest})`],
     ['Tricks', `${sim.won.tricks}, best combo ×${sim.bestCombo}`],
     ['Near misses', String(sim.won.near)],
@@ -103,10 +108,22 @@ function show(next: Mode): void {
   );
 }
 
-function go(nearYeti = false): void {
+const PLACES: [string, number][] = [
+  ['The top', 0],
+  ['Just before the yeti', ZONE - T.hunt[0] - T.warn - 40],
+  ['Ski village', ZONE + 5],
+  ['Frozen lake', ZONE * 2 + 5],
+  ['Ice cave', ZONE * 2 + CAVE - 40],
+  ['Night ridge', ZONE * 3 + 5],
+  ['Second time round', ZONE * 4 + 5],
+];
+const from = $<HTMLSelectElement>('#from');
+from.append(...PLACES.map(([name, y]) => new Option(name, String(y))));
+
+function go(): void {
   sound.start();
-  if (mode !== 'pause' || nearYeti) {
-    fresh(nearYeti);
+  if (mode !== 'pause') {
+    fresh(Number(from.value));
     frames = played = 0;
     $('#say').classList.remove('on');
     newBest = false;
@@ -115,6 +132,11 @@ function go(nearYeti = false): void {
   (document.activeElement as HTMLElement | null)?.blur();
 }
 
+const LINES = {
+  beginner: ['“Sorry! Sorry! Sorry!”', '“How do I stop?”', '“It’s my first day!”'],
+  boarder: ['“Dude! My line!”', '“Nice parking spot!”', '“Did you even look?”'],
+  dog: ['The dog licks your face ♥', 'Woof! ♥'],
+};
 function react(e: Event): void {
   const snow = (n: number, power: number) => view.burst(sim.x, sim.y, 0, n, power);
   switch (e.type) {
@@ -152,6 +174,19 @@ function react(e: Event): void {
       view.burst(sim.yeti.x, sim.yeti.y, 1, 20, 5);
       sound.thump(0.7, 100);
       return say('He hit something!', 1);
+    case 'drop':
+      return snow(10, 2);
+    case 'lump':
+      return sound.thump(0.3, 140);
+    case 'clip':
+      view.smash(e.hit);
+      sound.thump(0.4, 160);
+      return nudge(e.hit.kind === 'snowman' ? 'Sorry, snowman!' : 'Clipped a flag');
+    case 'bump':
+      return say(LINES[e.who][Math.floor(Math.random() * LINES[e.who].length)], 1.8);
+    case 'gate':
+      sound.thump(0.5, 200);
+      return say((sim.escapes && sim.yeti.state === 'sulk' && sim.y - sim.yeti.y < 60 ? 'Escaped! ' : '') + ZONES[e.level % 4], 2.8);
     case 'escape':
       return say(`Escaped! +${1000 * sim.escapes}`, 2.5);
     case 'caught':
@@ -159,6 +194,7 @@ function react(e: Event): void {
       sound.thump(1, 60);
       view.hit(1);
       overFor = 0;
+      if (practice) return;
       newBest = record(save, { score: sim.score, metres: Math.floor(sim.y), combo: sim.bestCombo, escapes: sim.escapes });
       store(save);
   }
@@ -245,6 +281,7 @@ function frame(now: number): void {
     shownFrames = 0;
   }
   document.body.classList.toggle('touch', controls.touch);
+  document.body.classList.toggle('dark', view.dark);
   const pointing = mode === 'play' && controls.mouse.on && !controls.touch;
   document.body.classList.toggle('mouse', pointing);
   $('#aim').hidden = !pointing;
@@ -265,7 +302,6 @@ for (const b of who)
     choose(save.who);
     store(save);
   };
-$('#near').onclick = () => go(true);
 $('#menu').onclick = () => show('pause');
 $('#mute').onclick = () => {
   setSound(!sound.muted);
@@ -298,4 +334,15 @@ show('ready');
 requestAnimationFrame(frame);
 
 // For automated checks: run the game forward without waiting for it.
-Object.assign(window, { __yeti: { get sim() { return sim; }, get mode() { return mode; }, view, tick } });
+Object.assign(window, {
+  __yeti: {
+    get sim() { return sim; },
+    get mode() { return mode; },
+    set(seed: number, y: number) {
+      sim = new Sim(seed, y);
+      view.reset(sim);
+    },
+    view,
+    tick,
+  },
+});

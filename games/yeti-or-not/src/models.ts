@@ -4,10 +4,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export type Who = 'girl' | 'boy';
+type Anyone = Who | 'amy' | 'max';
 
 /** For scenery, and slightly shiny for the characters. */
 export const flat = new THREE.MeshLambertMaterial({ vertexColors: true });
-const toy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
+export const toy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
 const lamp = new THREE.MeshBasicMaterial({ vertexColors: true });
 
 interface Part {
@@ -51,8 +52,8 @@ const partsOf = (name: string): Part[] => {
   if (!p) throw new Error(`No model called ${name}`);
   return p;
 };
-/** The shape of a model in a single piece, for drawing many copies at once. */
-export const shape = (name: string): THREE.BufferGeometry => partsOf(name)[0].geometry;
+/** The shapes of a model, for drawing many copies at once: a plain one, and one more if parts of it glow. */
+export const shapes = (name: string) => partsOf(name).map((p) => ({ geometry: p.geometry, look: p.glows ? lamp : flat }));
 
 export function model(name: string, look: THREE.Material = flat): THREE.Group {
   const g = new THREE.Group();
@@ -94,7 +95,7 @@ export interface Skier {
   legs: Leg[];
 }
 
-export function makeSkier(who: Who): Skier {
+export function makeSkier(who: Anyone): Skier {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -125,6 +126,69 @@ export function stand({ thigh, shin, ski }: Leg): void {
   const knee = Math.acos((THIGH ** 2 + SHIN ** 2 - d * d) / (2 * THIGH * SHIN));
   thigh.quaternion.setFromUnitVectors(DOWN, reach.normalize()).multiply(bend.setFromAxisAngle(X, -hip));
   shin.rotation.x = Math.PI - knee;
+}
+
+/** Melts a posed skier into one shape, which is much cheaper to draw than twenty moving parts. */
+function freeze(root: THREE.Object3D): THREE.BufferGeometry {
+  root.updateMatrixWorld(true);
+  const parts: THREE.BufferGeometry[] = [];
+  root.traverse((m) => {
+    if (m instanceof THREE.Mesh && m.visible) parts.push((m.geometry as THREE.BufferGeometry).clone().applyMatrix4(m.matrixWorld));
+  });
+  return mergeGeometries(parts);
+}
+
+/** Knees together, tips together, arms out, hoping for the best. */
+export function beginnerShape(): THREE.BufferGeometry {
+  const k = makeSkier('amy');
+  k.body.position.y = 0.8;
+  k.top.rotation.x = 0.35;
+  k.head.rotation.x = -0.3;
+  k.tail.rotation.x = -1.2;
+  k.arms.forEach((a, i) => a.rotation.set(-0.2, 0, (i ? 1 : -1) * 0.95));
+  k.legs.forEach((leg, i) => {
+    const s = i ? 1 : -1;
+    leg.ski.position.set(s * 0.4, -0.8, 0);
+    leg.ski.rotation.y = -s * 0.34;
+    stand(leg);
+  });
+  return freeze(k.root);
+}
+
+export function boarderShape(): THREE.BufferGeometry {
+  const k = makeSkier('max');
+  k.root.rotation.y = Math.PI / 2;
+  k.body.position.y = 0.78;
+  k.top.rotation.x = 0.3;
+  k.head.rotation.set(-0.15, -1.35, 0);
+  k.tail.rotation.set(-0.3, Math.PI / 2, 0);
+  k.arms.forEach((a, i) => a.rotation.set(-0.4, 0, (i ? 1 : -1) * 0.75));
+  k.legs.forEach((leg, i) => {
+    leg.ski.position.set((i ? 1 : -1) * 0.34, -0.74, 0);
+    stand(leg);
+    leg.ski.visible = false;
+    leg.ski.traverse((m) => (m.visible = false));
+  });
+  const all = new THREE.Group();
+  all.add(k.root, model('board', toy));
+  return freeze(all);
+}
+
+export interface Dog {
+  root: THREE.Group;
+  head: THREE.Object3D;
+  tail: THREE.Object3D;
+  legs: THREE.Object3D[];
+}
+export function makeDog(): Dog {
+  const root = new THREE.Group();
+  joint(root, 'dog_body', 0, 0, 0);
+  return {
+    root,
+    head: joint(root, 'dog_head', 0, 0.72, 0.36),
+    tail: joint(root, 'dog_tail', 0, 0.6, -0.42),
+    legs: [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([x, z]) => joint(root, 'dog_leg', x * 0.12, 0.4, z * 0.25)),
+  };
 }
 
 export interface Yeti {

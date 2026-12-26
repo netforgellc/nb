@@ -1,7 +1,9 @@
 // Draws the simulation. World axes: x across the slope, y up, z downhill.
 import * as THREE from 'three';
-import { CELL, height, RAMP, rng, type Kind } from './mountain';
-import { bird, flat, footprint, makeSkier, makeYeti, model, shape, stand, type Who } from './models';
+import type { Person } from './crowd';
+import { CELL, ice, Mountain, rng, ZONE, type Kind, type Obstacle } from './mountain';
+import { beginnerShape, bird, boarderShape, flat, footprint, makeDog, makeSkier, makeYeti, model, shapes, stand, toy, type Dog, type Who } from './models';
+import { copyMood, drift, moodAt, type Mood } from './mood';
 import type { Sim } from './sim';
 
 const TRACK = 500;
@@ -9,7 +11,14 @@ const PUFFS = 280;
 /** The snow picture covers this many metres, and must divide CELL. */
 const SNOW = 10;
 /** Which models stand for each kind of obstacle. */
-const LOOKS: Record<Kind, string[]> = { tree: ['tree_0', 'tree_1', 'tree_2'], sapling: ['sapling'], rock: ['rock_0', 'rock_1'] };
+const LOOKS: Record<Kind, string[]> = { tree: ['tree_0', 'tree_1', 'tree_2'], sapling: ['sapling'], rock: ['rock_0', 'rock_1'],
+  house: ['house_0', 'house_1', 'house_2'], fence: ['fence'], lamp: ['lamp'], flag: ['flag_0', 'flag_1'], snowman: ['snowman'],
+  hut: ['hut'], block: ['block'], column: ['column_0', 'column_1'], wall: ['wall_0', 'wall_1'], spire: ['spire_0', 'spire_1'],
+};
+const ROOM: Partial<Record<Kind, number>> = { tree: 500, sapling: 250, rock: 200 };
+/** Pools of light on the snow at night, and how many chairs hang on a lift. */
+const POOLS = 80;
+const CHAIRS = 8;
 const ease = (dt: number, rate: number) => 1 - Math.exp(-rate * dt);
 
 /** Faint clumps and dimples. On plain white snow nothing seems to move, however fast you go. */
@@ -43,8 +52,74 @@ function snowPicture(): THREE.Texture {
   return t;
 }
 
-/** How high the ramp is under a point, measured from its lip. */
-const rampHeight = (dx: number, dy: number) => (Math.abs(dx) < RAMP.half && dy > -3.4 && dy < 0.6 ? 1.08 * Math.min(1, (dy + 3.4) / 3.5) ** 1.55 : 0);
+/** Cracks and scratches for the frozen lake. */
+function icePicture(): THREE.Texture {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#404040';
+  g.fillRect(0, 0, size, size);
+  const random = rng(12);
+  const line = (x: number, y: number, a: number, long: number, wide: number) => {
+    const pts: [number, number][] = [[x, y]];
+    for (let i = 0; i < long; i++) {
+      a += (random() - 0.5) * 0.9;
+      pts.push([(x += Math.cos(a) * 16), (y += Math.sin(a) * 16)]);
+      if (wide > 1.2 && random() < 0.22) line(x, y, a + (random() < 0.5 ? 0.9 : -0.9), long * 0.5, wide * 0.55);
+    }
+    g.strokeStyle = `rgba(255,255,255,${0.35 + wide * 0.16})`;
+    g.lineWidth = wide;
+    for (const dx of [-size, 0, size])
+      for (const dy of [-size, 0, size]) {
+        g.beginPath();
+        pts.forEach(([px, py]) => g.lineTo(px + dx, py + dy));
+        g.stroke();
+      }
+  };
+  for (let i = 0; i < 7; i++) line(random() * size, random() * size, random() * 6.28, 14, 3.2);
+  for (let i = 0; i < 40; i++) line(random() * size, random() * size, random() * 6.28, 2, 0.9);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** A soft round spot, bright in the middle. */
+function spotPicture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const f = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  for (let i = 0; i <= 10; i++) {
+    const v = Math.round(255 * (1 - i / 10) ** 2.2);
+    f.addColorStop(i / 10, `rgb(${v},${v},${v})`);
+  }
+  g.fillStyle = f;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+/** Snow that turns to ice where the slope says so, and catches the northern lights. */
+function ground(light: { uTime: { value: number }; uAurora: { value: number } }): THREE.Material {
+  const m = new THREE.MeshLambertMaterial({ color: 0xf4f7ff, map: snowPicture() });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, light, { uIce: { value: icePicture() } });
+    s.vertexShader = 'attribute float ice;\nvarying float vIce;\nvarying vec2 vAt;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvIce = ice;\nvAt = (modelMatrix * vec4(position, 1.)).xz;');
+    s.fragmentShader =
+      'uniform sampler2D uIce;\nuniform float uTime;\nuniform float uAurora;\nvarying float vIce;\nvarying vec2 vAt;\n' +
+      s.fragmentShader
+        .replace('#include <map_fragment>', '#include <map_fragment>\nfloat crack = texture2D(uIce, vAt / 20.).r;\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.30, .60, .82), vec3(.86, .96, 1.), crack * crack), vIce);')
+        .replace(
+          '#include <emissivemap_fragment>',
+          `float curtain = sin(vAt.x * .10 + 2. * sin(vAt.y * .045 + uTime * .25) + uTime * .2);
+          curtain = pow(max(curtain, 0.), 2.5) * (.75 + .25 * sin(vAt.y * .5 + uTime));
+          vec3 glow = mix(vec3(.02, .95, .42), vec3(.55, .12, .9), smoothstep(.35, 1., .5 + .5 * sin(vAt.y * .03 + vAt.x * .05 + uTime * .12)));
+          totalEmissiveRadiance += uAurora * curtain * glow * .42;`,
+        );
+  };
+  return m;
+}
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -54,11 +129,54 @@ export class View {
   private skier = makeSkier('girl');
   private lodge = model('lodge');
   private yeti = makeYeti();
-  private batches: Record<Kind, THREE.InstancedMesh[]>;
-  private ramps: THREE.InstancedMesh;
+  /** Blue fur would vanish in a blue cave, so it glows a little in the dark. */
+  private fur = toy.clone();
+  /** For each kind, its different looks; for each look, its parts. */
+  private batches: Record<Kind, THREE.InstancedMesh[][]>;
+  private ramps: Record<'kicker' | 'roof', THREE.InstancedMesh[]>;
+  private pools: THREE.InstancedMesh;
+  private where = new Map<string, [THREE.InstancedMesh[], number]>();
+  private hidden = 0;
+  private sky = new THREE.HemisphereLight();
+  private torch = new THREE.SpotLight(0xffe2b0, 0, 34, 0.5, 0.9, 1.3);
+  private light: Mood = copyMood(moodAt(0));
+  private glow = { uTime: { value: 0 }, uAurora: { value: 0 } };
+  private gate = model('gate');
+  private lifts = [0, 1].map(() => {
+    const g = new THREE.Group();
+    const cable = (z: number) => {
+      const c = new THREE.Mesh(new THREE.BoxGeometry(76, 0.06, 0.06), new THREE.MeshLambertMaterial({ color: 0x2e3448 }));
+      c.position.set(0, 7.05, z);
+      c.castShadow = true;
+      return c;
+    };
+    const poles = [-21, 21].map((x) => {
+      const p = model('pylon');
+      p.position.x = x;
+      return p;
+    });
+    const chairs = Array.from({ length: CHAIRS }, () => model('chair'));
+    g.add(cable(-1.3), cable(1.3), ...poles, ...chairs);
+    return { g, poles, chairs };
+  });
+  private bodies = new Map<string, { o: THREE.Object3D; dog?: Dog; who: Person['who'] }>();
+  private spare: Record<Person['who'], { o: THREE.Object3D; dog?: Dog; who: Person['who'] }[]> = { dog: [], beginner: [], boarder: [] };
+  private folk = { beginner: beginnerShape(), boarder: boarderShape() };
+  private lumps = Array.from({ length: 9 }, () => {
+    const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 2), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x33435c }));
+    const mark = new THREE.Mesh(new THREE.CircleGeometry(1.35, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2f5aa0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+    ball.castShadow = true;
+    return { ball, mark };
+  });
   private tiles: THREE.Mesh[] = [];
   private shown = '';
-  private mountain: Sim['mountain'] | null = null;
+  private mountain = new Mountain(1);
+  private base = 0;
+  private yetiY = 0;
+  private sink = 0;
+  private h(x: number, y: number): number {
+    return this.mountain.height(x, y);
+  }
 
   private tracks: THREE.Mesh[] = [];
   private trackAt = 0;
@@ -99,29 +217,35 @@ export class View {
     host.append(this.renderer.domElement);
     const s = this.scene;
     s.background = new THREE.Color(0xdce9fb);
-    s.add(new THREE.HemisphereLight(0xc2e2ff, 0xeaf4ff, 2.35), this.sun, this.sun.target);
+    s.add(this.sky, this.sun, this.sun.target, this.torch, this.torch.target);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.05;
 
-    const batch = (g: THREE.BufferGeometry, n: number) => {
-      const m = new THREE.InstancedMesh(g, flat, n);
-      m.castShadow = m.receiveShadow = true;
+    const batch = (g: THREE.BufferGeometry, n: number, look: THREE.Material = flat) => {
+      const m = new THREE.InstancedMesh(g, look, n);
+      m.castShadow = m.receiveShadow = look === flat;
       m.frustumCulled = false;
       m.count = 0;
       s.add(m);
       return m;
     };
-    const looks = (k: Kind, n: number) => LOOKS[k].map((name) => batch(shape(name), n));
-    this.batches = { tree: looks('tree', 500), sapling: looks('sapling', 300), rock: looks('rock', 200) };
-    this.ramps = batch(shape('ramp'), 8);
+    const parts = (name: string, n: number) => shapes(name).map((p) => batch(p.geometry, n, p.look));
+    this.batches = Object.fromEntries(Object.entries(LOOKS).map(([k, names]) => [k, names.map((name) => parts(name, ROOM[k as Kind] ?? 90))])) as typeof this.batches;
+    this.ramps = { kicker: parts('ramp', 8), roof: parts('roof', 8) };
+    this.pools = batch(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), POOLS, new THREE.MeshBasicMaterial({ color: 0xff8a28, map: spotPicture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthTest: false }));
+    this.pools.renderOrder = 1;
+    for (const l of this.lifts) s.add(l.g);
+    for (const l of this.lumps) s.add(l.ball, l.mark);
+    s.add(this.gate);
 
-    const snow = new THREE.MeshLambertMaterial({ color: 0xf4f7ff, map: snowPicture() });
+    const snow = ground(this.glow);
     for (let i = 0; i < 16; i++) {
       const t = new THREE.Mesh(new THREE.PlaneGeometry(CELL, CELL, 20, 20).rotateX(-Math.PI / 2), snow);
       const uv = t.geometry.attributes.uv as THREE.BufferAttribute;
       for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) * CELL) / SNOW, (uv.getY(k) * CELL) / SNOW);
+      t.geometry.setAttribute('ice', new THREE.BufferAttribute(new Float32Array(t.geometry.attributes.position.count), 1));
       t.receiveShadow = true;
       t.frustumCulled = false;
       this.tiles.push(t);
@@ -144,13 +268,14 @@ export class View {
     this.puffs.frustumCulled = false;
     this.prints = batch(footprint, 70);
     this.prints.castShadow = false;
-    this.lodge.position.set(-6.2, height(-6.2, -2), -2);
+    this.lodge.position.set(-6.2, 0, -2);
     this.lodge.rotation.y = 0.22;
     for (const b of this.birds) b.castShadow = true;
     s.add(this.sign, this.lodge, ...this.birds);
     s.add(this.puffs, this.skier.root, this.yeti.root);
     this.skier.root.scale.setScalar(1.25);
     this.yeti.root.scale.setScalar(1.15);
+    this.yeti.root.traverse((m) => m instanceof THREE.Mesh && (m.material = this.fur));
     this.resize();
   }
 
@@ -179,6 +304,10 @@ export class View {
   reset(sim: Sim): void {
     this.mountain = sim.mountain;
     this.shown = '';
+    for (const t of this.tiles) t.name = '';
+    this.light = copyMood(moodAt(sim.y));
+    this.base = this.h(sim.x, sim.y);
+    this.hidden = 0;
     this.trackLast = null;
     this.trackAt = 0;
     for (const m of this.tracks) {
@@ -201,13 +330,13 @@ export class View {
     let n = 0;
     for (let y = sim.y + 30; y < sim.nextHunt + 20 && n < 70; y += 2.1, n++) {
       const x = m.route(y) + 1.5 * Math.sin(y * 0.05) + (n % 2 ? 0.55 : -0.55);
-      this.prints.setMatrixAt(n, M.makeRotationY(Math.atan(m.route(y + 1) - m.route(y))).setPosition(x, height(x, y) + 0.04, y));
+      this.prints.setMatrixAt(n, M.makeRotationY(Math.atan(m.route(y + 1) - m.route(y))).setPosition(x, this.h(x, y) + 0.04, y));
     }
     this.prints.count = n;
     this.prints.instanceMatrix.needsUpdate = true;
     const y = sim.y + 48;
     const x = m.route(y) + 3.4;
-    this.sign.position.set(x, height(x, y), y);
+    this.sign.position.set(x, this.h(x, y), y);
     this.sign.visible = true;
     this.birds.forEach((b, i) => {
       b.visible = true;
@@ -238,7 +367,7 @@ export class View {
     for (let i = 0; i < n; i++) {
       const p = this.puff[(this.puffNext = (this.puffNext + 1) % PUFFS)];
       const a = Math.random() * 6.28;
-      p.p.set(x, height(x, y) + z + 0.1, y);
+      p.p.set(x, this.h(x, y) + z + 0.1, y);
       p.v.set(Math.cos(a) * power * Math.random(), power * (0.4 + Math.random() * 0.8), Math.sin(a) * power * Math.random());
       p.r = 0.08 + Math.random() * 0.17;
       p.t = 0;
@@ -246,7 +375,11 @@ export class View {
   }
 
   draw(sim: Sim, dt: number): void {
+    this.shine(sim, dt);
     this.fill(sim);
+    this.tidy(sim);
+    this.drawPeople(sim, dt);
+    this.drawLifts(sim);
     this.poseSkier(sim, dt);
     this.poseYeti(sim, dt);
     this.drawTracks(sim);
@@ -257,47 +390,208 @@ export class View {
     this.renderer.render(this.scene, this.camera);
   }
 
-  /** Put trees, rocks, ramps and snow in the cells around the camera, only when it enters a new one. */
+  /** Eases the light towards the time of day here. */
+  private shine(sim: Sim, dt: number): void {
+    const l = this.light;
+    drift(l, moodAt(sim.y + 8), ease(dt, 0.9));
+    this.sun.color.copy(l.sun);
+    this.sun.intensity = l.sunPower;
+    this.sky.color.copy(l.sky);
+    this.sky.groundColor.copy(l.snow);
+    this.sky.intensity = l.skyPower;
+    (this.scene.background as THREE.Color).copy(l.snow);
+    this.glow.uTime.value = this.calm ? 0 : sim.time;
+    this.glow.uAurora.value = l.aurora;
+    (this.pools.material as THREE.MeshBasicMaterial).opacity = l.lamps * 0.8;
+    this.pools.visible = l.lamps > 0.02;
+    this.fur.emissive.setRGB(0.2, 0.26, 0.3).multiplyScalar(l.lamps);
+    const y = this.h(sim.x, sim.y) + sim.z;
+    this.torch.intensity = Math.max(0, l.lamps - 0.4) * 45;
+    this.torch.position.set(sim.x, y + 3, sim.y - 1);
+    this.torch.target.position.set(sim.x + Math.sin(sim.heading) * 11, y - 1, sim.y + Math.cos(sim.heading) * 11);
+  }
+  /** True when light text reads better than dark. */
+  get dark(): boolean {
+    return this.light.skyPower * this.light.sky.g < 0.75;
+  }
+
+  /** Put scenery and snow in the cells around the camera, only when it enters a new one. */
   private fill(sim: Sim): void {
     const cx = Math.floor(sim.x / CELL + 0.5);
     const cy = Math.floor(sim.y / CELL + 0.25);
     const key = cx + ',' + cy;
     if (key === this.shown) return;
     this.shown = key;
-    const m = this.mountain!;
-    const all = Object.values(this.batches).flat();
+    const m = this.mountain;
+    const all = [...Object.values(this.batches).flat(2), ...this.ramps.kicker, ...this.ramps.roof, this.pools];
     for (const b of all) b.count = 0;
+    this.where.clear();
+    this.hidden = 0;
     // Leave out what can't come into view before the next refill.
     const wide = (this.tall * 1.27 * this.camera.aspect) / 2 + 32;
     const M = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
-    let t = 0;
-    let ramps = 0;
+    const put = (b: THREE.InstancedMesh) => {
+      if (b.count < b.instanceMatrix.count) b.setMatrixAt(b.count++, M);
+    };
+    const pool = (x: number, y: number, size: number) => {
+      M.makeScale(size, 1, size).setPosition(x, this.h(x, y) + 0.07, y);
+      put(this.pools);
+    };
     for (let j = cy - 2; j < cy + 2; j++) {
       const r = m.ramp(j);
-      if (r) this.ramps.setMatrixAt(ramps++, M.makeTranslation(r.x, height(r.x, r.y), r.y));
+      if (r?.kind === 'drop')
+        // Red flags along the edge, so nobody skis over it by surprise. You can't hit these.
+        for (const off of [-12, -7, 7, 12]) {
+          const x = m.centre(r.y) + off;
+          M.makeTranslation(x, this.h(x, r.y), r.y);
+          this.batches.flag[0].forEach(put);
+          pool(x, r.y, 5);
+        }
+      else if (r) {
+        M.makeTranslation(r.x, this.h(r.x, r.y), r.y);
+        this.ramps[r.kind].forEach(put);
+        pool(r.x, r.y + 0.5, 6); // so they can be found in the dark
+      }
       for (let i = cx - 2; i < cx + 2; i++) {
         for (const o of m.cell(i, j)) {
           if (Math.abs(o.x - cx * CELL) > wide || o.y < cy * CELL - 55) continue;
           const looks = this.batches[o.kind];
-          const b = looks[Math.floor(o.turn * 10) % looks.length];
-          q.setFromAxisAngle(up, o.turn);
-          M.compose(new THREE.Vector3(o.x, height(o.x, o.y), o.y), q, new THREE.Vector3(o.size, o.size, o.size));
-          if (b.count < b.instanceMatrix.count) b.setMatrixAt(b.count++, M);
+          const parts = looks[o.kind === 'flag' ? o.turn : Math.floor((o.x * 3.7 + 1e4) % looks.length)];
+          q.setFromAxisAngle(up, o.kind === 'flag' ? 0 : o.turn);
+          M.compose(new THREE.Vector3(o.x, this.h(o.x, o.y), o.y), q, new THREE.Vector3(o.size, o.size, o.size));
+          if (o.kind === 'flag' || o.kind === 'snowman') this.where.set(o.id, [parts, parts[0].count]);
+          parts.forEach(put);
+          if (o.kind === 'lamp') pool(o.x, o.y, 11);
+          if (o.kind === 'house') pool(o.x, o.y + 3.2, 9);
+          if (o.kind === 'hut') pool(o.x - 0.4, o.y + 1.8, 5);
         }
-        const tile = this.tiles[t++];
+        // Each patch of snow stays put until it is needed somewhere else.
+        const tile = this.tiles[(((i % 4) + 4) % 4) * 4 + (((j % 4) + 4) % 4)];
+        const name = i + ',' + j;
+        if (tile.name === name) continue;
+        tile.name = name;
         tile.position.set((i + 0.5) * CELL, 0, (j + 0.5) * CELL);
-        const p = tile.geometry.attributes.position as THREE.BufferAttribute;
-        for (let k = 0; k < p.count; k++) p.setY(k, height(p.getX(k) + tile.position.x, p.getZ(k) + tile.position.z));
-        p.needsUpdate = true;
-        tile.geometry.computeVertexNormals();
+        const { position: p, normal, ice: icy } = tile.geometry.attributes as Record<string, THREE.BufferAttribute>;
+        const n = new THREE.Vector3();
+        for (let k = 0; k < p.count; k++) {
+          const [x, y] = [p.getX(k) + tile.position.x, p.getZ(k) + tile.position.z];
+          p.setY(k, this.h(x, y));
+          // Measured from the slope itself, so that neighbouring patches meet without a seam
+          n.set(this.h(x - 1, y) - this.h(x + 1, y), 2, this.h(x, y - 1) - this.h(x, y + 1)).normalize();
+          normal.setXYZ(k, n.x, n.y, n.z);
+          icy.setX(k, ice(y));
+        }
+        p.needsUpdate = normal.needsUpdate = icy.needsUpdate = true;
       }
     }
     for (const b of all) b.instanceMatrix.needsUpdate = true;
     this.lodge.visible = sim.y < 120;
-    this.ramps.count = ramps;
-    this.ramps.instanceMatrix.needsUpdate = true;
+    const g = Math.max(1, Math.round(sim.y / ZONE)) * ZONE;
+    this.gate.position.set(m.route(g), this.h(m.route(g), g), g);
+    this.gate.visible = Math.abs(g - sim.y) < 130;
+  }
+
+  /** Takes away flags and snowmen that have been knocked over. */
+  private tidy(sim: Sim): void {
+    if (sim.clipped.size === this.hidden) return;
+    this.hidden = sim.clipped.size;
+    const gone = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const id of sim.clipped) {
+      const [parts, n] = this.where.get(id) ?? [[], 0];
+      for (const b of parts) {
+        b.setMatrixAt(n, gone);
+        b.instanceMatrix.needsUpdate = true;
+      }
+    }
+  }
+  /** Snow or splinters where something was hit. */
+  smash(o: Obstacle): void {
+    this.burst(o.x, o.y, o.kind === 'snowman' ? 0.8 : 0.3, o.kind === 'snowman' ? 45 : 6, o.kind === 'snowman' ? 6 : 2.5);
+  }
+
+  private drawPeople(sim: Sim, dt: number): void {
+    const here = new Set<string>();
+    for (const p of sim.crowd.people) {
+      here.add(p.id);
+      let b = this.bodies.get(p.id);
+      if (!b) {
+        b = this.spare[p.who].pop();
+        if (!b) {
+          const dog = p.who === 'dog' ? makeDog() : undefined;
+          const o = dog?.root ?? new THREE.Mesh(this.folk[p.who as 'beginner' | 'boarder'], toy);
+          o.castShadow = true;
+          o.scale.setScalar(p.who === 'dog' ? 1.35 : 1.2);
+          b = { o, dog, who: p.who };
+        }
+        this.bodies.set(p.id, b);
+        this.scene.add(b.o);
+        b.o.rotation.set(0, 0, 0);
+      }
+      const { o, dog } = b;
+      const k = ease(dt, 9);
+      const down = p.mood === 'down';
+      o.position.set(p.x, this.h(p.x, p.y) + p.z + (down ? 0.25 : 0), p.y);
+      const t = p.time;
+      if (dog) {
+        const sat = p.speed < 0.3;
+        if (!sat) o.rotation.y += Math.atan2(Math.sin(p.dir - o.rotation.y), Math.cos(p.dir - o.rotation.y)) * k;
+        else o.rotation.y += Math.atan2(Math.sin(Math.atan2(sim.x - p.x, sim.y - p.y) - o.rotation.y), Math.cos(Math.atan2(sim.x - p.x, sim.y - p.y) - o.rotation.y)) * k * 0.4;
+        const step = sim.time * (6 + p.speed * 1.4);
+        dog.legs.forEach((l, i) => (l.rotation.x = sat ? (i > 1 ? -1.25 : 0) : Math.sin(step + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.75));
+        o.rotation.x += ((sat ? -0.42 : 0) - o.rotation.x) * k;
+        if (p.speed > 6) o.position.y += Math.abs(Math.sin(step * 0.5)) * 0.25;
+        dog.head.rotation.x = sat ? 0.3 : Math.sin(step) * 0.08;
+        dog.head.rotation.z = sat ? Math.sin(sim.time * 1.7 + p.own) * 0.22 : 0;
+        dog.tail.rotation.z = Math.sin(sim.time * (p.mood === 'scared' ? 0 : 15)) * 0.6;
+      } else if (p.who === 'beginner') {
+        o.rotation.set(down ? -1.35 : Math.sin(t * 5 + p.own) * 0.1, down ? 0.6 : p.dir * 0.8, down ? 0.3 : p.mood === 'scared' ? 0 : Math.sin(t * 3.3 + p.own) * 0.24);
+      } else {
+        const turn = p.mood === 'scared' ? 0 : p.dir * 0.75;
+        o.rotation.y += (turn - o.rotation.y) * k * 0.6;
+        o.rotation.x = down ? -1.3 : p.z ? -0.2 : 0;
+        o.rotation.z += ((down ? 0.5 : -(turn - o.rotation.y) * 0.5) - o.rotation.z) * k;
+      }
+    }
+    for (const [id, b] of this.bodies)
+      if (!here.has(id)) {
+        this.scene.remove(b.o);
+        this.spare[b.who].push(b);
+        this.bodies.delete(id);
+      }
+  }
+
+  private drawLifts(sim: Sim): void {
+    let n = 0;
+    for (let row = Math.floor(sim.y / CELL) - 1; row < sim.y / CELL + 2 && n < 2; row++) {
+      const lift = this.mountain.lift(row);
+      if (!lift) continue;
+      const { g, poles, chairs } = this.lifts[n++];
+      const mid = this.mountain.centre(lift.y);
+      g.visible = true;
+      g.position.set(mid, 0, lift.y);
+      for (const p of poles) p.position.y = this.h(mid + p.position.x, lift.y);
+      chairs.forEach((c, i) => {
+        c.position.set(((((sim.time * 2.6 + i * 9) % 72) + 72) % 72 - 36) * lift.way, 7.05, lift.way * 1.3);
+        c.rotation.set(0, (lift.way * Math.PI) / 2, Math.sin(sim.time * 1.6 + i) * 0.05);
+      });
+    }
+    for (; n < 2; n++) this.lifts[n].g.visible = false;
+    this.lumps.forEach(({ ball, mark }, i) => {
+      const l = sim.crowd.lumps[i];
+      ball.visible = mark.visible = !!l && l.left > 0;
+      if (!l) return;
+      const y = this.h(l.x, l.y);
+      // A growing shadow first, then the lump itself for the last part of the way.
+      const near = 1 - l.left / l.whole;
+      mark.position.set(l.x, y + 0.06, l.y);
+      mark.scale.setScalar(0.35 + 0.65 * near);
+      (mark.material as THREE.MeshBasicMaterial).opacity = 0.25 + 0.4 * near;
+      ball.position.set(l.x, y + 0.4 + 9.6 * l.left * l.left, l.y);
+      ball.visible &&= l.left < 0.75;
+      if (l.left < 0.017 && l.left > 0) this.burst(l.x, l.y, 0, 14, 4);
+    });
   }
 
   private poseSkier(sim: Sim, dt: number): void {
@@ -310,18 +604,17 @@ export class View {
     const t = sim.time;
 
     // Ride up a ramp, then let the height it gave fade away during the jump.
-    const r = air ? null : this.mountain!.ramp(Math.floor(sim.y / CELL));
-    const up = r ? rampHeight(sim.x - r.x, sim.y - r.y) : 0;
+    const up = air ? 0 : (this.mountain.onRamp(sim.x, sim.y)?.up ?? 0);
     this.perch = up || this.perch * Math.exp(-dt * (air ? 2.2 : 14));
     if (this.flew && sim.state === 'ski') this.squash = 0.3;
     this.flew = air;
     this.squash *= Math.exp(-dt * 7);
 
     root.visible = sim.state !== 'caught' || this.endFor < 0.5;
-    root.position.set(sim.x, height(sim.x, sim.y) + sim.z + this.perch, sim.y);
+    root.position.set(sim.x, this.h(sim.x, sim.y) + sim.z + this.perch, sim.y);
     // Skis follow the slope of the snow. In the air they level out.
     const [fx, fy] = [Math.sin(sim.heading), Math.cos(sim.heading)];
-    const rise = up ? -0.42 : air ? 0 : Math.atan((height(sim.x - fx, sim.y - fy) - height(sim.x + fx, sim.y + fy)) / 2);
+    const rise = up ? -0.42 : air ? 0 : Math.atan((this.h(sim.x - fx, sim.y - fy) - this.h(sim.x + fx, sim.y + fy)) / 2);
     root.rotation.order = 'YXZ';
     root.rotation.x += (rise - root.rotation.x) * k;
     root.rotation.y = sim.heading + sim.spin;
@@ -388,10 +681,13 @@ export class View {
     const sulking = b.state === 'sulk';
     const k = ease(dt, 10);
     const t = sim.time * 13;
-    const hop = running ? Math.abs(Math.sin(t)) * 0.35 : caught ? Math.abs(Math.sin(this.endFor * 9)) * 0.5 : -0.78;
+    const hop = running ? Math.abs(Math.sin(t)) * 0.35 : caught ? Math.abs(Math.sin(this.endFor * 9)) * 0.5 : 0;
     // He arrives with one great leap out of the trees at the side.
     const leap = running ? Math.max(0, 1 - b.time / 0.9) : 0;
-    root.position.set(b.x - leap * 9, height(b.x, b.y) + (sulking ? THREE.MathUtils.lerp(root.position.y - height(b.x, b.y), hop, k) : hop) + Math.sin(leap * Math.PI) * 4, b.y);
+    // He falls off drops too, rather than snapping to the bottom.
+    this.yetiY = Math.max(this.h(b.x, b.y), Math.min(this.yetiY, this.h(b.x, b.y) + 6) - 15 * dt);
+    this.sink += ((sulking ? -0.78 : 0) - this.sink) * k;
+    root.position.set(b.x - leap * 9, this.yetiY + this.sink + (sulking ? 0 : hop) + Math.sin(leap * Math.PI) * 4, b.y);
     root.rotation.y = running ? Math.atan2(sim.x - b.x, sim.y - b.y) : 0.2;
     root.rotation.x = running ? (b.stagger ? -0.35 : 0.18) : 0;
     root.rotation.z = running ? Math.sin(t) * 0.07 : 0;
@@ -431,7 +727,7 @@ export class View {
         for (const e of [mid - w, mid + w]) {
           const px = x + Math.cos(d) * e;
           const py = y - Math.sin(d) * e;
-          p.setXYZ(n++, px, height(px, py) + 0.025, py);
+          p.setXYZ(n++, px, this.h(px, py) + 0.025, py);
         }
       p.needsUpdate = true;
     });
@@ -443,7 +739,7 @@ export class View {
     if (sim.state === 'ski' && dt && Math.random() < slide * 0.35 * dt * 60) {
       const p = this.puff[(this.puffNext = (this.puffNext + 1) % PUFFS)];
       const out = Math.sign(sim.going - sim.heading);
-      p.p.set(sim.x, height(sim.x, sim.y) + 0.1, sim.y);
+      p.p.set(sim.x, this.h(sim.x, sim.y) + 0.1, sim.y);
       p.v.set(out * (2 + Math.random() * 3) + Math.sin(sim.going) * sim.speed * 0.5, 1.5 + Math.random() * 2.5, Math.cos(sim.going) * sim.speed * 0.5);
       p.r = 0.07 + Math.random() * 0.15;
       p.t = 0;
@@ -454,7 +750,7 @@ export class View {
         const p = this.puff[(this.puffNext = (this.puffNext + 1) % PUFFS)];
         const side = Math.random() < 0.5 ? -1 : 1;
         const back = Math.random() * sim.speed * dt + 0.8;
-        p.p.set(sim.x - Math.sin(sim.going) * back + side * 0.25, height(sim.x, sim.y) + 0.08, sim.y - Math.cos(sim.going) * back);
+        p.p.set(sim.x - Math.sin(sim.going) * back + side * 0.25, this.h(sim.x, sim.y) + 0.08, sim.y - Math.cos(sim.going) * back);
         p.v.set(side * (0.6 + Math.random() * 2.4), 1.4 + Math.random() * 3 * this.rush, sim.speed * 0.3);
         p.r = 0.12 + Math.random() * 0.3 * this.rush;
         p.t = 0;
@@ -483,7 +779,8 @@ export class View {
     const lead = (tall / Math.sin(tilt)) * THREE.MathUtils.lerp(0.3, 0.06, this.back);
     this.focus.x += (sim.x + Math.sin(sim.going) * 2 - this.focus.x) * ease(dt, 5);
     this.focus.z = sim.y;
-    const g = new THREE.Vector3(this.focus.x, sim.z * 0.35, this.focus.z + lead);
+    this.base += (this.h(sim.x, sim.y) - this.base) * ease(dt, 4);
+    const g = new THREE.Vector3(this.focus.x, this.base + sim.z * 0.35, this.focus.z + lead);
     // Keep the lodge clear of the start card, which is on the right, or at the bottom of an upright phone.
     g.lerp(new THREE.Vector3(sim.x - 2.6 + (upright ? 0 : tall * this.camera.aspect * 0.2), 0, sim.y - 1.4 + (upright ? tall * 0.4 : 0)), this.near);
     const dist = tall / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
@@ -514,13 +811,13 @@ export class View {
   ground(px: number, py: number): { x: number; y: number } {
     const v = new THREE.Vector3((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2, 0.5).unproject(this.camera);
     const d = v.sub(this.camera.position);
-    const k = -this.camera.position.y / d.y;
+    const k = (this.base - this.camera.position.y) / d.y;
     return { x: this.camera.position.x + d.x * k, y: this.camera.position.z + d.z * k };
   }
 
   /** Where a point on the slope lands on the screen, in pixels. */
   project(x: number, y: number, up: number): { x: number; y: number } {
-    const v = new THREE.Vector3(x, height(x, y) + up, y).project(this.camera);
+    const v = new THREE.Vector3(x, this.h(x, y) + up, y).project(this.camera);
     return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
   }
 }

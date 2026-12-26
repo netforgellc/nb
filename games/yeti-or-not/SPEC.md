@@ -1,8 +1,8 @@
 # Yeti or Not: game concept and spec
 
-**Status:** design agreed with the maintainer. Steps 1 (test slope), 2 (tricks, score, hunt, saving) and 3 (art) of
-the build order are playable: one zone, the real models, placeholder sound. The maintainer's iPhone held a solid 60
-frames per second after step 1; step 3 still has to be measured there. No cartridge yet. Run `npm install` and
+**Status:** design agreed with the maintainer. Steps 1 (test slope), 2 (tricks, score, hunt, saving), 3 (art) and
+4 (world) of the build order are playable, with placeholder sound. The maintainer's iPhone held 60 frames per second
+both ways up after step 3; step 4 still has to be measured there. No cartridge yet. Run `npm install` and
 `npm run dev` in this folder. Models: `tools/models.py`, run in a background Blender, writes `public/models.glb`.
 **Tagline:** "Ready or not, here he comes." **[assumed]**
 **Cartridge:** NB-007 (after Skyburst's NB-006) · **Folder and address:** `games/yeti-or-not/`, `/yeti-or-not/`
@@ -47,6 +47,13 @@ Always in this order. After zone 4 it loops, harder and at a different time of d
 | 3 | Frozen lake and ice cave | Open ice, then a wide blue tunnel | Ice turns wide and brakes badly; ice columns |
 | 4 | Night ridge | Narrower ridge, big drops, northern lights | Biggest jumps; lamps and moonlight mark obstacles |
 
+- Each zone is 1,800 m long and ends at a wooden **gate** with bunting. Passing it ends the hunt.
+- **Village:** some houses are drifted over at the back. Ski up the arrows and jump off the roof; their side walls are
+  solid. Flags and snowmen only cause a wobble. **Ice:** the first 760 m is the lake, the rest the cave. **Ridge:**
+  drops run right across, marked with red flags.
+- **Time of day:** morning, noon, morning and night on the first lap; dusk, night, dusk and dawn on the second; then
+  night, dusk, noon and night. The cave has its own light. The camera never sees the sky, so the northern lights
+  fall on the snow. At night there are lamps, lit windows and a headlamp.
 - The mountain is generated from a **seed**, in chunks. The same seed always gives the same mountain,
   hazards and hunt positions.
 - Every chunk is checked to have at least one clear route wide enough to ski at full speed.
@@ -63,7 +70,7 @@ Always in this order. After zone 4 it loops, harder and at a different time of d
 
 **Speed builds.** A tuck starts at about 17 m/s and climbs to 22 over 13 seconds. Clean tricks add momentum; hard
 turns, braking, wobbles and crashes spend it. Without tucking you do 13 to 15 m/s. The yeti's first hunt is at
-22 m/s. Going faster also shows: the snow has faint marks that rush past, the skis throw plumes, the wind gets louder and higher, and the camera pulls back so there is still time to react. Devices set to
+22 m/s, and he gains 0.2 with each zone up to 23.4. Going faster also shows: the snow has faint marks that rush past, the skis throw plumes, the wind gets louder and higher, and the camera pulls back so there is still time to react. Devices set to
 reduce motion get no camera shake. (Lines of wind in the air were tried and
 dropped: they looked bad and seemed to turn with the skier.)
 
@@ -104,7 +111,7 @@ He hunts once near the end of each zone. Escaping opens the next zone.
 |---|---|
 | Signs, about 20 s before | Big footprints, a knocked-over sign, a distant roar, birds leaving, music thins out |
 | Arrival | A roar, heavy steps, and he bursts out of the trees behind you |
-| Hunt, 25 to 45 s | He is slightly faster than your tuck, so skiing straight is not enough |
+| Hunt, up to 25 to 40 s | He is slightly faster than your tuck, so skiing straight is not enough |
 | Escape | He gives up, sits down and sulks or throws his hands in the air. Big bonus |
 
 **What gains distance:** big jumps, clean trick landings, and leading him into trees, rocks and cabins,
@@ -114,7 +121,7 @@ sloppy landings and crashes.
 **Crashing in a hunt:** he gains a lot, but getting up quickly makes one crash survivable. Two usually
 are not.
 
-**He gives up** when you stay about 40 m ahead for 3 seconds, or when the hunt's time runs out.
+**He gives up** when you stay about 40 m ahead for 3 seconds, or when you reach the gate.
 **[assumed]** Each later hunt is a little faster and longer, up to a limit that is always beatable.
 
 ### When he catches you
@@ -138,7 +145,8 @@ Classic slope characters only. No avalanches, machines or wild animals.
 | Snowboarders | Fast, cut across, use ramps | You tumble; they say something rude but harmless |
 | Chairlifts | Riders overhead drop lumps of snow, with a shadow as warning | Buried for a moment |
 
-They react to the yeti too: dogs run, beginners suddenly ski very well. **[assumed]**
+They react to the yeti too: dogs run, beginners suddenly ski very well. **[assumed]** Dogs that aren't hit may run
+along beside you for a few seconds. Skimming past or jumping over people counts as a near miss.
 
 ## 7. Score
 

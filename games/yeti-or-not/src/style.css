@@ -37,11 +37,13 @@ h1 { font-size: 34px; line-height: 1.05; }
 summary { cursor: pointer; padding: 6px 0; }
 .rows b { white-space: nowrap; }
 #go { background: #ff4b3e; color: #1c0a08; font-size: 20px; }
-#who, .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#start { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+#start select { flex: 1; min-width: 0; font: inherit; color: inherit; min-height: 40px; border: 0; border-radius: 12px; background: #e4ecf9; padding: 0 10px; }
+#who, .pair { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
 .pair button { padding: 8px; }
 #who button { background: #e4ecf9; }
 #who button[aria-pressed='true'] { background: #ffd23f; box-shadow: inset 0 0 0 3px #22263a; }
-#near, #mute, #exit { background: #e4ecf9; }
+#mute, #exit { background: #e4ecf9; }
 @media (max-height: 480px) {
   .sign { width: min(640px, 100%); grid-template-columns: 1fr 1fr; padding: 14px; gap: 8px; }
   h1, .rows, #help { grid-column: 1 / -1; }
@@ -53,6 +55,11 @@ summary { cursor: pointer; padding: 6px 0; }
 }
 /* Upright phones: clear of the stick and the jump button. */
 @media (orientation: portrait) { .touch #say { bottom: calc(max(22px, env(safe-area-inset-bottom)) + 128px); } }
+/* At night: light words on dark snow. */
+.dark #score, .dark #combo, .dark #say, .dark .nudge, .dark #fps { color: #fff; text-shadow: 0 0 6px #0b1840, 0 0 3px #0b1840, 0 0 2px #0b1840; }
+.dark #combo b { color: #ffd23f; }
+.dark #combo i { background: #ffd23f; }
+
 /* Before the run the card moves aside, so the lodge and the skier can be seen. */
 .ready #card { place-items: center end; padding-right: max(4vw, env(safe-area-inset-right)); }
 .ready .sign { max-width: 380px; }
