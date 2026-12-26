@@ -22,9 +22,16 @@ const paper = WRAPS.map((c) => lambert(c, { side: THREE.DoubleSide }));
 const inks = COLORS.map((c) => lambert(c.hex, { emissive: c.hex, emissiveIntensity: 0.18 }));
 const ROD = new THREE.CylinderGeometry(1, 1, 1, 20);
 const CONE = new THREE.CylinderGeometry(0.45, 1, 1, 20);
+const TIP = new THREE.ConeGeometry(1, 1, 20);
+const DOME = new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2);
 const CLAY = lambert(0xc9b9a4);
 const BURNT = lambert(0x1c1816);
+const BOARD = new THREE.BoxGeometry(0.62, 0.03, 0.62);
 const FOOT = new THREE.BoxGeometry(0.42, 0.06, 0.42);
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+const DISC = new THREE.CircleGeometry(0.034, 14).rotateX(-Math.PI / 2);
+const GRID = new THREE.MeshBasicMaterial({ color: 0x9a9a9a });
+const HOLE = new THREE.Color(0x15110f);
 /** A finished firework around its own middle: the wrapper, and stripes in the colors of its stars. */
 export function pieceMesh(p: Piece, spent = false): THREE.Group {
   const g = new THREE.Group();
@@ -35,6 +42,44 @@ export function pieceMesh(p: Piece, spent = false): THREE.Group {
     return g;
   }
   const { long, radius } = sizeOf(p);
+  if (p.type === 'cake') {
+    const slab = (m: THREE.Material, y: number, h: number, w: number) => {
+      const o = new THREE.Mesh(BOX, m);
+      o.position.y = y;
+      o.scale.set(w, h, w);
+      g.add(o);
+    };
+    slab(paper[p.wrap], 0, long, radius * 2);
+    slab(GOLD, -long * 0.28, 0.03, radius * 2 + 0.006);
+    // The mouths of the tubes, in the colors inside
+    const dots = new THREE.InstancedMesh(DISC, GRID, p.rows.length * p.across);
+    const at = new THREE.Matrix4();
+    p.rows.forEach((w, i) => {
+      const c = !w || spent ? HOLE : new THREE.Color(COLORS[(w.kind === 'shell' && w.shell ? colorsOf(w.shell)[0] : w.color) ?? 9].hex);
+      for (let k = 0; k < p.across; k++) {
+        dots.setMatrixAt(i * p.across + k, at.makeTranslation(((k - (p.across - 1) / 2) * 0.42) / p.across, long / 2 + 0.003, (i - 2) * 0.088));
+        dots.setColorAt(i * p.across + k, c);
+      }
+    });
+    g.add(dots);
+    return g;
+  }
+  if (p.type === 'rocket') {
+    if (spent) return g; // it flew away
+    const top = long / 2;
+    const bit = (shape: THREE.BufferGeometry, m: THREE.Material, y: number, h: number, w: number, x = 0) => {
+      const o = new THREE.Mesh(shape, m);
+      o.position.set(x, y, 0);
+      o.scale.set(w, h, w);
+      g.add(o);
+    };
+    bit(p.nose === 'pointed' ? TIP : p.nose === 'round' ? DOME : ROD, CLAY, top - (p.nose === 'pointed' ? 0.05 : p.nose === 'round' ? 0.1 : 0.09), p.nose === 'pointed' ? 0.1 : p.nose === 'round' ? 0.07 : 0.02, radius);
+    bit(ROD, paper[p.wrap], top - 0.19, 0.18, radius);
+    colorsOf(p).forEach((c, i) => bit(ROD, inks[c], top - 0.15 - i * 0.07, 0.03, radius + 0.004));
+    bit(ROD, CORD, top - 0.36, 0.16, 0.034);
+    bit(BOX, WOOD, -0.12, long - 0.24, 0.016, 0.042);
+    return g;
+  }
   const rod = (m: THREE.Material, y: number, h: number, r: number, shape = ROD) => {
     const o = new THREE.Mesh(shape, m);
     o.position.y = y;
@@ -48,6 +93,12 @@ export function pieceMesh(p: Piece, spent = false): THREE.Group {
   colors.forEach((c, i) => rod(inks[c], long * (0.3 - (0.6 * (i + 0.5)) / colors.length), long * (p.type === 'fountain' ? 0.09 : 0.05), radius + 0.004));
   if (spent) rod(BURNT, long / 2 - cap - 0.03, 0.06, radius + 0.005);
   return g;
+}
+
+/** Take a piece away. Its shapes are shared, but a cake's grid of dots is its own. */
+export function clearPieces(from: THREE.Object3D): void {
+  from.traverse((o) => void (o instanceof THREE.InstancedMesh && o.dispose()));
+  from.clear();
 }
 
 /** A number on a round tag, always facing you. */
@@ -107,13 +158,22 @@ export class TubeView {
     barrel.position.y = own ? foot : 0.12;
     barrel.rotation.x = -angle;
     if (!own) barrel.add(new THREE.Mesh(PIPE, RED));
+    const rocket = tube.shell?.type === 'rocket';
+    if (rocket) {
+      // It stands in a short launching pipe
+      const pipe = new THREE.Mesh(PIPE, GOLD);
+      pipe.scale.set(0.5, 0.36, 0.5);
+      barrel.add(pipe);
+    }
     for (const y of own ? [] : [0.1, 0.84]) {
       const b = new THREE.Mesh(BAND, GOLD);
       b.position.y = y;
       barrel.add(b);
     }
-    const y = foot + long * Math.cos(angle);
-    const z = -long * Math.sin(angle);
+    // Where the fuse goes in: the top of most things, but the bottom of a rocket's motor
+    const lit = rocket ? long - 0.44 : long;
+    const y = foot + lit * Math.cos(angle);
+    const z = -lit * Math.sin(angle);
     const low = own ? 0.04 : 0.42;
     this.curve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, y, z),
@@ -123,7 +183,7 @@ export class TubeView {
     ]);
     this.cord = new THREE.Mesh(new THREE.TubeGeometry(this.curve, 40, 0.012, 6), CORD);
     this.long = this.cord.geometry.index!.count;
-    this.group.add(barrel, new THREE.Mesh(own ? FOOT : TRAY, WOOD), this.cord);
+    this.group.add(barrel, new THREE.Mesh(tube.shell?.type === 'cake' ? BOARD : own ? FOOT : TRAY, WOOD), this.cord);
     this.refresh();
   }
   private settle(fall = 0): void {
@@ -209,12 +269,14 @@ export class TubeView {
   private empty(): void {
     this.state = 'empty';
     this.cord.visible = false;
+    if (this.inside) clearPieces(this.inside);
     this.inside?.removeFromParent();
     this.inside = null;
     if (this.own) this.stand(true);
   }
   /** Show the fountain or candle itself, burnt out or fresh. */
   private stand(spent: boolean): void {
+    if (this.inside) clearPieces(this.inside);
     this.inside?.removeFromParent();
     this.inside = pieceMesh(this.tube.shell!, spent);
     this.inside.position.y = sizeOf(this.tube.shell).long / 2;
@@ -331,21 +393,22 @@ export class BarrowView {
     this.group.add(this.wheel, this.load, light);
   }
   stock(yard: Yard): void {
-    this.load.clear();
+    clearPieces(this.load);
     const { load } = yard.barrow;
-    const places = packBarrow(load.map((r) => r.type === 'shell'));
+    const places = packBarrow(load.map((r) => r.type === 'shell' || r.type === 'cake'));
     load.forEach((r, at) => {
       const o = pieceMesh(r);
       o.position.set(...places[at].at);
       if (r.type === 'shell') o.scale.setScalar(places[at].small ? [0.68, 0.76, 0.82][r.size] : [0.8, 1, 1.12][r.size]);
+      else if (r.type === 'cake') o.scale.setScalar(places[at].small ? 0.38 : 0.5);
       else {
         // Candles are cut down a little, or they would block the view
-        const k = r.type === 'candle' ? 0.62 : 0.85;
+        const k = r.type === 'fountain' ? 0.85 : 0.62;
         o.scale.set(k * 1.15, k, k * 1.15);
         o.position.y += (sizeOf(r).long * k) / 2 - 0.12;
         o.rotation.set(-0.12, 0, -o.position.x * 0.5);
       }
-      o.userData = r.type === 'shell' ? { rim: [1.17, 1.17, 1.17], tall: 0.2 } : { rod: true, rim: [sizeOf(r).radius + 0.022, sizeOf(r).long + 0.04, sizeOf(r).radius + 0.022], tall: sizeOf(r).long * 0.36 + 0.06 };
+      o.userData = r.type === 'cake' ? { shape: BOX, rim: [0.55, 0.36, 0.55], tall: 0.17 } : r.type === 'shell' ? { rim: [1.17, 1.17, 1.17], tall: 0.2 } : { rod: true, shape: ROD, rim: [sizeOf(r).radius + 0.022, sizeOf(r).long + 0.04, sizeOf(r).radius + 0.022], tall: sizeOf(r).long * 0.36 + 0.06 };
       this.load.add(o);
     });
   }
@@ -371,7 +434,7 @@ export class BarrowView {
     if (!o) return null;
     this.rim.position.copy(o.position);
     this.rim.rotation.copy(o.rotation);
-    this.rim.geometry = o.userData.rod ? ROD : BALL;
+    this.rim.geometry = (o.userData.shape as THREE.BufferGeometry | undefined) ?? BALL;
     this.rim.scale.copy(o.scale).multiply(new THREE.Vector3(...(o.userData.rim as [number, number, number])));
     return o.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, o.userData.tall as number, 0));
   }
@@ -422,10 +485,12 @@ export class Ghost {
     const own = isStand(piece);
     const { foot, long, radius } = sizeOf(piece);
     this.barrel.position.y = foot;
-    this.rod.geometry = own ? ROD : PIPE;
+    const cake = piece?.type === 'cake';
+    this.rod.geometry = cake ? BOX : own ? ROD : PIPE;
     this.rod.position.y = own ? long / 2 : 0;
-    this.rod.scale.set(own ? radius : 1, own ? long : 1, own ? radius : 1);
-    this.foot.geometry = own ? FOOT : TRAY;
+    const w = cake ? radius * 2 : own ? radius : 1;
+    this.rod.scale.set(w, own ? long : 1, w);
+    this.foot.geometry = cake ? BOARD : own ? FOOT : TRAY;
     const color = { fine: 0x8dffb0, risky: 0xffa040, wrong: 0xff4030 }[mood];
     this.look.color.set(color);
     this.body.position.set(spot.x, floorAt(spot.x, spot.z) ?? 0, spot.z);

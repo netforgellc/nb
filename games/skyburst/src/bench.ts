@@ -8,16 +8,24 @@ import {
   blankPiece,
   cleanPiece,
   colorsOf,
+  ORDERS,
+  NOSES,
+  row,
+  ROW_KINDS,
   READY,
   shot,
   SHOT_KINDS,
   STAGES,
   stage,
   TYPES,
+  type Cake,
   type Piece,
   type PieceType,
+  type Rocket,
+  type Row,
   type Shot,
   type Stage,
+  wobbleOf,
 } from './pieces';
 import {
   CLASSICS,
@@ -32,6 +40,7 @@ import {
   type Slot,
 } from './recipe';
 import { MOST, newId, type Shelf } from './shelf';
+import { CakeCut, RocketCut } from './rackcut';
 import { CandleCut, FountainCut } from './standcut';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -70,9 +79,26 @@ const PARTS: Record<PieceType, PartInfo[]> = {
     { part: 'wrap', side: 'right', title: 'Launch', about: 'Powder that throws each star, and the paper outside.' },
     { part: 'timing', side: 'right', title: 'Timing', about: 'Slow powder between the shots. It can also repeat the whole set.' },
   ],
+  cake: [
+    ...['Row 1, first', 'Row 2', 'Row 3', 'Row 4'].map((title, i) => ({ part: `r${i}`, side: 'left' as const, title, about: i ? 'Every tube in a row holds the same thing.' : 'This row goes off first.' })),
+    { part: 'wrap', side: 'right', title: 'Launch', about: 'How hard it throws, how many tubes, and the paper outside.' },
+    { part: 'fan', side: 'right', title: 'Fan', about: 'Lean the outside tubes away from the middle, to paint the sky wide.' },
+    { part: 'timing', side: 'right', title: 'Order', about: 'The green fuse shows which tube goes next.' },
+    { part: 'r4', side: 'right', title: 'Row 5, last', about: 'The finale. Small shells work well here.' },
+  ],
+  rocket: [
+    { part: 'nose', side: 'left', title: 'Nose', about: 'Pointed cuts through the air. Flat slows it down and unbalances it.' },
+    { part: 'outer', side: 'left', title: 'Outer', about: 'The big shape when it bursts.' },
+    { part: 'core', side: 'left', title: 'Core', about: 'A smaller shape in the middle.' },
+    { part: 'trail', side: 'left', title: 'Sparks', about: 'The color of the trail it leaves.' },
+    { part: 'burst', side: 'right', title: 'Burst', about: 'Powder that throws the stars out. It also adds weight on top.' },
+    { part: 'fuse', side: 'right', title: 'Timer', about: 'When it runs out, the rocket bursts.' },
+    { part: 'motor', side: 'right', title: 'Motor', about: 'More motor, more height.' },
+    { part: 'stick', side: 'right', title: 'Stick', about: 'Keeps it straight. It must reach the mark, or the rocket will corkscrew.' },
+  ],
 };
 PARTS.candle.push(...PARTS.candle.splice(4, 2)); // launch and timing sit above the last two shots
-const TYPE_NAMES: Record<PieceType, string> = { shell: 'Shell', fountain: 'Fountain', candle: 'Candle' };
+const TYPE_NAMES: Record<PieceType, string> = { shell: 'Shell', fountain: 'Fountain', candle: 'Candle', cake: 'Cake', rocket: 'Rocket' };
 const SHAPES = { sphere: 'ball', ring: 'ring', heart: 'heart', spiral: 'spiral' };
 const force = (v: number) => (v === 0 ? 'None' : v <= 3 ? 'Soft' : v <= 7 ? 'Strong' : 'Violent');
 const push = (v: number) => (v <= 3 ? 'Timid' : v <= 7 ? 'Healthy' : 'Enormous');
@@ -88,22 +114,38 @@ function reading(p: string, r: Piece): { text: string; dots: number[] } {
       if (f.kind === 'shells') return { text: f.count === 1 ? '1 shell' : `${f.count} shells`, dots };
       return { text: `${name} ${SHAPES[f.layout]}`, dots };
     }
+    if ('shell' in f && f.shell) return { text: f.shell.name, dots: colorsOf(f.shell).slice(0, 1).map((c) => COLORS[c].hex) };
     if ('kind' in f) return { text: `${name} ${f.kind}`, dots };
     return { text: f.effect === 'plain' ? name : `${name} ${f.effect}`, dots };
   }
   const size = 'size' in r ? ['Small', 'Medium', 'Large'][r.size] : '';
   if (r.type === 'fountain') return p === 'nozzle' ? { text: width(r.nozzle), dots: [] } : { text: size, dots: [WRAPS[r.wrap]] };
   if (r.type === 'candle') return p === 'timing' ? { text: `${r.gap.toFixed(1)} s${r.rounds > 1 ? ` × ${r.rounds}` : ''}`, dots: [] } : { text: push(r.lift), dots: [WRAPS[r.wrap]] };
+  if (r.type === 'cake') {
+    if (p === 'fan') return { text: spreadOf(r.fan), dots: [] };
+    return p === 'timing' ? { text: ORDER_NAMES[r.order], dots: [] } : { text: push(r.lift), dots: [WRAPS[r.wrap]] };
+  }
+  if (r.type === 'rocket') {
+    if (p === 'trail') return { text: COLORS[r.trail].name, dots: [COLORS[r.trail].hex] };
+    const text = { nose: NOSE_NAMES[r.nose], burst: force(r.burst), fuse: `${r.fuse.toFixed(1)} s`, motor: motorOf(r.motor), stick: wobbleOf(r) > 0.12 ? 'Too short!' : 'Balanced' }[p as 'nose'];
+    return { text, dots: p === 'nose' ? [WRAPS[r.wrap]] : [] };
+  }
   const text = { tail: TAILS[r.tail], wrap: `${size}${r.shape === 'can' ? ' tube' : ''}`, burst: force(r.burst), fuse: `${r.fuse.toFixed(1)} s`, lift: push(r.lift) }[p as 'tail'];
   return { text, dots: p === 'wrap' ? [WRAPS[r.wrap]] : [] };
 }
+const spreadOf = (v: number) => (v === 0 ? 'Straight' : v <= 4 ? 'Slight' : v <= 7 ? 'Wide' : 'Peacock');
+const motorOf = (v: number) => (v <= 3 ? 'Sleepy' : v <= 7 ? 'Healthy' : 'Furious');
+const ORDER_NAMES: Record<Cake['order'], string> = { sweep: 'Sweep', zigzag: 'Zigzag', together: 'Whole rows' };
+const NOSE_NAMES: Record<Rocket['nose'], string> = { pointed: 'Pointed', round: 'Round', flat: 'Flat' };
 const width = (v: number) => (v <= 3 ? 'Narrow' : v <= 6.5 ? 'Medium' : 'Wide');
 const isSlot = (p: string): p is Slot => (SLOTS as readonly string[]).includes(p);
 const isStage = (p: string): p is (typeof STAGES)[number] => (STAGES as readonly string[]).includes(p);
 /** What is packed in a room. null = empty, undefined = this part is not a room. */
-function filling(p: string, r: Piece): Filling | Stage | Shot | null | undefined {
+function filling(p: string, r: Piece): Filling | Stage | Shot | Row | null | undefined {
   if (r.type === 'shell') return isSlot(p) ? r[p] : undefined;
   if (r.type === 'fountain') return isStage(p) ? r[p] : undefined;
+  if (r.type === 'cake') return /^r\d$/.test(p) ? r.rows[Number(p[1])] : undefined;
+  if (r.type === 'rocket') return p === 'outer' || p === 'core' ? r[p] : undefined;
   return p[0] === 's' ? r.shots[Number(p.slice(1))] : undefined;
 }
 const css = (hex: number) => '#' + hex.toString(16).padStart(6, '0');
@@ -121,7 +163,7 @@ export class Bench {
   active = false;
   /** 0 = walking view, 1 = bench view. */
   blend = 0;
-  private models = { shell: new Cutaway(), fountain: new FountainCut(), candle: new CandleCut() };
+  private models = { shell: new Cutaway(), fountain: new FountainCut(), candle: new CandleCut(), cake: new CakeCut(), rocket: new RocketCut() };
   private r: Piece;
   /** The part being tuned, or 'shelf'. */
   private part = 'outer';
@@ -157,7 +199,7 @@ export class Bench {
     this.settled = JSON.stringify(this.r);
     this.wire();
     this.shape();
-    this.part = PARTS[this.r.type][this.r.type === 'shell' ? 1 : 0].part;
+    this.part = PARTS[this.r.type][this.r.type === 'shell' || this.r.type === 'rocket' ? 1 : 0].part;
   }
 
   /** The sliced model of whatever is being built. */
@@ -266,7 +308,7 @@ export class Bench {
   private start(r: Piece): void {
     this.r = r;
     this.shape();
-    this.show(r.type === 'shell' ? 'outer' : this.parts()[0].part);
+    this.show(r.type === 'shell' || r.type === 'rocket' ? 'outer' : this.parts()[0].part);
     this.apply();
     this.cut.spin = 0;
   }
@@ -287,20 +329,34 @@ export class Bench {
       const i = Number(part.slice(1));
       r.shots[i] = empty ? null : { ...(r.shots[i] ?? shot(paint)), color: paint, to, kind: what as Shot['kind'] };
     }
+    if (r.type === 'cake') {
+      const i = Number(part[1]);
+      const kind = what as Row['kind'];
+      const mini = kind === 'shell' ? (r.rows[i]?.shell ?? this.shells()[0]) : null;
+      r.rows[i] = empty ? null : { ...(r.rows[i] ?? row(paint)), color: paint, to, kind, shell: structuredClone(mini) };
+    } else if (r.type === 'rocket' && (part === 'outer' || part === 'core')) {
+      r[part] = empty ? null : { ...(r[part] ?? stars(paint, part === 'core' ? { burn: 2 } : {})), color: paint, to, kind: 'stars' };
+    }
     this.hooks.clink(!empty);
     this.cut.spin = 0;
     this.part = part;
     this.apply();
     if (!empty) this.cut.drop(part);
   }
+  /** Shells a cake can hold small copies of: yours first, then the classics. */
+  private shells(): Recipe[] {
+    return [...[...this.shelf.mine].reverse(), ...READY].filter((p): p is Recipe => p.type === 'shell');
+  }
   /** What a jar puts in this room: more of the same, or the simplest thing if it is empty. */
   private usual(part: string): string {
     const f = filling(part, this.r);
-    return f && 'kind' in f ? f.kind : { shell: 'stars', fountain: 'sparks', candle: 'star' }[this.r.type];
+    return f && 'kind' in f ? f.kind : { shell: 'stars', fountain: 'sparks', candle: 'star', cake: 'star', rocket: 'stars' }[this.r.type];
   }
   /** Play a small copy of what it does. With a part, only that one lights up fully. */
   private watch(spot: string | null, delay?: number): void {
-    if (colorsOf(this.r).length) this.preview.play(structuredClone(this.r), spot, delay);
+    // While you tune a rocket's payload, show the burst up close. Otherwise show the whole flight.
+    if (this.r.type === 'rocket' && !spot && delay === undefined && ['outer', 'core', 'burst'].includes(this.part)) spot = 'all';
+    if (colorsOf(this.r).length || this.r.type === 'rocket') this.preview.play(structuredClone(this.r), spot, delay);
     else this.preview.stop();
   }
   private hint(text: string): void {
@@ -343,6 +399,8 @@ export class Bench {
     if (this.part === 'shelf') this.drawShelf();
     else if (this.r.type === 'fountain') this.drawFountain(this.r, this.part);
     else if (this.r.type === 'candle') this.drawCandle(this.r, this.part);
+    else if (this.r.type === 'cake') this.drawCake(this.r, this.part);
+    else if (this.r.type === 'rocket') this.drawRocket(this.r, this.part);
     else if (isSlot(this.part)) this.drawFilling(this.r, this.part);
     else this.drawPart(this.r, this.part);
     if (focus) this.tune.querySelector<HTMLElement>(`[data-k="${focus}"]`)?.focus();
@@ -482,6 +540,59 @@ export class Bench {
     };
     row.append(b);
   }
+  private drawCake(r: Cake, part: string): void {
+    if (part === 'fan') return this.slider('Fan', 0, 10, 0.5, r.fan, spreadOf, (v) => (r.fan = v));
+    if (part === 'timing') {
+      this.choice('Order', ORDERS.map((o) => [o, ORDER_NAMES[o]]), r.order, (order) => (r.order = order));
+      return this.slider(r.order === 'together' ? 'Time between rows' : 'Time between tubes', 0.1, 1.5, 0.1, r.gap, (v) => `${v.toFixed(1)} s`, (v) => (r.gap = v));
+    }
+    if (part === 'wrap') {
+      this.slider('Launch powder', 1, 10, 0.5, r.lift, push, (v) => (r.lift = v));
+      this.choice('Tubes in each row', [[3, '3'], [4, '4'], [5, '5']], r.across, (v) => (r.across = v));
+      return this.wrapper(r);
+    }
+    const w = r.rows[Number(part[1])];
+    this.choice('Fill this row with', [['nothing', 'Nothing'], ...ROW_KINDS.map((k): [string, string] => [k, { star: 'Star', comet: 'Comet', burst: 'Burst', shell: 'Shell' }[k]])], w?.kind ?? 'nothing', (what) => this.fill(part, what));
+    if (w?.kind === 'shell') {
+      const list = this.row('A small copy of');
+      list.className = 'minis';
+      const seen = new Set<string>();
+      for (const s of [...(w.shell ? [w.shell] : []), ...this.shells()]) {
+        if (seen.has(s.id)) continue;
+        seen.add(s.id);
+        const b = document.createElement('button');
+        b.textContent = s.name;
+        b.dataset.k = `mini${s.id}`;
+        b.style.setProperty('--c', css(WRAPS[s.wrap]));
+        b.setAttribute('aria-pressed', String(s.id === w.shell?.id));
+        b.onclick = () => {
+          w.shell = structuredClone(s);
+          this.apply();
+        };
+        list.append(b);
+      }
+      return;
+    }
+    this.swatches('Color', COLORS, w?.color ?? -2, (color) => this.fill(part, w?.kind ?? 'star', color), undefined, true);
+    if (!w) return;
+    this.choice('Special', [['plain', 'None'], ['strobe', 'Strobe'], ['crackle', 'Crackle']], w.effect, (effect) => (w.effect = effect));
+    this.changesTo(w);
+  }
+  private drawRocket(r: Rocket, part: string): void {
+    if (part === 'trail') return this.swatches('Color of the sparks', COLORS, r.trail, (v) => (r.trail = v));
+    if (part === 'nose') {
+      this.choice('Nose', NOSES.map((n) => [n, NOSE_NAMES[n]]), r.nose, (nose) => (r.nose = nose));
+      return this.wrapper(r);
+    }
+    if (part === 'burst') return this.slider('Burst powder', 0, 10, 0.5, r.burst, force, (v) => (r.burst = v));
+    if (part === 'fuse') return this.slider('Timer', 1, 6, 0.1, r.fuse, (v) => `${v.toFixed(1)} s`, (v) => (r.fuse = v));
+    if (part === 'motor') return this.slider('Motor', 1, 10, 0.5, r.motor, motorOf, (v) => (r.motor = v));
+    if (part === 'stick') return this.slider('Stick length', 1, 10, 0.5, r.stick, () => (wobbleOf(r) > 0.12 ? 'Too short!' : 'Balanced'), (v) => (r.stick = v));
+    const slot = part as 'outer' | 'core';
+    this.fillRows(slot, [['stars', 'Stars']], 'Color');
+    const f = r[slot];
+    if (f) this.drawStars(f);
+  }
   private drawFilling(r: Recipe, slot: Slot): void {
     const f = r[slot];
     this.choice(
@@ -495,6 +606,11 @@ export class Bench {
     const set = (more: Partial<Filling>) => Object.assign(f, more);
     if (f.kind === 'shells' && mostShells(slot) > 1)
       this.slider('How many shells', 1, mostShells(slot), 1, f.count, String, (count) => set({ count }));
+    this.drawStars(f);
+  }
+  /** Everything about loose stars, wherever they are packed. */
+  private drawStars(f: Filling): void {
+    const set = (more: Partial<Filling>) => Object.assign(f, more);
     this.choice(
       'Pattern',
       [['sphere', 'Ball'], ['ring', 'Ring'], ['heart', 'Heart'], ['spiral', 'Spiral']],
@@ -575,8 +691,8 @@ export class Bench {
   private flight(): void {
     const f = outlook(this.r);
     // Shells fill the picture. A fountain or candle is drawn closer up.
-    const zoom = { shell: 1, fountain: 7, candle: 2.2 }[this.r.type];
-    const X = (d: number) => (this.r.type === 'shell' ? 8 : 40) + d * 0.95 * zoom;
+    const zoom = { shell: 1, fountain: 7, candle: 2.2, cake: 2, rocket: 0.9 }[this.r.type];
+    const X = (d: number) => (this.r.type === 'shell' ? 8 : 30) + d * 0.95 * zoom;
     const Y = (h: number) => 66 - h * 0.42 * zoom;
     const line = f.path.map(([d, h], i) => `${i ? 'L' : 'M'}${X(d).toFixed(1)} ${Y(h).toFixed(1)}`).join('');
     const [d, h] = f.path[f.path.length - 1];

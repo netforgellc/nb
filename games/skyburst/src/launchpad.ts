@@ -1,9 +1,9 @@
 // The launch area's rules: tubes, the wheelbarrow, where things may stand and what goes wrong.
 // No drawing in here, so it can all be tested.
 import { DOCK, floorAt, groundAt, inShed } from './land';
-import { cleanPiece, isStand, jetHeight, lasts, randomStand, SPARK_DRAG, STANDS, toJets, toShots, type Piece, type PieceType } from './pieces';
+import { cleanPiece, isStand, jetHeight, lasts, randomStand, rocketTop, SPARK_DRAG, STANDS, toJets, toRocket, toShots, wobbleOf, type Piece, type PieceType } from './pieces';
 import { blank, clean, CLASSICS, COLORS, EFFECTS, LAYOUTS, mostShells, sillyName, SLOTS, stars, TAILS, toShell, weigh, WRAPS, type Filling, type Recipe, type Slot } from './recipe';
-import { GRAVITY, landing, pathAt, SHELL_DRAG, type ShellDesign, type Vec } from './sim';
+import { flightAt, fly, GRAVITY, landing, pathAt, SHELL_DRAG, type ShellDesign, type Vec } from './sim';
 
 /** The most shells the wheelbarrow holds, and how many tubes there are. */
 export const MOST_TUBES = 10;
@@ -45,6 +45,11 @@ export const aimOf = (yaw: number, angle: number): Vec => [
   Math.cos(angle),
   -Math.cos(yaw) * Math.sin(angle),
 ];
+/** Swing an aim to one side, for a cake's fan. */
+export function swing(aim: Vec, yaw: number, side: number): Vec {
+  const right: Vec = [Math.cos(yaw), 0, -Math.sin(yaw)];
+  return aim.map((a, i) => a * Math.cos(side) + right[i] * Math.sin(side)) as Vec;
+}
 const footing = (x: number, z: number) => floorAt(x, z) ?? groundAt(x, z);
 /** Where the shell leaves the tube. */
 export function mouthOf(x: number, z: number, aim: Vec, piece: Piece | null = null): Vec {
@@ -54,6 +59,8 @@ export function mouthOf(x: number, z: number, aim: Vec, piece: Piece | null = nu
 /** How long a piece is, how thick, and how high its foot holds it. Without a piece, or with a shell, it is a tube. */
 export function sizeOf(p: Piece | null): { foot: number; long: number; radius: number } {
   if (p?.type === 'fountain') return { foot: 0.06, long: [0.36, 0.46, 0.58][p.size], radius: [0.08, 0.1, 0.12][p.size] };
+  if (p?.type === 'cake') return { foot: 0, long: 0.3, radius: 0.25 };
+  if (p?.type === 'rocket') return { foot: 0.06, long: 0.72 + 0.035 * p.stick, radius: 0.06 };
   if (p?.type === 'candle') return { foot: 0.06, long: 0.95, radius: 0.055 };
   return { foot: 0.12, long: 0.92, radius: 0.13 };
 }
@@ -155,6 +162,22 @@ export function outlook(p: Piece, mouth: Vec = MOUTH, aim: Vec = AIM): { text: s
     const f = forecast(toShell(p), mouth, aim);
     return { text: inWords(f), points: f.points, path: f.path, bad: f.when === 'ground', wet: f.when === 'lake' };
   }
+  if (p.type === 'rocket') {
+    const d = toRocket(p);
+    const wobble = wobbleOf(p);
+    const f = fly(d, mouth, aim, 4, landAt);
+    const last = f.lands?.time ?? f.fuse;
+    const points = Array.from({ length: 41 }, (_, i) => flightAt(f, last * (i / 40) ** 2));
+    const up = `${Math.round(points[40][1])} m up`;
+    const top = rocketTop(p);
+    const text =
+      wobble > 0.55 ? 'Stick far too short. It could go anywhere!'
+      : wobble > 0.12 ? 'Stick too short. It will corkscrew.'
+      : d.dud ? 'No burst powder. It just falls down again.'
+      : f.lands ? (f.lands.wet ? 'Lands in the lake before it bursts' : 'Lands on the shore, then bursts. Run!')
+      : `Bursts ${p.fuse < top - 0.8 ? 'on the way up' : p.fuse > top + 0.8 ? 'on the way down' : 'at the top'}, ${up}`;
+    return { text, ...trace(points), bad: wobble > 0.12 || (!!f.lands && !f.lands.wet), wet: !!f.lands?.wet };
+  }
   const secs = Math.round(lasts(p));
   if (p.type === 'fountain') {
     const jets = toJets(p);
@@ -173,7 +196,7 @@ export function outlook(p: Piece, mouth: Vec = MOUTH, aim: Vec = AIM): { text: s
 
 /** What waits for a first-time visitor: one tube ready to light, and the other classics in the wheelbarrow. */
 export const freshYard = (): Yard => ({
-  barrow: { x: -0.1, z: 13.7, yaw: -0.5, load: structuredClone([...CLASSICS.slice(1), STANDS[0], STANDS[2]]) },
+  barrow: { x: -0.1, z: 13.7, yaw: -0.5, load: structuredClone([...CLASSICS.slice(1, 4), STANDS[0], STANDS[2], STANDS[4], STANDS[6]]) },
   tubes: [{ ...FIRST, shell: structuredClone(CLASSICS[0]), spent: false }],
 });
 

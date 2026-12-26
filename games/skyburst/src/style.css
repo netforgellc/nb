@@ -528,8 +528,22 @@ legend {
 #types {
   flex: 1;
 }
+#types.seg {
+  gap: 3px;
+}
 #bench #types button {
+  flex: 1 1 auto;
   min-height: 40px;
+  padding: 0 3px;
+}
+.minis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#bench .minis button {
+  padding: 0 10px;
+  border-left: 10px solid var(--c);
 }
 #bench.browsing #types button {
   opacity: 0.7;
@@ -547,6 +561,10 @@ legend {
   padding: 0 8px;
 }
 @media (max-width: 400px) {
+  #bench #types button {
+    font-size: 13px;
+    letter-spacing: -0.02em;
+  }
   #bench .sheet footer button {
     padding: 0 6px;
     font-size: 14px;

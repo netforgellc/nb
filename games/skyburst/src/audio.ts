@@ -199,6 +199,15 @@ export class Sound {
     this.thud(at, 0.2, 0.55 * near, 210, 70);
     this.rush(at, 0.16, 0.3 * near, 'bandpass', 1400, 400);
   }
+  /** A rocket tearing off: a rising rush that fades as it goes. */
+  whoosh(distance: number, seconds: number): void {
+    if (!this.ctx) return;
+    const at = this.ctx.currentTime + distance / 343;
+    const near = 1 / (1 + distance * 0.04);
+    this.rush(at, seconds, 0.6 * near, 'bandpass', 700, 3800, 0.06);
+    this.rush(at, seconds * 1.5, 0.3 * near, 'lowpass', 1600, 300, 0.05);
+    this.thud(at, 0.25, 0.35 * near, 160, 60);
+  }
   /** A fountain's roar, for as long as each layer lasts. `power` is about 1 for an ordinary one. */
   roar(distance: number, layers: { start: number; burn: number; power: number; crackle: boolean }[]): void {
     if (!this.ctx) return;

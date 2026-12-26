@@ -10,7 +10,7 @@ import { Sound } from './audio';
 import { Bench } from './bench';
 import { floorAt, groundAt, SHED } from './land';
 import { Ducks } from './ducks';
-import { BarrowView, Ghost, pieceMesh, StackView, TubeView } from './gear';
+import { BarrowView, clearPieces, Ghost, pieceMesh, StackView, TubeView } from './gear';
 import {
   AIM,
   aimOf,
@@ -25,14 +25,15 @@ import {
   mouthOf,
   outlook,
   STACK,
+  swing,
   tips,
   type Spot,
 } from './launchpad';
-import { colorsOf, describePiece, isStand, lasts, READY, recognisePiece, toJets, toShots, type Piece, type Stand } from './pieces';
+import { colorsOf, describePiece, isStand, lasts, READY, recognisePiece, toJets, toRocket, toShots, type Piece, type Stand } from './pieces';
 import { CLASSICS, COLORS, KNOWN, toShell, WRAPS, type Recipe } from './recipe';
 import { OFF, RemoteView, type RemoteKey } from './remote';
 import { read, Shelf, write } from './shelf';
-import { pathAt, SHELL_DRAG, type Flight, type Vec } from './sim';
+import { flightAt, type Flight, type Vec } from './sim';
 import { makeWorld } from './world';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -213,8 +214,8 @@ function boot(): void {
   let remoteOpen = false;
   let pick = 0;
   let queue: { tube: TubeView; wait: number }[] = [];
-  /** Roman candles in the middle of their shots, and the stars they have in the air. */
-  let salvos: { shots: ReturnType<typeof toShots>; t: number; mouth: Vec; aim: Vec }[] = [];
+  /** Candles and cakes in the middle of their shots, and small things in the air that could hit you. */
+  let salvos: { shots: ReturnType<typeof toShots>; t: number; mouth: Vec; aim: Vec; yaw: number }[] = [];
   let darts: { flight: Flight; t: number }[] = [];
   let shake = 0;
   const feet = new THREE.Vector3(1, groundAt(1, 17), 17);
@@ -339,7 +340,7 @@ function boot(): void {
     const [shell] = yard.barrow.load.splice(i, 1);
     if (!shell) return;
     hands = isStand(shell) ? { kind: 'tube', shell, spent: false, at: tubes.length } : { kind: 'shell', shell };
-    lean = isStand(shell) ? (shell.type === 'candle' ? 1 : 0) : 2;
+    lean = isStand(shell) ? (shell.type === 'candle' || shell.type === 'rocket' ? 1 : 0) : 2;
     sound.clink(true);
     changed();
   }
@@ -438,20 +439,24 @@ function boot(): void {
     if (t.tipping) mouth[1] += 0.2;
     if (!flying.length) volley = 0;
     volley++;
-    if (isStand(shell)) return perform(t, shell, mouth, aim);
-    const design = toShell(shell);
+    if (isStand(shell) && shell.type !== 'rocket') return perform(t, shell, mouth, aim, yaw);
+    const design = shell.type === 'rocket' ? toRocket(shell) : toShell(shell);
     const flight = fx.launch(design, mouth, aim);
+    if (design.motor) {
+      t.showing = 0.01; // gone at once, leaving its stand
+      darts.push({ flight, t: 0 });
+      sound.whoosh(away(mouth), design.motor.burn / speed);
+    }
     const over = flight.lands?.wet ? flight.lands.time : flight.fuse;
-    const stop = flight.lands?.time ?? flight.fuse;
-    flying.push({ flight, t: 0, recipe: shell, told: false, over, at: (s) => pathAt(flight.start, flight.velocity, SHELL_DRAG, Math.min(s, stop)) });
-    sound.lift(away(mouth));
+    flying.push({ flight, t: 0, recipe: shell, told: false, over, at: (s) => flightAt(flight, s) });
+    if (!design.motor) sound.lift(away(mouth));
     if (design.tail?.whistle) sound.whistle(away(mouth), Math.min(flight.fuse, flight.lands?.time ?? 9) / speed);
     shake = Math.max(shake, 0.5 / (1 + away(mouth) * 0.3));
     if (Math.hypot(feet.x - x, feet.z - z) < 1.7) knock();
     keep();
   }
-  /** A fountain or candle starts its show. It stays busy until the last spark. */
-  function perform(t: TubeView, piece: Stand, mouth: Vec, aim: Vec): void {
+  /** A fountain, candle or cake starts its show. It stays busy until the last spark. */
+  function perform(t: TubeView, piece: Exclude<Stand, { type: 'rocket' }>, mouth: Vec, aim: Vec, yaw: number): void {
     const over = lasts(piece);
     t.showing = over;
     let look: Vec | null = null;
@@ -465,9 +470,9 @@ function boot(): void {
       ducks.startle(mouth, 7);
     } else {
       const shots = toShots(piece);
-      salvos.push({ shots, t: 0, mouth, aim });
+      salvos.push({ shots: [...shots], t: 0, mouth, aim, yaw });
       // Watch the middle of the air it fires into, rather than chasing every star
-      if (shots.length) look = pathAt(mouth, aim.map((a) => a * shots[0].design.lift) as Vec, SHELL_DRAG, shots[0].design.fuse * 0.55);
+      if (shots.length) look = outlook(piece, mouth, aim).points[26];
     }
     flying.push({ t: 0, recipe: piece, told: false, over: over + 0.4, at: () => look });
     keep();
@@ -477,17 +482,18 @@ function boot(): void {
     for (const s of salvos) {
       s.t += dt;
       while (s.shots.length && s.shots[0].time <= s.t) {
-        const { design } = s.shots.shift()!;
-        const wobble = s.aim.map((a) => a + (Math.random() - 0.5) * 0.05);
+        const { design, side, off } = s.shots.shift()!;
+        const from = s.mouth.map((v, i) => v + [Math.cos(s.yaw), 0, -Math.sin(s.yaw)][i] * off) as Vec;
+        const wobble = swing(s.aim, s.yaw, side).map((a) => a + (Math.random() - 0.5) * 0.05);
         const long = Math.hypot(...wobble);
-        darts.push({ flight: fx.launch(design, s.mouth, wobble.map((a) => a / long) as Vec), t: 0 });
+        darts.push({ flight: fx.launch(design, from, wobble.map((a) => a / long) as Vec), t: 0 });
         sound.foomp(away(s.mouth));
       }
     }
     salvos = salvos.filter((s) => s.shots.length);
     for (const d of darts) {
       d.t += dt;
-      if (away(pathAt(d.flight.start, d.flight.velocity, SHELL_DRAG, d.t)) < 0.9) knock();
+      if (away(flightAt(d.flight, d.t)) < 0.9) knock();
     }
     darts = darts.filter((d) => d.t < (d.flight.lands?.time ?? d.flight.fuse));
   }
@@ -563,7 +569,7 @@ function boot(): void {
     put('#remote b', remoteOpen ? 'Put away' : `${ready().length} ready`);
     if (!remoteOpen) return;
     const t = tubes[pick];
-    const line = pick < MOST_TUBES ? (t ? `${pick + 1}: ${t.state === 'ready' ? t.tube.shell!.name : t.state === 'burning' ? 'Firing!' : t.own ? 'Burnt out' : 'Empty'}` : 'Nothing set up') : `${ready().length} ready`;
+    const line = pick < MOST_TUBES ? (t ? `${pick + 1}: ${t.state === 'ready' ? t.tube.shell!.name : t.state === 'burning' ? 'Firing!' : t.own ? (t.tube.shell?.type === 'rocket' ? 'Flown away' : 'Burnt out') : 'Empty'}` : 'Nothing set up') : `${ready().length} ready`;
     remote.draw(
       keys().map(({ go: _, ...k }) => k),
       line,
@@ -881,7 +887,7 @@ function boot(): void {
   function hold(piece: Piece | null): void {
     if (piece !== held) {
       held = piece;
-      palm.clear();
+      clearPieces(palm);
       if (piece) palm.add(pieceMesh(piece));
       palm.traverse((o) => o.layers.set(1));
       palm.scale.setScalar(0.62);
@@ -930,10 +936,10 @@ function boot(): void {
       const ok = !spot || !!now.act?.go;
       const spent = !!tube?.spent && isStand(shell);
       ghost.show(at, spent ? f.points.slice(0, 1) : f.points, ok ? (wobbly || f.bad ? 'risky' : 'fine') : 'wrong', !!spot, shell);
-      if (spent) plan = 'Burnt out. Throw it away at the wheelbarrow, or set it down to reload it.';
+      if (spent) plan = 'Used up. Throw it away at the wheelbarrow, or set it down to reload it.';
       else if (ok) plan = wobbly ? 'Wobbly! It will tip over and fire sideways.' : shell ? f.text : 'The dots show where an ordinary shell would go.';
       if (!spot && faced) plan = `Number ${tubes.indexOf(faced) + 1}: ${(faced.state === 'ready' ? faced.tube.shell?.name : '') || 'empty'}\n${plan}`;
-    } else if (faced?.state === 'empty') plan = `Number ${tubes.indexOf(faced) + 1} is ${faced.own ? 'burnt out.' : 'empty. Bring it a shell from the wheelbarrow.'}`;
+    } else if (faced?.state === 'empty') plan = `Number ${tubes.indexOf(faced) + 1} is ${faced.own ? (faced.tube.shell?.type === 'rocket' ? 'an empty stand.' : 'burnt out.') : 'empty. Bring it a shell from the wheelbarrow.'}`;
     put('#plan', plan);
   }
 

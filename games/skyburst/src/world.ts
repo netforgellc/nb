@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { DOCK, groundAt, inShed, SHED, wobble } from './land';
+import type { PieceType } from './pieces';
 import { COLORS } from './recipe';
 import { random } from './sim';
 
@@ -13,7 +14,7 @@ export interface World {
   /** Where the shell sits on the bench. */
   bench: THREE.Vector3;
   /** Put these on the shelf, in the color of their wrappers. */
-  stock(items: { color: number; type: 'shell' | 'fountain' | 'candle' }[]): void;
+  stock(items: { color: number; type: PieceType }[]): void;
   /** Position and color of up to three lights that shine on the lake. */
   glintAt: THREE.Vector3[];
   glint: THREE.Color[];
@@ -277,12 +278,12 @@ export function makeWorld(reflection: number): World {
   const ball = new THREE.SphereGeometry(0.13, 18, 12);
   const shelf = new THREE.Group();
   inner.add(shelf);
-  const shapes = { shell: ball, fountain: new THREE.CylinderGeometry(0.075, 0.09, 0.3, 16), candle: new THREE.CylinderGeometry(0.035, 0.035, 0.38, 12) };
+  const shapes = { shell: ball, fountain: new THREE.CylinderGeometry(0.075, 0.09, 0.3, 16), candle: new THREE.CylinderGeometry(0.035, 0.035, 0.38, 12), cake: new THREE.BoxGeometry(0.3, 0.2, 0.26), rocket: new THREE.ConeGeometry(0.07, 0.38, 14) };
   const stock: World['stock'] = (items) => {
     shelf.clear();
     items.slice(-18).forEach(({ color, type }, i) => {
       const o = new THREE.Mesh(shapes[type], lambert(color));
-      const half = { shell: 0.13, fountain: 0.15, candle: 0.19 }[type];
+      const half = { shell: 0.13, fountain: 0.15, candle: 0.19, cake: 0.1, rocket: 0.19 }[type];
       o.position.set(SX + 1.95 - (i % 9) * 0.49, shelfY + 0.025 + half + Math.floor(i / 9) * 0.45, back - 0.25);
       shelf.add(o);
     });

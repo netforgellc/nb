@@ -1,7 +1,7 @@
 # Skyburst: game concept and spec
 
 **Status:** approved by the maintainer. Steps 1 (proof), 2 (bench) and 3 (outside) of the build order are
-playable, and so are fountains and Roman candles from step 4. Cakes and stick rockets are next.
+playable, and so is step 4: all five types can be built and fired. The world (step 5) is next.
 Measured on the maintainer's iPhone after step 1: 60 frames per second, 55 during a Gold Willow.
 **Tagline:** "Build it, light it, and run!"
 **Cartridge:** NB-006 · **Folder and address:** `games/skyburst/`, `/skyburst/`
@@ -100,6 +100,14 @@ The first version was hard to read, so these rules came out of the maintainer's 
 - **Roman candle:** six shots, top one first. Each is a star, a comet or a small burst, with a second color
   and strobe or crackle. Launch powder, the time between shots, and one to three rounds are set for the
   whole candle.
+- **Cake:** five rows of three to five tubes, 25 at most. A row holds stars, comets, small bursts, or small
+  copies of a real shell. The copy is stored inside the cake, so editing the shell later changes nothing.
+  Fan, launch powder, timing and firing order (sweep, zigzag or whole rows) are set for the whole cake. On the
+  bench a green fuse runs through the tubes in firing order.
+- **Stick rocket:** nose, payload (outer and core), burst, timer, motor and stick. The stick has to balance the
+  weight on top, and the bench marks how long it should be. Too short and the rocket corkscrews, differently
+  every time, and can skip across the lake. Firing it leaves an empty stand.
+- **The bench keeps to four labels a side.** A fifth does not fit on the smallest phones.
 - **Leaning way too far** tips them over like a tube. A fallen candle fires along the grass and can bowl you over.
 - **The wheelbarrow never stacks.** A stacked piece hides the one behind it, so it could not be looked at.
 

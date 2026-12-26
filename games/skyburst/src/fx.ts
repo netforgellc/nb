@@ -1,9 +1,10 @@
 // Draws flights. Every spark's position is worked out on the graphics chip from its launch speed and
 // the time, so nothing is stored or updated per spark and slow motion is free.
 import * as THREE from 'three';
-import { jetHeight, SPARK_DRAG, toJets, toShots, type Jet, type Piece, type Stand } from './pieces';
+import { jetHeight, SPARK_DRAG, toJets, toRocket, toShots, type Jet, type Piece, type Stand } from './pieces';
 import { toShell } from './recipe';
-import { fly, pathAt, SHELL_DRAG, type Burst, type Flight, type ShellDesign, type StarLayer, type Vec } from './sim';
+import { swing } from './launchpad';
+import { flightAt, fly, pathAt, SHELL_DRAG, type Burst, type Flight, type ShellDesign, type Motor, type StarLayer, type Vec } from './sim';
 
 const VERT = `
 attribute vec4 aRnd;   // x is shared by a star and all its sparks
@@ -108,6 +109,29 @@ void main() {
   gl_Position = projectionMatrix * mv;
   float px = s * uScale * 2. * projectionMatrix[1][1] * uPx * .5 / -mv.z;
   gl_PointSize = clamp(px, 2., 90.);
+  vCol *= uGain * a * min(1., px / 2. + .2);
+}`;
+// Sparks that stay roughly where a rocket left them. `position` is where each was born.
+const TRACK_VERT = `
+attribute vec3 aVel;
+attribute vec3 aLife; // born, how long it lasts, 1 for the bright head
+uniform float uT, uSize, uPx, uGain, uScale;
+uniform vec3 uA;
+varying vec3 vCol;
+varying float vCore;
+void main() {
+  float age = uT - aLife.x, q = age / aLife.y;
+  float a = age < 0. || q > 1. ? 0. : (1. - q) * (1. - q);
+  vec3 p = position + aVel * (1. - exp(-2.5 * age)) / 2.5 - vec3(0., 1.4 * age * age, 0.);
+  if (p.y < .02) a = 0.;
+  vCol = mix(mix(vec3(1.8, 1.45, .95), uA, smoothstep(0., .3, q)), vec3(1., .4, .1), .45 * smoothstep(.55, 1., q));
+  vCore = aLife.z;
+  a *= mix(2.1 + .8 * sin(uT * 45. + aLife.x * 900.), 1.6, aLife.z);
+  vec4 mv = modelViewMatrix * vec4(p, 1.);
+  if (a < .01 || mv.z > -.25 * uScale) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; return; }
+  gl_Position = projectionMatrix * mv;
+  float px = uSize * (1. + aLife.z) * uScale * 2. * projectionMatrix[1][1] * uPx * .5 / -mv.z;
+  gl_PointSize = clamp(px, 2., 120.);
   vCol *= uGain * a * min(1., px / 2. + .2);
 }`;
 const SMOKE_VERT = `
@@ -259,6 +283,40 @@ function jetPoints(at: Vec, aim: Vec, j: Jet, floor: number, detail: number): Pa
   return out;
 }
 
+/** A rocket's sparks, thick while the motor burns and thin while it coasts, with a bright point at the front. */
+function trackPoints(f: Flight, motor: Motor, detail: number): Part {
+  const last = f.lands?.time ?? f.fuse;
+  const pos: number[] = [];
+  const vel: number[] = [];
+  const life: number[] = [];
+  const add = (t: number, spread: number, long: number, head: number) => {
+    const p = flightAt(f, t);
+    const q = flightAt(f, t + 0.03);
+    pos.push(...p);
+    // Sparks are blown backwards out of the motor
+    vel.push(...p.map((x, i) => (x - q[i]) * 5 + (Math.random() - 0.5) * spread));
+    life.push(t, long, head);
+  };
+  const hot = Math.min(motor.burn, last);
+  for (let i = 0; i < 1900 * detail; i++) add(Math.random() * hot, 2.4, 0.7 + Math.random() * 1.7, 0);
+  for (let i = 0; i < 520 * detail * (last - hot); i++) add(hot + Math.random() * (last - hot), 0.9, 0.5 + Math.random() * 1.1, 0);
+  for (let t = 0; t < last; t += 0.008) add(t, 0, t < hot ? 0.07 : 0.04, 1);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aVel', new THREE.Float32BufferAttribute(vel, 3));
+  g.setAttribute('aLife', new THREE.Float32BufferAttribute(life, 3));
+  const material = new THREE.ShaderMaterial({
+    vertexShader: TRACK_VERT,
+    fragmentShader: FRAG,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    transparent: true,
+    uniforms: { uT: { value: 0 }, uPx: { value: 1 }, uSize: { value: 0.42 }, uGain: { value: 1 }, uScale: { value: 1 }, uA: { value: new THREE.Color(motor.color) } },
+  });
+  const points = new THREE.Points(g, material);
+  trackHeight(points, material);
+  return { start: 0, end: last + 2.4, points, material };
+}
 /** What a shell, or a candle's shot, looks like on its way up. */
 function tailPoints(design: ShellDesign, flight: Flight, detail: number, soft: boolean): Part {
   const t = design.tail;
@@ -275,7 +333,7 @@ function tailPoints(design: ShellDesign, flight: Flight, detail: number, soft: b
     size: t?.size ?? 0.22,
     strobe: !!t?.strobe && !soft,
   };
-  const sparks = design.mini ? 90 + layer.trail * 460 : t ? (fat ? 620 : 420) : 60;
+  const sparks = design.mini ? 90 + layer.trail * (layer.size > 1 ? 460 : 240) : t ? (fat ? 620 : 420) : 60;
   const jitter = design.mini ? 0.04 + layer.trail * 0.2 : fat ? 0.95 : 0.55;
   return starPoints(flight.start, [flight.velocity], layer, Math.round(sparks * detail), jitter);
 }
@@ -365,7 +423,7 @@ export class Fireworks {
   launch(design: ShellDesign, start: Vec, aim: Vec): Flight {
     const flight = fly(design, start, aim, (Math.random() * 2 ** 32) >>> 0, this.ground);
     const l: Live = { flight, t: 0, parts: [], smoke: [], next: 0, down: false, mini: !!design.mini, wet: false };
-    this.add(l, tailPoints(design, flight, this.detail, this.soft), 0);
+    this.add(l, design.motor && flight.track ? trackPoints(flight, design.motor, this.detail) : tailPoints(design, flight, this.detail, this.soft), 0);
     if (l.mini) {
       this.puff(l, start, 0, 3, 0.5, 0.9, 0xffa040);
       this.flash(start, design.tail?.color ?? 0xffa040, 160, 6);
@@ -444,7 +502,9 @@ export class Fireworks {
     const wanted = b.layers.reduce((n, x) => n + x.velocities.length * Math.min(110, 28 * x.layer.burn), 0);
     // and a big volley shares out what one very busy sky can hold.
     const crowd = Math.min(1, 2.5 / Math.max(1, this.live.filter((x) => !x.mini).length));
-    const share = Math.min(1, ((b.size === 1 ? 17000 : b.size > 0.5 ? 7000 : 900) * crowd) / Math.max(1, wanted));
+    const busy = Math.min(1, 12 / Math.max(1, this.live.filter((x) => x.mini).length));
+    const budget = b.size === 1 ? 17000 : b.size > 0.7 ? 11000 : b.size > 0.5 ? 7000 : (b.size > 0.4 ? 2200 : 900) * busy;
+    const share = Math.min(1, (budget * (b.size > 0.5 ? crowd : 1)) / Math.max(1, wanted));
     for (const { layer, velocities } of b.layers) {
       for (const p of layerPoints(b.at, layer, velocities, this.soft, this.detail * share)) this.add(l, p, b.time);
     }
@@ -567,8 +627,29 @@ export class Preview {
     this.stars.scale.setScalar(scale);
     this.stars.position.set(0, y, 0);
   }
-  /** Fountains and candles: each layer or shot in turn, cut short. With `spot`, only that one. */
+  /** The whole trip of a rocket, or just its burst when `spot` is a part of the payload. */
+  private playRocket(piece: Extract<Piece, { type: 'rocket' }>, spot: string | null): void {
+    const design = toRocket(piece);
+    const HIGH = 300;
+    if (spot) {
+      const f = fly({ ...design, motor: undefined, dud: false, lift: 0, fuse: 0.01 }, [0, HIGH, 0], [0, 1, 0], 7);
+      const fastest = Math.max(20, ...design.layers.map((l) => l.speed / l.drag));
+      const scale = 0.44 / (35 * (fastest / 35) ** 0.75);
+      this.frame(scale, 0.07 - HIGH * scale);
+      for (const b of f.bursts)
+        for (const { layer, velocities } of b.layers) for (const p of layerPoints(b.at, layer, velocities, this.soft, 0.45)) this.show(p, b.time, scale * 1.5, spot === 'all' ? 0.6 : layer.from === spot ? 1 : 0.04);
+      return;
+    }
+    // A different seed each time, because a wobbly rocket never does the same thing twice
+    const f = fly({ ...design, fuse: Math.min(piece.fuse, 5) }, [0, HIGH, 0], [0, 1, 0], Math.floor(Math.random() * 1e6));
+    const scale = 0.5 / 105;
+    this.frame(scale, -0.36 - HIGH * scale);
+    this.show(trackPoints(f, design.motor!, 0.7), 0, scale * 4.5, 0.45);
+    for (const b of f.bursts) for (const { layer, velocities } of b.layers) for (const p of layerPoints(b.at, layer, velocities, this.soft, 0.3)) this.show(p, b.time, scale * 2.2, 0.5);
+  }
+  /** Fountains, candles and cakes: each layer or shot in turn, cut short. With `spot`, only that one. */
   private playStand(piece: Stand, spot: string | null): void {
+    if (piece.type === 'rocket') return this.playRocket(piece, spot);
     if (piece.type === 'fountain') {
       const jets = toJets(piece).filter((j) => !spot || j.from === spot);
       // Small and large ones look small and large, but always fit the stage
@@ -584,16 +665,20 @@ export class Preview {
     }
     const HIGH = 100;
     const all = toShots(piece);
-    const shots = spot ? all.filter((x) => `s${x.from}` === spot).slice(0, 1) : all.slice(0, 8);
+    const cake = piece.type === 'cake';
+    const shots = spot ? all.filter((x) => `${cake ? 'r' : 's'}${x.from}` === spot).slice(0, cake ? 5 : 1) : cake ? all : all.slice(0, 8);
+    const began = shots[0]?.time ?? 0;
+    // Squeeze a long show into a few seconds, keeping its rhythm
+    const pace = cake ? Math.min(1, 4 / Math.max(0.1, (shots[shots.length - 1]?.time ?? 0) - began)) : Math.min(1, 0.75 / piece.gap);
     const top = all.length ? pathAt([0, 0, 0], [0, all[0].design.lift, 0], SHELL_DRAG, all[0].design.fuse)[1] : 1;
     const scale = 0.58 / Math.max(22, top);
     this.frame(scale, -0.36 - HIGH * scale);
-    shots.forEach(({ design }, i) => {
-      const f = fly(design, [0, HIGH, 0], [0, 1, 0], i + 3);
-      const start = i * Math.min(0.75, piece.gap);
-      this.show(tailPoints(design, f, 0.7, this.soft), start, scale * 3.4, 1);
+    shots.forEach(({ design, time, side, off }, i) => {
+      const f = fly(design, [off, HIGH, 0], swing([0, 1, 0], 0, side), i + 3);
+      const start = (time - began) * pace;
+      this.show(tailPoints(design, f, cake ? 0.4 : 0.7, this.soft), start, scale * (cake ? 2 : 3.4), cake ? 0.4 : 1);
       for (const b of f.bursts)
-        for (const { layer, velocities } of b.layers) for (const p of layerPoints(b.at, layer, velocities, this.soft, 0.3)) this.show(p, start + b.time, scale * 2.6, 0.9);
+        for (const { layer, velocities } of b.layers) for (const p of layerPoints(b.at, layer, velocities, this.soft, 0.3)) this.show(p, start + b.time, scale * (cake ? 2 : 2.6), cake ? 0.45 : 0.9);
     });
   }
 

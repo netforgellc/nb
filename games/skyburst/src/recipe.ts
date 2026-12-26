@@ -212,6 +212,9 @@ export const KNOWN = {
   candle: 'Roman Candle',
   comet: 'Comet',
   rainbow: 'Rainbow',
+  cake: 'Cake',
+  rocket: 'Stick Rocket',
+  corkscrew: 'Corkscrew',
 };
 export type Known = keyof typeof KNOWN;
 
