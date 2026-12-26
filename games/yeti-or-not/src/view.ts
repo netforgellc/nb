@@ -1,7 +1,7 @@
 // Draws the simulation. World axes: x across the slope, y up, z downhill.
 import * as THREE from 'three';
 import { CELL, height, rng, type Kind } from './mountain';
-import { makeSkier, makeYeti, shapeMat, shapes } from './models';
+import { bird, fallenSign, footprint, makeSkier, makeYeti, shapeMat, shapes } from './models';
 import type { Sim } from './sim';
 
 const TRACK = 500;
@@ -66,6 +66,11 @@ export class View {
   private rush = 0;
   private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  private prints: THREE.InstancedMesh;
+  private sign = new THREE.Mesh(fallenSign, shapeMat);
+  private birds = Array.from({ length: 9 }, () => new THREE.Mesh(bird, shapeMat));
+  private flight = -1;
+
   private focus = new THREE.Vector3();
   private back = 0;
   private lift = 1;
@@ -124,6 +129,11 @@ export class View {
     }
     this.puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x33435c }), PUFFS);
     this.puffs.frustumCulled = false;
+    this.prints = batch(footprint, 70);
+    this.prints.castShadow = false;
+    this.sign.castShadow = this.sign.receiveShadow = true;
+    for (const b of this.birds) b.castShadow = true;
+    s.add(this.sign, ...this.birds);
     s.add(this.puffs, this.skier.root, this.yeti.root);
     this.skier.root.scale.setScalar(1.25);
     this.yeti.root.scale.setScalar(1.15);
@@ -156,6 +166,46 @@ export class View {
     for (const p of this.puff) p.t = 1;
     this.endFor = this.tumble = this.back = this.rush = 0;
     this.focus.set(sim.x, 0, sim.y);
+    this.prints.count = 0;
+    this.flight = -1;
+    this.sign.visible = false;
+    for (const b of this.birds) b.visible = false;
+  }
+
+  /** Signs that he is near: a trail of footprints, a flattened sign, and birds leaving in a hurry. */
+  omen(sim: Sim): void {
+    const m = sim.mountain;
+    const M = new THREE.Matrix4();
+    let n = 0;
+    for (let y = sim.y + 30; y < sim.nextHunt + 20 && n < 70; y += 2.1, n++) {
+      const x = m.route(y) + 1.5 * Math.sin(y * 0.05) + (n % 2 ? 0.55 : -0.55);
+      this.prints.setMatrixAt(n, M.makeRotationY(Math.atan(m.route(y + 1) - m.route(y))).setPosition(x, height(x, y) + 0.04, y));
+    }
+    this.prints.count = n;
+    this.prints.instanceMatrix.needsUpdate = true;
+    const y = sim.y + 48;
+    const x = m.route(y) + 3.4;
+    this.sign.position.set(x, height(x, y), y);
+    this.sign.visible = true;
+    this.birds.forEach((b, i) => {
+      b.visible = true;
+      b.position.set(m.route(sim.y + 32) + 9 + (i % 3) * 1.6, 2.5 + (i % 2), sim.y + 27 + i * 1.3);
+    });
+    this.flight = 0;
+  }
+
+  private drawBirds(dt: number): void {
+    if (this.flight < 0) return;
+    this.flight += dt;
+    this.birds.forEach((b, i) => {
+      b.position.x -= (5 + (i % 4)) * dt;
+      b.position.y += 2.2 * dt;
+      b.position.z += (9 + (i % 3)) * dt;
+      b.rotation.set(0, -0.6, 0);
+      b.scale.set(1, 1 + Math.sin(this.flight * 26 + i) * 2.4, 1);
+      b.visible = this.flight < 5;
+    });
+    if (this.flight > 5) this.flight = -1;
   }
 
   hit(power: number): void {
@@ -180,6 +230,7 @@ export class View {
     this.drawTracks(sim);
     this.rush += (THREE.MathUtils.clamp((sim.speed - 13) / 9, 0, 1.2) - this.rush) * ease(dt, 2.5);
     this.drawPuffs(sim, dt);
+    this.drawBirds(dt);
     this.aim(sim, dt);
     this.renderer.render(this.scene, this.camera);
   }
@@ -241,10 +292,15 @@ export class View {
       body.position.y += (0.95 - body.position.y) * k;
     }
     top.rotation.x += ((sim.tucked ? 0.6 + this.rush * 0.35 : sim.state === 'air' ? 0.25 : 0) - top.rotation.x) * k;
+    const grab = sim.grabbing > 0 ? 1 : 0;
+    top.rotation.z += (grab * 0.55 - top.rotation.z) * k;
+    if (grab) top.rotation.x += (1.05 - top.rotation.x) * k;
     skis.forEach((s, i) => {
       const side = i ? 1 : -1;
       const loose = sim.state === 'down';
       s.rotation.y += ((loose ? side * 1.1 : 0) - s.rotation.y) * k;
+      s.position.y += (-0.9 + grab * 0.22 - s.position.y) * k;
+      s.rotation.z += (grab * 0.5 - s.rotation.z) * k;
       s.position.x += (side * (loose ? 0.9 : 0.19) - s.position.x) * k;
     });
   }
@@ -258,7 +314,9 @@ export class View {
     const running = b.state === 'hunt' && sim.state !== 'caught';
     const t = sim.time * 13;
     const hop = running ? Math.abs(Math.sin(t)) * 0.35 : sim.state === 'caught' ? Math.abs(Math.sin(this.endFor * 9)) * 0.5 : 0;
-    root.position.set(b.x, height(b.x, b.y) + hop, b.y);
+    // He arrives with one great leap out of the trees at the side.
+    const leap = b.state === 'hunt' ? Math.max(0, 1 - b.time / 0.9) : 0;
+    root.position.set(b.x - leap * 9, height(b.x, b.y) + hop + Math.sin(leap * Math.PI) * 4, b.y);
     root.rotation.y = running ? Math.atan2(sim.x - b.x, sim.y - b.y) : 0.2;
     root.rotation.x = running ? (b.stagger ? -0.35 : 0.18) : 0;
     legs.forEach((l, i) => (l.rotation.x = running ? Math.sin(t + i * Math.PI) * 0.9 : 0));
@@ -329,8 +387,8 @@ export class View {
   }
 
   private aim(sim: Sim, dt: number): void {
-    const hunted = sim.yeti.state === 'hunt';
-    // During a hunt, pull back and make room behind the skier.
+    // During a hunt, pull back and make room behind the skier. Start early enough to see him arrive.
+    const hunted = sim.yeti.state === 'hunt' || (sim.yeti.state === 'near' && sim.nextHunt - sim.y < 38);
     this.lift += (((hunted ? 1.14 : 0.92) + this.rush * 0.13) - this.lift) * ease(dt, 1.5);
     this.back += ((hunted ? 1 : 0) - this.back) * ease(dt, 1.5);
     const tall = this.tall * this.lift;

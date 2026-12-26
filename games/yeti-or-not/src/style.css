@@ -8,14 +8,19 @@ canvas { display: block; }
 #aim { position: fixed; left: -13px; top: -13px; width: 26px; height: 26px; border: 3px solid #22263a; border-radius: 50%; pointer-events: none; }
 #aim.fast { background: #ffd23fb0; border-color: #ff4b3e; }
 .mouse #view { cursor: none; }
-#score { font-variant-numeric: tabular-nums; }
+#score, #combo { font-variant-numeric: tabular-nums; text-shadow: 0 0 6px #fff, 0 0 3px #fff, 0 0 2px #fff; }
 #score b { display: block; font-size: 34px; line-height: 1; }
-#score small { font-size: 15px; opacity: .75; }
+#score small { font-size: 15px; }
+#combo { width: 74px; margin-top: 6px; transform-origin: left; }
+#combo b { font-size: 30px; line-height: 1.1; color: #c42a1f; }
+#combo i { display: block; height: 6px; border-radius: 3px; background: #c42a1f; transform-origin: left; }
+.nudge { position: absolute; transform: translate(-50%, 0); white-space: nowrap; font-size: 15px; animation: rise .7s ease-out forwards; text-shadow: 0 0 5px #fff, 0 0 2px #fff; }
+@keyframes rise { to { transform: translate(-50%, -34px); opacity: 0; } }
 #fps { position: absolute; right: max(14px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 54px); font-size: 13px; opacity: .7; }
 button { font: inherit; color: inherit; border: 0; border-radius: 14px; background: #fff; padding: 12px 18px; min-height: 46px; touch-action: none; cursor: pointer; }
 button:focus-visible { outline: 3px solid #3f8cff; outline-offset: 2px; }
 #menu { pointer-events: auto; position: absolute; right: max(14px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); width: 46px; padding: 0; background: #ffffffc0; }
-#say { position: absolute; left: 0; right: 0; top: 17%; text-align: center; font-size: clamp(22px, 5vw, 34px); font-weight: 800; text-shadow: 0 0 8px #fff, 0 0 3px #fff; opacity: 0; transition: opacity .25s; }
+#say { position: absolute; left: 16px; right: 16px; bottom: max(5%, env(safe-area-inset-bottom)); text-align: center; font-size: clamp(22px, 5vw, 34px); font-weight: 800; text-shadow: 0 0 8px #fff, 0 0 3px #fff; opacity: 0; transition: opacity .25s; }
 #say.on { opacity: 1; }
 #him { position: absolute; padding: 4px 12px; border-radius: 99px; background: #c81e3c; color: #fff; transform: translate(-50%, 0); white-space: nowrap; }
 .jump { display: none; position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom)); width: 88px; height: 88px; border-radius: 50%; padding: 0; background: #ffffffb0; pointer-events: auto; }
@@ -39,3 +44,5 @@ h1 { font-size: 34px; line-height: 1.05; }
   #how { grid-template-columns: auto 1fr auto 1fr; font-size: 14px; }
   h1 { font-size: 24px; }
 }
+/* Upright phones: clear of the stick and the jump button. */
+@media (orientation: portrait) { .touch #say { bottom: calc(max(22px, env(safe-area-inset-bottom)) + 128px); } }

@@ -26,6 +26,11 @@ export const T = {
   down: 2,
   downMin: 1,
   mash: 0.17,
+  /** Seconds a combo lasts without a new trick or near miss, and its limit. */
+  combo: 6,
+  comboMax: 10,
+  /** How close to an obstacle counts as a near miss, in metres of daylight. */
+  close: 0.8,
   firstHunt: 500,
   huntEvery: 600,
   warn: 140,
@@ -42,15 +47,17 @@ export interface Input {
   tuck: boolean;
   brake: boolean;
   jump: boolean;
+  grab: boolean;
   /** Mouse steering: the direction to ski in (0 is straight downhill), instead of left and right. */
   aim?: number;
 }
-export const NONE: Input = { left: false, right: false, tuck: false, brake: false, jump: false };
-const KEYS = ['left', 'right', 'tuck', 'brake', 'jump'] as const;
+export const NONE: Input = { left: false, right: false, tuck: false, brake: false, jump: false, grab: false };
+const KEYS = ['left', 'right', 'tuck', 'brake', 'jump', 'grab'] as const;
 
 export type Event =
-  | { type: 'jump' | 'ramp' | 'wobble' | 'crash' | 'up' | 'warn' | 'hunt' | 'escape' | 'caught' | 'stagger' }
-  | { type: 'land'; trick: string; points: number };
+  | { type: 'jump' | 'ramp' | 'crash' | 'up' | 'warn' | 'hunt' | 'escape' | 'caught' | 'stagger' }
+  | { type: 'land' | 'wobble'; trick: string; points: number }
+  | { type: 'near'; points: number };
 
 const turnOf = (a: number) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
 const toward = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
@@ -59,8 +66,13 @@ export class Sim {
   readonly mountain: Mountain;
   events: Event[] = [];
   time = 0;
-  points = 0;
+  /** Where the score came from. */
+  won = { tricks: 0, near: 0, yeti: 0 };
   escapes = 0;
+  /** The next trick's points are multiplied by this. */
+  combo = 1;
+  comboLeft = 0;
+  bestCombo = 1;
 
   x = 0;
   y = 0;
@@ -79,6 +91,9 @@ export class Sim {
   tucked = false;
   spin = 0;
   flip = 0;
+  /** Seconds of grabbing in this jump, and in the current hold. */
+  grabbed = 0;
+  grabbing = 0;
   /** Seconds left of a wobble, of lying in the snow, and of not being able to hit things. */
   wobbling = 0;
   downFor = 0;
@@ -88,6 +103,10 @@ export class Sim {
   nextHunt: number;
 
   private last: Input = NONE;
+  private lastTrick = '';
+  /** Jump was pressed just before landing: hop again at once. */
+  private again = false;
+  private passed = new Set<string>();
   /** Keys held since before take-off do nothing in the air until pressed again. */
   private stale: Input = NONE;
 
@@ -99,7 +118,7 @@ export class Sim {
   }
 
   get score(): number {
-    return Math.floor(Math.max(0, this.y)) + this.points;
+    return Math.floor(Math.max(0, this.y)) + this.won.tricks + this.won.near + this.won.yeti;
   }
 
   /** Metres between you and him. */
@@ -123,6 +142,7 @@ export class Sim {
       this.wobbling = Math.max(0, this.wobbling - dt);
       this.safe = Math.max(0, this.safe - dt);
       this.boost = Math.max(0, this.boost - dt * 2);
+      if (this.state === 'ski' && (this.comboLeft -= dt) <= 0) this.combo = 1;
       if (this.state === 'ski') this.ski(input, dt);
       else if (this.state === 'air') this.air(input, dt);
       else this.lie(pressed, dt);
@@ -154,7 +174,8 @@ export class Sim {
     const want = input.brake ? T.brake : (low + (high - low) * this.flow) * steep * (this.wobbling ? 0.75 : 1) + this.boost;
     this.speed = toward(this.speed, want, (this.speed < want ? T.push * (this.boost ? 2 : 1) : input.brake ? 15 : 5) * dt);
 
-    const jump = input.jump && !this.last.jump;
+    const jump = (input.jump && !this.last.jump) || this.again;
+    this.again = false;
     const row = Math.floor(this.y / 40);
     const ramp = this.mountain.ramp(row);
     const on = ramp && Math.abs(this.x - ramp.x) < RAMP.half && this.y > ramp.y - 0.4 && this.y < ramp.y + 0.6;
@@ -171,7 +192,7 @@ export class Sim {
   private leave(vz: number, input: Input): void {
     this.state = 'air';
     this.vz = vz;
-    this.spin = this.flip = 0;
+    this.spin = this.flip = this.grabbed = this.grabbing = 0;
     this.stale = { ...input };
     this.tucked = false;
   }
@@ -188,9 +209,12 @@ export class Sim {
     const f = (held.tuck ? 1 : 0) - (held.brake ? 1 : 0);
     this.spin = this.rotate(this.spin, s * T.spin, dt);
     this.flip = this.rotate(this.flip, f * T.flip, dt);
+    // Jump has nothing else to do in the air, so holding it grabs too.
+    this.grabbing = held.grab || held.jump ? this.grabbing + dt : 0;
+    if (this.grabbing) this.grabbed += dt;
     this.z += this.vz * dt;
     this.vz -= T.gravity * dt;
-    if (this.z <= 0 && this.vz < 0) this.land();
+    if (this.z <= 0 && this.vz < 0) this.land(held.jump);
   }
 
   /** Turn while held. Let go close to upright and the skier straightens up by themselves. */
@@ -200,31 +224,47 @@ export class Sim {
     return Math.abs(a - up) < 1.2 ? toward(a, up, 2.6 * dt) : a;
   }
 
-  private land(): void {
+  private land(jumpHeld: boolean): void {
     this.z = this.vz = 0;
     const off = Math.max(turnOf(this.spin), turnOf(this.flip));
-    const spins = Math.round(Math.abs(this.spin) / (2 * Math.PI));
-    const flips = Math.round(Math.abs(this.flip) / (2 * Math.PI));
     if (off > T.wobble) return this.crash();
     this.state = 'ski';
-    const names = [];
-    if (flips) names.push((flips > 1 ? flips + '× ' : '') + (this.flip > 0 ? 'Front flip' : 'Backflip'));
-    if (spins) names.push(spins * 360 + ' spin');
-    const points = Math.round((spins * 100 + flips * 150) * (spins && flips ? 1.5 : 1));
-    this.points += points;
-    if (off > T.clean) {
+    const late = this.grabbing > 0.2; // still holding the skis at touchdown
+    if (jumpHeld && !late) this.again = true;
+    const { trick, points } = this.trick();
+    this.spin = this.flip = this.grabbed = this.grabbing = 0;
+    const repeat = trick === this.lastTrick;
+    const got = Math.round((points * this.combo) / (repeat ? 2 : 1));
+    this.won.tricks += got;
+    if (trick) this.lastTrick = trick;
+    if (off > T.clean || late) {
       this.wobbling = 0.8;
       this.flow *= 0.6;
       this.speed *= 0.8;
-      this.events.push({ type: 'wobble' });
-    } else {
-      if (points) {
-        this.boost = Math.min(9, T.boost + (spins + flips - 1) * 1.5);
-        this.flow = Math.min(1, this.flow + 0.25);
-      }
-      this.events.push({ type: 'land', trick: names.join(' + '), points });
+      this.combo = 1;
+      this.events.push({ type: 'wobble', trick, points: got });
+      return;
     }
-    this.spin = this.flip = 0;
+    if (points) {
+      this.boost = Math.min(9, T.boost + points / 100 - 1);
+      this.flow = Math.min(1, this.flow + 0.25);
+      this.comboLeft = T.combo;
+      if (!repeat) this.combo = Math.min(T.comboMax, this.combo + 1);
+      this.bestCombo = Math.max(this.bestCombo, this.combo);
+    }
+    this.events.push({ type: 'land', trick, points: got });
+  }
+
+  /** Names and prices the jump just made. */
+  private trick(): { trick: string; points: number } {
+    const spins = Math.round(Math.abs(this.spin) / (2 * Math.PI));
+    const flips = Math.round(Math.abs(this.flip) / (2 * Math.PI));
+    const grab = this.grabbed >= 0.3 ? Math.max(50, Math.floor(this.grabbed / 0.5) * 50) : 0;
+    const names = [];
+    if (flips) names.push((flips > 1 ? ['', '', 'Double ', 'Triple '][flips] ?? flips + '× ' : '') + (this.flip > 0 ? 'Front flip' : 'Backflip'));
+    if (spins) names.push(spins * 360 + ' spin');
+    if (grab) names.push('Grab');
+    return { trick: names.join(' + '), points: (spins * 100 + flips * 150 + grab) * (names.length > 1 ? 1.5 : 1) };
   }
 
   private lie(pressed: boolean, dt: number): void {
@@ -250,6 +290,7 @@ export class Sim {
     this.speed *= 0.45;
     this.boost = this.wobbling = 0;
     this.flow *= 0.35;
+    this.combo = 1;
     this.vz = 3;
     this.spin = this.flip = 0;
     this.tucked = false;
@@ -260,11 +301,27 @@ export class Sim {
     this.x += Math.sin(this.going) * this.speed * dt;
     this.y += Math.cos(this.going) * this.speed * dt;
     if (this.state === 'down' || this.safe) return;
+    this.brush();
     let hit: Obstacle | null = null;
     this.mountain.around(this.x, this.y, 2, (o) => {
       if (this.z < o.h && Math.hypot(o.x - this.x, o.y - this.y) < o.r + 0.3) hit = o;
     });
     if (hit) this.crash();
+  }
+
+  /** Skimming past something, or just over it, at speed. */
+  private brush(): void {
+    if (this.speed < 12) return;
+    this.mountain.around(this.x, this.y, 2, (o) => {
+      if (o.y > this.y || o.y < this.y - 0.5 || this.passed.has(o.id)) return;
+      const gap = Math.abs(o.x - this.x) - o.r - 0.3;
+      if (gap > T.close || this.z > o.h + T.close) return;
+      if (this.passed.size > 200) this.passed.clear();
+      this.passed.add(o.id);
+      this.won.near += 25;
+      if (this.combo > 1) this.comboLeft = T.combo;
+      this.events.push({ type: 'near', points: 25 });
+    });
   }
 
   private hunt(dt: number): void {
@@ -314,7 +371,7 @@ export class Sim {
     if (b.ahead > 3 || b.time > this.huntLength) {
       b.state = 'sulk';
       this.escapes++;
-      this.points += 1000 * this.escapes;
+      this.won.yeti += 1000 * this.escapes;
       this.nextHunt = this.y + T.huntEvery;
       this.events.push({ type: 'escape' });
     }

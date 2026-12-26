@@ -56,6 +56,26 @@ export class Sound {
     }
   }
 
+  /** Something big, far away: a slow swell of very low noise. */
+  rumble(): void {
+    const c = this.ctx;
+    if (!c) return;
+    const t = c.currentTime;
+    const src = c.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 95;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(1.1, t + 0.7);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 2.6);
+    src.connect(f).connect(g).connect(this.out);
+    src.start(t);
+    src.stop(t + 2.7);
+  }
+
   thump(power: number, freq = 110): void {
     const c = this.ctx;
     if (!c) return;

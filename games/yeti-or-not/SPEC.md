@@ -1,7 +1,8 @@
 # Yeti or Not: game concept and spec
 
-**Status:** design agreed with the maintainer. Step 1 of the build order (the test slope) is playable and waiting for
-feedback: simple shapes, placeholder sound, no cartridge yet. Run `npm install` and `npm run dev` in this folder.
+**Status:** design agreed with the maintainer. Steps 1 (test slope) and 2 (tricks, score, hunt, saving) of the
+build order are playable, with simple shapes and placeholder sound. The maintainer's iPhone held a solid 60 frames
+per second after step 1. No cartridge yet. Run `npm install` and `npm run dev` in this folder.
 **Tagline:** "Ready or not, here he comes." **[assumed]**
 **Cartridge:** NB-007 (after Skyburst's NB-006) · **Folder and address:** `games/yeti-or-not/`, `/yeti-or-not/`
 **Look:** see [`docs/style-toy-diorama.jpg`](docs/style-toy-diorama.jpg), a Blender concept picture, not a screenshot
@@ -79,12 +80,15 @@ score more.
 | Landing | Result |
 |---|---|
 | Roughly upright (within about 35° **[assumed]**) | Clean: combo goes up, small speed boost |
-| Sloppy (about 35 to 75° **[assumed]**) | Wobble: points kept, combo lost, a little slower |
+| Sloppy (about 35 to 75° **[assumed]**), or still grabbing | Wobble: points kept, combo lost, a little slower |
 | Clearly bad | Tumble |
 
 Only keys pressed **after** take-off do tricks. A tuck or turn still held from the ground does nothing in the
 air until it is let go and pressed again; otherwise every hop out of a turn would end in a crash. Let go
 near upright and the skier straightens up alone.
+
+**Grabbing** uses the Jump control again: press and hold it in the air, and let go before landing. Jump pressed just
+before touchdown hops again instead. **[assumed]**
 
 ### Crashes
 
@@ -143,11 +147,12 @@ One number: **distance + (trick points × combo) + bonuses**.
 |---|---|
 | Distance | 1 per metre |
 | 360° spin / flip | 100 / 150 |
-| Grab | 50 per half second |
+| Grab | Right button | Hold Space again, Shift or E | Hold Jump again | Hold A again, or B |
 | Near miss | 25, and keeps the combo alive |
 | Escaping the yeti | 1000 × hunt number |
 
-The combo rises by one with each clean trick, up to ×10. It ends on a wobble or crash, or after 6 seconds
+Two or more kinds of trick in one jump are worth half as much again. Repeating the same trick pays half and does not
+raise the combo. **[assumed]** The combo rises by one with each clean trick, up to ×10. It ends on a wobble or crash, or after 6 seconds
 without a trick or near miss. **[assumed]**
 
 ## 8. Characters and unlocks
@@ -203,7 +208,7 @@ show how close he is.
 | Tuck / flip forward | Point far down / hold a button below | ↓ or S | Push the stick down | D-pad ↓ |
 | Brake / flip back | Point behind the skier / hold a button above | ↑ or W | Push the stick up | D-pad ↑ |
 | Jump | Click | Space | Jump button | A |
-| Grab | Right button **[assumed]** | Shift or E | Grab button | B |
+| Grab | Right button | Hold Space again, Shift or E | Hold Jump again | Hold A again, or B |
 | Pause | Pause button | Esc | Pause button | START |
 
 The touch stick is a circle in the bottom left corner; it points where to ski. Touching elsewhere on the left half

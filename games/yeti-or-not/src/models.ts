@@ -59,6 +59,17 @@ export const shapes = {
     ]);
   })(),
 };
+/** One big footprint, pointing downhill. */
+export const footprint = mergeGeometries([
+  paint(new THREE.CircleGeometry(1, 16), 0x9ab6e0, [0, 0, 0], [-Math.PI / 2, 0, 0], [0.4, 0.62, 1]),
+  ...[-1, 0, 1].map((i) => paint(new THREE.CircleGeometry(1, 10), 0x9ab6e0, [i * 0.28, 0, 0.72 - Math.abs(i) * 0.1], [-Math.PI / 2, 0, 0], [0.13, 0.2, 1])),
+]);
+export const fallenSign = mergeGeometries([
+  box(C.trunk, [0, 0.25, 0], [0.14, 0.14, 2.2], [-0.12, 0.5, 0]),
+  box(C.yellow, [-0.5, 0.42, -0.95], [1.3, 0.1, 1.0], [-0.1, 0.5, 0.25]),
+]);
+export const bird = mergeGeometries([box(C.dark, [0, 0, 0], [0.12, 0.1, 0.4]), box(C.dark, [-0.28, 0.1, 0], [0.55, 0.04, 0.2], [0, 0, -0.35]), box(C.dark, [0.28, 0.1, 0], [0.55, 0.04, 0.2], [0, 0, 0.35])]);
+
 export const shapeMat = mat;
 
 export interface Skier {

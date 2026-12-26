@@ -1,6 +1,7 @@
 import './style.css';
 import { Controls, way } from './input';
 import { Sim, STEP, T, type Event, type Input } from './sim';
+import { load, record, store } from './save';
 import { Sound } from './sound';
 import { View } from './view';
 
@@ -12,12 +13,8 @@ const sound = new Sound();
 type Mode = 'ready' | 'play' | 'pause' | 'over';
 let mode: Mode = 'ready';
 let sim = new Sim(1);
-let best = 0;
-try {
-  best = Number(localStorage.getItem('yeti-or-not.best')) || 0;
-} catch {
-  // Private browsing can forbid saving. The game works without it.
-}
+const save = load();
+let newBest = false;
 let overFor = 0;
 let frames = 0;
 let played = 0;
@@ -35,6 +32,22 @@ function say(text: string, seconds = 1.6): void {
   sayUntil = performance.now() + seconds * 1000;
 }
 
+/** Small text beside the skier, for things too minor to shout about. */
+function nudge(text: string): void {
+  const at = view.project(sim.x, sim.y, 3);
+  const el = document.createElement('b');
+  el.className = 'nudge';
+  el.textContent = text;
+  el.style.left = at.x + 'px';
+  el.style.top = at.y + 'px';
+  $('#hud').append(el);
+  setTimeout(() => el.remove(), 700);
+}
+
+function bump(): void {
+  $('#combo').animate?.([{ transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: 250, easing: 'ease-out' });
+}
+
 function show(next: Mode): void {
   mode = next;
   controls.clear();
@@ -43,25 +56,31 @@ function show(next: Mode): void {
   if (next === 'play') return;
   const touch = controls.touch;
   $('#go').textContent = { ready: 'Start', pause: 'Resume', over: 'Again', play: '' }[next];
-  $('h1').textContent = { ready: 'Yeti or Not', pause: 'Paused', over: 'He got you!', play: '' }[next];
+  $('h1').textContent = { ready: 'Yeti or Not', pause: 'Paused', over: newBest ? 'New best!' : 'He got you!', play: '' }[next];
   const fps = played > 3 ? ` Average ${Math.round(frames / played)} frames per second.` : '';
-  $('#info').textContent =
-    next === 'over'
-      ? `Score ${sim.score}. You skied ${Math.floor(sim.y)} m and escaped ${sim.escapes === 1 ? 'once' : sim.escapes + ' times'}. Best ${best}.${fps}`
-      : 'Test slope: simple shapes, placeholder sound.';
+  $('#info').textContent = next === 'over' ? `Score ${sim.score}.${fps}` : save.runs ? `Best score ${save.best}` : 'Ski fast, land tricks, and listen for footsteps.';
   const rows = touch
     ? [
         ['Left circle', 'Ski the way you push it. Down is faster, up brakes'],
-        ['Jump', 'In the air, push the circle again: sideways to spin, up or down to flip'],
+        ['In the air', 'Push the circle again: sideways to spin, up or down to flip'],
+        ['Jump', 'Hold it again in the air to grab. Let go before you land'],
       ]
     : [
         ['Mouse', 'Ski towards the pointer. Further down is faster, behind you brakes'],
         ['Click', 'Jump. In the air, hold it beside the skier to spin, above or below to flip'],
+        ['Right button', 'Grab in the air. Let go before you land'],
         ['Arrow keys', '← → turn, ↓ tuck, ↑ brake'],
-        ['Space', 'Jump, then hold an arrow to spin or flip'],
+        ['Space', 'Jump, then hold an arrow to spin or flip, or Space again to grab'],
       ];
+  const result = [
+    ['Distance', `${Math.floor(sim.y)} (furthest ${save.furthest})`],
+    ['Tricks', `${sim.won.tricks}, best combo ×${sim.bestCombo}`],
+    ['Near misses', String(sim.won.near)],
+    ['Yeti escapes', `${sim.won.yeti} (${sim.escapes === 1 ? 'once' : sim.escapes + ' times'})`],
+    ['Best score', String(save.best)],
+  ];
   $('#how').replaceChildren(
-    ...rows.flatMap(([a, b]) => {
+    ...(next === 'over' ? result : rows).flatMap(([a, b]) => {
       const k = document.createElement('b');
       const v = document.createElement('span');
       k.textContent = a;
@@ -77,6 +96,7 @@ function go(nearYeti = false): void {
     fresh(nearYeti);
     frames = played = 0;
     $('#say').classList.remove('on');
+    newBest = false;
   }
   show('play');
   (document.activeElement as HTMLElement | null)?.blur();
@@ -91,10 +111,13 @@ function react(e: Event): void {
       snow(12, 2.5);
       sound.thump(0.35);
       if (e.points) say(`${e.trick} +${e.points}`);
+      if (e.points && sim.combo > 1) bump();
       return;
     case 'wobble':
       sound.thump(0.4);
-      return say('Wobble!', 0.9);
+      return say(e.points ? `${e.trick} +${e.points}, wobble!` : 'Wobble!', 1.1);
+    case 'near':
+      return nudge('Close! +25');
     case 'crash':
       snow(45, 6);
       sound.thump(1, 90);
@@ -105,6 +128,8 @@ function react(e: Event): void {
       sayUntil = 0;
       return;
     case 'warn':
+      sound.rumble();
+      view.omen(sim);
       return say('Something is following you…', 2.5);
     case 'hunt':
       sound.thump(1, 60);
@@ -121,14 +146,8 @@ function react(e: Event): void {
       sound.thump(1, 60);
       view.hit(1);
       overFor = 0;
-      if (sim.score > best) {
-        best = sim.score;
-        try {
-          localStorage.setItem('yeti-or-not.best', String(best));
-        } catch {
-          // See above.
-        }
-      }
+      newBest = record(save, { score: sim.score, metres: Math.floor(sim.y), combo: sim.bestCombo, escapes: sim.escapes });
+      store(save);
   }
 }
 
@@ -158,7 +177,7 @@ function tick(seconds: number): void {
   for (let t = 0; t < seconds; t += STEP) {
     const i = controls.read(sim.state === 'down');
     // A trick must not carry on as a tuck or turn (or the other way round) if the skier lands or takes off mid-frame.
-    sim.step((sim.state === 'air') === controls.flying ? { ...i, ...mouse, jump: i.jump } : i);
+    sim.step((sim.state === 'air') === controls.flying ? { ...i, ...mouse, jump: i.jump, grab: i.grab } : i);
   }
   for (const e of sim.events.splice(0)) react(e);
 }
@@ -166,6 +185,11 @@ function tick(seconds: number): void {
 function hud(): void {
   $('#score b').textContent = String(sim.score);
   $('#score small').textContent = `${Math.max(0, Math.floor(sim.y))} m · ${Math.round(sim.speed * 3.6)} km/h`;
+  const label = sim.state === 'air' ? 'Grab' : sim.state === 'down' ? 'Get up' : 'Jump';
+  if ($('.jump').textContent !== label) $('.jump').textContent = label;
+  $('#combo').hidden = sim.combo < 2;
+  $('#combo b').textContent = '×' + sim.combo;
+  $('#combo i').style.transform = `scaleX(${Math.max(0, sim.comboLeft / T.combo)})`;
   if (performance.now() > sayUntil) $('#say').classList.remove('on');
   const hunted = sim.yeti.state === 'hunt' && sim.state !== 'caught';
   const near = hunted ? Math.max(0, 1 - sim.gap / 32) : 0;
@@ -198,7 +222,8 @@ function frame(now: number): void {
     const whole = Math.floor(left / STEP);
     left -= whole * STEP;
     tick((whole - 0.5) * STEP);
-    if (sim.state === 'caught' && (overFor += dt) > 1.4) show('over');
+    // Any press skips the ending, but not in the first moment, when you are still trying to get away.
+    if (sim.state === 'caught' && ((overFor += dt) > 1.4 || (overFor > 0.45 && Object.values(controls.read(true)).includes(true)))) show('over');
   }
   shownFrames++;
   if (now - shownAt > 500) {
@@ -219,10 +244,15 @@ $('#go').onclick = () => go();
 $('#near').onclick = () => go(true);
 $('#menu').onclick = () => show('pause');
 $('#mute').onclick = () => {
-  sound.mute(!sound.muted);
+  setSound(!sound.muted);
+  save.muted = sound.muted;
+  store(save);
+};
+function setSound(muted: boolean): void {
+  sound.mute(muted);
   $('#mute').textContent = 'Sound: ' + (sound.muted ? 'off' : 'on');
   $('#mute').setAttribute('aria-pressed', String(sound.muted));
-};
+}
 if (parent !== window) $('#exit').hidden = false;
 $('#exit').onclick = () => parent.postMessage('nb:exit', location.origin);
 addEventListener('keydown', (e) => {
@@ -236,6 +266,7 @@ addEventListener('keydown', (e) => {
 addEventListener('resize', () => view.resize());
 document.addEventListener('visibilitychange', () => document.hidden && mode === 'play' && show('pause'));
 
+setSound(save.muted);
 fresh();
 show('ready');
 requestAnimationFrame(frame);

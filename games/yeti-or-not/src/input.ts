@@ -2,7 +2,7 @@
 import { NONE, type Input } from './sim';
 
 const KEYS: Record<string, Exclude<keyof Input, 'aim'>> = {
-  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'tuck', KeyS: 'tuck', ArrowUp: 'brake', KeyW: 'brake', Space: 'jump',
+  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'tuck', KeyS: 'tuck', ArrowUp: 'brake', KeyW: 'brake', Space: 'jump', ShiftLeft: 'grab', ShiftRight: 'grab', KeyE: 'grab',
 };
 /** How far the stick moves, and how much of that does nothing. In pixels. */
 const REACH = 46;
@@ -21,7 +21,7 @@ export class Controls {
   /** The way the stick was already pushed at take-off. That push does no tricks. */
   stale: Way | null = null;
   /** The mouse steers from the moment it is used until a key is pressed. */
-  mouse = { on: false, x: 0, y: 0, moved: 0, held: false, click: false, inAir: false };
+  mouse = { on: false, x: 0, y: 0, moved: 0, held: false, click: false, inAir: false, right: false };
   /** Set every frame, so that a click in the air can mean a trick instead of a jump. */
   flying = false;
   touch = matchMedia('(pointer: coarse)').matches;
@@ -44,6 +44,10 @@ export class Controls {
     const down = (jump: boolean) => (e: PointerEvent) => {
       e.preventDefault();
       if (e.pointerType === 'mouse') {
+        if (e.button === 2) {
+          this.mouse.right = true;
+          return;
+        }
         Object.assign(this.mouse, { on: true, x: e.clientX, y: e.clientY, held: true, click: !this.flying, inAir: this.flying });
         return;
       }
@@ -53,6 +57,7 @@ export class Controls {
       if (jump || e.clientX > innerWidth / 2) this.fingers.add(e.pointerId);
       else if (this.stick.id < 0) this.grab(e);
     };
+    addEventListener('contextmenu', (e) => e.preventDefault());
     pad.addEventListener('pointerdown', down(false));
     jump.addEventListener('pointerdown', down(true));
     addEventListener('pointermove', (e) => {
@@ -67,7 +72,7 @@ export class Controls {
       }
       if (e.pointerId === this.stick.id) this.push(e);
     });
-    for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, (e) => (e.pointerType === 'mouse' ? (this.mouse.held = false) : this.drop(e.pointerId)));
+    for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, (e) => (e.pointerType === 'mouse' ? (this.mouse.held = this.mouse.right = false) : this.drop(e.pointerId)));
   }
 
   private grab(e: PointerEvent): void {
@@ -134,7 +139,7 @@ export class Controls {
     this.keys.clear();
     this.fingers.clear();
     this.letGo();
-    this.mouse.held = this.mouse.click = false;
+    this.mouse.held = this.mouse.click = this.mouse.right = false;
   }
 
   /** While lying in the snow, any touch counts at once, however short. */
@@ -146,6 +151,7 @@ export class Controls {
     if (m.on) {
       i.jump ||= m.click || (m.held && !m.inAir);
       m.click = false;
+      i.grab ||= m.right;
     }
     return i;
   }

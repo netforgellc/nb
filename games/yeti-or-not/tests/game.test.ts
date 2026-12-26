@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { CLEAR, Mountain } from '../src/mountain';
 import { NONE, Sim, STEP, T, type Input } from '../src/sim';
+import { parse, record } from '../src/save';
 import { play } from './bot';
 
 const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
@@ -106,3 +107,77 @@ test('even the hardest hunt can be beaten', () => {
   }
   expect(won).toBeGreaterThan(0);
 }, 30000);
+
+/** Lands a jump with the given turns (in full circles) and seconds of grabbing. */
+function trick(sim: Sim, o: { flip?: number; spin?: number; grab?: number }): void {
+  const full = 2 * Math.PI;
+  Object.assign(sim, { state: 'air', z: 0.001, vz: -1, speed: 14, flip: (o.flip ?? 0) * full, spin: (o.spin ?? 0) * full, grabbed: o.grab ?? 0 });
+  sim.step(NONE);
+}
+
+test('clean tricks raise the combo, and it multiplies the next one', () => {
+  const sim = new Sim(1);
+  trick(sim, { spin: 1 });
+  expect([sim.won.tricks, sim.combo]).toEqual([100, 2]);
+  trick(sim, { flip: -1 });
+  expect([sim.won.tricks, sim.combo]).toEqual([100 + 300, 3]);
+  trick(sim, { flip: 1, grab: 1 });
+  expect(sim.won.tricks).toBe(400 + (150 + 100) * 1.5 * 3);
+});
+
+test('repeating a trick pays half and does not raise the combo', () => {
+  const sim = new Sim(1);
+  trick(sim, { spin: 1 });
+  trick(sim, { spin: 1 });
+  expect([sim.won.tricks, sim.combo]).toEqual([200, 2]);
+});
+
+test('a combo ends by waiting, wobbling or crashing', () => {
+  for (const end of [(s: Sim) => run(s, T.combo + 0.1), (s: Sim) => trick(s, { flip: 0.86 }), (s: Sim) => trick(s, { flip: 0.5 })]) {
+    const sim = new Sim(1);
+    sim.mountain.around = () => {};
+    sim.mountain.ramp = () => null;
+    trick(sim, { spin: 1 });
+    expect(sim.combo).toBe(2);
+    end(sim);
+    expect(sim.combo).toBe(1);
+  }
+});
+
+test('jump grabs in the air, but only on a new press, and must be let go before landing', () => {
+  const air = () => Object.assign(new Sim(1), { state: 'air', z: 6, vz: 0 }) as Sim;
+  const sim = air();
+  run(sim, 0.4, { jump: true });
+  expect(sim.grabbed).toBeGreaterThan(0.3);
+  while (sim.state === 'air') sim.step({ ...NONE, jump: true });
+  expect(sim.events.at(-1)?.type).toBe('wobble');
+
+  const held = new Sim(1);
+  held.step({ ...NONE, jump: true });
+  run(held, 0.3, { jump: true });
+  expect(held.grabbed).toBe(0);
+});
+
+test('jump pressed just before landing hops again instead of spoiling the landing', () => {
+  const sim = Object.assign(new Sim(1), { state: 'air', z: 0.05, vz: -1, speed: 14 }) as Sim;
+  run(sim, 0.12, { jump: true });
+  expect(sim.events.map((e) => e.type)).toEqual(['land', 'jump']);
+});
+
+test('a near miss counts once', () => {
+  const sim = Object.assign(new Sim(1), { speed: 14 }) as Sim;
+  sim.mountain.ramp = () => null;
+  sim.mountain.around = (_x, _y, _r, fn) => fn({ id: 'a', kind: 'tree', x: 1.4, y: 5, r: 0.5, h: 3, size: 1, turn: 0 });
+  run(sim, 1);
+  expect(sim.won.near).toBe(25);
+});
+
+test('damaged or edited saves are repaired', () => {
+  expect(parse('not json').best).toBe(0);
+  expect(parse('null').best).toBe(0);
+  expect(parse('{"best":-5,"total":"lots","combo":1e99,"muted":1}')).toMatchObject({ best: 0, total: 0, combo: 1e9, muted: false });
+  const s = parse(null);
+  expect(record(s, { score: 10, metres: 7, combo: 2, escapes: 0 })).toBe(true);
+  expect(record(s, { score: 9, metres: 7, combo: 1, escapes: 1 })).toBe(false);
+  expect(parse(JSON.stringify(s))).toMatchObject({ best: 10, total: 14, combo: 2, escapes: 1, runs: 2 });
+});
