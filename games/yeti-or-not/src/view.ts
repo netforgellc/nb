@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import type { Person } from './crowd';
 import { CELL, ice, Mountain, rng, ZONE, type Kind, type Obstacle } from './mountain';
-import { beginnerShape, bird, boarderShape, flat, footprint, makeDog, makeSkier, makeYeti, model, shapes, stand, toy, type Dog, type Who } from './models';
+import { beginnerShape, bird, boarderShape, flat, footprint, makeDog, makeFaller, makeSkier, makeYeti, model, shapes, stand, toy, type Dog, type Skier, type Who } from './models';
+import { Ragdoll } from './ragdoll';
 import { copyMood, drift, moodAt, type Mood } from './mood';
 import type { Sim } from './sim';
 
@@ -162,12 +163,6 @@ export class View {
   private bodies = new Map<string, { o: THREE.Object3D; dog?: Dog; who: Person['who'] }>();
   private spare: Record<Person['who'], { o: THREE.Object3D; dog?: Dog; who: Person['who'] }[]> = { dog: [], beginner: [], boarder: [] };
   private folk = { beginner: beginnerShape(), boarder: boarderShape() };
-  private lumps = Array.from({ length: 9 }, () => {
-    const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 2), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x33435c }));
-    const mark = new THREE.Mesh(new THREE.CircleGeometry(1.35, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2f5aa0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
-    ball.castShadow = true;
-    return { ball, mark };
-  });
   private tiles: THREE.Mesh[] = [];
   private shown = '';
   private mountain = new Mountain(1);
@@ -198,7 +193,12 @@ export class View {
   private back = 0;
   private lift = 1;
   private shake = 0;
-  private tumble = 0;
+  /** Falling over: the player, and anyone else by their id. */
+  private doll: Ragdoll | null = null;
+  private dolls = new Map<string, { fall: Ragdoll; body: Skier; who: 'beginner' | 'boarder' }>();
+  private bodiesSpare: Record<'beginner' | 'boarder', Skier[]> = { beginner: [], boarder: [] };
+  /** How far the body came to rest from where the skier gets up. Fades as they scramble to their feet. */
+  private slid = new THREE.Vector3();
   /** Metres the skier is raised by a ramp, and how far the knees are giving after a landing. */
   private perch = 0;
   private squash = 0;
@@ -237,7 +237,6 @@ export class View {
     this.pools = batch(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), POOLS, new THREE.MeshBasicMaterial({ color: 0xff8a28, map: spotPicture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthTest: false }));
     this.pools.renderOrder = 1;
     for (const l of this.lifts) s.add(l.g);
-    for (const l of this.lumps) s.add(l.ball, l.mark);
     s.add(this.gate);
 
     const snow = ground(this.glow);
@@ -305,6 +304,8 @@ export class View {
     this.mountain = sim.mountain;
     this.shown = '';
     for (const t of this.tiles) t.name = '';
+    this.doll = null;
+    this.slid.set(0, 0, 0);
     this.light = copyMood(moodAt(sim.y));
     this.base = this.h(sim.x, sim.y);
     this.hidden = 0;
@@ -315,7 +316,7 @@ export class View {
       m.geometry.attributes.position.needsUpdate = true;
     }
     for (const p of this.puff) p.t = 1;
-    this.perch = this.squash = this.endFor = this.tumble = this.back = this.rush = 0;
+    this.perch = this.squash = this.endFor = this.back = this.rush = 0;
     this.focus.set(sim.x, 0, sim.y);
     this.prints.count = 0;
     this.flight = -1;
@@ -379,6 +380,7 @@ export class View {
     this.fill(sim);
     this.tidy(sim);
     this.drawPeople(sim, dt);
+    this.drawFallers(sim, dt);
     this.drawLifts(sim);
     this.poseSkier(sim, dt);
     this.poseYeti(sim, dt);
@@ -514,6 +516,7 @@ export class View {
   private drawPeople(sim: Sim, dt: number): void {
     const here = new Set<string>();
     for (const p of sim.crowd.people) {
+      if (p.mood === 'down' && p.who !== 'dog') continue; // see drawFallers
       here.add(p.id);
       let b = this.bodies.get(p.id);
       if (!b) {
@@ -531,8 +534,7 @@ export class View {
       }
       const { o, dog } = b;
       const k = ease(dt, 9);
-      const down = p.mood === 'down';
-      o.position.set(p.x, this.h(p.x, p.y) + p.z + (down ? 0.25 : 0), p.y);
+      o.position.set(p.x, this.h(p.x, p.y) + p.z, p.y);
       const t = p.time;
       if (dog) {
         const sat = p.speed < 0.3;
@@ -546,12 +548,12 @@ export class View {
         dog.head.rotation.z = sat ? Math.sin(sim.time * 1.7 + p.own) * 0.22 : 0;
         dog.tail.rotation.z = Math.sin(sim.time * (p.mood === 'scared' ? 0 : 15)) * 0.6;
       } else if (p.who === 'beginner') {
-        o.rotation.set(down ? -1.35 : Math.sin(t * 5 + p.own) * 0.1, down ? 0.6 : p.dir * 0.8, down ? 0.3 : p.mood === 'scared' ? 0 : Math.sin(t * 3.3 + p.own) * 0.24);
+        o.rotation.set(Math.sin(t * 5 + p.own) * 0.1, p.dir * 0.8, p.mood === 'scared' ? 0 : Math.sin(t * 3.3 + p.own) * 0.24);
       } else {
         const turn = p.mood === 'scared' ? 0 : p.dir * 0.75;
         o.rotation.y += (turn - o.rotation.y) * k * 0.6;
-        o.rotation.x = down ? -1.3 : p.z ? -0.2 : 0;
-        o.rotation.z += ((down ? 0.5 : -(turn - o.rotation.y) * 0.5) - o.rotation.z) * k;
+        o.rotation.x = p.z ? -0.2 : 0;
+        o.rotation.z += (-(turn - o.rotation.y) * 0.5 - o.rotation.z) * k;
       }
     }
     for (const [id, b] of this.bodies)
@@ -578,20 +580,6 @@ export class View {
       });
     }
     for (; n < 2; n++) this.lifts[n].g.visible = false;
-    this.lumps.forEach(({ ball, mark }, i) => {
-      const l = sim.crowd.lumps[i];
-      ball.visible = mark.visible = !!l && l.left > 0;
-      if (!l) return;
-      const y = this.h(l.x, l.y);
-      // A growing shadow first, then the lump itself for the last part of the way.
-      const near = 1 - l.left / l.whole;
-      mark.position.set(l.x, y + 0.06, l.y);
-      mark.scale.setScalar(0.35 + 0.65 * near);
-      (mark.material as THREE.MeshBasicMaterial).opacity = 0.25 + 0.4 * near;
-      ball.position.set(l.x, y + 0.4 + 9.6 * l.left * l.left, l.y);
-      ball.visible &&= l.left < 0.75;
-      if (l.left < 0.017 && l.left > 0) this.burst(l.x, l.y, 0, 14, 4);
-    });
   }
 
   private poseSkier(sim: Sim, dt: number): void {
@@ -611,7 +599,24 @@ export class View {
     this.squash *= Math.exp(-dt * 7);
 
     root.visible = sim.state !== 'caught' || this.endFor < 0.5;
-    root.position.set(sim.x, this.h(sim.x, sim.y) + sim.z + this.perch, sim.y);
+    if (down && !this.doll) {
+      const fast = sim.speed / 0.45; // the crash has already taken most of the speed
+      this.doll = new Ragdoll(this.skier, new THREE.Vector3(Math.sin(sim.going) * fast * 0.75, 4.6 + fast * 0.2, Math.cos(sim.going) * fast * 0.75), this.mountain);
+    }
+    if (this.doll && (down || sim.state === 'caught')) {
+      this.doll.step(dt, sim);
+      this.doll.pose();
+      this.dust(this.doll);
+      return;
+    }
+    if (this.doll) {
+      this.slid.copy(root.position).sub(new THREE.Vector3(sim.x, this.h(sim.x, sim.y) + 0.6, sim.y));
+      this.doll = null;
+      root.rotation.set(0, sim.heading, 0);
+      body.position.y = 0.6;
+    }
+    this.slid.multiplyScalar(Math.exp(-dt * 7));
+    root.position.set(sim.x, this.h(sim.x, sim.y) + sim.z + this.perch, sim.y).add(this.slid);
     // Skis follow the slope of the snow. In the air they level out.
     const [fx, fy] = [Math.sin(sim.heading), Math.cos(sim.heading)];
     const rise = up ? -0.42 : air ? 0 : Math.atan((this.h(sim.x - fx, sim.y - fy) - this.h(sim.x + fx, sim.y + fy)) / 2);
@@ -620,15 +625,9 @@ export class View {
     root.rotation.y = sim.heading + sim.spin;
     const lean = sim.state === 'ski' ? (sim.going - sim.heading) * 1.6 : 0;
     const wobble = sim.wobbling ? Math.sin(t * 22) * 0.3 * sim.wobbling : 0;
-    const crouch = down ? 0.6 : grab ? 0.26 : air ? 0.12 : (sim.tucked ? 0.24 + this.rush * 0.08 : 0.07) + this.squash;
+    const crouch = grab ? 0.26 : air ? 0.12 : (sim.tucked ? 0.24 + this.rush * 0.08 : 0.07) + this.squash;
     body.position.y += (0.95 - crouch - body.position.y) * k;
-    if (down) {
-      this.tumble += dt * sim.speed * 1.1;
-      body.rotation.set(sim.speed > 0.5 ? this.tumble : -1.35, 0, 0.35);
-    } else {
-      this.tumble = 0;
-      body.rotation.set(sim.flip, 0, body.rotation.z + (THREE.MathUtils.clamp(lean, -0.6, 0.6) + wobble - body.rotation.z) * k);
-    }
+    body.rotation.set(sim.flip, body.rotation.y * (1 - k), body.rotation.z + (THREE.MathUtils.clamp(lean, -0.6, 0.6) + wobble - body.rotation.z) * k);
     const fold = grab ? 0.95 : sim.tucked ? 0.62 + this.rush * 0.3 : air ? 0.28 : 0.14 + this.squash * 1.2;
     top.rotation.x += (fold - top.rotation.x) * k;
     top.rotation.z += ((grab ? 0.35 : 0) - body.rotation.z * 0.5 - top.rotation.z) * k;
@@ -639,15 +638,14 @@ export class View {
     head.rotation.y += ((scared ? 1.35 : THREE.MathUtils.clamp((sim.heading - sim.going) * 1.5, -0.6, 0.6)) - head.rotation.y) * slow;
 
     // The scarf hangs down when still and streams out behind at speed.
-    const wind = down ? 0.3 : Math.min(1, sim.speed / 15);
+    const wind = Math.min(1, sim.speed / 15);
     tail.rotation.x = -top.rotation.x * 0.8 - 1.25 * (1 - wind) + Math.sin(t * (7 + sim.speed * 0.5)) * 0.16 * (0.3 + wind) + (air ? THREE.MathUtils.clamp(-sim.vz * 0.05, -0.4, 0.6) : 0);
     tail.rotation.y = Math.sin(t * 5.3) * 0.22 * wind;
 
     arms.forEach((a, i) => {
       const s = i ? 1 : -1;
       let [x, y, z] = [Math.sin(t * 3 + i * Math.PI) * 0.14, 0, 0];
-      if (down) [x, z] = [Math.sin(t * 14 + i * 2) * 1.2, s * 0.9];
-      else if (grab) [x, z] = i ? [0.95, -0.1] : [-0.5, -1.0]; // one hand on the skis, the other in the air
+      if (grab) [x, z] = i ? [0.95, -0.1] : [-0.5, -1.0]; // one hand on the skis, the other in the air
       else if (air) [x, z] = [-0.35, s * 0.55 + Math.sin(t * 9) * 0.08];
       else if (sim.tucked) [x, y] = [-top.rotation.x * 0.55, -s * 0.25];
       if (sim.wobbling) [x, z] = [Math.sin(t * 20 + i * 3) * 0.8, s * 0.7];
@@ -659,15 +657,59 @@ export class View {
       const s = i ? 1 : -1;
       const { ski } = leg;
       // One ski leads a little in a turn, as real ones do.
-      const lead = down ? 0 : THREE.MathUtils.clamp(lean, -0.5, 0.5) * s * 0.35;
+      const lead = THREE.MathUtils.clamp(lean, -0.5, 0.5) * s * 0.35;
       ski.position.y = -body.position.y + (grab ? 0.16 : 0);
-      ski.position.x += (s * (down ? 0.55 : sim.tucked ? 0.2 : 0.18) - ski.position.x) * k;
+      ski.position.x += (s * (sim.tucked ? 0.2 : 0.18) - ski.position.x) * k;
       ski.position.z += (lead - ski.position.z) * k;
       ski.rotation.x += ((air ? -0.12 : 0) - ski.rotation.x) * k;
-      ski.rotation.y += ((down ? s * 1.1 : 0) - ski.rotation.y) * k;
+      ski.rotation.y -= ski.rotation.y * k;
       ski.rotation.z += ((grab ? 0.35 : 0) - ski.rotation.z) * k;
       stand(leg);
     });
+  }
+
+  /** Puffs of snow where a falling body lands hard. */
+  private dust(fall: Ragdoll): void {
+    for (const k of fall.knocks.splice(0).slice(0, 3)) this.burst(k.x, k.y, 0, Math.min(9, Math.round(k.power * 0.8)), 1 + k.power * 0.25);
+  }
+
+  /** People who have been knocked over, for as long as they are in view. */
+  private drawFallers(sim: Sim, dt: number): void {
+    const here = new Set<string>();
+    for (const p of sim.crowd.people) {
+      if (p.mood !== 'down' || p.who === 'dog') continue;
+      here.add(p.id);
+      let f = this.dolls.get(p.id);
+      if (!f) {
+        const who = p.who;
+        const body = this.bodiesSpare[who].pop() ?? makeFaller(who === 'beginner' ? 'amy' : 'max');
+        body.root.scale.setScalar(1.2);
+        body.root.position.set(p.x, this.h(p.x, p.y) + p.z, p.y);
+        body.root.rotation.set(0, p.who === 'boarder' ? p.dir * 0.75 + Math.PI / 2 : p.dir, 0);
+        body.body.position.set(0, 0.9, 0);
+        body.body.rotation.set(0, 0, 0);
+        body.legs.forEach((l, i) => {
+          l.ski.position.set((i ? 1 : -1) * 0.2, -0.9, 0);
+          l.ski.rotation.set(0, 0, 0);
+          stand(l);
+        });
+        this.scene.add(body.root);
+        const fast = Math.hypot(...p.push);
+        f = { body, who, fall: new Ragdoll(body, new THREE.Vector3(p.push[0], 3.5 + fast * 0.24, p.push[1]), this.mountain) };
+        this.dolls.set(p.id, f);
+      }
+      // Once they have come to rest there is nothing more to work out.
+      if (f.fall.time > 5) continue;
+      f.fall.step(dt);
+      f.fall.pose();
+      this.dust(f.fall);
+    }
+    for (const [id, f] of this.dolls)
+      if (!here.has(id)) {
+        this.scene.remove(f.body.root);
+        this.bodiesSpare[f.who].push(f.body);
+        this.dolls.delete(id);
+      }
   }
 
   private poseYeti(sim: Sim, dt: number): void {

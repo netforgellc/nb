@@ -1,5 +1,5 @@
 // The rules of the game, stepped at a fixed rate. No drawing, no sound, no clock.
-import { Crowd, type Lump, type Person } from './crowd';
+import { Crowd, type Person } from './crowd';
 import { apart, CELL, ice, KINDS, level, Mountain, ZONE, type Obstacle } from './mountain';
 
 export const STEP = 1 / 120;
@@ -59,7 +59,7 @@ export type Event =
   | { type: 'jump' | 'ramp' | 'crash' | 'up' | 'warn' | 'hunt' | 'escape' | 'caught' | 'stagger' }
   | { type: 'land' | 'wobble'; trick: string; points: number }
   | { type: 'near'; points: number }
-  | { type: 'drop' | 'lump' }
+  | { type: 'drop' | 'bowled' }
   | { type: 'gate'; level: number }
   | { type: 'bump'; who: Person['who'] }
   | { type: 'clip'; hit: Obstacle };
@@ -362,22 +362,14 @@ export class Sim {
       const dog = p.who === 'dog';
       const high = Math.abs(this.z - p.z) > (dog ? 0.9 : 1.6);
       if (d < (dog ? 0.75 : 0.95) && !high && !this.safe && p.mood !== 'chase') {
-        if (!dog) p.mood = 'down';
-        p.time = 0;
+        if (dog) p.time = 0;
+        else this.crowd.topple(p, Math.sin(this.going) * this.speed, Math.cos(this.going) * this.speed);
         this.crash();
         this.events.push({ type: 'bump', who: p.who });
         return;
       }
       if (p.y < this.y && p.y > this.y - 0.7 && this.speed > 12 && p.mood === 'calm' && d < 1.9) this.close(p.id);
     }
-  }
-
-  /** Called when a lump of snow reaches the ground. */
-  lumpLands(l: Lump): void {
-    this.events.push({ type: 'lump' });
-    if (this.state === 'down' || this.state === 'caught' || this.safe || this.z > 2 || Math.hypot(l.x - this.x, l.y - this.y) > 1.35) return;
-    this.crash();
-    this.downFor = 1.3;
   }
 
   /** Skimming past something, or just over it, at speed. */
@@ -434,6 +426,12 @@ export class Sim {
     b.side += (dx / dt - b.side) * hold;
     b.x += b.side * dt;
     b.y += dy;
+    // Anyone in his way goes flying.
+    for (const p of this.crowd.people)
+      if (p.who !== 'dog' && p.mood !== 'down' && Math.hypot(p.x - b.x, p.y - b.y) < 1.8) {
+        this.crowd.topple(p, b.side * 0.5 + (p.x < b.x ? -6 : 6), b.speed);
+        this.events.push({ type: 'bowled' });
+      }
     if (!b.cool)
       this.mountain.around(b.x, b.y, 4, (o) => {
         if (b.cool || KINDS[o.kind].soft || o.h < 0.7 || o.kind === 'sapling' || apart(o, b.x, b.y) > o.r + 0.6) return;

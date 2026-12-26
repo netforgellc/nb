@@ -267,7 +267,7 @@ test('hitting a beginner takes you both down, and a dog is always fine', () => {
   for (const who of ['beginner', 'dog'] as const) {
     const sim = alone(300);
     sim.mountain.ramp = () => null;
-    sim.crowd.people = [{ id: 'p', who, x: sim.x, y: 303, z: 0, vz: 0, dir: 0, speed: 0, mood: 'calm', time: 0, own: 0 }];
+    sim.crowd.people = [{ id: 'p', who, x: sim.x, y: 303, z: 0, vz: 0, dir: 0, speed: 0, mood: 'calm', time: 0, own: 0, push: [0, 0] }];
     run(sim, 0.4);
     expect(sim.state).toBe('down');
     expect(sim.crowd.people[0].mood).toBe(who === 'dog' ? 'calm' : 'down');
@@ -281,4 +281,15 @@ test('the same skiing meets the same crowd', () => {
     return JSON.stringify([sim.x, sim.y, sim.crowd.people]);
   };
   expect(at()).toBe(at());
+});
+
+test('the yeti bowls over people in his way, but not dogs', () => {
+  const sim = alone(300);
+  sim.mountain.ramp = () => null;
+  Object.assign(sim.yeti, { state: 'hunt', x: sim.x, y: 280, speed: 21, cool: 9 });
+  const at = { x: sim.x, y: 284, z: 0, vz: 0, dir: 0, speed: 0, time: 0, own: 0, push: [0, 0] as [number, number], mood: 'scared' as const };
+  sim.crowd.people = [{ ...at, id: 'a', who: 'boarder' }, { ...at, id: 'b', who: 'dog' }];
+  run(sim, 0.4, { tuck: true });
+  expect(sim.crowd.people.map((p) => p.mood)).toEqual(['down', 'scared']);
+  expect(sim.crowd.people[0].push[1]).toBeGreaterThan(10);
 });

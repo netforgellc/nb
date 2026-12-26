@@ -100,7 +100,9 @@ before touchdown hops again instead. **[assumed]**
 
 ### Crashes
 
-A slapstick tumble: skis fly off, the hat lands last. It takes about 2 seconds to get up. Pressing buttons
+A ragdoll tumble: the body flops, folds round trees, bounces and slides, and the skis come off and go their own way.
+Beginners and snowboarders fall the same way. The physics is only for looks: how long a crash takes and where the
+skier gets up come from the rules, so runs stay repeatable. It takes about 2 seconds to get up. Pressing buttons
 quickly shortens that to about 1. **[assumed times]** Clipping a small thing such as a flag only causes a wobble.
 
 ## 5. The yeti
@@ -143,9 +145,12 @@ Classic slope characters only. No avalanches, machines or wild animals.
 | Dogs | Wander, sit in the way, chase your scarf | You tumble; the dog is fine and licks your face |
 | Beginners | Slow, wobbly snowplow turns, arms out | Both of you fall over |
 | Snowboarders | Fast, cut across, use ramps | You tumble; they say something rude but harmless |
-| Chairlifts | Riders overhead drop lumps of snow, with a shadow as warning | Buried for a moment |
 
-They react to the yeti too: dogs run, beginners suddenly ski very well. **[assumed]** Dogs that aren't hit may run
+Chairlifts pass overhead in the forest and village, as scenery. (Riders dropping snow was tried and removed: it was
+annoying and made the early zones too hard.)
+
+They react to the yeti too: dogs run, beginners suddenly ski very well, and anyone in his way
+is bowled over. **[assumed]** Dogs that aren't hit may run
 along beside you for a few seconds. Skimming past or jumping over people counts as a near miss.
 
 ## 7. Score

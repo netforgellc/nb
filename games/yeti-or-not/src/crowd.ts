@@ -1,4 +1,4 @@
-// Everyone else on the slope: dogs, beginners, snowboarders, and the snow that chairlift riders drop.
+// Everyone else on the slope: dogs, beginners and snowboarders.
 // Stepped with the rest of the rules, so the same mountain and the same skiing always meet the same crowd.
 import { apart, CELL, level, mix, rng, type Mountain } from './mountain';
 import type { Sim } from './sim';
@@ -18,16 +18,9 @@ export interface Person {
   /** Seconds in this mood, and a number that makes each one move differently. */
   time: number;
   own: number;
+  /** The push that knocked them over, in metres per second across and down the slope. */
+  push: [number, number];
 }
-/** A lump of snow on its way down from a chairlift. */
-export interface Lump {
-  id: string;
-  x: number;
-  y: number;
-  left: number;
-  whole: number;
-}
-
 /** Chance of each in 40 m of slope, by zone. */
 const CHANCE: Record<Who, number>[] = [
   { dog: 0.1, beginner: 0.12, boarder: 0.06 },
@@ -39,9 +32,7 @@ const AHEAD = 58;
 
 export class Crowd {
   people: Person[] = [];
-  lumps: Lump[] = [];
   private row: number;
-  private lifts = new Set<number>();
 
   constructor(private m: Mountain, start: number) {
     this.row = Math.floor((start + AHEAD) / CELL) + 1;
@@ -52,7 +43,14 @@ export class Crowd {
     const hunted = sim.yeti.state === 'hunt';
     for (const p of this.people) this.walk(p, sim, hunted, dt);
     this.people = this.people.filter((p) => p.y > sim.y - 40 && p.y < sim.y + 110);
-    this.drop(sim, dt);
+  }
+
+  /** Knocks someone over. */
+  topple(p: Person, x: number, y: number): void {
+    p.mood = 'down';
+    p.time = 0;
+    p.push = [x, y];
+    p.speed = Math.min(8, Math.hypot(x, y) * 0.4);
   }
 
   private fill(row: number, sim: Sim): void {
@@ -64,7 +62,7 @@ export class Crowd {
       const [chance, y, side, own] = [r(), (row + r()) * CELL, r() < 0.5 ? -1 : 1, r() * 6.28];
       if (chance > CHANCE[n % 4][who] * more || y < sim.y + 30) continue;
       const x = this.m.route(y) + side * { dog: 1 + own, beginner: 1.6, boarder: 9 }[who];
-      this.people.push({ id: row + who, who, x, y, z: 0, vz: 0, dir: who === 'boarder' ? -side : 0, speed: 0, mood: 'calm', time: 0, own });
+      this.people.push({ id: row + who, who, x, y, z: 0, vz: 0, dir: who === 'boarder' ? -side : 0, speed: 0, mood: 'calm', time: 0, own, push: [0, 0] });
     }
   }
 
@@ -118,25 +116,5 @@ export class Crowd {
     p.y += vy * dt;
     p.speed = Math.hypot(vx, vy);
     if (p.speed > 0.5) p.dir = p.who === 'boarder' ? p.dir : Math.atan2(vx, vy);
-  }
-
-  /** The riders time it so the snow lands about when you get there. */
-  private drop(sim: Sim, dt: number): void {
-    const row = Math.floor((sim.y + 34) / CELL);
-    for (const n of [row, row - 1]) {
-      const lift = this.m.lift(n);
-      const far = lift ? lift.y - sim.y : -1;
-      if (!lift || this.lifts.has(n) || far < 5 || far > Math.max(16, sim.speed * 1.5)) continue;
-      this.lifts.add(n);
-      const r = rng(mix(this.m.seed, n, 57));
-      const whole = Math.max(0.9, far / Math.max(8, sim.speed));
-      const x = sim.x + Math.sin(sim.going) * sim.speed * whole;
-      for (const off of [-4.6, 0.3, 4.4]) this.lumps.push({ id: n + 'l' + off, x: x + off + (r() - 0.5) * 1.6, y: lift.y + (r() - 0.5) * 2, left: whole + (r() - 0.5) * 0.25, whole });
-    }
-    for (const l of this.lumps) {
-      l.left -= dt;
-      if (l.left <= 0 && l.left > -dt) sim.lumpLands(l);
-    }
-    this.lumps = this.lumps.filter((l) => l.left > -0.5);
   }
 }

@@ -128,6 +128,19 @@ export function stand({ thigh, shin, ski }: Leg): void {
   shin.rotation.x = Math.PI - knee;
 }
 
+/** Someone else's body, for falling over: a snowboarder has one board in place of two skis. */
+export function makeFaller(who: 'amy' | 'max'): Skier {
+  const k = makeSkier(who);
+  if (who === 'max') {
+    const [one, two] = k.legs;
+    one.ski.clear();
+    one.ski.add(model('board', toy));
+    two.ski.visible = false;
+  }
+  k.legs.forEach(stand);
+  return k;
+}
+
 /** Melts a posed skier into one shape, which is much cheaper to draw than twenty moving parts. */
 function freeze(root: THREE.Object3D): THREE.BufferGeometry {
   root.updateMatrixWorld(true);

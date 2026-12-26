@@ -176,8 +176,8 @@ function react(e: Event): void {
       return say('He hit something!', 1);
     case 'drop':
       return snow(10, 2);
-    case 'lump':
-      return sound.thump(0.3, 140);
+    case 'bowled':
+      return sound.thump(0.8, 90);
     case 'clip':
       view.smash(e.hit);
       sound.thump(0.4, 160);
