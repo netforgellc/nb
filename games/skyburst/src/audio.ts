@@ -44,7 +44,7 @@ export class Sound {
     this.crickets();
     this.owl();
   }
-  /** Loud sounds roll back off the hills across the lake for a few seconds. */
+  /** Loud sounds roll around the hills and fade over a few seconds. */
   private echo(): void {
     const c = this.ctx!;
     const len = Math.floor(c.sampleRate * 4);
@@ -54,9 +54,8 @@ export class Sound {
       let low = 0;
       for (let i = 0; i < len; i++) {
         const t = i / c.sampleRate;
-        // Three ridges answer one after another, each softer and duller than the last
-        let v = 0;
-        for (const [late, much, long] of [[0.55, 1, 0.5], [1.25 + ch * 0.12, 0.7, 0.7], [2.1 - ch * 0.15, 0.42, 0.9]]) if (t > late) v += much * Math.min(1, (t - late) * 14) * Math.exp(-(t - late) / long * 2.4);
+        // One long roll that swells up under the bang and fades. Separate returns sound like more shells going off.
+        const v = (1 - Math.exp(-t / 0.09)) * Math.exp(-t / 0.75);
         low += ((Math.random() * 2 - 1) * v - low) * (0.22 / (1 + t));
         d[i] = low;
       }
@@ -64,7 +63,7 @@ export class Sound {
     const far = c.createConvolver();
     far.buffer = ir;
     const back = c.createGain();
-    back.gain.value = 0.55;
+    back.gain.value = 0.4;
     this.hills = c.createGain();
     this.hills.connect(this.out);
     this.hills.connect(far).connect(back).connect(this.out);
