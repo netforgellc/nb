@@ -1,7 +1,7 @@
 # Skyburst: game concept and spec
 
 **Status:** approved by the maintainer. Steps 1 (proof), 2 (bench) and 3 (outside) of the build order are
-playable, and so is step 4: all five types can be built and fired. The world (step 5) is next.
+playable, and so are step 4 (all five types) and step 5 (the world). Extras (step 6) are next.
 Measured on the maintainer's iPhone after step 1: 60 frames per second, 55 during a Gold Willow.
 **Tagline:** "Build it, light it, and run!"
 **Cartridge:** NB-006 · **Folder and address:** `games/skyburst/`, `/skyburst/`
@@ -115,6 +115,19 @@ The first version was hard to read, so these rules came out of the maintainer's 
 
 Inserts nest two levels deep, and a cake has up to 25 tubes. Both limits keep phones smooth and share
 links short.
+
+### The world as built
+
+- **Models** come from one script, `tools/world.py`. It runs in a background Blender and writes
+  `public/world/world.glb`, about 1.7 MB for 28 models. Soft shadows and colors are baked into the corners of
+  each shape, so only wood and ground need pictures. `src/models.ts` loads them before the game can start.
+- **The numbers in `src/land.ts` are the master.** The script repeats the size of the shed, bench, shelves and
+  dock. Change both together. `SOLID` in the same file lists what you bump into.
+- **Water** is clear at the edge, with foam that slides up and down, rings where something splashes, and paths
+  of light under the moon and under bursts. Its shader repeats `groundAt()`.
+- **The crowd** (`src/crowd.ts`) says ooh at the first shell after a pause, cheers when a lot goes off, says aww
+  at a dud, and claps when a show is over, longer for a better one. Cameras flash on the quay, unless "Reduce
+  flashing" is on. The rowing boats' crews jump, and the sailing boats sound their horns after a big show.
 
 ### Real-world safety
 

@@ -8,7 +8,9 @@ import { Controls } from './controls';
 import { Fireworks } from './fx';
 import { Sound } from './audio';
 import { Bench } from './bench';
-import { floorAt, groundAt, SHED } from './land';
+import { DOCK, floorAt, groundAt, SHED, SOLID } from './land';
+import { Crowd } from './crowd';
+import { loadModels } from './models';
 import { Ducks } from './ducks';
 import { BarrowView, clearPieces, Ghost, pieceMesh, StackView, TubeView } from './gear';
 import {
@@ -64,7 +66,7 @@ function boot(): void {
   // 2 = computers, 1 = phones, 0 = struggling. Drops by itself when frames take too long.
   const forced = params.get('q');
   let quality = forced ? Number(forced) : touch ? 1 : 2;
-  const world = makeWorld([256, 512, 1024][quality]);
+  const world = makeWorld([256, 512, 1024][quality], touch ? 0.6 : 1);
   const { scene } = world;
   const cam = new THREE.PerspectiveCamera(70, 1, 0.1, 1500);
   cam.rotation.order = 'YXZ';
@@ -103,17 +105,21 @@ function boot(): void {
     splash(at) {
       sound.splash(away(at));
       ducks.startle(at, 14);
+      world.ring(at[0], at[2], 1);
     },
     thud(at, left) {
       sound.thump(away(at));
       lay(at, left);
-      if (left === null) ducks.inspect(at);
+      if (left !== null) return;
+      ducks.inspect(at);
+      crowd.pity('aww');
     },
     burst(at, size, crackles, crackleIn) {
       sound.boom(away(at), size);
       if (crackles) sound.crackle(away(at), crackleIn / speed);
       if (size === 1) shake = Math.max(shake, 14 / (6 + away(at)));
       ducks.startle(at, 42 * size);
+      crowd.burst(size);
       const land = landAt(at[0], at[2]);
       if (size > 0.5 && land > 0 && at[1] - land < 7) scorch(at, size);
       if (away(at) < (size === 1 ? 13 : size > 0.5 ? 6 : 1.5)) knock();
@@ -137,7 +143,8 @@ function boot(): void {
   const palm = new THREE.Group();
   cam.add(remote.group, palm);
   const ducks = new Ducks((at) => sound.quack(away(at)));
-  scene.add(cam, barrow.group, stack.group, ghost.group, ducks.group);
+  const crowd = new Crowd({ noise: (kind, much) => sound.crowd(kind, much), horn: (far) => sound.horn(far) }, { x: DOCK.x + 2.3, z: -8 });
+  scene.add(cam, barrow.group, stack.group, ghost.group, ducks.group, crowd.group);
   let tubes: TubeView[] = [];
   function addTube(v: TubeView, at = tubes.length): void {
     tubes.splice(at, 0, v);
@@ -232,7 +239,7 @@ function boot(): void {
     say(text);
     sayFor = seconds;
   }
-  const stock = () => world.stock([...READY, ...shelf.mine].map((r) => ({ color: WRAPS[r.wrap], type: r.type })));
+  const stock = () => world.stock([...READY, ...shelf.mine]);
   stock();
   function slowMotion(): void {
     speed = speed === 1 ? 0.25 : 1;
@@ -505,6 +512,7 @@ function boot(): void {
     down = 0;
     sound.ring();
     sound.thump(0);
+    crowd.pity('ooh');
     const soot = $('#soot');
     soot.hidden = true;
     void soot.offsetWidth; // restarts the fade
@@ -768,7 +776,7 @@ function boot(): void {
         return d < r && d < Math.hypot(feet.x - ox, feet.z - oz);
       };
       if (tubes.some((t) => into(t.tube.x, t.tube.z, 0.7))) return;
-      if (into(STACK.x, STACK.z, 0.95)) return;
+      if (into(STACK.x, STACK.z, 0.95) || SOLID.some(([sx, sz, r]) => into(sx, sz, r + 0.2))) return;
       if (hands !== 'barrow' && into(yard.barrow.x, yard.barrow.z, 0.75)) return;
       feet.x = x;
       feet.z = z;
@@ -983,6 +991,8 @@ function boot(): void {
     world.inner.visible = Math.hypot(feet.x - SHED.x, feet.z - SHED.z) < 16;
     fx.glints(world.glintAt, world.glint);
     ducks.update(dt, waves);
+    if (playing) crowd.update(dt * Math.max(0.2, speed), waves, fx.soft);
+    sound.shore = THREE.MathUtils.clamp(1 - (feet.z - 2) / 12, 0, 1);
     world.update(waves);
     if (composer) composer.render();
     else gl.render(scene, cam);
@@ -1007,6 +1017,9 @@ function boot(): void {
       slowMotion,
       sim: () => fx.age,
       world,
+      crowd,
+      sound,
+      gl,
       /** Launch ready-made shell number r (or a recipe) and jump straight to t seconds after launch, frozen there. */
       show(r: number | Recipe, t: number) {
         speed = 1e-4;
@@ -1021,6 +1034,7 @@ function boot(): void {
           tick(0.05);
           fx.update(0.05);
           ducks.update(0.05, (waves += 0.05));
+          crowd.update(0.05, waves, fx.soft);
         }
       },
       setSpeed: (n: number) => (speed = n),
@@ -1031,10 +1045,24 @@ function boot(): void {
   });
 }
 
-try {
-  boot();
-} catch (e) {
-  console.error(e);
-  $('#how').textContent = 'Skyburst needs 3D graphics (WebGL), and this browser would not provide them.';
-  $('#go').hidden = true;
-}
+const go = $<HTMLButtonElement>('#go');
+loadModels().then(
+  () => {
+    try {
+      boot();
+      go.disabled = false;
+      go.textContent = 'Start';
+    } catch (e) {
+      console.error(e);
+      $('#how').textContent = 'Skyburst needs 3D graphics (WebGL), and this browser would not provide them.';
+      go.hidden = true;
+    }
+  },
+  (e) => {
+    console.error(e);
+    $('#how').textContent = 'The lake would not load. Check your connection.';
+    go.disabled = false;
+    go.textContent = 'Try again';
+    go.onclick = () => location.reload();
+  },
+);

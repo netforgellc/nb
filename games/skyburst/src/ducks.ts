@@ -1,6 +1,7 @@
 // Five ducks who live by the launch area. They are never hurt, only offended.
 import * as THREE from 'three';
 import { landAt } from './launchpad';
+import { model } from './models';
 import type { Vec } from './sim';
 
 interface Duck {
@@ -20,23 +21,12 @@ export class Ducks {
   private ducks: Duck[] = [];
 
   constructor(private quack: (at: Vec) => void) {
-    const coat = [0x8a6a4a, 0xe8e2d2, 0x6e5a48];
-    const beak = new THREE.MeshLambertMaterial({ color: 0xf0a030, emissive: 0x3a2408 });
     for (let i = 0; i < 5; i++) {
-      const m = new THREE.MeshLambertMaterial({ color: coat[i % 3], emissive: coat[i % 3], emissiveIntensity: 0.07 });
+      const kind = i % 2 ? 'a' : 'b';
       const body = new THREE.Group();
-      const add = (to: THREE.Group, g: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
-        const o = new THREE.Mesh(g, mat);
-        o.position.set(x, y, z);
-        to.add(o);
-        return o;
-      };
-      add(body, new THREE.SphereGeometry(0.17, 14, 10).scale(0.8, 0.65, 1.25), m, 0, 0.09, 0);
-      add(body, new THREE.ConeGeometry(0.07, 0.16, 8), m, 0, 0.17, 0.2).rotation.x = 0.9;
-      const head = new THREE.Group();
+      body.add(model(`duck_body_${kind}`));
+      const head = model(`duck_head_${kind}`);
       head.position.set(0, 0.27, -0.16);
-      add(head, new THREE.SphereGeometry(0.075, 12, 9), i % 3 ? m : new THREE.MeshLambertMaterial({ color: 0x1f6b45 }), 0, 0, 0);
-      add(head, new THREE.ConeGeometry(0.032, 0.09, 8).scale(1.3, 1, 0.6), beak, 0, -0.01, -0.1).rotation.x = -Math.PI / 2;
       body.add(head);
       const home = new THREE.Vector2(-2 + i * 2.6, -5 - ((i * 7) % 5) * 1.3);
       body.position.set(home.x, 0, home.y);

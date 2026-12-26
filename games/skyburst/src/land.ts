@@ -14,6 +14,16 @@ export const inShed = (x: number, z: number, edge = 0) =>
   Math.abs(x - SHED.x) < SHED.half + edge && Math.abs(z - SHED.z) < SHED.half + edge;
 
 const onDock = (x: number, z: number) => Math.abs(x - DOCK.x) < DOCK.half && z < DOCK.from && z > DOCK.to;
+/** Things you bump into, as circles: x, z, radius. The first four are in the shed. */
+export const SOLID = [
+  [SHED.x + 2.5, SHED.z - 2.45, 0.32],
+  [SHED.x + 2.5, SHED.z - 1.55, 0.36],
+  [SHED.x - 2.45, SHED.z + 1.1, 0.2],
+  [SHED.x - 2.75, SHED.z - 2.6, 0.15],
+  [SHED.x + 3.45, SHED.z - 2.5, 0.36],
+  [-19, 8, 0.7],
+] as const;
+export const LOG = { x: SOLID[5][0], z: SOLID[5][1] };
 /** Height of whatever you would stand on here, or null for deep water, walls and the edge of the world. */
 export function floorAt(x: number, z: number): number | null {
   if (onDock(x, z)) return Math.max(DOCK.y, groundAt(x, z));

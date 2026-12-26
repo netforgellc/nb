@@ -6,6 +6,12 @@ export class Sound {
   private out!: GainNode;
   private noise!: AudioBuffer;
   private hiss: GainNode | null = null;
+  /** Where the next sound goes: straight out, or out and off the hills as well. */
+  private to!: AudioNode;
+  private hills!: GainNode;
+  private claps!: AudioBuffer;
+  /** 0 up by the shed, 1 at the water's edge. Set every frame. */
+  shore = 0;
 
   /** Browsers only allow sound after a tap or key press, so call this from one. */
   start(): void {
@@ -21,12 +27,182 @@ export class Sound {
     limit.ratio.value = 8;
     this.out = c.createGain();
     this.out.gain.value = 0.8;
-    this.out.connect(limit).connect(c.destination);
+    // Round off whatever still gets past the limiter, so a big finale is loud but never crackly
+    const less = c.createGain();
+    const round = c.createWaveShaper();
+    less.gain.value = 0.25;
+    round.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(((i - 1024) / 1024) * 4 * 1.1) * 0.95);
+    this.out.connect(limit).connect(less).connect(round).connect(c.destination);
     this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.to = this.out;
+    this.echo();
+    this.clapping();
     this.lake();
+    this.laps();
     this.crickets();
+    this.owl();
+  }
+  /** Loud sounds roll back off the hills across the lake for a few seconds. */
+  private echo(): void {
+    const c = this.ctx!;
+    const len = Math.floor(c.sampleRate * 4);
+    const ir = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch);
+      let low = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / c.sampleRate;
+        // Three ridges answer one after another, each softer and duller than the last
+        let v = 0;
+        for (const [late, much, long] of [[0.55, 1, 0.5], [1.25 + ch * 0.12, 0.7, 0.7], [2.1 - ch * 0.15, 0.42, 0.9]]) if (t > late) v += much * Math.min(1, (t - late) * 14) * Math.exp(-(t - late) / long * 2.4);
+        low += ((Math.random() * 2 - 1) * v - low) * (0.22 / (1 + t));
+        d[i] = low;
+      }
+    }
+    const far = c.createConvolver();
+    far.buffer = ir;
+    const back = c.createGain();
+    back.gain.value = 0.55;
+    this.hills = c.createGain();
+    this.hills.connect(this.out);
+    this.hills.connect(far).connect(back).connect(this.out);
+  }
+  /** Play everything `f` makes through the hills. */
+  private outdoors(f: () => void): void {
+    this.to = this.hills;
+    f();
+    this.to = this.out;
+  }
+  /** Three seconds of a few hundred people clapping. */
+  private clapping(): void {
+    const c = this.ctx!;
+    const len = c.sampleRate * 3;
+    this.claps = c.createBuffer(1, len, c.sampleRate);
+    const d = this.claps.getChannelData(0);
+    for (let person = 0; person < 46; person++) {
+      const every = 0.19 + Math.random() * 0.12;
+      const loud = 0.03 + Math.random() * 0.09;
+      const tone = 700 + Math.random() * 1100;
+      for (let t = Math.random() * every; t < 3; t += every * (0.9 + Math.random() * 0.2)) {
+        const from = Math.floor(t * c.sampleRate);
+        for (let i = 0; i < c.sampleRate * 0.02; i++) d[(from + i) % len] += (Math.random() * 2 - 1) * loud * Math.exp(-i / (c.sampleRate * 0.004)) * (0.4 + 0.6 * Math.sin((i / c.sampleRate) * tone * 6.283));
+      }
+    }
+  }
+  /** The crowd across the lake. Strength is 0 to 1. */
+  crowd(kind: 'ooh' | 'cheer' | 'aww' | 'applause', strength: number): void {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    const at = c.currentTime + 1.05; // they are 360 metres away
+    const bus = c.createGain();
+    const air = c.createBiquadFilter();
+    air.type = 'lowpass';
+    air.frequency.value = 2300;
+    bus.gain.value = 0.11 + 0.13 * strength;
+    bus.connect(air).connect(this.out);
+    const long = { ooh: 1.7, cheer: 2.6, aww: 1.6, applause: 0 }[kind];
+    // Many voices, each a buzzy note shaped by two mouth sounds
+    const people = kind === 'applause' ? 0 : kind === 'cheer' ? 18 : 13;
+    for (let i = 0; i < people; i++) {
+      const o = c.createOscillator();
+      const g = c.createGain();
+      const from = at + Math.random() * (kind === 'cheer' ? 0.9 : 0.28);
+      const len = long * (0.7 + Math.random() * 0.4);
+      const hz = (i % 3 ? 210 : 120) * (0.85 + Math.random() * 0.45);
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(hz, from);
+      o.frequency.linearRampToValueAtTime(hz * { ooh: 1.22, cheer: 1.35, aww: 1.04, applause: 1 }[kind], from + len * 0.3);
+      o.frequency.linearRampToValueAtTime(hz * { ooh: 0.92, cheer: 1.1, aww: 0.68, applause: 1 }[kind], from + len);
+      g.gain.setValueAtTime(0.0001, from);
+      g.gain.linearRampToValueAtTime(0.22 + Math.random() * 0.12, from + 0.16);
+      g.gain.linearRampToValueAtTime(0.0001, from + len);
+      for (const [f, much] of kind === 'ooh' ? [[340, 1], [820, 0.35]] : [[730, 1], [1180, 0.7]]) {
+        const mouth = c.createBiquadFilter();
+        const m = c.createGain();
+        mouth.type = 'bandpass';
+        mouth.Q.value = 4.5;
+        mouth.frequency.value = f * (0.92 + Math.random() * 0.16);
+        m.gain.value = much;
+        o.connect(mouth).connect(m).connect(g);
+      }
+      g.connect(bus);
+      o.start(from);
+      o.stop(from + len + 0.05);
+    }
+    if (kind !== 'cheer' && kind !== 'applause') return;
+    const s = c.createBufferSource();
+    const g = c.createGain();
+    const last = kind === 'cheer' ? 2.4 : 2.2 + 4.5 * strength;
+    s.buffer = this.claps;
+    s.loop = true;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(kind === 'cheer' ? 4 : 9, at + 0.7);
+    g.gain.setTargetAtTime(0, at + last, 0.55);
+    s.connect(g).connect(bus);
+    s.start(at, Math.random() * 2);
+    s.stop(at + last + 3);
+  }
+  /** A boat sounding its horn, once or twice. */
+  horn(distance: number): void {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    const first = c.currentTime + distance / 343 + 0.6 + Math.random();
+    const hz = 185 + Math.random() * 70;
+    for (const [late, long] of Math.random() < 0.5 ? [[0, 0.9]] : [[0, 0.35], [0.5, 0.8]])
+      for (const k of [1, 1.26]) {
+        const o = c.createOscillator();
+        const f = c.createBiquadFilter();
+        const g = c.createGain();
+        const at = first + late;
+        o.type = 'sawtooth';
+        o.frequency.value = hz * k;
+        f.type = 'lowpass';
+        f.frequency.value = 850;
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.linearRampToValueAtTime(0.05, at + 0.06);
+        g.gain.setValueAtTime(0.05, at + long - 0.1);
+        g.gain.linearRampToValueAtTime(0.0001, at + long);
+        o.connect(f).connect(g).connect(this.hills);
+        o.start(at);
+        o.stop(at + long + 0.02);
+      }
+  }
+  /** Small waves turning over on the stones, louder when you stand near them. */
+  private laps(): void {
+    const lap = () => {
+      if (this.ctx?.state === 'running') {
+        const at = this.ctx.currentTime;
+        const vol = 0.012 + 0.07 * this.shore * (0.5 + Math.random() * 0.5);
+        this.rush(at, 1.1, vol, 'bandpass', 500, 1300, 0.45);
+        this.rush(at + 0.6, 1.3, vol * 0.6, 'bandpass', 2600, 1500, 0.25);
+      }
+      setTimeout(lap, 1700 + Math.random() * 2300);
+    };
+    lap();
+  }
+  private owl(): void {
+    const hoot = () => {
+      if (this.ctx?.state === 'running') {
+        const c = this.ctx;
+        for (const [late, long] of [[0, 0.22], [0.5, 0.16], [0.72, 0.5]]) {
+          const o = c.createOscillator();
+          const g = c.createGain();
+          const at = c.currentTime + late;
+          o.frequency.setValueAtTime(370, at);
+          o.frequency.linearRampToValueAtTime(330, at + long);
+          g.gain.setValueAtTime(0.0001, at);
+          g.gain.linearRampToValueAtTime(0.02, at + 0.05);
+          g.gain.linearRampToValueAtTime(0.0001, at + long);
+          o.connect(g).connect(this.hills);
+          o.start(at);
+          o.stop(at + long + 0.02);
+        }
+      }
+      setTimeout(hoot, 35000 + Math.random() * 60000);
+    };
+    setTimeout(hoot, 14000);
   }
   pause(on: boolean): void {
     if (on) void this.ctx?.suspend();
@@ -45,7 +221,7 @@ export class Sound {
     g.gain.setValueAtTime(0.0001, at);
     g.gain.exponentialRampToValueAtTime(vol, at + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-    s.connect(f).connect(g).connect(this.out);
+    s.connect(f).connect(g).connect(this.to);
     s.start(at, Math.random() * 1.5);
     s.stop(at + dur);
   }
@@ -57,7 +233,7 @@ export class Sound {
     o.frequency.exponentialRampToValueAtTime(to, at + dur * 0.6);
     g.gain.setValueAtTime(vol, at);
     g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-    o.connect(g).connect(this.out);
+    o.connect(g).connect(this.to);
     o.start(at);
     o.stop(at + dur);
   }
@@ -268,8 +444,10 @@ export class Sound {
     if (!this.ctx) return;
     const at = this.ctx.currentTime + distance / 343;
     const near = 1 / (1 + distance * 0.03);
-    this.thud(at, 0.35, 0.9 * near, 130, 38);
-    this.rush(at, 0.4, 0.6 * near, 'lowpass', 1800, 120);
+    this.outdoors(() => {
+      this.thud(at, 0.35, 0.9 * near, 130, 38);
+      this.rush(at, 0.4, 0.6 * near, 'lowpass', 1800, 120);
+    });
     this.rush(at + 0.05, 1.6, 0.1 * near, 'bandpass', 2600, 700, 0.1);
   }
   /** Sound is slower than light, so the boom arrives after the flash and then rolls off the hills. */
@@ -277,15 +455,11 @@ export class Sound {
     if (!this.ctx) return;
     const at = this.ctx.currentTime + distance / 343;
     const vol = size * Math.min(1, 95 / distance);
-    this.thud(at, 0.9, vol, 95, 26);
-    this.rush(at, 0.16, 0.5 * vol, 'lowpass', 5000, 900);
-    this.rush(at, 1.5, 0.75 * vol, 'lowpass', 700, 60);
-    for (const [late, much] of [
-      [0.75, 0.2],
-      [1.5, 0.13],
-      [2.4, 0.07],
-    ])
-      this.rush(at + late, 1.6, much * vol, 'lowpass', 320, 60, 0.12);
+    this.outdoors(() => {
+      this.thud(at, 0.9, vol, 95, 26);
+      this.rush(at, 0.16, 0.5 * vol, 'lowpass', 5000, 900);
+      this.rush(at, 1.5, 0.75 * vol, 'lowpass', 700, 60);
+    });
   }
   crackle(distance: number, after: number): void {
     if (!this.ctx) return;

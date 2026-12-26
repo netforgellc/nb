@@ -1,7 +1,7 @@
 // The things you handle outside: tubes with fuses, the wheelbarrow, and the outline of where a tube will go.
-// Plain shapes for now, like the rest of the world.
 import * as THREE from 'three';
 import { floorAt } from './land';
+import { model } from './models';
 import { FALLEN, LEANS, packBarrow, sizeOf, STACK, standing, type Spot, type Tube, type Yard } from './launchpad';
 import { colorsOf, isStand, type Piece } from './pieces';
 import { COLORS, WRAPS } from './recipe';
@@ -9,13 +9,11 @@ import type { Vec } from './sim';
 
 const lambert = (color: number, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
 const PIPE = new THREE.CylinderGeometry(0.13, 0.13, 0.95, 24, 1, true).translate(0, 0.45, 0);
-const BAND = new THREE.CylinderGeometry(0.138, 0.138, 0.06, 24, 1, true);
 const TRAY = new THREE.BoxGeometry(0.9, 0.24, 0.9);
 const BALL = new THREE.SphereGeometry(0.13, 18, 12);
 const GOLD = lambert(0xe0ad3c);
 const WOOD = lambert(0x8a6a44);
 const CORD = lambert(0xd9cfae);
-const RED = lambert(0xc02a20, { side: THREE.DoubleSide });
 const STRIPE = new THREE.TorusGeometry(0.128, 0.017, 8, 28).rotateX(Math.PI / 2);
 const paper = WRAPS.map((c) => lambert(c, { side: THREE.DoubleSide }));
 
@@ -157,18 +155,13 @@ export class TubeView {
     const barrel = (this.barrel = new THREE.Group());
     barrel.position.y = own ? foot : 0.12;
     barrel.rotation.x = -angle;
-    if (!own) barrel.add(new THREE.Mesh(PIPE, RED));
+    if (!own) barrel.add(model('tube'));
     const rocket = tube.shell?.type === 'rocket';
     if (rocket) {
       // It stands in a short launching pipe
       const pipe = new THREE.Mesh(PIPE, GOLD);
       pipe.scale.set(0.5, 0.36, 0.5);
       barrel.add(pipe);
-    }
-    for (const y of own ? [] : [0.1, 0.84]) {
-      const b = new THREE.Mesh(BAND, GOLD);
-      b.position.y = y;
-      barrel.add(b);
     }
     // Where the fuse goes in: the top of most things, but the bottom of a rocket's motor
     const lit = rocket ? long - 0.44 : long;
@@ -183,7 +176,7 @@ export class TubeView {
     ]);
     this.cord = new THREE.Mesh(new THREE.TubeGeometry(this.curve, 40, 0.012, 6), CORD);
     this.long = this.cord.geometry.index!.count;
-    this.group.add(barrel, new THREE.Mesh(tube.shell?.type === 'cake' ? BOARD : own ? FOOT : TRAY, WOOD), this.cord);
+    this.group.add(barrel, own ? new THREE.Mesh(tube.shell?.type === 'cake' ? BOARD : FOOT, WOOD) : model('tray'), this.cord);
     this.refresh();
   }
   private settle(fall = 0): void {
@@ -326,13 +319,7 @@ export class StackView {
     }
     for (let row = 0; row < 4; row++)
       for (let i = 0; i < 4 - row; i++) {
-        const p = new THREE.Group();
-        p.add(new THREE.Mesh(PIPE, RED));
-        for (const y of [0.1, 0.84]) {
-          const b = new THREE.Mesh(BAND, GOLD);
-          b.position.y = y;
-          p.add(b);
-        }
+        const p = model('tube');
         p.rotation.x = Math.PI / 2;
         p.position.set((i - (3 - row) / 2) * 0.28, 0.22 + row * 0.24, -0.45);
         this.group.add(p);
@@ -348,7 +335,7 @@ export class StackView {
 export class BarrowView {
   readonly group = new THREE.Group();
   private load = new THREE.Group();
-  private wheel = new THREE.Group();
+  private wheel = model('barrow_wheel');
   private at = new THREE.Vector3();
   private rim = new THREE.Mesh<THREE.BufferGeometry>(BALL, new THREE.MeshBasicMaterial({ color: 0xffc64a, side: THREE.BackSide }));
 
@@ -357,37 +344,8 @@ export class BarrowView {
     this.rim.layers.set(1);
     this.rim.visible = false;
     this.group.add(this.rim);
-    const green = lambert(0x2f6b4a, { side: THREE.DoubleSide });
-    const dark = lambert(0x2a2a2e);
-    const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx = 0, rz = 0) => {
-      const o = new THREE.Mesh(g, m);
-      o.position.set(x, y, z);
-      o.rotation.set(rx, 0, rz);
-      this.group.add(o);
-      return o;
-    };
-    add(new THREE.BoxGeometry(0.66, 0.04, 0.86), green, 0, 0.42, 0);
-    for (const s of [-1, 1]) {
-      add(new THREE.BoxGeometry(0.03, 0.26, 0.92), green, s * 0.37, 0.53, 0, 0, -s * 0.28);
-      add(new THREE.BoxGeometry(0.045, 0.045, 1.75), WOOD, s * 0.28, 0.41, 0.2, -0.08);
-      add(new THREE.BoxGeometry(0.05, 0.4, 0.05), WOOD, s * 0.28, 0.2, 0.42);
-      add(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 10), dark, s * 0.28, 0.485, 1.06, Math.PI / 2 - 0.08);
-    }
-    add(new THREE.BoxGeometry(0.74, 0.26, 0.03), green, 0, 0.53, -0.46, -0.28);
-    add(new THREE.BoxGeometry(0.74, 0.2, 0.03), green, 0, 0.5, 0.45, 0.28);
-    const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.045, 8, 22), dark);
-    tyre.rotation.y = Math.PI / 2;
-    this.wheel.add(tyre);
-    for (const a of [0, Math.PI / 2]) {
-      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.3, 0.03), WOOD);
-      spoke.rotation.x = a;
-      this.wheel.add(spoke);
-    }
+    this.group.add(model('barrow'));
     this.wheel.position.set(0, 0.205, -0.62);
-    add(new THREE.BoxGeometry(0.03, 0.46, 0.03), WOOD, 0.33, 0.78, -0.5);
-    add(new THREE.BoxGeometry(0.11, 0.17, 0.11), new THREE.MeshBasicMaterial({ color: 0xffc070 }), 0.33, 0.93, -0.6);
-    for (const y of [0.835, 1.03]) add(new THREE.BoxGeometry(0.15, 0.03, 0.15), dark, 0.33, y, -0.6);
-    for (const [x, z] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) add(new THREE.BoxGeometry(0.018, 0.19, 0.018), dark, 0.33 + x * 0.06, 0.93, -0.6 + z * 0.06);
     const light = new THREE.PointLight(0xffa850, 5, 9, 2);
     light.position.set(0.33, 1.25, -0.6);
     this.group.add(this.wheel, this.load, light);

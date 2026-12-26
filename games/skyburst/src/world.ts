@@ -1,34 +1,49 @@
-// The lakeside. Plain shapes for now: Blender models for the shed, dock and shore come later.
+// The lakeside: sky, hills, ground, plants and water, with the models from tools/world.py placed in it.
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { DOCK, groundAt, inShed, SHED, wobble } from './land';
-import type { PieceType } from './pieces';
+import { DOCK, groundAt, inShed, LOG, SHED, wobble } from './land';
+import { groundMap, many, model, wind } from './models';
+import { clearPieces, pieceMesh } from './gear';
+import { sizeOf } from './launchpad';
+import type { Piece } from './pieces';
 import { COLORS } from './recipe';
 import { random } from './sim';
 
 const rnd = random(11);
+/** Over the lake, off to one side, so it lights the front of the shed and the beach. */
+const MOON = new THREE.Vector3(-0.72, 0.44, -0.62).normalize();
 export interface World {
   scene: THREE.Scene;
   water: Reflector;
   inner: THREE.Group;
   /** Where the shell sits on the bench. */
   bench: THREE.Vector3;
-  /** Put these on the shelf, in the color of their wrappers. */
-  stock(items: { color: number; type: PieceType }[]): void;
+  /** Put these on the shelves. */
+  stock(items: Piece[]): void;
   /** Position and color of up to three lights that shine on the lake. */
   glintAt: THREE.Vector3[];
   glint: THREE.Color[];
+  /** Rings spread on the lake from here. */
+  ring(x: number, z: number, size: number): void;
   update(t: number): void;
 }
 
 const lambert = (color: number, extra: THREE.MeshLambertMaterialParameters = {}) =>
   new THREE.MeshLambertMaterial({ color, ...extra });
 
-export function makeWorld(reflection: number): World {
+/** Trodden earth from the shed door down to the launch area. 1 in the middle of it. */
+function path(x: number, z: number): number {
+  const k = THREE.MathUtils.clamp((19.6 - z) / 10, 0, 1);
+  const off = Math.abs(x - (SHED.door - 6 * k * k) + Math.sin(z * 0.9) * 0.25);
+  return (1 - THREE.MathUtils.smoothstep(off, 0.45, 1.25)) * (z > 9 && z < 20.2 ? 1 : 0);
+}
+
+/** `lush` is how much grass to grow, 0 to 1. */
+export function makeWorld(reflection: number, lush: number): World {
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0x43568c, 0x0c0f14, 0.85));
-  const moon = new THREE.DirectionalLight(0x8fa8e8, 0.55);
-  moon.position.set(-60, 80, 40);
+  scene.add(new THREE.HemisphereLight(0x4a5e96, 0x10131a, 1.15));
+  const moon = new THREE.DirectionalLight(0x8fa8e8, 0.8);
+  moon.position.copy(MOON);
   scene.add(moon);
 
   const sky = new THREE.Mesh(
@@ -37,11 +52,16 @@ export function makeWorld(reflection: number): World {
       side: THREE.BackSide,
       depthWrite: false,
       vertexShader: `varying vec3 d; void main() { d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-      fragmentShader: `varying vec3 d;
+      uniforms: { uMoon: { value: MOON } },
+      fragmentShader: `varying vec3 d; uniform vec3 uMoon;
         void main() {
           float h = max(0., normalize(d).y), west = .5 + .5 * dot(normalize(d.xz + 1e-4), normalize(vec2(-.35, -1.)));
           vec3 c = mix(vec3(.020, .030, .075), vec3(.0035, .005, .018), smoothstep(0., .6, h));
           c += vec3(.16, .055, .045) * exp(-h * 11.) * west * west;
+          float off = acos(clamp(dot(normalize(d), uMoon), -1., 1.));
+          vec3 spot = normalize(d) - uMoon;
+          float sea = .82 + .18 * smoothstep(-.3, .3, sin(spot.x * 190.) * sin(spot.y * 230. + 1.) + sin(spot.y * 120. + spot.x * 90.) * .6);
+          c += vec3(.95, .93, .82) * sea * smoothstep(.0235, .0215, off) + vec3(.05, .06, .09) * exp(-off * 9.);
           gl_FragColor = vec4(c, 1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -108,159 +128,107 @@ export function makeWorld(reflection: number): World {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })));
   }
-  // The town across the water
-  dots(
-    150,
-    () => {
-      const x = (rnd() + rnd() + rnd() - 1.5) * 260 - 40;
-      const b = 0.35 + rnd() * 0.65;
-      return [x, 2 + rnd() * rnd() * 20, -410 + Math.abs(x) * 0.12, b, b * (0.55 + rnd() * 0.25), b * 0.22];
-    },
-    2.4,
-  );
-
   // Ground
-  const g = new THREE.PlaneGeometry(130, 80, 150, 100).rotateX(-Math.PI / 2).translate(0, 0, 25);
+  const g = new THREE.PlaneGeometry(130, 80, 160, 105).rotateX(-Math.PI / 2).translate(0, 0, 25);
   const p = g.attributes.position;
+  const uv = g.attributes.uv;
   const col = new Float32Array(p.count * 3);
   const c = new THREE.Color();
+  const tint = (hex: number, k: number) => c.lerp(new THREE.Color(hex), k);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);
     const z = p.getZ(i);
     const y = groundAt(x, z);
     p.setY(i, y);
-    const grass = THREE.MathUtils.smoothstep(y + wobble(x * 3, z * 3) * 0.18, 0.55, 0.95);
-    c.set(0x8b8174).lerp(new THREE.Color(0x4f6b35), grass).multiplyScalar(0.75 + rnd() * 0.4);
+    uv.setXY(i, x / 3.2, z / 3.2);
+    const patch = wobble(x * 3, z * 3);
+    c.set(0xa89a86);
+    tint(0x5d5548, 1 - THREE.MathUtils.smoothstep(y, 0.03, 0.2)); // wet by the water
+    tint(0x55713a, THREE.MathUtils.smoothstep(y + patch * 0.18, 0.55, 0.95));
+    tint(0x3f5a2e, THREE.MathUtils.smoothstep(wobble(x * 1.3 + 9, z * 1.1), 0.1, 0.8) * THREE.MathUtils.smoothstep(y, 0.8, 1.1) * 0.6);
+    tint(0x7a6248, path(x, z) * 0.85);
+    c.multiplyScalar(0.88 + rnd() * 0.22);
     col.set([c.r, c.g, c.b], i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.computeVertexNormals();
-  scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })));
+  scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, map: groundMap })));
 
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
-  const scatter = (
-    mesh: THREE.InstancedMesh,
-    place: () => { x: number; z: number; s: number; sy?: number; sink?: number } | null,
-    noReflect = false,
-  ) => {
-    let i = 0;
-    for (let tries = 0; i < mesh.count && tries < mesh.count * 20; tries++) {
+  type Place = { x: number; z: number; s: number; sy?: number; sink?: number; lean?: number } | null;
+  /** Grow about n copies of a model wherever `place` allows. Layer 1 is not reflected in the lake. */
+  const scatter = (name: string, n: number, place: () => Place, layer = 0) => {
+    const list: THREE.Matrix4[] = [];
+    for (let tries = 0; list.length < n && tries < n * 20; tries++) {
       const at = place();
       if (!at) continue;
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6.28);
-      m4.compose(
-        new THREE.Vector3(at.x, groundAt(at.x, at.z) - (at.sink ?? 0), at.z),
-        q,
-        new THREE.Vector3(at.s, at.sy ?? at.s, at.s),
-      );
-      mesh.setMatrixAt(i++, m4);
+      q.setFromEuler(new THREE.Euler((rnd() - 0.5) * (at.lean ?? 0), rnd() * 6.28, (rnd() - 0.5) * (at.lean ?? 0)));
+      list.push(m4.compose(new THREE.Vector3(at.x, groundAt(at.x, at.z) - (at.sink ?? 0), at.z), q, new THREE.Vector3(at.s, at.sy ?? at.s, at.s)).clone());
     }
-    mesh.count = i;
-    if (noReflect) mesh.layers.set(1);
-    scene.add(mesh);
+    for (const m of many(name, list)) {
+      m.layers.set(layer);
+      m.frustumCulled = false;
+      scene.add(m);
+    }
   };
-  // Grass: each tuft is four thin blades
-  const blades: number[] = [];
-  for (let i = 0; i < 4; i++) {
-    const a = i * 1.7;
-    const bx = Math.cos(a) * 0.05;
-    const bz = Math.sin(a) * 0.05;
-    const base = [bx - 0.01, 0, bz, bx + 0.01, 0, bz];
-    const tip = [bx * 2.6, 0.17 + 0.04 * i, bz * 2.6];
-    // Both windings, so blades are lit the same from either side
-    blades.push(...base, ...tip, ...base.slice(3), ...base.slice(0, 3), ...tip);
+  const meadow = (sparse: number) => (): Place => {
+    const x = (rnd() - 0.5) * 72;
+    const z = 3 + rnd() * 33;
+    return groundAt(x, z) > 0.72 + rnd() * sparse && !inShed(x, z, 0.25) && path(x, z) < 0.2 + rnd() * 0.4 ? { x, z, s: 0.75 + rnd() * 0.8 } : null;
+  };
+  scatter('grass', 9000 * lush, meadow(0.3), 1);
+  scatter('flower', 260 * lush, meadow(0.9), 1);
+  for (let k = 0; k < 3; k++) {
+    scatter(`rock_${k}`, 110, () => {
+      const x = (rnd() - 0.5) * 84;
+      const z = rnd() * 9 - 2;
+      const s = 0.25 + rnd() ** 3 * 2.4;
+      // Leave the launch area clear of big ones
+      return groundAt(x, z) < 0.6 && (s < 0.6 || Math.abs(x - 3) > 11) ? { x, z, s, sink: 0.03 * s, lean: 0.5 } : null;
+    });
+    scatter(`pine_${k}`, 32, () => {
+      const x = (rnd() - 0.5) * 118;
+      const z = 6 + rnd() * 54;
+      const s = 0.75 + rnd() * 0.75;
+      return Math.abs(x) > 40 || z > 37.5 ? { x, z, s, sy: s * (0.9 + rnd() * 0.35), sink: 0.2, lean: 0.06 } : null;
+    });
   }
-  const tuft = new THREE.BufferGeometry();
-  tuft.setAttribute('position', new THREE.Float32BufferAttribute(blades, 3));
-  tuft.setAttribute('normal', new THREE.Float32BufferAttribute(blades.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-  scatter(
-    new THREE.InstancedMesh(tuft, lambert(0x5d7a38), 12000),
-    () => {
-      const x = (rnd() - 0.5) * 70;
-      const z = 3 + rnd() * 32;
-      const y = groundAt(x, z);
-      return y > 0.72 + rnd() * 0.3 && !inShed(x, z, 0.15) ? { x, z, s: 0.7 + rnd() * 0.9 } : null;
-    },
-    true,
-  );
-  scatter(new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.2), lambert(0x77736d), 260), () => {
-    const x = (rnd() - 0.5) * 80;
-    const z = rnd() * 9 - 2;
-    const s = 0.3 + rnd() ** 3 * 2.2;
-    return groundAt(x, z) < 0.6 ? { x, z, s, sy: s * 0.6, sink: 0.03 } : null;
+  for (let k = 0; k < 2; k++)
+    scatter(`bush_${k}`, 20, () => {
+      const x = (rnd() - 0.5) * 80;
+      const z = 12 + rnd() * 26;
+      const by = inShed(x, z, 1.9) && !inShed(x, z, 1.05) && z > SHED.z - 2;
+      return by || Math.abs(x) > 30 || z > 34 ? { x, z, s: 0.8 + rnd() * 0.8, lean: 0.2 } : null;
+    });
+  scatter('reeds', 60, () => {
+    const x = (rnd() - 0.5) * 90;
+    const z = -5 + rnd() * 6;
+    const y = groundAt(x, z);
+    const near = Math.abs(x - DOCK.x) < 2.6 ? 0 : 1;
+    return y > -0.5 && y < 0.02 && (Math.abs(x - 4) > 14 || (near && Math.abs(x - DOCK.x) < 4.6)) ? { x, z, s: 0.8 + rnd() * 0.5 } : null;
   });
-  // Pines behind you and along the sides
-  const tree = new THREE.ConeGeometry(1.7, 8, 7).translate(0, 4.6, 0);
-  scatter(new THREE.InstancedMesh(tree, lambert(0x1d3325, { flatShading: true }), 90), () => {
-    const x = (rnd() - 0.5) * 116;
-    const z = 6 + rnd() * 52;
-    const edge = Math.abs(x) > 40 || z > 37;
-    const s = 0.8 + rnd() * 1.1;
-    return edge ? { x, z, s, sy: s * (0.9 + rnd() * 0.5), sink: 0.3 } : null;
-  });
+  const log = model('log');
+  log.position.set(LOG.x, groundAt(LOG.x, LOG.z), LOG.z);
+  log.rotation.y = 0.5;
+  scene.add(log);
 
   /** Everything in the shed. Hidden while you are down by the water. */
   const inner = new THREE.Group();
   scene.add(inner);
-  let into: THREE.Object3D = scene;
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material) => {
-    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-    o.position.set(x, y, z);
-    into.add(o);
-    return o;
-  };
-  // Dock
-  const woods = [0x7b664e, 0x6d5a45, 0x86705a].map((w) => lambert(w));
-  let n = 0;
-  for (let z = DOCK.from; z > DOCK.to; z -= 0.3)
-    box(DOCK.half * 2, 0.07, 0.27, DOCK.x + (rnd() - 0.5) * 0.06, DOCK.y - 0.035, z - 0.15, woods[n++ % 3]);
-  for (let z = DOCK.from - 1; z > DOCK.to; z -= 4.6)
-    for (const s of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 4, 8), woods[1]);
-      post.position.set(DOCK.x + s * DOCK.half, DOCK.y - 1.5, z);
-      scene.add(post);
-    }
-  // Shed: plain boards for now, but you can walk in
-  const wall = lambert(0x6e4a35);
+  const dock = model('dock');
+  dock.position.set(DOCK.x, DOCK.y, 0);
   const F = SHED.floor;
   const { x: SX, z: SZ, half: H } = SHED;
-  const T = 0.14;
-  box(H * 2, 0.5, H * 2, SX, F - 0.25, SZ, lambert(0x6a4e38));
-  for (let i = 1; i < 12; i++) box(0.015, 0.012, H * 2 - 0.1, SX - H + i * 0.5, F, SZ, lambert(0x2f2118));
-  box(H * 2, 3.3, T, SX, F + 1.6, SZ + H, wall);
-  box(T, 3.3, H * 2, SX - H, F + 1.6, SZ, wall);
-  box(T, 3.3, H * 2, SX + H, F + 1.6, SZ, wall);
-  const front = SZ - H;
-  const [d0, d1] = [SHED.door - SHED.doorHalf, SHED.door + SHED.doorHalf];
-  const span = (x0: number, x1: number, y0: number, y1: number) =>
-    box(x1 - x0, y1 - y0, T, (x0 + x1) / 2, F + (y0 + y1) / 2, front, wall);
-  span(SX - H, d0, 0, 3.25);
-  span(d0, d1, 2.35, 3.25);
-  span(d1, SX + H, 0, 1.1);
-  span(d1, 11.7, 1.1, 2.1);
-  span(13.2, SX + H, 1.1, 2.1);
-  span(d1, SX + H, 2.1, 3.25);
-  const trim = lambert(0xc9a878);
-  box(0.09, 2.4, 0.2, d0, F + 1.2, front, trim);
-  box(0.09, 2.4, 0.2, d1, F + 1.2, front, trim);
-  box(d1 - d0 + 0.18, 0.09, 0.2, SHED.door, F + 2.4, front, trim);
-  box(1.6, 0.07, 0.2, 12.45, F + 1.08, front, trim);
-  box(0.05, 1, 0.08, 12.45, F + 1.6, front, trim);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(5.2, 2.2, 4), lambert(0x3a3f4a, { flatShading: true }));
-  roof.position.set(SX, F + 4.33, SZ);
-  roof.rotation.y = Math.PI / 4;
-  scene.add(roof);
-  // The bench and its shelf
-  into = inner;
+  const shed = model('shed_out');
+  const fittings = model('shed_in');
+  for (const o of [shed, fittings]) o.position.set(SX, F, SZ);
+  scene.add(dock, shed);
+  inner.add(fittings);
   const top = F + 0.92;
   const back = SZ + H;
-  box(5, 0.08, 1.15, SX, top - 0.04, back - 0.65, lambert(0x9a7448));
-  for (const x of [-2.3, 2.3]) for (const z of [0.2, 1.05]) box(0.1, 0.9, 0.1, SX + x, F + 0.45, back - z, wall);
   const shelfY = F + 1.95;
-  const board = lambert(0x9a7448, { emissive: 0x2a1a0d });
-  box(4.6, 0.05, 0.32, SX, shelfY, back - 0.24, board);
-  box(4.6, 0.05, 0.32, SX, shelfY + 0.45, back - 0.24, board);
+  const trim = lambert(0xc9a878);
   // Jars of stars, one for each color
   const glass = new THREE.MeshLambertMaterial({ color: 0xbfd4d8, transparent: true, opacity: 0.22, depthWrite: false });
   const jar = new THREE.CylinderGeometry(0.075, 0.075, 0.2, 16);
@@ -274,32 +242,35 @@ export function makeWorld(reflection: number): World {
     lid.position.set(x, top + 0.215, back - 0.35);
     inner.add(fill, g, lid);
   });
-  // Your shells, on the shelf
-  const ball = new THREE.SphereGeometry(0.13, 18, 12);
+  // What is indoors is not worth reflecting in the lake
+  inner.traverse((o) => o.layers.set(1));
+  // Your fireworks, on the shelves
   const shelf = new THREE.Group();
   inner.add(shelf);
-  const shapes = { shell: ball, fountain: new THREE.CylinderGeometry(0.075, 0.09, 0.3, 16), candle: new THREE.CylinderGeometry(0.035, 0.035, 0.38, 12), cake: new THREE.BoxGeometry(0.3, 0.2, 0.26), rocket: new THREE.ConeGeometry(0.07, 0.38, 14) };
   const stock: World['stock'] = (items) => {
-    shelf.clear();
-    items.slice(-18).forEach(({ color, type }, i) => {
-      const o = new THREE.Mesh(shapes[type], lambert(color));
-      const half = { shell: 0.13, fountain: 0.15, candle: 0.19, cake: 0.1, rocket: 0.19 }[type];
-      o.position.set(SX + 1.95 - (i % 9) * 0.49, shelfY + 0.025 + half + Math.floor(i / 9) * 0.45, back - 0.25);
+    clearPieces(shelf);
+    items.slice(-18).forEach((p, i) => {
+      const o = pieceMesh(p);
+      const { long, radius } = p.type === 'shell' ? { long: 0.26, radius: 0.13 } : sizeOf(p);
+      const k = Math.min(1, 0.37 / long, 0.17 / radius);
+      o.scale.setScalar(k);
+      o.position.set(SX + 1.95 - (i % 9) * 0.49, shelfY + 0.025 + (long * k) / 2 + Math.floor(i / 9) * 0.45, back - 0.25);
+      o.traverse((x) => x.layers.set(1));
       shelf.add(o);
     });
   };
   // One lamp for the whole shed. Its light also spills out over the grass by the door.
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffc98a }));
-  bulb.position.set(SX, F + 2.75, SZ + 0.4);
-  scene.add(bulb);
   const lamp = new THREE.PointLight(0xffdcb4, 17, 15, 1.7);
-  lamp.position.set(SX, F + 2.6, SZ + 0.2);
+  lamp.position.set(SX, F + 2.45, SZ + 0.2);
   scene.add(lamp);
   const bench = new THREE.Vector3(SX, top + 0.52, back - 0.75);
 
   // Water: a mirror picture of the scene, stretched and broken up by ripples
   const glintAt = [0, 1, 2].map(() => new THREE.Vector3(0, 1, 0));
   const glint = [0, 1, 2].map(() => new THREE.Color(0));
+  // Where, when and how big: the last few splashes
+  const rings = Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -99, 0));
+  let nextRing = 0;
   const water = new Reflector(new THREE.PlaneGeometry(1300, 700), {
     textureWidth: reflection,
     textureHeight: reflection,
@@ -314,6 +285,7 @@ export function makeWorld(reflection: number): World {
         uTime: { value: 0 },
         uAt: { value: glintAt },
         uGlint: { value: glint },
+        uRing: { value: rings },
       },
       vertexShader: `uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vW;
         void main() {
@@ -322,17 +294,34 @@ export function makeWorld(reflection: number): World {
           vW = w.xyz;
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
-      fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; uniform vec3 uAt[3], uGlint[3]; varying vec4 vUv; varying vec3 vW;
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; uniform vec3 uAt[3], uGlint[3]; uniform vec4 uRing[6]; varying vec4 vUv; varying vec3 vW;
         float wave(vec2 p) {
           return sin(p.x * .9 + p.y * 1.7 + uTime * 1.1) + sin(p.x * -1.3 + p.y * 2.3 + uTime * 1.6) * .7
             + sin(p.x * 2.9 + p.y * 4.1 - uTime * 2.1) * .45 + sin(p.x * -5.3 + p.y * 7.9 + uTime * 2.9) * .25;
+        }
+        // The same shape as groundAt() in land.ts
+        float wob(vec2 p) { return sin(p.x * .21 + p.y * .13) * .5 + sin(p.x * .09 - p.y * .31 + 2.) * .35 + sin(p.x * .63 + p.y * .5) * .15; }
+        float deep(vec2 p) {
+          float shore = p.y + wob(vec2(p.x, 0.)) * 2.;
+          return -(shore < 0. ? max(-4., shore * .25) : 1.7 * (1. - exp(-shore * .09))) - wob(p * 1.7) * .09;
         }
         void main() {
           vec3 to = cameraPosition - vW;
           float dist = length(to), calm = 1. / (1. + dist * .012);
           vec2 e = vec2(.05, 0.);
-          float h = wave(vW.xz);
-          vec2 n = vec2(wave(vW.xz + e.xy) - h, wave(vW.xz + e.yx) - h) / e.x * calm;
+          // Bend the pattern so it never lines up, and let gusts roughen some patches and leave others smooth
+          vec2 at = vW.xz + vec2(sin(vW.z * .37 + uTime * .2), sin(vW.x * .29 - uTime * .17)) * 1.1;
+          float gust = .55 + .45 * sin(vW.x * .031 + uTime * .05 + 2. * sin(vW.z * .043)) * sin(vW.z * .057 - uTime * .07);
+          float h = wave(at);
+          vec2 n = vec2(wave(at + e.xy) - h, wave(at + e.yx) - h) / e.x * calm * (.45 + .75 * gust);
+          float crest = 0.;
+          for (int i = 0; i < 6; i++) {
+            vec2 r = vW.xz - uRing[i].xy;
+            float age = uTime - uRing[i].z, d = length(r) + 1e-3, edge = age * 1.7;
+            float up = sin((d - edge) * 7.) * uRing[i].w * exp(-age * .6 - abs(d - edge) * 1.1) * step(0., age);
+            n += r / d * up * 7.;
+            crest += up;
+          }
           vec2 uv = vUv.xy / vUv.w;
           vec3 c = vec3(0.);
           for (int i = -2; i <= 2; i++) {
@@ -343,18 +332,32 @@ export function makeWorld(reflection: number): World {
           c = c / 5. * fres + vec3(.0015, .004, .009);
           // Ripples tilt towards you and catch the burst, drawing a broken path of color on the lake
           vec2 dir = normalize(-to.xz);
+          c += (vec3(.10, .11, .16) + (uGlint[0] + uGlint[1]) * .2) * max(crest, 0.);
+          c *= 1. - .5 * max(-crest, 0.);
+          // The moon's own path
+          vec2 ml = normalize(vec2(-.72, -.62));
+          float ms = dir.x * ml.y - dir.y * ml.x;
+          c += vec3(.10, .11, .13) * exp(-ms * ms * 60.) * step(0., dot(dir, ml)) * smoothstep(.7, 2.1, h * .6 + wave(vW.zx * 2.3 + 1.) * .5) * smoothstep(3., 25., dist) * (1. - smoothstep(120., 420., dist));
           for (int i = 0; i < 3; i++) {
             vec2 l = normalize(uAt[i].xz - cameraPosition.xz + 1e-3);
             float side = dir.x * l.y - dir.y * l.x, ahead = step(0., dot(dir, l));
             float path = exp(-side * side * 26.) * ahead;
             c += uGlint[i] * path * (.04 + .34 * smoothstep(.5, 2., h * .55 + wave(vW.zx * 2.7 + 4.) * .5) + .2 * smoothstep(1., 2.2, wave(vW.xz * 7.)) * exp(-dist * .05)) * (1. - smoothstep(60., 420., dist));
           }
-          gl_FragColor = vec4(c, 1.);
+          // Shallow water is clear, and a thin line of foam slides up and down the shore
+          float depth = abs(vW.x) < 62. ? deep(vW.xz) : 9.;
+          float lap = .035 + .03 * sin(uTime * .75 + wob(vW.xz * 2.) * 3.);
+          float lace = .5 + .5 * sin(vW.x * 3.1 + sin(vW.z * 5.3 + vW.x * 1.7) * 2.2 + uTime * .3) * sin(vW.z * 4.3 + sin(vW.x * 2.3) * 2.);
+          float foam = smoothstep(.05, .0, abs(depth - lap)) * (.25 + .5 * lace) + .3 * lace * lace * smoothstep(.03, 0., abs(depth - lap * 2.2 - .06));
+          c += foam * vec3(.04, .048, .065) + uGlint[0] * foam * .05;
+          gl_FragColor = vec4(c, max(foam * .5, 1. - .95 * exp(-max(depth, 0.) * 2.6)));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
     },
   });
+  (water.material as THREE.ShaderMaterial).transparent = true;
+  water.renderOrder = -1; // before anything else you can see through
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, 0, -335);
   scene.add(water);
@@ -362,6 +365,7 @@ export function makeWorld(reflection: number): World {
   // Reflector copies the uniforms it is given, so point ours back at the shared values
   live.uAt.value = glintAt;
   live.uGlint.value = glint;
+  live.uRing.value = rings;
   const time = live.uTime;
-  return { scene, inner, water, bench, stock, glintAt, glint, update: (t) => void (time.value = t) };
+  return { scene, inner, water, bench, stock, glintAt, glint, ring: (x, z, size) => void rings[nextRing++ % rings.length].set(x, z, time.value as number, size), update: (t) => void (time.value = wind.value = t) };
 }
