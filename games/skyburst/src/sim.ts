@@ -37,6 +37,8 @@ export interface ShellDesign {
   /** Smaller shells packed inside, which burst a moment later. */
   inserts: { count: number; delay: number; speed: number; layers: StarLayer[] }[];
   tail: { color: number; size: number; whistle: boolean } | null;
+  /** No burst powder: it goes up, comes down, and that is all. */
+  dud?: boolean;
 }
 export interface Burst {
   time: number;
@@ -49,6 +51,7 @@ export interface Flight {
   velocity: Vec;
   fuse: number;
   bursts: Burst[];
+  dud: boolean;
   /** Set when the shell comes back down before its fuse runs out. In the lake, it never bursts. */
   lands: { time: number; at: Vec; wet: boolean } | null;
   /** Seconds from launch until the last spark is gone. */
@@ -120,6 +123,17 @@ function pack(layers: StarLayer[], rnd: () => number): Burst['layers'] {
   }));
 }
 
+/** When and where a shell comes back down, if that happens within `until` seconds. */
+export function landing(start: Vec, velocity: Vec, until: number, ground: (x: number, z: number) => number): Flight['lands'] {
+  for (let t = 0.1; t < until; t += 0.02) {
+    const p = pathAt(start, velocity, SHELL_DRAG, t);
+    const land = ground(p[0], p[2]);
+    if (p[1] > (land === -Infinity ? land : Math.max(0, land))) continue;
+    return { time: t, at: p, wet: land < 0 };
+  }
+  return null;
+}
+
 /** Longest time any star, trail or crackle in these layers can still be glowing. */
 const lasting = (layers: StarLayer[]) =>
   Math.max(0.5, ...layers.map((l) => l.burn * 1.12 + Math.max(l.trail * 1.5, l.crackle ? 1.3 : 0)));
@@ -137,17 +151,13 @@ export function fly(
 ): Flight {
   const rnd = random(seed);
   const velocity = aim.map((a) => a * design.lift) as Vec;
-  let at = pathAt(start, velocity, SHELL_DRAG, design.fuse);
-  let lands: Flight['lands'] = null;
-  for (let t = 0.1; t < design.fuse; t += 0.02) {
-    const p = pathAt(start, velocity, SHELL_DRAG, t);
-    const land = ground(p[0], p[2]);
-    if (p[1] > (land === -Infinity ? land : Math.max(0, land))) continue;
-    lands = { time: t, at: p, wet: land < 0 };
-    at = [p[0], p[1] + 0.3, p[2]];
-    break;
+  const lands = landing(start, velocity, design.dud ? 20 : design.fuse, ground);
+  const dud = !!design.dud;
+  if (dud || lands?.wet) {
+    const fuse = dud ? (lands?.time ?? 20) : design.fuse;
+    return { start, velocity, fuse, dud, bursts: [], lands, end: (lands?.time ?? fuse) + 3 };
   }
-  if (lands?.wet) return { start, velocity, fuse: design.fuse, bursts: [], lands, end: lands.time + 3 };
+  const at: Vec = lands ? [lands.at[0], lands.at[1] + 0.3, lands.at[2]] : pathAt(start, velocity, SHELL_DRAG, design.fuse);
   const bursts: Burst[] = [{ time: design.fuse, at, size: 1, layers: pack(design.layers, rnd) }];
   let end = design.fuse + lasting(design.layers);
   for (const ins of design.inserts) {
@@ -163,5 +173,5 @@ export function fly(
     }
   }
   bursts.sort((a, b) => a.time - b.time);
-  return { start, velocity, fuse: design.fuse, bursts, lands, end };
+  return { start, velocity, fuse: design.fuse, dud, bursts, lands, end };
 }

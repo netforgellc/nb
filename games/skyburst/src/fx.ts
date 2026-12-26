@@ -171,11 +171,14 @@ interface Live {
   parts: Part[];
   smoke: Smoke[];
   next: number;
+  down: boolean;
   wet: boolean;
 }
 
 export interface FxEvents {
   splash(at: Vec): void;
+  /** It hit dry land. `left` is how long until it bursts, or null if it never will. */
+  thud(at: Vec, left: number | null): void;
   burst(at: Vec, size: number, crackles: boolean, crackleIn: number): void;
 }
 
@@ -219,14 +222,14 @@ export class Fireworks {
 
   launch(design: ShellDesign, start: Vec, aim: Vec): Flight {
     const flight = fly(design, start, aim, (Math.random() * 2 ** 32) >>> 0, this.ground);
-    const l: Live = { flight, t: 0, parts: [], smoke: [], next: 0, wet: false };
+    const l: Live = { flight, t: 0, parts: [], smoke: [], next: 0, down: false, wet: false };
     const t = design.tail;
     const tail: StarLayer = {
       count: 1,
       layout: 'sphere',
       speed: 0,
       drag: SHELL_DRAG,
-      burn: flight.fuse,
+      burn: Math.min(flight.fuse, flight.lands?.time ?? 99),
       color: t?.color ?? 0x8a5a30,
       trail: t ? (t.size > 1 ? 1.9 : 1.3) : 0.12,
       size: t?.size ?? 0.22,
@@ -291,7 +294,9 @@ export class Fireworks {
   private open(l: Live, b: Burst): void {
     // A wildly packed shell gets fewer sparks behind each star, so it still runs smoothly
     const wanted = b.layers.reduce((n, x) => n + x.velocities.length * Math.min(110, 28 * x.layer.burn), 0);
-    const share = Math.min(1, (b.size === 1 ? 17000 : 7000) / Math.max(1, wanted));
+    // and a big volley shares out what one very busy sky can hold.
+    const crowd = Math.min(1, 2.5 / this.live.length);
+    const share = Math.min(1, ((b.size === 1 ? 17000 : 7000) * crowd) / Math.max(1, wanted));
     for (const { layer, velocities } of b.layers) {
       for (const p of layerPoints(b.at, layer, velocities, this.soft, this.detail * share)) this.add(l, p, b.time);
     }
@@ -309,7 +314,11 @@ export class Fireworks {
       const { bursts } = l.flight;
       while (l.next < bursts.length && l.t >= bursts[l.next].time) this.open(l, bursts[l.next++]);
       const { lands } = l.flight;
-      if (lands?.wet && !l.wet && l.t >= lands.time) {
+      if (lands && !l.down && l.t >= lands.time) {
+        l.down = true;
+        if (!lands.wet) this.events.thud(lands.at, l.flight.dud ? null : l.flight.fuse - lands.time);
+      }
+      if (lands?.wet && l.down && !l.wet) {
         l.wet = true;
         this.puff(l, [lands.at[0], 0.4, lands.at[2]], l.t, 16, 3.5, 4, 0xffa040);
         this.flash([lands.at[0], 0.6, lands.at[2]], 0xff8a30, 260, 2.5);

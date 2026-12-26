@@ -1,4 +1,4 @@
-// Skyburst: build a shell in the shed, carry it to the tube, light it, look up.
+// Skyburst: build shells in the shed, wheel them outside, set them up, light them, run, look up.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -9,9 +9,27 @@ import { Fireworks } from './fx';
 import { Sound } from './audio';
 import { Bench } from './bench';
 import { floorAt, groundAt, SHED } from './land';
-import { AIM, MOUTH, SPOT, TILT } from './launchpad';
+import { Ducks } from './ducks';
+import { BarrowView, Ghost, TubeView } from './gear';
+import {
+  AIM,
+  aimOf,
+  barrowReach,
+  blocked,
+  cleanYard,
+  FALLEN,
+  forecast,
+  inWords,
+  landAt,
+  LEANS,
+  MOST_TUBES,
+  MOUTH,
+  mouthOf,
+  tips,
+  type Spot,
+} from './launchpad';
 import { CLASSICS, describe, KNOWN, recognise, toShell, WRAPS, type Recipe } from './recipe';
-import { Shelf } from './shelf';
+import { read, Shelf, write } from './shelf';
 import { pathAt, SHELL_DRAG, type Flight, type Vec } from './sim';
 import { makeWorld } from './world';
 
@@ -29,8 +47,8 @@ function leave(): void {
 }
 $('#exit').onclick = leave;
 $('#how').textContent = touch
-  ? 'Left thumb walks, right thumb looks.\nBuild a shell in the shed, or light the one waiting in the red tube.'
-  : 'WASD to walk, mouse to look, Shift to run, E to use things.\nBuild a shell in the shed, or light the one waiting in the red tube.';
+  ? 'Left thumb walks, right thumb looks.\nLight the red tube, set up more from the wheelbarrow, or build your own in the shed.'
+  : 'WASD to walk, mouse to look, Shift to run, E and Q to use things.\nLight the red tube, set up more from the wheelbarrow, or build your own in the shed.';
 
 function boot(): void {
   const view = $('#view');
@@ -81,84 +99,92 @@ function boot(): void {
   const fx = new Fireworks({
     splash(at) {
       sound.splash(away(at));
+      ducks.startle(at, 14);
+    },
+    thud(at, left) {
+      sound.thump(away(at));
+      lay(at, left);
+      if (left === null) ducks.inspect(at);
     },
     burst(at, size, crackles, crackleIn) {
       sound.boom(away(at), size);
       if (crackles) sound.crackle(away(at), crackleIn / speed);
       if (size === 1) shake = Math.max(shake, 14 / (6 + away(at)));
+      ducks.startle(at, 42 * size);
+      const land = landAt(at[0], at[2]);
+      if (land > 0 && at[1] - land < 7) scorch(at, size);
+      if (away(at) < (size === 1 ? 13 : 6)) knock();
     },
-  }, groundAt);
+  }, landAt);
   scene.add(fx.group);
 
-  // The mortar: a red tube in a sandbox, leaning out over the lake
-  const spot = new THREE.Vector3(...SPOT);
-  const mortar = new THREE.Group();
-  mortar.position.copy(spot);
-  const red = new THREE.MeshLambertMaterial({ color: 0xc02a20, side: THREE.DoubleSide });
-  const gold = new THREE.MeshLambertMaterial({ color: 0xe0ad3c });
-  const tube = new THREE.Group();
-  tube.rotation.x = -TILT;
-  tube.position.y = 0.12;
-  tube.add(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.95, 24, 1, true).translate(0, 0.45, 0), red));
-  for (const y of [0.1, 0.84])
-    tube.add(new THREE.Mesh(new THREE.CylinderGeometry(0.138, 0.138, 0.06, 24, 1, true).translate(0, y, 0), gold));
-  const tray = new THREE.Mesh(
-    new THREE.BoxGeometry(0.9, 0.24, 0.9),
-    new THREE.MeshLambertMaterial({ color: 0x8a6a44 }),
-  );
-  tray.position.y = 0.0;
-  mortar.add(tube, tray);
-  const lantern = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 0.22, 0.14),
-    new THREE.MeshBasicMaterial({ color: 0xffc070 }),
-  );
-  lantern.position.set(0.8, 0.13, 0.35);
-  const lanternLight = new THREE.PointLight(0xffa850, 5, 9, 2);
-  lanternLight.position.set(0.8, 0.6, 0.35);
-  mortar.add(lantern, lanternLight);
-  scene.add(mortar);
-  // The fuse, and the sparks running along it
-  const FUSE = 4.5;
-  const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.93, -0.36),
-    new THREE.Vector3(0.12, 0.98, -0.2),
-    new THREE.Vector3(0.26, 0.7, 0.05),
-    new THREE.Vector3(0.34, 0.42, 0.3),
-  ]);
-  const cord = new THREE.Mesh(
-    new THREE.TubeGeometry(curve, 40, 0.012, 6),
-    new THREE.MeshLambertMaterial({ color: 0xd9cfae }),
-  );
-  mortar.add(cord);
-  const cordLength = cord.geometry.index!.count;
-  const SPARKS = 46;
-  const sparkPos = new Float32Array(SPARKS * 3);
-  const sparkVel = Array.from({ length: SPARKS }, () => new THREE.Vector4(0, 0, 0, 0));
-  const sparkGeo = new THREE.BufferGeometry();
-  sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
-  const sparks = new THREE.Points(
-    sparkGeo,
-    new THREE.PointsMaterial({
-      color: new THREE.Color(2.2, 1.1, 0.35),
-      size: 0.018,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    }),
-  );
-  sparks.frustumCulled = false;
-  sparks.visible = false;
-  mortar.add(sparks);
+  // ---------- the launch area ----------
+  const yard = cleanYard(read('skyburst-yard'));
+  const keep = () => write('skyburst-yard', yard);
+  const barrow = new BarrowView();
+  const ghost = new Ghost();
+  const ducks = new Ducks((at) => sound.quack(away(at)));
+  scene.add(barrow.group, ghost.group, ducks.group);
+  let tubes: TubeView[] = [];
+  function addTube(v: TubeView): void {
+    tubes.push(v);
+    scene.add(v.group);
+    v.number(tubes.length);
+  }
+  yard.tubes.forEach((t) => addTube(new TubeView(t)));
+  barrow.stock(yard);
+
+  // Burnt patches, and shells lying in the grass
+  const SCORCH = new THREE.MeshBasicMaterial({ color: 0x050403, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const marks: THREE.Mesh[] = [];
+  function scorch(at: Vec, size: number): void {
+    const g = new THREE.CircleGeometry(2.3 * size, 22, 0, Math.PI * 2).rotateX(-Math.PI / 2);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const k = i ? 0.75 + Math.random() * 0.4 : 1;
+      const x = at[0] + p.getX(i) * k;
+      const z = at[2] + p.getZ(i) * k;
+      p.setXYZ(i, x, landAt(x, z) + 0.04, z);
+    }
+    const m = new THREE.Mesh(g, SCORCH);
+    scene.add(m);
+    marks.push(m);
+    if (marks.length > 12) {
+      const old = marks.shift()!;
+      scene.remove(old);
+      old.geometry.dispose();
+    }
+  }
+  const BALL = new THREE.SphereGeometry(0.13, 16, 10);
+  const lying: { mesh: THREE.Mesh; left: number; live: boolean }[] = [];
+  function lay(at: Vec, left: number | null): void {
+    const mesh = new THREE.Mesh(BALL, new THREE.MeshLambertMaterial({ color: 0xc98a4a, emissive: 0x2a1a0c }));
+    mesh.position.set(at[0], landAt(at[0], at[2]) + 0.1, at[2]);
+    scene.add(mesh);
+    lying.push({ mesh, left: left ?? 25, live: left !== null });
+  }
 
   // ---------- state ----------
   const shelf = new Shelf();
-  let loaded: Recipe = CLASSICS[0];
-  let burning: Recipe = loaded; // what is really in the tube once the fuse is lit
   let speed = 1;
-  let state: 'ready' | 'burning' | 'empty' = 'ready';
-  let clock = 0; // time in the current state
   let playing = false;
-  let watching: { flight: Flight; t: number; recipe: Recipe; told: boolean } | null = null;
+  interface Watched {
+    flight: Flight;
+    t: number;
+    recipe: Recipe;
+    told: boolean;
+  }
+  /** Everything in the air. The view follows the first one until it is over. */
+  let flying: Watched[] = [];
+  let volley = 0;
+  /** What you are holding: nothing, the wheelbarrow's handles, or a tube with a shell in it. */
+  let hands: 'free' | 'barrow' | Recipe = 'free';
+  let lean = 2;
+  /** Seconds since you were knocked over, or -1. */
+  let down = -1;
+  let remoteOpen = false;
+  let pick = 0;
+  let queue: { tube: TubeView; wait: number }[] = [];
   let shake = 0;
   const feet = new THREE.Vector3(1, groundAt(1, 17), 17);
   const walk = new THREE.Vector2();
@@ -169,18 +195,7 @@ function boot(): void {
     $('#say').textContent = s;
   };
   let sayFor = 0;
-  const near = () => Math.hypot(feet.x - spot.x, feet.z - spot.z) < 2.6;
   const atBench = () => Math.abs(feet.x - SHED.x) < 2.7 && feet.z > SHED.z + 0.3 && feet.z < SHED.z + 3;
-  function load(r: Recipe): void {
-    loaded = structuredClone(r);
-    $('#shell b').textContent = r.name;
-  }
-  load(loaded);
-  function nextShell(): void {
-    if (state === 'burning') return tell('Too late to swap it now. Back up!');
-    const all = [...CLASSICS, ...shelf.mine];
-    load(all[(all.findIndex((r) => r.id === loaded.id) + 1) % all.length]);
-  }
   function tell(text: string, seconds = 4): void {
     say(text);
     sayFor = seconds;
@@ -192,34 +207,244 @@ function boot(): void {
     $('#slow').setAttribute('aria-pressed', String(speed !== 1));
     $('#slow b').textContent = speed === 1 ? 'Off' : 'On';
   }
-  /** E, or the big button: whatever makes sense where you are standing. */
-  function use(): void {
+  // ---------- what the two action buttons do ----------
+  interface Deed {
+    label: string;
+    /** Missing when it can't be done right now. */
+    go?: () => void;
+  }
+  const carrying = () => (typeof hands === 'object' ? hands : null);
+  const ahead = (d: number): [number, number] => [feet.x - Math.sin(controls.yaw) * d, feet.z - Math.cos(controls.yaw) * d];
+  /** How well something at x, z is lined up with where you face. Lower is better, Infinity is out of reach. */
+  function facing(x: number, z: number, reach: number): number {
+    const d = Math.hypot(x - feet.x, z - feet.z);
+    if (d > reach) return Infinity;
+    const want = Math.atan2(feet.x - x, feet.z - z);
+    const off = Math.abs(Math.atan2(Math.sin(want - controls.yaw), Math.cos(want - controls.yaw)));
+    return off > 0.9 && d > 0.9 ? Infinity : off + d * 0.15;
+  }
+  let spot: Spot | null = null;
+  /** Work out what E and Q do from where you stand, what you face and what you hold. */
+  function deeds(): { act?: Deed; alt?: Deed } {
+    spot = null;
+    if (down >= 0) return {};
+    const remote: Deed = { label: remoteOpen ? 'Close remote' : 'Remote', go: toggleRemote };
+    const piece = carrying();
+    const b = yard.barrow;
+    if (piece) {
+      if (facing(b.x, b.z, 2.2) < 0.75) return { act: { label: 'Put it back', go: putBack } };
+      const [x, z] = ahead(2.3);
+      spot = { x, z, yaw: controls.yaw, lean };
+      const why = blocked(x, z, yard);
+      return {
+        act: why ? { label: why } : { label: 'Set it down', go: setDown },
+        alt: { label: `Lean: ${LEANS[lean].name}`, go: () => void (lean = (lean + 1) % LEANS.length) },
+      };
+    }
+    if (remoteOpen) return { act: panelDeed(), alt: remote };
+    if (atBench()) return { act: { label: 'Build at the bench', go: openBench }, alt: remote };
+    if (hands === 'barrow') return { act: { label: 'Let go', go: letGo }, alt: remote };
+    let best = facing(b.x, b.z, 5);
+    let found: TubeView | null = null;
+    for (const t of tubes) {
+      const f = facing(t.tube.x, t.tube.z, 2.8);
+      if (f < best) [best, found] = [f, t];
+    }
+    if (best === Infinity) return { alt: remote };
+    if (found) {
+      const t = found;
+      if (t.state === 'burning') return {};
+      const away: Deed = { label: 'Pick up', go: () => pickUp(t) };
+      if (t.state === 'spent') return { act: { label: `Reload ${t.tube.shell.name}`, go: () => refill([t]) }, alt: away };
+      return { act: { label: 'Light the fuse', go: () => light(t) }, alt: away };
+    }
+    const close = Math.hypot(b.x - feet.x, b.z - feet.z) < 2.4;
+    const push: Deed | undefined = close ? { label: 'Push the wheelbarrow', go: grab } : undefined;
+    if (!b.load.length) return { act: push, alt: remote };
+    return { act: { label: `Take ${b.load[0].name}`, go: take }, alt: push ?? remote };
+  }
+  let now: ReturnType<typeof deeds> = {};
+  const does = (which: 'act' | 'alt') => {
     if (bench.active) return;
-    if (atBench()) return openBench();
-    if (state !== 'ready' || !near()) return;
-    burning = loaded;
-    state = 'burning';
-    clock = 0;
-    sparks.visible = true;
+    deeds()[which]?.go?.();
+    now = deeds();
+  };
+
+  // ---------- the wheelbarrow ----------
+  function changed(): void {
+    barrow.stock(yard);
+    keep();
+  }
+  function grab(): void {
+    hands = 'barrow';
+    sound.clink(true);
+  }
+  function letGo(): void {
+    hands = 'free';
+    sound.clink(false);
+    keep();
+  }
+  function take(): void {
+    hands = yard.barrow.load.shift() ?? 'free';
+    lean = 2;
+    sound.clink(true);
+    changed();
+  }
+  function putBack(): void {
+    const piece = carrying();
+    if (!piece) return;
+    if (yard.barrow.load.length >= MOST_TUBES) return tell('The wheelbarrow is full.');
+    yard.barrow.load.push(piece);
+    hands = 'free';
+    sound.clink(false);
+    changed();
+  }
+  /** Bring another shell to the top of the pile. */
+  function nextShell(): void {
+    const { load } = yard.barrow;
+    if (load.length > 1) load.push(load.shift()!);
+    changed();
+  }
+
+  // ---------- tubes ----------
+  function setDown(): void {
+    const piece = carrying();
+    if (!piece || !spot) return;
+    const tube = { ...spot, shell: piece, spent: false };
+    yard.tubes.push(tube);
+    addTube(new TubeView(tube));
+    hands = 'free';
+    sound.thump(1);
+    if (tips(piece, tube.lean)) tell('That looks wobbly.');
+    keep();
+  }
+  function pickUp(t: TubeView): void {
+    const i = tubes.indexOf(t);
+    if (i < 0) return;
+    t.dispose();
+    tubes.splice(i, 1);
+    yard.tubes.splice(i, 1);
+    tubes.forEach((v, n) => v.number(n + 1));
+    // An empty tube just goes away. A loaded one ends up in your hands.
+    if (!t.tube.spent) hands = t.tube.shell;
+    lean = t.tube.lean;
+    sound.clink(true);
+    keep();
+  }
+  function light(t: TubeView): void {
+    t.light(4.5, tips(t.tube.shell, t.tube.lean));
     sound.fuse(true);
     tell('Lit! Back away!');
   }
-  function fire(): void {
-    state = 'empty';
-    clock = 0;
-    sparks.visible = false;
-    cord.visible = false;
-    sound.fuse(false);
-    const design = toShell(burning);
-    const flight = fx.launch(design, MOUTH, AIM);
-    watching = { flight, t: 0, recipe: burning, told: false };
-    sound.lift(away(MOUTH));
-    if (design.tail?.whistle) sound.whistle(away(MOUTH), Math.min(flight.fuse, flight.lands?.time ?? 9) / speed);
-    shake = Math.max(shake, 0.5 / (1 + away(MOUTH) * 0.3));
+  function refill(list: TubeView[]): void {
+    for (const t of list) if (t.state === 'spent') t.refill();
+    sound.clink(true);
+    keep();
   }
+  function fire(t: TubeView): void {
+    if (!tubes.some((x) => x.state === 'burning')) sound.fuse(false);
+    const { x, z, yaw, lean, shell } = t.tube;
+    const aim = aimOf(yaw, t.tipping ? FALLEN : LEANS[lean].angle);
+    const mouth = mouthOf(x, z, aim);
+    if (t.tipping) mouth[1] += 0.2;
+    const design = toShell(shell);
+    const flight = fx.launch(design, mouth, aim);
+    if (!flying.length) volley = 0;
+    volley++;
+    flying.push({ flight, t: 0, recipe: shell, told: false });
+    sound.lift(away(mouth));
+    if (design.tail?.whistle) sound.whistle(away(mouth), Math.min(flight.fuse, flight.lands?.time ?? 9) / speed);
+    shake = Math.max(shake, 0.5 / (1 + away(mouth) * 0.3));
+    if (Math.hypot(feet.x - x, feet.z - z) < 1.7) knock();
+    keep();
+  }
+  /** Too close! Over you go, and up again. */
+  function knock(): void {
+    if (down >= 0) return;
+    if (carrying()) {
+      yard.barrow.load.unshift(carrying()!);
+      changed();
+    }
+    hands = 'free';
+    down = 0;
+    sound.ring();
+    sound.thump(0);
+    const soot = $('#soot');
+    soot.hidden = true;
+    void soot.offsetWidth; // restarts the fade
+    soot.hidden = false;
+    tell('Too close!', 3);
+  }
+
+  // ---------- the remote ----------
+  interface Key {
+    text: string;
+    n?: number;
+    go: () => void;
+    off?: boolean;
+  }
+  const byWire = (t: TubeView, wait: number) => queue.push({ tube: t, wait });
+  const ready = () => tubes.filter((t) => t.state === 'ready' && !queue.some((q) => q.tube === t));
+  function press(n: number): void {
+    const t = tubes[n];
+    if (!t || !ready().includes(t)) return;
+    byWire(t, 0);
+    sound.clink(true);
+  }
+  function keys(): Key[] {
+    const set = ready();
+    const list: Key[] = tubes.map((t, n) => ({ text: String(n + 1), n, go: () => press(n), off: !set.includes(t) }));
+    if (set.length > 1) {
+      list.push({ text: 'All at once', go: () => set.forEach((t) => byWire(t, Math.random() * 0.25)) });
+      list.push({ text: 'One by one', go: () => set.forEach((t, i) => byWire(t, i * 1.3)) });
+    }
+    if (tubes.some((t) => t.state === 'spent')) list.push({ text: 'Reload all', go: () => refill(tubes) });
+    return list;
+  }
+  function panelDeed(): Deed {
+    const list = keys();
+    const k = list[Math.min(pick, list.length - 1)];
+    if (!k) return { label: 'No tubes set up' };
+    const name = k.n === undefined ? k.text : `Fire ${k.text}`;
+    return k.off ? { label: name } : { label: name, go: k.go };
+  }
+  function toggleRemote(): void {
+    remoteOpen = !remoteOpen;
+    pick = Math.max(0, keys().findIndex((k) => !k.off));
+    sound.clink(remoteOpen);
+  }
+  let drawn = '';
+  function drawPanel(): void {
+    const panel = $('#panel');
+    panel.hidden = !remoteOpen;
+    $('#remote').setAttribute('aria-pressed', String(remoteOpen));
+    put('#remote b', `${ready().length} ready`);
+    if (!remoteOpen) return void (drawn = '');
+    const list = keys();
+    const look = JSON.stringify([list, pick, tubes.map((t) => t.tube.shell.wrap)]);
+    if (look === drawn) return;
+    drawn = look;
+    panel.replaceChildren(
+      ...list.map((k, i) => {
+        const b = document.createElement('button');
+        b.textContent = k.text;
+        b.disabled = !!k.off;
+        b.className = i === pick && !touch ? 'on' : '';
+        if (k.n !== undefined) {
+          b.dataset.n = k.text;
+          b.setAttribute('aria-label', `Fire ${k.text}: ${tubes[k.n].tube.shell.name}`);
+          b.style.setProperty('--c', '#' + WRAPS[tubes[k.n].tube.shell.wrap].toString(16).padStart(6, '0'));
+        }
+        b.onclick = k.go;
+        return b;
+      }),
+    );
+  }
+
   /** After the burst, say what it was. Shells without a name of their own get one now. */
   function review(recipe: Recipe, flight: Flight): void {
-    if (flight.lands?.wet) return tell('Splash. It hit the lake before the fuse ran out.', 5);
+    if (flight.dud) return tell(flight.lands?.wet ? 'Plop. No burst powder in that one.' : 'Thud. No burst powder in that one.', 5);
+    if (flight.lands?.wet) return tell('Splash. It hit the lake before the timer ran out.', 5);
     const what = describe(recipe);
     const fresh = shelf.discover(recognise(recipe)).map((k) => KNOWN[k]);
     const saved = shelf.mine.find((m) => m.id === recipe.id);
@@ -227,9 +452,11 @@ function boot(): void {
       saved.name = what;
       shelf.save(saved);
       bench.renamed(saved);
-      if (loaded.id === saved.id) load(saved);
+      for (const r of [...yard.barrow.load, ...yard.tubes.map((t) => t.shell)]) if (r.id === saved.id) r.name = what;
+      keep();
     }
     const count = `${shelf.found.size} of ${Object.keys(KNOWN).length}`;
+    if (volley > 2 && !fresh.length) return tell(`${volley} in one go!`, 5);
     tell(fresh.length ? `${what}!\nNew effect: ${fresh.join(', ')} (${count})` : `${what}!`, 5);
   }
 
@@ -238,18 +465,35 @@ function boot(): void {
   controls.pitch = 0.06;
   const bench = new Bench(world.inner, world.bench, gl.domElement, shelf, {
     closed() {
+      // Loaded something? Then you leave with the wheelbarrow in your hands, facing the door.
+      if (packed) {
+        hands = 'barrow';
+        controls.yaw = 0.23;
+        controls.pitch = -0.1;
+        tell('Wheel them outside!');
+      }
       $('#hud').hidden = false;
       controls.enabled = playing;
       controls.lock();
     },
     load(r) {
-      load(r);
-      tell(state === 'burning' ? `${r.name} goes in next.` : `${r.name} is in the tube. Go and light it!`, 6);
+      if (yard.barrow.load.length >= MOST_TUBES) return false;
+      yard.barrow.load.push(structuredClone(r));
+      packed = true;
+      changed();
+      return true;
     },
+    carried: () => yard.barrow.load.length,
     changed: stock,
     clink: (up) => sound.clink(up),
   });
+  let packed = false;
   function openBench(): void {
+    packed = false;
+    remoteOpen = false;
+    if (hands === 'barrow') Object.assign(yard.barrow, { x: SHED.x - 1.9, z: SHED.z + 0.3, yaw: 0.2 });
+    hands = 'free';
+    keep();
     feet.set(SHED.x, SHED.floor, SHED.z + 1.3);
     walk.set(0, 0);
     controls.yaw = Math.PI;
@@ -289,7 +533,9 @@ function boot(): void {
     };
   };
   button('#menu', () => play(false));
-  button('#act', use);
+  button('#act', () => does('act'));
+  button('#alt', () => does('alt'));
+  button('#remote', toggleRemote);
   button('#shell', nextShell);
   button('#slow', slowMotion);
   let unlockedAt = 0;
@@ -307,8 +553,14 @@ function boot(): void {
       play(!playing);
     }
     if (!playing) return;
-    if (e.code === 'KeyE') use();
-    if (e.code === 'KeyQ') nextShell();
+    if (e.code === 'KeyE') does('act');
+    if (e.code === 'KeyQ') does('alt');
+    if (e.code === 'KeyC') nextShell();
+    if (/^Digit\d$/.test(e.code) && down < 0) press((Number(e.code.slice(5)) + 9) % 10);
+    if (remoteOpen && (e.code === 'KeyF' || e.code === 'KeyR')) {
+      const n = keys().length;
+      if (n) pick = (Math.min(pick, n - 1) + (e.code === 'KeyR' ? 1 : n - 1)) % n;
+    }
     if (e.code === 'KeyT') slowMotion();
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   });
@@ -339,7 +591,9 @@ function boot(): void {
   // ---------- loop ----------
   function move(dt: number): void {
     cam.fov = innerWidth < innerHeight ? 82 : 70;
-    const want = bench.active ? { x: 0, z: 0 } : controls.update(dt);
+    controls.nods = !remoteOpen;
+    const steer = controls.update(dt);
+    const want = bench.active || down >= 0 ? { x: 0, z: 0 } : steer;
     const ease = 1 - Math.exp(-dt * 11);
     walk.x += (want.x - walk.x) * ease;
     walk.y += (want.z - walk.y) * ease;
@@ -347,7 +601,14 @@ function boot(): void {
     const tryStep = (x: number, z: number) => {
       const y = floorAt(x, z);
       const tooHigh = y === null || y - feet.y > 0.55;
-      if (tooHigh || Math.hypot(x - spot.x, z - spot.z) < 0.75) return;
+      if (tooHigh) return;
+      // Walk around things, but never get stuck inside one
+      const into = (ox: number, oz: number, r: number) => {
+        const d = Math.hypot(x - ox, z - oz);
+        return d < r && d < Math.hypot(feet.x - ox, feet.z - oz);
+      };
+      if (tubes.some((t) => into(t.tube.x, t.tube.z, 0.7))) return;
+      if (hands !== 'barrow' && into(yard.barrow.x, yard.barrow.z, 0.75)) return;
       feet.x = x;
       feet.z = z;
     };
@@ -355,34 +616,46 @@ function boot(): void {
     tryStep(feet.x, feet.z + walk.y * dt);
     const floor = floorAt(feet.x, feet.z) ?? feet.y;
     feet.y += (floor - feet.y) * (1 - Math.exp(-dt * 14));
+    if (hands === 'barrow') {
+      const [x, z] = ahead(barrowReach(feet.x, feet.z, controls.yaw));
+      Object.assign(yard.barrow, { x, z, yaw: controls.yaw });
+    }
+    barrow.update(yard, hands === 'barrow', dt);
     const pace = walk.length();
     step += pace * dt;
     const bob = calm.matches ? 0 : Math.sin(step * 4.2) * 0.022 * Math.min(1, pace / 3);
     shake *= Math.exp(-dt * 7);
     const jolt = calm.matches ? 0 : shake * 0.05;
-    cam.position.set(feet.x, feet.y + 1.65 + bob, feet.z);
+    // Flat on your back: down fast, a moment to think about it, then up again
+    let flat = 0;
+    if (down >= 0) {
+      down += dt;
+      const s = THREE.MathUtils.smoothstep;
+      flat = calm.matches ? 0 : s(down, 0, 0.3) * (1 - s(down, 1.7, 2.7));
+      if (down > 2.7) down = -1;
+    }
+    cam.position.set(feet.x, feet.y + 1.65 + bob - flat * 1.3, feet.z);
     cam.rotation.set(
-      controls.pitch + (Math.random() - 0.5) * jolt,
+      controls.pitch + (0.95 - controls.pitch) * flat + (Math.random() - 0.5) * jolt,
       controls.yaw + (Math.random() - 0.5) * jolt,
-      0,
+      flat * 0.28,
     );
   }
   /** Tilt the view towards the shell unless the player is steering. */
   function helpLook(dt: number): void {
     if (sayFor > 0 && (sayFor -= dt) <= 0) say('');
-    if (!watching) return;
-    watching.t += dt * speed;
-    const { flight, t, recipe } = watching;
-    const over = flight.lands?.wet ? flight.lands.time : flight.fuse;
-    if (t > over + 0.7 && !watching.told) {
-      watching.told = true;
-      review(recipe, flight);
+    for (const w of flying) {
+      w.t += dt * speed;
+      const over = w.flight.lands?.wet ? w.flight.lands.time : w.flight.fuse;
+      if (w.t > over + 0.7 && !w.told) {
+        w.told = true;
+        review(w.recipe, w.flight);
+      }
     }
-    if (t > over + 1.5) {
-      watching = null;
-      return;
-    }
-    if (bench.active || performance.now() - controls.steeredAt < 1200) return;
+    flying = flying.filter(({ flight, t }) => t <= (flight.lands?.wet ? flight.lands.time : flight.fuse) + 1.5);
+    const first = flying[0];
+    if (!first || down >= 0 || carrying() || bench.active || performance.now() - controls.steeredAt < 1200) return;
+    const { flight, t } = first;
     const p = pathAt(flight.start, flight.velocity, SHELL_DRAG, Math.min(t, flight.lands?.time ?? flight.fuse));
     const d = new THREE.Vector3(...p).sub(cam.position);
     const yaw = Math.atan2(-d.x, -d.z);
@@ -393,32 +666,64 @@ function boot(): void {
     controls.yaw += turn * k;
     controls.pitch += (Math.max(0, up) - controls.pitch) * k;
   }
-  function burnFuse(dt: number): void {
-    clock += dt * speed;
-    if (state === 'empty' && clock > 2.2) {
-      state = 'ready';
-      cord.visible = true;
-      cord.geometry.setDrawRange(0, Infinity);
+  /** Fuses, the remote's queue, and shells lying in the grass. */
+  function tick(dt: number): void {
+    for (const q of queue) q.wait -= dt;
+    for (const { tube } of queue.filter((q) => q.wait <= 0)) {
+      const wobbly = tips(tube.tube.shell, tube.tube.lean);
+      if (tube.state === 'ready' && tubes.includes(tube)) tube.light(wobbly ? 1 : 0.12, wobbly);
     }
-    if (state !== 'burning') return;
-    const left = Math.max(0, 1 - clock / FUSE);
-    cord.geometry.setDrawRange(0, Math.floor((cordLength * left) / 36) * 36);
-    const tip = curve.getPointAt(left);
-    lanternLight.intensity = 5 + Math.random() * 3;
-    for (let i = 0; i < SPARKS; i++) {
-      const v = sparkVel[i];
-      v.w -= dt * speed;
-      if (v.w <= 0) {
-        v.set((Math.random() - 0.5) * 1.6, Math.random() * 1.5, (Math.random() - 0.5) * 1.6, 0.08 + Math.random() * 0.3);
-        sparkPos.set([tip.x, tip.y, tip.z], i * 3);
+    queue = queue.filter((q) => q.wait > 0);
+    for (const t of tubes) {
+      if (t.tipping && !t.creaked && t.state === 'burning' && t.clock > t.burn - 0.9) {
+        t.creaked = true;
+        sound.creak(away([t.tube.x, 1, t.tube.z]));
+        tell('Uh oh.', 2);
       }
-      v.y -= 5 * dt * speed;
-      sparkPos[i * 3] += v.x * dt * speed;
-      sparkPos[i * 3 + 1] += v.y * dt * speed;
-      sparkPos[i * 3 + 2] += v.z * dt * speed;
+      if (t.update(dt)) fire(t);
     }
-    sparkGeo.attributes.position.needsUpdate = true;
-    if (clock >= FUSE) fire();
+    for (const l of lying) {
+      l.left -= dt;
+      // Still lit: it hisses and glows in the grass
+      if (l.live) (l.mesh.material as THREE.MeshLambertMaterial).emissive.setHex(Math.random() > 0.5 ? 0xff7a20 : 0x802a00);
+    }
+    for (const l of lying.filter((x) => x.left <= 0)) {
+      scene.remove(l.mesh);
+      (l.mesh.material as THREE.Material).dispose();
+      lying.splice(lying.indexOf(l), 1);
+    }
+  }
+  /** Change text only when it is different, so the browser has nothing to redo most frames. */
+  function put(where: string, text: string): void {
+    const el = $(where);
+    if (el.textContent !== text) el.textContent = text;
+  }
+  /** Labels on the buttons, and the outline of what you are about to put down. */
+  function hud(): void {
+    now = deeds();
+    for (const which of ['act', 'alt'] as const) {
+      const b = $<HTMLButtonElement>(`#${which}`);
+      const d = now[which];
+      b.hidden = !d;
+      if (!d) continue;
+      b.disabled = !d.go;
+      put(`#${which} span`, d.label);
+    }
+    const piece = carrying();
+    const { load } = yard.barrow;
+    put('#shell span', piece ? 'In your hands' : `Barrow ${load.length}/${MOST_TUBES}`);
+    put('#shell b', piece?.name ?? load[0]?.name ?? 'Empty');
+    drawPanel();
+    ghost.group.visible = false;
+    let plan = '';
+    if (piece && spot) {
+      const aim = aimOf(spot.yaw, LEANS[spot.lean].angle);
+      const f = forecast(toShell(piece), mouthOf(spot.x, spot.z, aim), aim);
+      const risky = tips(piece, spot.lean) || f.when === 'ground';
+      ghost.show(spot, f.points, now.act?.go ? (risky ? 'risky' : 'fine') : 'wrong');
+      if (now.act?.go) plan = tips(piece, spot.lean) ? 'Wobbly! It will tip over and fire sideways.' : inWords(f);
+    }
+    put('#plan', plan);
   }
 
   let last = performance.now();
@@ -448,11 +753,9 @@ function boot(): void {
     if (playing) {
       move(dt);
       helpLook(dt);
-      burnFuse(dt);
+      tick(dt * speed);
       fx.update(dt * speed);
-      const canLight = state === 'ready' && near();
-      $('#act').hidden = !(canLight || atBench());
-      $('#act span').textContent = atBench() ? 'Build at the bench' : 'Light the fuse';
+      hud();
     } else {
       move(0);
     }
@@ -460,6 +763,7 @@ function boot(): void {
     cam.updateProjectionMatrix();
     world.inner.visible = Math.hypot(feet.x - SHED.x, feet.z - SHED.z) < 16;
     fx.glints(world.glintAt, world.glint);
+    ducks.update(dt, waves);
     world.update(waves);
     if (composer) composer.render();
     else gl.render(scene, cam);
@@ -473,8 +777,13 @@ function boot(): void {
     __sky: {
       feet,
       controls,
-      use,
+      does,
       nextShell,
+      yard,
+      deeds,
+      tubes: () => tubes,
+      knock,
+      setHands: (h: typeof hands) => (hands = h),
       slowMotion,
       sim: () => fx.age,
       world,
@@ -485,10 +794,19 @@ function boot(): void {
         fx.launch(toShell(typeof r === 'number' ? CLASSICS[r] : r), MOUTH, AIM);
         for (let done = 0; done < t; done += 0.05) fx.update(0.05);
       },
+      /** Let everything outside run on for t seconds at once. */
+      skip(t: number) {
+        for (let done = 0; done < t; done += 0.05) {
+          helpLook(0.05);
+          tick(0.05);
+          fx.update(0.05);
+          ducks.update(0.05, (waves += 0.05));
+        }
+      },
       setSpeed: (n: number) => (speed = n),
       shelf,
       bench,
-      status: () => ({ state, playing, quality, speed, live: fx.busy, shell: loaded.name, atBench: bench.active, locked: controls.locked }),
+      status: () => ({ hands: carrying()?.name ?? hands, down, act: now.act?.label, alt: now.alt?.label, playing, quality, speed, live: fx.busy, atBench: bench.active, locked: controls.locked }),
     },
   });
 }

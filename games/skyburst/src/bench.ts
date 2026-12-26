@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Cutaway, type Part } from './cutaway';
 import { Preview } from './fx';
-import { forecast } from './launchpad';
+import { forecast, inWords, MOST_TUBES } from './launchpad';
 import {
   blank,
   CLASSICS,
@@ -59,7 +59,10 @@ const isSlot = (p: Part): p is Slot => (SLOTS as readonly string[]).includes(p);
 const css = (hex: number) => '#' + hex.toString(16).padStart(6, '0');
 export interface BenchHooks {
   closed(): void;
-  load(r: Recipe): void;
+  /** Put a copy in the wheelbarrow. False when it is full. */
+  load(r: Recipe): boolean;
+  /** How many pieces are in the wheelbarrow. */
+  carried(): number;
   changed(): void;
   clink(up: boolean): void;
 }
@@ -104,6 +107,8 @@ export class Bench {
   open(): void {
     this.active = true;
     this.root.hidden = false;
+    $('#leave').textContent = '✕';
+    this.count();
     this.show(this.part === 'shelf' ? 'outer' : this.part);
     this.flight();
     this.watch(null, 0.8);
@@ -198,6 +203,15 @@ export class Bench {
   }
   private hint(text: string): void {
     $('#hint').textContent = text;
+  }
+  private count(): void {
+    $('#load').textContent = `Load · ${this.hooks.carried()}/${MOST_TUBES}`;
+  }
+  private load(r: Recipe): void {
+    if (!this.hooks.load(r)) return this.hint('The wheelbarrow is full. Time to go outside!');
+    this.count();
+    $('#leave').textContent = 'Out →';
+    this.hint(`In the wheelbarrow: ${this.hooks.carried()} of ${MOST_TUBES}. Load more, or head out.`);
   }
   private save(): boolean {
     const ok = this.shelf.save(this.r);
@@ -366,7 +380,7 @@ export class Bench {
       const h = document.createElement('h3');
       h.textContent = title;
       this.tune.append(h);
-      if (!list.length) this.note('Nothing yet. Loading a shell into the tube saves it here.');
+      if (!list.length) this.note('Nothing yet. Shells you load into the wheelbarrow are saved here.');
       for (const r of list) {
         const d = document.createElement('div');
         d.className = 'saved';
@@ -385,10 +399,7 @@ export class Bench {
         });
         open.className = 'open';
         open.style.setProperty('--c', css(WRAPS[r.wrap]));
-        button('Load', 'load', () => {
-          this.hooks.load(r);
-          this.close();
-        });
+        button('Load', 'load', () => this.load(r));
         if (mine)
           button(this.sure === r.id ? 'Sure?' : 'Remove', 'rm', () => {
             if (this.sure !== r.id) this.sure = r.id;
@@ -415,14 +426,7 @@ export class Bench {
     $('#arc').setAttribute('d', line);
     $('#pop').setAttribute('transform', `translate(${X(d).toFixed(1)} ${Y(h).toFixed(1)})`);
     $('#pop').classList.toggle('wet', f.when === 'lake');
-    const up = `${Math.round(f.height)} m up`;
-    $('#guess').textContent = {
-      rising: `Bursts on the way up, ${up}`,
-      top: `Bursts at the top, ${up}`,
-      falling: `Bursts on the way down, ${up}`,
-      lake: 'Lands in the lake before it bursts',
-      ground: 'Lands on the shore, then bursts. Run!',
-    }[f.when];
+    $('#guess').textContent = inWords(f);
   }
 
   // ---------- input ----------
@@ -463,9 +467,7 @@ export class Bench {
       this.hint('An empty shell. Pick a color for the outer layer to begin.');
     });
     click('#load', () => {
-      if (!this.save()) return;
-      this.hooks.load(this.r);
-      this.close();
+      if (this.save()) this.load(this.r);
     });
     click('#dice', () => {
       Object.assign(this.r, { name: sillyName(), named: true });

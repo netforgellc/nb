@@ -74,61 +74,140 @@ kbd {
 }
 #fps {
   position: absolute;
-  top: calc(12px + env(safe-area-inset-top));
+  bottom: calc(8px + env(safe-area-inset-bottom));
   left: calc(12px + env(safe-area-inset-left));
   padding: 4px 8px;
   border-radius: 6px;
   background: #000a;
   font-variant-numeric: tabular-nums;
 }
-#say {
+#top {
   position: absolute;
-  top: calc(68px + env(safe-area-inset-top));
-  left: 20px;
-  right: 20px;
+  top: calc(12px + env(safe-area-inset-top));
+  left: calc(12px + env(safe-area-inset-left));
+  right: calc(68px + env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+#say:empty,
+#plan:empty {
+  display: none;
+}
+#say,
+#plan {
   margin: 0;
   text-align: center;
   text-shadow: 0 1px 6px #000;
   white-space: pre-line;
 }
 #tools {
-  position: absolute;
-  top: calc(12px + env(safe-area-inset-top));
-  left: 50%;
-  translate: -50%;
   display: flex;
   gap: 8px;
+  max-width: 100%;
 }
 #tools button {
-  padding: 4px 14px;
+  min-width: 0;
+  padding: 4px 12px;
   text-align: left;
   line-height: 1.2;
   white-space: nowrap;
 }
+#tools #shell {
+  flex: 0 1 230px;
+}
+#tools :is(#remote, #slow) {
+  flex: none;
+}
 #tools small,
 #tools b {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 #tools small {
   opacity: 0.75;
   font-size: 12px;
 }
-#act {
+#hud button[aria-pressed='true'] {
+  border-color: #ffc64a;
+  background: #7a4a20;
+}
+/* The remote: one button for each tube */
+#panel {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 660px;
+}
+#panel button {
+  min-width: 48px;
+  padding: 0 12px;
+}
+#panel [data-n] {
+  padding: 0;
+  font-weight: 800;
+  border-bottom: 6px solid var(--c);
+}
+#panel [data-n]:disabled {
+  opacity: 0.4;
+}
+#panel .on {
+  outline: 3px solid #ffc64a;
+}
+#does {
   position: absolute;
   left: 50%;
-  bottom: calc(18% + env(safe-area-inset-bottom));
+  bottom: calc(14% + env(safe-area-inset-bottom));
   translate: -50%;
+  display: flex;
+  gap: 10px;
+  white-space: nowrap;
+}
+#act,
+#alt {
   padding: 0 22px;
+}
+#act {
   background: #b3261e;
   border-color: #ffc64a;
   font-weight: 700;
 }
-.touch #act {
+#act:disabled {
+  background: #3a3438;
+  border-color: #fff3;
+}
+.touch #does {
   left: auto;
   translate: none;
-  right: calc(20px + env(safe-area-inset-right));
-  bottom: calc(40px + env(safe-area-inset-bottom));
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(32px + env(safe-area-inset-bottom));
+  flex-direction: column;
+  align-items: stretch;
+}
+.touch #act {
   min-height: 72px;
+}
+#soot {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 18% 24%, #000d 0 5%, transparent 17%),
+    radial-gradient(circle at 78% 15%, #000c 0 7%, transparent 21%),
+    radial-gradient(circle at 88% 74%, #000d 0 6%, transparent 20%),
+    radial-gradient(circle at 30% 86%, #000c 0 8%, transparent 24%),
+    radial-gradient(circle, transparent 38%, #0b0805e0);
+  animation: clear 5s forwards;
+}
+@keyframes clear {
+  40% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 #stick {
   position: absolute;
@@ -448,7 +527,13 @@ legend {
 #pop.wet path {
   stroke: #2a5ba8;
 }
+#bench #leave {
+  padding: 0 10px;
+  white-space: nowrap;
+}
 #bench #load {
+  padding: 0 6px;
+  white-space: nowrap;
   flex: 1;
   color: #fff3dc;
   font-weight: 700;
@@ -570,15 +655,15 @@ legend {
   }
 }
 @media (max-width: 760px) {
-  #tools {
-    left: calc(12px + env(safe-area-inset-left));
-    translate: none;
+  #top {
+    align-items: flex-start;
   }
-  #fps {
-    top: calc(68px + env(safe-area-inset-top));
+  #tools button {
+    padding: 4px 9px;
   }
-  #say {
-    top: calc(104px + env(safe-area-inset-top));
+  #say,
+  #plan {
+    align-self: center;
   }
 }
 @media (max-height: 480px) {

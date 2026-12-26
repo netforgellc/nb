@@ -1,6 +1,7 @@
 # Skyburst: game concept and spec
 
-**Status:** approved by the maintainer. Steps 1 (proof) and 2 (bench) of the build order are playable.
+**Status:** approved by the maintainer. Steps 1 (proof), 2 (bench) and 3 (outside) of the build order are
+playable.
 Measured on the maintainer's iPhone after step 1: 60 frames per second, 55 during a Gold Willow.
 **Tagline:** "Build it, light it, and run!"
 **Cartridge:** NB-006 · **Folder and address:** `games/skyburst/`, `/skyburst/`
@@ -86,7 +87,7 @@ The first version was hard to read, so these rules came out of the maintainer's 
   for outside.
 - **Plain words first:** Timer and Launch on the labels, not time fuse and lift charge.
 - A shell without a name is named after its first launch, from the effects the game recognised.
-- Loading a shell into the tube saves it to the shelf. The classics can be taken apart as a copy.
+- Loading a shell into the wheelbarrow saves it to the shelf. The classics can be taken apart as a copy.
 
 ### Limits **[assumed]**
 
@@ -129,12 +130,15 @@ It shows what you have found and how many remain, but does not list goals.
 - **Wheelbarrow:** carries about 10 pieces, and about 10 can be set up at once. A cake counts as one.
 - **Placing:** a ghost outline shows where the piece will go. Turn it, tilt it, confirm.
 - **Lighting by hand:** walk up, light the fuse, retreat while it burns.
-- **Lighting by remote:** wire a piece to a numbered button and fire from anywhere. "Fire all" sets off
-  everything that is wired.
+- **Lighting by remote:** every tube you set up gets the next number and is on the remote straight away.
+  Fire one number, all at once, or one by one.
 - **Watching:** after lighting, the view tilts up gently if you are not steering **[assumed]**. Slow motion
   is one button.
 - **Drone view:** optional. Fly around the burst, then drop back to where you were standing.
-- **Launch again:** one button resets the last setup, so you don't have to rebuild it **[assumed]**.
+- **Launch again:** "Reload all" on the remote puts the same shells back in every empty tube.
+- **Two buttons do everything:** what they do depends on what you face and what you hold, and they say so.
+- **Leaving the bench** after loading puts the wheelbarrow in your hands, facing the door.
+- The set-up and the wheelbarrow are saved on the device.
 
 ### When it goes wrong
 
@@ -145,7 +149,7 @@ It shows what you have found and how many remain, but does not list goals.
 | Fuse too short | Bursts just above the tube |
 | No burst charge | Falls with a sad thud. A duck inspects it. |
 | Rocket out of balance | Corkscrews or skims the water |
-| Tilted too far or unsteady | Tips over and fires sideways |
+| Leaning "way too far", or a heavy shell with a big lean | Tips over, skims out and bursts just above the lake |
 | Standing too close | Ringing ears, soot on the screen, knocked onto your backside, then up again |
 
 No people or animals are hurt. Ducks are indignant, never injured.
@@ -195,8 +199,10 @@ The game always fills the window (section 12), so the console's own on-screen bu
 |---|---|---|---|
 | Walk | WASD, Shift to run | Left thumb | D-pad or stick, up and down |
 | Look | Mouse, or drag | Right thumb | Left and right to turn; L and R to look down and up |
-| Pick up, place, light | E | Big button | A |
-| Change shell (proof only), remote, back | Q | Button | B |
+| Main action (take, set down, light, build, let go) | E | Big button | A |
+| Second action (push, lean, pick up, remote) | Q | Smaller button | B |
+| Fire by number | 1 to 9, 0 | Tap the number | Open the remote, L and R choose, A fires |
+| Next shell in the wheelbarrow | C | Tap its name | Put it back and take the next |
 | Slow motion | T | Button | |
 | Menu | Esc | Button | Start |
 | Build | Click or drag | Tap a part, tap its spot, swipe to spin | D-pad moves, A picks, B goes back, L and R change layer |

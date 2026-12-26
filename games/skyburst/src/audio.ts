@@ -127,7 +127,7 @@ export class Sound {
     g.gain.linearRampToValueAtTime(0.09, c.currentTime + 0.15);
     s.connect(f).connect(g).connect(this.out);
     s.start();
-    s.stop(c.currentTime + 12);
+    s.stop(c.currentTime + 60);
   }
   /** A little clink for picking up and placing parts. */
   clink(up: boolean): void {
@@ -135,6 +135,61 @@ export class Sound {
     const at = this.ctx.currentTime;
     this.thud(at, 0.09, 0.1, up ? 1900 : 1250, up ? 2300 : 900);
     this.rush(at, 0.05, 0.12, 'bandpass', 4200, 2400);
+  }
+  /** A shell dropping onto grass, or a player doing the same. */
+  thump(distance: number): void {
+    if (!this.ctx) return;
+    const at = this.ctx.currentTime + distance / 343;
+    const near = 1 / (1 + distance * 0.04);
+    this.thud(at, 0.22, 0.6 * near, 110, 45);
+    this.rush(at, 0.12, 0.25 * near, 'lowpass', 900, 200);
+  }
+  /** Wood giving way as a tube falls over. */
+  creak(distance: number): void {
+    if (!this.ctx) return;
+    const at = this.ctx.currentTime;
+    for (let i = 0; i < 5; i++) this.thud(at + i * 0.1, 0.09, 0.16 / (1 + distance * 0.05), 320 - i * 25, 210);
+  }
+  quack(distance: number): void {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    const vol = 0.16 / (1 + distance * 0.05);
+    for (let i = 0; i < 3; i++) {
+      const at = c.currentTime + distance / 343 + 0.15 + i * 0.19;
+      const o = c.createOscillator();
+      const f = c.createBiquadFilter();
+      const g = c.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(330 - i * 20, at);
+      o.frequency.exponentialRampToValueAtTime(190, at + 0.14);
+      f.type = 'bandpass';
+      f.frequency.value = 1150;
+      f.Q.value = 3;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(vol, at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.15);
+      o.connect(f).connect(g).connect(this.out);
+      o.start(at);
+      o.stop(at + 0.16);
+    }
+  }
+  /** Everything goes quiet and your ears ring for a few seconds. */
+  ring(): void {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    const at = c.currentTime + 0.12;
+    this.out.gain.cancelScheduledValues(at);
+    this.out.gain.setTargetAtTime(0.12, at, 0.05);
+    this.out.gain.setTargetAtTime(0.8, at + 1.6, 0.9);
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.frequency.value = 3700;
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(0.02, at + 0.1);
+    g.gain.linearRampToValueAtTime(0, at + 3.6);
+    o.connect(g).connect(c.destination);
+    o.start(at);
+    o.stop(at + 3.7);
   }
   splash(distance: number): void {
     if (!this.ctx) return;

@@ -1,14 +1,14 @@
 // The player's saved shells and discoveries. They stay on this device.
 import { clean, type Known, type Recipe } from './recipe';
 
-const read = (key: string): unknown => {
+export const read = (key: string): unknown => {
   try {
     return JSON.parse(localStorage.getItem(key) ?? 'null');
   } catch {
     return null;
   }
 };
-const write = (key: string, value: unknown): boolean => {
+export const write = (key: string, value: unknown): boolean => {
   try {
     localStorage.setItem(key, JSON.stringify(value));
     return true;

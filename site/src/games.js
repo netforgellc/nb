@@ -119,8 +119,8 @@ export const GAMES = [
     pause: 'Escape',
     help: [
       ['Walk', 'D-pad'],
-      ['Light', 'A'],
-      ['Shell', 'B'],
+      ['Use', 'A'],
+      ['Other', 'B'],
     ],
   },
 ];

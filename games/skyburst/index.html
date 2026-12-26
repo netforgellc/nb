@@ -13,12 +13,21 @@
       <i id="dot"></i>
       <button id="menu" aria-label="Menu">☰</button>
       <output id="fps" hidden></output>
-      <p id="say" aria-live="polite"></p>
-      <div id="tools">
-        <button id="shell"><small>Shell <kbd>Q</kbd></small><b></b></button>
-        <button id="slow" aria-pressed="false"><small>Slow motion <kbd>T</kbd></small><b>Off</b></button>
+      <div id="top">
+        <div id="tools">
+          <button id="shell"><small><span></span> <kbd>C</kbd></small><b></b></button>
+          <button id="remote" aria-pressed="false"><small>Remote</small><b></b></button>
+          <button id="slow" aria-pressed="false"><small>Slow-mo <kbd>T</kbd></small><b>Off</b></button>
+        </div>
+        <div id="panel" role="group" aria-label="Remote" hidden></div>
+        <p id="say" aria-live="polite"></p>
+        <p id="plan"></p>
       </div>
-      <button id="act" hidden><span></span> <kbd>E</kbd></button>
+      <div id="does">
+        <button id="alt" hidden><span></span> <kbd>Q</kbd></button>
+        <button id="act" hidden><span></span> <kbd>E</kbd></button>
+      </div>
+      <div id="soot" hidden></div>
       <div id="stick" hidden><i></i></div>
     </div>
     <section id="bench" aria-label="Workbench" hidden>
@@ -49,7 +58,7 @@
           <button data-part="shelf" id="shelf">Shelf</button>
           <button id="fresh">New</button>
           <button id="watch">Preview</button>
-          <button id="load">Load it</button>
+          <button id="load">Load</button>
         </footer>
       </div>
     </section>

@@ -19,7 +19,8 @@ repo. Favor small, understandable changes and explain what you did in plain lang
     See `README.md` and `HANDOFF.md`.
   - `neon-drift/`: a single plain-JavaScript file, `game.js`. No build.
   - `skyburst/`: TypeScript, Three.js, Vite. A fireworks workshop, still being built; read `SPEC.md` first.
-    `src/recipe.ts` (parts and names) and `src/sim.ts` (flight) hold the rules and are unit tested.
+    `src/recipe.ts` (parts and names), `src/sim.ts` (flight) and `src/launchpad.ts` (tubes, wheelbarrow)
+    hold the rules and are unit tested.
     `src/fx.ts` draws the bursts, `src/bench.ts` is the building screen. Runs full window (`fill` in
     `site/src/games.js`).
   - `glitch-harvest/prebuilt/`: built output only; the source is lost. **Do not edit these files.**

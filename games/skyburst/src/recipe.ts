@@ -161,6 +161,7 @@ export function toShell(r: Recipe): ShellDesign {
     name: r.name,
     lift: Math.min(95, (9.5 * r.lift) / Math.sqrt(weigh(r))),
     fuse: r.fuse,
+    dud: !r.burst,
     layers: parts
       .filter(({ f }) => f.kind === 'stars')
       .map(({ slot, f }) =>
@@ -210,6 +211,7 @@ export type Known = keyof typeof KNOWN;
 /** Which real firework effects this build makes. The first one is the main shape. */
 export function recognise(r: Recipe): Known[] {
   const parts = filled(r);
+  if (!r.burst) return []; // it never opens
   const loose = parts.filter(({ f }) => f.kind === 'stars').map(({ f }) => f);
   const found: Known[] = [];
   const main = loose[0];
@@ -230,6 +232,7 @@ export function recognise(r: Recipe): Known[] {
 
 export function describe(r: Recipe): string {
   const found = recognise(r);
+  if (!r.burst) return 'Dud';
   const first = filled(r)[0]?.f;
   if (!first) return found.length ? 'Loud Salute' : 'Expensive Pop';
   const words = [COLORS[first.color].name];

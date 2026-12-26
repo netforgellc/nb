@@ -8,6 +8,8 @@ export class Controls {
   /** When the player last steered the view, so the game knows when it may help. */
   steeredAt = -1e9;
   enabled = false;
+  /** False while L and R are busy choosing a button on the remote. */
+  nods = true;
   private keys = new Set<string>();
   private stick = { id: -1, x0: 0, y0: 0, x: 0, y: 0 };
   private look = { id: -1, x: 0, y: 0 };
@@ -97,7 +99,7 @@ export class Controls {
   update(dt: number): { x: number; z: number } {
     const k = (...codes: string[]) => (codes.some((c) => this.keys.has(c)) ? 1 : 0);
     const turn = k('ArrowRight') - k('ArrowLeft');
-    const nod = k('KeyR', 'PageUp') - k('KeyF', 'PageDown');
+    const nod = !this.nods ? 0 : k('KeyR', 'PageUp') - k('KeyF', 'PageDown');
     if (turn || nod) this.turn(turn * dt, -nod * dt, 1.7);
     let side = k('KeyD') - k('KeyA') + this.stick.x;
     let ahead = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - this.stick.y;
