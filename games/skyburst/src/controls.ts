@@ -12,6 +12,8 @@ export class Controls {
   nods = true;
   /** True while the mouse is needed for pressing buttons: dragging looks around instead. */
   free = false;
+  /** Held down on the screen, for the drone: 1 up, -1 down. */
+  climb = 0;
   private keys = new Set<string>();
   private stick = { id: -1, x0: 0, y0: 0, x: 0, y: 0 };
   private look = { id: -1, x: 0, y: 0 };
@@ -82,6 +84,7 @@ export class Controls {
   release(): void {
     this.keys.clear();
     this.look.id = -1;
+    this.climb = 0;
     this.dropStick();
   }
   private dropStick(): void {
@@ -97,12 +100,30 @@ export class Controls {
     this.steeredAt = performance.now();
   }
 
-  /** Returns the wanted walking speed in the world, metres per second. */
-  update(dt: number): { x: number; z: number } {
+  /** The same controls for the drone, plus up and down. Arrow keys (a gamepad) go where you look, so they can climb too. */
+  fly(dt: number): [number, number, number] {
     const k = (...codes: string[]) => (codes.some((c) => this.keys.has(c)) ? 1 : 0);
+    this.turnKeys(dt, k);
+    const fast = k('ShiftLeft', 'ShiftRight') || Math.hypot(this.stick.x, this.stick.y) > 0.95 ? 1 : 0;
+    const point = k('ArrowUp') - k('ArrowDown');
+    let side = k('KeyD') - k('KeyA') + this.stick.x;
+    let ahead = k('KeyW') - k('KeyS') - this.stick.y + point * Math.cos(this.pitch);
+    let up = (k('Space') - k('KeyX') + this.climb) * 0.7 + point * Math.sin(this.pitch);
+    const speed = (fast ? 17 : 8.5) / Math.max(1, Math.hypot(side, ahead, up));
+    [side, ahead, up] = [side * speed, ahead * speed, up * speed];
+    const s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw);
+    return [side * c - ahead * s, up, -side * s - ahead * c];
+  }
+  private turnKeys(dt: number, k: (...codes: string[]) => number): void {
     const turn = k('ArrowRight') - k('ArrowLeft');
     const nod = !this.nods ? 0 : k('KeyR', 'PageUp') - k('KeyF', 'PageDown');
     if (turn || nod) this.turn(turn * dt, -nod * dt, 1.7);
+  }
+  /** Returns the wanted walking speed in the world, metres per second. */
+  update(dt: number): { x: number; z: number } {
+    const k = (...codes: string[]) => (codes.some((c) => this.keys.has(c)) ? 1 : 0);
+    this.turnKeys(dt, k);
     let side = k('KeyD') - k('KeyA') + this.stick.x;
     let ahead = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - this.stick.y;
     const over = Math.max(1, Math.hypot(side, ahead));

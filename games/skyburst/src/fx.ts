@@ -1,7 +1,7 @@
 // Draws flights. Every spark's position is worked out on the graphics chip from its launch speed and
 // the time, so nothing is stored or updated per spark and slow motion is free.
 import * as THREE from 'three';
-import { jetHeight, SPARK_DRAG, toJets, toRocket, toShots, type Jet, type Piece, type Stand } from './pieces';
+import { jetHeight, READY, SPARK_DRAG, toJets, toRocket, toShots, type Jet, type Piece, type Stand } from './pieces';
 import { toShell } from './recipe';
 import { swing } from './launchpad';
 import { flightAt, fly, pathAt, SHELL_DRAG, type Burst, type Flight, type ShellDesign, type Motor, type StarLayer, type Vec } from './sim';
@@ -339,6 +339,26 @@ function trackPoints(f: Flight, motor: Motor, detail: number): Part {
   trackHeight(points, material);
   return { start: 0, end: last + 2.4, points, material };
 }
+/**
+ * One invisible speck of every kind of spark. The browser throws a shader away when the last thing using it is gone, and
+ * building it again at the next launch stops the game for a moment. These stay in the scene, so nothing is thrown away.
+ */
+function specks(): THREE.Object3D[] {
+  const layer: StarLayer = { count: 1, layout: 'sphere', speed: 0, drag: 1, burn: 0.01, color: 0, trail: 0, size: 0.01 };
+  const spots: Vec[] = [[0, 0, 0]];
+  const down: Vec = [0, -50, 0]; // under the lake, where stars are put out
+  const jet: Jet = { ...toJets(READY.find((p) => p.type === 'fountain') as Extract<Piece, { type: 'fountain' }>)[0], burn: 0.01, stars: -1 };
+  const parts = [
+    starPoints(down, spots, layer, 0, 0),
+    starPoints(down, spots, { ...layer, colorTo: 1 }, 0, 0),
+    starPoints(down, spots, { ...layer, spots }, 0, 0),
+    starPoints(down, spots, { ...layer, spots, colorTo: 1 }, 0, 0),
+    ...jetPoints(down, [0, 1, 0], jet, -60, 0.002),
+    trackPoints({ start: down, velocity: spots[0], fuse: 0.01, bursts: [], dud: false, lands: null, end: 0 }, { accel: 0, burn: 0, drag: 1, wobble: 0, color: 0 }, 0),
+  ];
+  for (const p of parts) p.material.uniforms.uT.value = 99; // burnt out long ago
+  return parts.map((p) => p.points);
+}
 /** What a shell, or a candle's shot, looks like on its way up. */
 function tailPoints(design: ShellDesign, flight: Flight, detail: number, soft: boolean): Part {
   const t = design.tail;
@@ -417,7 +437,10 @@ export class Fireworks {
     private ground: (x: number, z: number) => number,
   ) {
     // A fixed set of lights: adding lights later would make the browser rebuild every material.
-    this.group.add(this.glow);
+    this.group.add(this.glow, ...specks());
+    // The same for smoke, which never fades in
+    const smoke: Pick<Live, 'smoke'> = { smoke: [] };
+    this.puff(smoke, [0, -50, 0], 0, 1, 0, 0.01, 0);
     for (let i = 0; i < 3; i++) {
       const light = new THREE.PointLight(0xffffff, 0, 0, 2);
       this.lights.push({ light, power: 0, fade: 1 });

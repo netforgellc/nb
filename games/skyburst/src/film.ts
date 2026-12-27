@@ -18,7 +18,8 @@ export class Film {
   }
   constructor(
     private view: HTMLCanvasElement,
-    private name: string,
+    /** Written over the picture. It may change while filming. */
+    public name: string,
     sound: MediaStream | null,
   ) {
     const tall = view.height > view.width;

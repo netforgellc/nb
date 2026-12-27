@@ -3,6 +3,7 @@
 import { DOCK, floorAt, groundAt, inShed } from './land';
 import { cleanPiece, isStand, jetHeight, lasts, randomStand, rocketTop, SPARK_DRAG, STANDS, toJets, toRocket, toShots, wobbleOf, type Piece, type PieceType } from './pieces';
 import { blank, clean, CLASSICS, COLORS, EFFECTS, LAYOUTS, mostShells, PLAIN, sillyName, SLOTS, stars, TAILS, toShell, weigh, type Filling, type Recipe, type Slot } from './recipe';
+import { PAD } from './flyer';
 import { flightAt, fly, GRAVITY, landing, pathAt, SHELL_DRAG, type ShellDesign, type Vec } from './sim';
 
 /** The most pieces the wheelbarrow holds. */
@@ -109,6 +110,7 @@ export function blocked(x: number, z: number, yard: Yard): string | null {
   if (inShed(x, z, 0.8)) return 'Not in the shed!';
   if (floorAt(x, z) === null) return 'Too wet here';
   if (Math.hypot(STACK.x - x, STACK.z - z) < 1.3) return 'Too close to the stack';
+  if (Math.hypot(PAD.x - x, PAD.z - z) < 1.3) return 'That is the landing pad';
   if (yard.tubes.some((t) => Math.hypot(t.x - x, t.z - z) < 1.1)) return 'Too close to the next one';
   if (Math.hypot(yard.barrow.x - x, yard.barrow.z - z) < 1.1) return 'The wheelbarrow is in the way';
   return null;
@@ -229,6 +231,13 @@ export const freshYard = (): Yard => ({
   set: 0,
 });
 
+/** Saves from before there was a landing pad may have something on it. Move that to the edge. */
+function offPad(x: number, z: number): { x: number; z: number } {
+  const d = Math.hypot(x - PAD.x, z - PAD.z);
+  if (d >= 1.3) return { x, z };
+  const [dx, dz] = d > 0.01 ? [(x - PAD.x) / d, (z - PAD.z) / d] : [1, 0];
+  return { x: PAD.x + dx * 1.3, z: PAD.z + dz * 1.3 };
+}
 /** Rebuild a saved yard from data we don't trust. Anything odd is dropped. */
 export function cleanYard(raw: unknown): Yard {
   const yard = freshYard();
@@ -238,7 +247,7 @@ export function cleanYard(raw: unknown): Yard {
   const real = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
   if (barrow && typeof barrow === 'object') {
     const { x, z, yaw, load } = barrow;
-    if (real(x) && real(z) && real(yaw) && floorAt(x, z) !== null) Object.assign(yard.barrow, { x, z, yaw });
+    if (real(x) && real(z) && real(yaw) && floorAt(x, z) !== null) Object.assign(yard.barrow, { ...offPad(x, z), yaw });
     if (Array.isArray(load)) yard.barrow.load = load.slice(0, LOAD).flatMap((r) => cleanPiece(r) ?? []);
   }
   if (Array.isArray(tubes)) {
@@ -253,7 +262,7 @@ export function cleanYard(raw: unknown): Yard {
       const free = (n: number) => !yard.tubes.some((o) => o.slot === n);
       let slot = Number.isInteger(t.slot) ? (t.slot as number) : -1;
       if (slot < 0 || slot >= PLACES || !free(slot)) for (slot = 0; !free(slot); slot++);
-      yard.tubes.push({ x: t.x, z: t.z, yaw: t.yaw, lean, shell, spent: !!shell && t.spent === true, slot, fired: real(t.fired) ? t.fired : 0 });
+      yard.tubes.push({ ...offPad(t.x, t.z), yaw: t.yaw, lean, shell, spent: !!shell && t.spent === true, slot, fired: real(t.fired) ? t.fired : 0 });
     }
   }
   return yard;

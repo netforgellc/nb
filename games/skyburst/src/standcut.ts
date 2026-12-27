@@ -5,6 +5,7 @@ import { onFace, type Model } from './cutaway';
 import { MOST_SHOTS, STAGES, type Candle, type Fountain, type Shot, type Stage, type Stand } from './pieces';
 import { COLORS, WRAPS } from './recipe';
 import { labelled, roundTube } from './label';
+import { clearLater } from './later';
 import { wrapping } from './wraps';
 import { random } from './sim';
 
@@ -69,12 +70,7 @@ abstract class Stacked<P extends Stand> implements Model<P> {
   }
 
   rebuild(piece: P): void {
-    this.body.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      o.geometry.dispose();
-      (o.material as THREE.Material).dispose();
-    });
-    this.body.clear();
+    clearLater(this.body);
     this.blinkers = [];
     this.rnd = random(5);
     const { radius: r, top, tall } = this;

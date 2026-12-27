@@ -22,9 +22,13 @@ const PLACES: [number, number, number, number][] = [
   [-0.33, 0.272, 0.32, 0.128],
   [0, 0.272, 0.32, 0.128],
   [0.33, 0.272, 0.32, 0.128],
+  // The drone, then the button that puts the remote away
+  [0.205, 0.415, 0.22, 0.13],
   [0.41, 0.415, 0.16, 0.13],
 ];
-const SCREEN: [number, number, number, number] = [-0.1, 0.415, 0.78, 0.13];
+const SCREEN: [number, number, number, number] = [-0.205, 0.415, 0.57, 0.13];
+/** The button that starts and lands the drone. */
+export const DRONE = PLACES.length - 2;
 /** The button that puts the remote away. */
 export const OFF = PLACES.length - 1;
 const PX = 900;
@@ -130,7 +134,7 @@ export class RemoteView {
       const [x, y, w, h] = area(at);
       const k = i === OFF ? { text: '✕', off: false } : keys[i];
       const big = i >= 10;
-      g.fillStyle = i === OFF ? '#8c2119' : k.lit ?? (k.off ? '#26262b' : i > 12 ? '#3a3a44' : k.hot ? '#c9651a' : i === 12 ? '#28507a' : big ? '#8c2119' : '#d8c49a');
+      g.fillStyle = i === OFF ? '#8c2119' : k.lit ?? (k.off ? '#26262b' : i === DRONE ? '#2d5c70' : i > 12 ? '#3a3a44' : k.hot ? '#c9651a' : i === 12 ? '#28507a' : big ? '#8c2119' : '#d8c49a');
       g.fillRect(x, y, w, h);
       if (k.color) {
         g.globalAlpha = k.off ? 0.35 : 1;

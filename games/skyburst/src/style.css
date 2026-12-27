@@ -51,6 +51,7 @@ kbd {
 #hud {
   position: fixed;
   inset: 0;
+  isolation: isolate;
   pointer-events: none;
 }
 #hud button {
@@ -189,6 +190,100 @@ kbd {
 }
 .touch #act {
   min-height: 72px;
+}
+/* ---------- the drone's screen ---------- */
+#air {
+  position: absolute;
+  inset: 0;
+  z-index: -1; /* the static stays behind the words and buttons */
+}
+#noise {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  image-rendering: pixelated;
+}
+#air > i {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border: 0 solid #ffffffb0;
+}
+#air .tl {
+  left: calc(6px + env(safe-area-inset-left));
+  top: calc(6px + env(safe-area-inset-top));
+  border-width: 2px 0 0 2px;
+}
+#air .tr {
+  right: calc(6px + env(safe-area-inset-right));
+  top: calc(6px + env(safe-area-inset-top));
+  border-width: 2px 2px 0 0;
+}
+#air .bl {
+  left: calc(6px + env(safe-area-inset-left));
+  bottom: calc(6px + env(safe-area-inset-bottom));
+  border-width: 0 0 2px 2px;
+}
+#air .br {
+  right: calc(6px + env(safe-area-inset-right));
+  bottom: calc(6px + env(safe-area-inset-bottom));
+  border-width: 0 2px 2px 0;
+}
+#gauges {
+  position: absolute;
+  left: calc(20px + env(safe-area-inset-left));
+  bottom: calc(40px + env(safe-area-inset-bottom));
+  display: grid;
+  gap: 2px;
+  font: 600 15px/1.35 ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 4px #000;
+}
+#rec::before {
+  content: '';
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: #fff6;
+}
+#rec.on::before {
+  background: #ff3a2a;
+}
+#battery i {
+  display: inline-block;
+  width: 22px;
+  height: 11px;
+  margin-right: 7px;
+  border: 1.5px solid #fff;
+  border-radius: 3px;
+  background: #7fd46a;
+}
+#up,
+#sink {
+  position: absolute;
+  right: calc(16px + env(safe-area-inset-right));
+  width: 64px;
+  height: 56px;
+  font-size: 20px;
+  touch-action: none;
+}
+#up {
+  bottom: calc(254px + env(safe-area-inset-bottom));
+}
+#sink {
+  bottom: calc(190px + env(safe-area-inset-bottom));
+}
+body:not(.touch) :is(#up, #sink),
+.touch.wired :is(#up, #sink, #gauges),
+.flying #shell {
+  display: none;
+}
+.only-video :is(#card-picture, #send-link, .link, #send-picture, .fine) {
+  display: none;
 }
 /* What you are reading, in words, for screen readers */
 #read {
@@ -385,7 +480,7 @@ body:not(.touch) .reading #does {
 }
 /* The postcard already says the name */
 @media (max-width: 639px) {
-  #share h2 {
+  #share:not(.only-video) h2 {
     position: absolute;
     clip-path: inset(50%);
   }

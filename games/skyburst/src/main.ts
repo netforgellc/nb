@@ -8,6 +8,8 @@ import { Controls } from './controls';
 import { Fireworks } from './fx';
 import { Sound } from './audio';
 import { Bench } from './bench';
+import { DroneView, interference } from './drone';
+import { Flyer, PAD } from './flyer';
 import { DOCK, floorAt, groundAt, inShed, SHED, SOLID } from './land';
 import { Crowd } from './crowd';
 import { loadModels, model } from './models';
@@ -49,7 +51,7 @@ import { DiscoveryView } from './discoveries';
 import { BoardView, BooksView, CATALOG, Reader, type Reading } from './paper';
 import { wrapName } from './wraps';
 import { OFF, RemoteView, type RemoteKey } from './remote';
-import { Film } from './film';
+import { canFilm, Film } from './film';
 import { photograph, titleOf } from './postcard';
 import { portrait } from './portrait';
 import { ShareSheet } from './share';
@@ -92,6 +94,8 @@ function boot(): void {
   cam.rotation.order = 'YXZ';
   cam.layers.enable(1);
   let composer: EffectComposer | null = null;
+  /** The quality and sharpness the composer was made for. */
+  let made = '';
   function setup(): void {
     const w = innerWidth;
     const h = innerHeight;
@@ -100,10 +104,21 @@ function boot(): void {
     cam.aspect = w / h;
     cam.fov = w < h ? 82 : 70;
     cam.updateProjectionMatrix();
+    const size = gl.getDrawingBufferSize(new THREE.Vector2());
+    const ratio = gl.getPixelRatio();
+    if (composer && made === `${quality} ${ratio}`) {
+      // Only the window changed, so stretch what is there
+      composer.renderTarget1.setSize(size.x, size.y);
+      composer.renderTarget2.setSize(size.x, size.y);
+      for (const p of composer.passes) p.setSize(size.x * ratio, size.y * ratio);
+      return;
+    }
+    // The composer does not free its passes, and the glow holds a lot of graphics memory
+    for (const p of composer?.passes ?? []) p.dispose();
     composer?.dispose();
     composer = null;
+    made = `${quality} ${ratio}`;
     if (quality > 0) {
-      const size = gl.getDrawingBufferSize(new THREE.Vector2());
       const target = new THREE.WebGLRenderTarget(size.x, size.y, {
         type: THREE.HalfFloatType,
         samples: quality === 2 ? 4 : 0,
@@ -116,11 +131,17 @@ function boot(): void {
     const side = [256, 512, 1024][quality];
     world.water.getRenderTarget().setSize(side, side);
     fx.detail = [0.5, 0.75, 1][quality];
+    // Build every shader now. Left until something first comes into view, each one would stop the game for a moment.
+    gl.setRenderTarget(composer?.renderTarget1 ?? null);
+    gl.compile(scene, cam);
+    gl.setRenderTarget(null);
   }
 
   // ---------- fireworks ----------
   const sound = new Sound();
   const away = (p: Vec) => cam.position.distanceTo(new THREE.Vector3(...p));
+  /** From your head, wherever the camera is. */
+  const fromYou = (p: Vec) => Math.hypot(p[0] - feet.x, p[1] - feet.y - 1.65, p[2] - feet.z);
   const fx = new Fireworks({
     splash(at) {
       sound.splash(away(at));
@@ -142,7 +163,9 @@ function boot(): void {
       crowd.burst(size);
       const land = landAt(at[0], at[2]);
       if (size > 0.5 && land > 0 && at[1] - land < 7) scorch(at, size);
-      if (away(at) < (size === 1 ? 13 : size > 0.5 ? 6 : 1.5)) knock();
+      const reach = size === 1 ? 13 : size > 0.5 ? 6 : 1.5;
+      if (fromYou(at) < reach) knock();
+      buffet(at, reach);
     },
   }, landAt);
   scene.add(fx.group);
@@ -160,6 +183,8 @@ function boot(): void {
   const ghost = new Ghost();
   const stack = new StackView();
   const remote = new RemoteView();
+  const drone = new DroneView();
+  scene.add(drone.group, drone.you);
   // What you hold is attached to your view
   const palm = new THREE.Group();
   cam.add(remote.group, palm);
@@ -351,7 +376,7 @@ function boot(): void {
   const ahead = (d: number): [number, number] => [feet.x - Math.sin(controls.yaw) * d, feet.z - Math.cos(controls.yaw) * d];
   /** What you tapped. While it is set, deeds() goes by this and not by what is in the middle of the view. */
   interface Target {
-    kind: 'note' | 'book' | 'wall' | 'lever' | 'bench' | 'load' | 'tube' | 'stack';
+    kind: 'note' | 'book' | 'wall' | 'lever' | 'bench' | 'load' | 'tube' | 'stack' | 'drone';
     /** Which one. -1 is the wheelbarrow itself. */
     at: number;
     yaw: number;
@@ -375,6 +400,8 @@ function boot(): void {
   let eyed = -1;
   /** The note you look at on the corkboard, or -1. */
   let pinned = -1;
+  /** You look at the drone on its pad. */
+  let padded = false;
   /** The same for the books on the bench, the favourites on the wall, and the lever. */
   let booked = -1;
   let liked = -1;
@@ -387,11 +414,12 @@ function boot(): void {
   function deeds(): { act?: Deed; alt?: Deed } {
     spot = faced = room = null;
     eyed = pinned = booked = liked = -1;
-    levered = false;
+    levered = padded = false;
     if (down >= 0) return {};
     if (reading) return pages(reading);
     const wire: Deed = { label: 'Remote', go: () => toggleRemote() };
     if (remoteOpen) return { act: chosenDeed(), alt: { label: 'Put away', go: () => toggleRemote() } };
+    if (air) return { act: !canFilm() || air.landing ? undefined : { label: rec ? 'Stop filming' : 'Film', go: () => (rec ? void stopRec() : startRec()) }, alt: wire };
     const b = yard.barrow;
     const toStack = facing(STACK.x, STACK.z, 2.8);
     const load = holding('tube');
@@ -451,6 +479,11 @@ function boot(): void {
       const f = facing(t.tube.x, t.tube.z, 2.8);
       if (f < best) [best, faced] = [f, t];
     }
+    if (on('drone') && !drone.out && facing(PAD.x, PAD.z, 2.8) < best) {
+      faced = null;
+      padded = true;
+      return { act: { label: 'Fly the drone', go: takeOff }, alt: wire };
+    }
     if (faced) {
       const t = faced;
       if (t.state === 'burning') return {};
@@ -491,7 +524,7 @@ function boot(): void {
     finger.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), cam);
     const indoors = inShed(feet.x, feet.z);
     finger.far = indoors ? 4 : 5;
-    const roots: [THREE.Object3D, Target['kind'], number][] = [[barrow.group, 'load', -1], [stack.group, 'stack', 0], ...tubes.map((t, i): [THREE.Object3D, Target['kind'], number] => [t.group, 'tube', i])];
+    const roots: [THREE.Object3D, Target['kind'], number][] = [[barrow.group, 'load', -1], [stack.group, 'stack', 0], [drone.group, 'drone', 0], ...tubes.map((t, i): [THREE.Object3D, Target['kind'], number] => [t.group, 'tube', i])];
     if (indoors) roots.push([board.group, 'note', -1], [books.group, 'book', -1], [wall.group, 'wall', -1], [lever, 'lever', 0], [leverArm, 'lever', 0]);
     const yawTo = (p: THREE.Vector3) => Math.atan2(feet.x - p.x, feet.z - p.z);
     for (const hit of finger.intersectObjects(roots.map(([o]) => o), true)) {
@@ -508,14 +541,14 @@ function boot(): void {
       at ??= usual;
       if (at < 0 && kind !== 'load') continue;
       // Tubes and the wheelbarrow are reached by where they stand, not by the part you touched
-      return { kind, at, yaw: yawTo(kind === 'tube' || kind === 'load' || kind === 'stack' ? group.position : hit.point) };
+      return { kind, at, yaw: kind === 'drone' ? Math.atan2(feet.x - PAD.x, feet.z - PAD.z) : yawTo(kind === 'tube' || kind === 'load' || kind === 'stack' ? group.position : hit.point) };
     }
     const p = indoors && finger.ray.intersectBox(BENCH, new THREE.Vector3());
     return p ? { kind: 'bench', at: 0, yaw: yawTo(p) } : null;
   }
   /** Use what was tapped. */
   function tap(x: number, y: number): void {
-    if (!playing || bench.active || remoteOpen || bookOf(reading) || staged?.film) return;
+    if (!playing || bench.active || remoteOpen || bookOf(reading) || staged?.film || air) return;
     if (reading) return does('act');
     cam.updateMatrixWorld();
     // Fingers are wide, so look around the spot too
@@ -753,6 +786,10 @@ function boot(): void {
     if (!tubes.some((x) => x !== t && x.hissing)) sound.fuse(false);
     const { x, z, yaw, lean, shell } = t.tube;
     if (!shell) return;
+    if (rec) {
+      rec.piece = shell;
+      rec.film.name = titleOf(shell);
+    }
     t.tube.fired = 1 + Math.max(...yard.tubes.map((o) => o.fired));
     const aim = aimOf(yaw, t.tipping ? FALLEN : LEANS[lean].angle);
     const mouth = mouthOf(x, z, aim, shell);
@@ -813,13 +850,17 @@ function boot(): void {
     salvos = salvos.filter((s) => s.shots.length);
     for (const d of darts) {
       d.t += dt;
-      if (away(flightAt(d.flight, d.t)) < 0.9) knock();
+      const at = flightAt(d.flight, d.t);
+      if (fromYou(at) < 0.9) knock();
+      if (air && air.flyer.shock < 0.5) buffet(at, 1.4);
     }
     darts = darts.filter((d) => d.t < (d.flight.lands?.time ?? d.flight.fuse));
   }
   /** Too close! Over you go, and up again. */
   function knock(): void {
     if (down >= 0) return;
+    if (rec) void stopRec(false);
+    if (air) touchDown();
     if (hands === 'barrow') hands = 'free';
     if (remoteOpen) toggleRemote();
     if (reading) readUp(null);
@@ -828,6 +869,128 @@ function boot(): void {
     sound.thump(0);
     soot = 5;
     tell('Too close!', 3);
+  }
+
+  // ---------- the drone ----------
+  interface Air {
+    flyer: Flyer;
+    /** Where you were looking when you left. */
+    was: { yaw: number; pitch: number };
+    /** Seconds since it took off, or since it started back. */
+    t: number;
+    landing: boolean;
+    /** The drone's view, for the way back. */
+    view: THREE.Quaternion;
+  }
+  let air: Air | null = null;
+  let rec: { film: Film; piece: Piece | null; quiet?: () => void; from: number } | null = null;
+  const SWAP = 0.9; // seconds from your eyes to the drone's, and back
+  let taught = false;
+  function takeOff(): void {
+    if (air || staged || bench.active || down >= 0) return;
+    if (reading) readUp(null);
+    if (hands === 'barrow') letGo();
+    if (remoteOpen) toggleRemote();
+    const flyer = new Flyer();
+    air = { flyer, was: { yaw: controls.yaw, pitch: controls.pitch }, t: 0, landing: false, view: new THREE.Quaternion() };
+    walk.set(0, 0);
+    controls.yaw = 0; // out over the lake
+    controls.pitch = -0.08;
+    document.body.classList.add('flying');
+    $('#air').hidden = $('#land').hidden = false;
+    sound.clink(true);
+    if (!taught) tell(touch ? 'Left thumb flies, right thumb looks, arrows go up and down.\nSet things off with the remote.' : 'WASD to fly, Space up, X down, Shift for speed.\n1 to 0 sets things off. G lands.', 8);
+    taught = true;
+  }
+  /** Back to your own eyes. The drone flies itself home. */
+  function land(): void {
+    if (!air || air.landing) return;
+    if (rec) return void stopRec();
+    if (remoteOpen) toggleRemote();
+    air.landing = true;
+    air.t = 0;
+    Object.assign(controls, air.was);
+    controls.steeredAt = performance.now();
+    document.body.classList.remove('flying');
+    $('#air').hidden = $('#land').hidden = true;
+    sound.hum(null);
+    if (calm.matches) touchDown();
+  }
+  function touchDown(): void {
+    if (!air) return;
+    if (!air.landing) Object.assign(controls, air.was);
+    drone.home(air.flyer.pos, calm.matches);
+    drone.you.visible = false;
+    air = null;
+    document.body.classList.remove('flying');
+    $('#air').hidden = $('#land').hidden = true;
+    sound.hum(null);
+  }
+  /** Something went off near the drone. */
+  function buffet(at: Vec, reach: number): void {
+    if (!air || air.landing || !air.flyer.knock(at, reach)) return;
+    sound.thump(1);
+    sound.clink(false);
+    if (sayFor <= 0) tell(['The drone did not enjoy that.', 'Close one!', 'Sparks came out. Probably fine.'][Math.floor(Math.random() * 3)], 2.5);
+  }
+  /** Move the camera from your eyes, where it is now, to the drone. */
+  function fly(dt: number): void {
+    if (!air) return;
+    const { flyer, view } = air;
+    air.t += dt;
+    if (!air.landing) {
+      const want = controls.fly(dt);
+      if (air.t < 1.3) want[1] = Math.max(want[1], 4); // up off the pad first
+      if (dt) flyer.step(dt, want);
+      const [nod, tilt] = calm.matches ? [0, 0] : flyer.wobble;
+      const jolt = calm.matches ? 0 : shake * 0.03;
+      // It leans a little into its turns
+      const across = flyer.vel[0] * Math.cos(controls.yaw) - flyer.vel[2] * Math.sin(controls.yaw);
+      view.setFromEuler(new THREE.Euler(controls.pitch + nod + (Math.random() - 0.5) * jolt, controls.yaw, tilt - (calm.matches ? 0 : across * 0.004), 'YXZ'));
+      if (dt) sound.hum(Math.min(1, Math.hypot(...flyer.vel) / 14));
+      put('#high', `${Math.round(flyer.pos[1])} m up`);
+      put('#rec', rec ? `REC 0:${String(Math.floor((performance.now() - rec.from) / 1000)).padStart(2, '0')}` : 'Standby');
+      $('#rec').classList.toggle('on', !!rec);
+    }
+    interference($<HTMLCanvasElement>('#noise'), flyer.shock > 0.04 ? flyer.shock : 0, fx.soft || calm.matches);
+    const k = THREE.MathUtils.smoothstep(calm.matches ? 1 : air.t / SWAP, 0, 1);
+    const there = air.landing ? 1 - k : k;
+    if (there > 0.5) drone.leave();
+    cam.position.lerp(new THREE.Vector3(...flyer.pos), there);
+    cam.quaternion.slerp(view, there);
+    drone.you.visible = there > 0.25;
+    drone.you.position.copy(feet);
+    drone.you.rotation.y = air.was.yaw;
+    if (air.landing && k === 1) touchDown();
+  }
+  function startRec(): void {
+    if (rec || !air) return;
+    sound.start();
+    const tape = sound.record();
+    try {
+      rec = { film: new Film(gl.domElement, 'From the drone', tape?.stream ?? null), piece: null, quiet: tape?.stop, from: performance.now() };
+      sound.clink(true);
+    } catch {
+      tape?.stop();
+      tell('This browser could not make a video.');
+    }
+  }
+  /** Stop filming and show the video. Without `show` it is thrown away. */
+  async function stopRec(show = true): Promise<void> {
+    const r = rec;
+    if (!r) return;
+    rec = null;
+    if (show) {
+      play(false);
+      $('#card').hidden = true;
+    }
+    const brief = performance.now() - r.from < 2500;
+    const video = await r.film.stop();
+    r.quiet?.();
+    if (!show) return;
+    const problem = video ? '' : brief ? 'That was too short to make a video. Film a little longer.' : 'The video did not work. Sorry!';
+    if (r.piece) openShare(r.piece, video, problem);
+    else sheet.openVideo(video, problem);
   }
 
   // ---------- the remote ----------
@@ -866,6 +1029,7 @@ function boot(): void {
       const n = tubes.filter((t) => setOf(t.tube.slot) === i && isReady(t)).length;
       list.push({ text: n ? `${name} · ${n}` : name, off: false, lit: i === yard.set ? SET_COLORS[i] : undefined, go: () => chooseSet(i) });
     });
+    list.push({ text: air ? 'Land' : 'Drone', off: !!staged || !!air?.landing, go: () => (air ? land() : takeOff()) });
     return list;
   }
   function chosenDeed(): Deed {
@@ -922,6 +1086,7 @@ function boot(): void {
   const sheet = new ShareSheet({ closed: () => play(true), film: (p) => film(p) });
   function openShare(p: Piece, video: File | null = null, problem = ''): void {
     offerFor = 0;
+    if (rec) return void stopRec();
     if (remoteOpen) toggleRemote(false);
     play(false);
     $('#card').hidden = true;
@@ -929,7 +1094,7 @@ function boot(): void {
   }
   /** Is it worth a photo? Only if you are outside and looking at it. */
   function inView(p: Vec | null): boolean {
-    if (!p || inShed(feet.x, feet.z) || reading || remoteOpen) return false;
+    if (!p || (!air && inShed(feet.x, feet.z)) || reading || remoteOpen) return false;
     const to = new THREE.Vector3(...p).sub(cam.position);
     return to.angleTo(cam.getWorldDirection(new THREE.Vector3())) < 0.5;
   }
@@ -993,6 +1158,7 @@ function boot(): void {
   }
   function film(p: Piece): void {
     sheet.hide();
+    if (air) touchDown();
     if (reading) readUp(null, false);
     if (hands === 'barrow') letGo();
     if (speed !== 1) slowMotion();
@@ -1098,7 +1264,8 @@ function boot(): void {
     if (!playing || bench.active || staged?.film || e.button) return;
     if (e.pointerType === 'mouse' && controls.locked) {
       e.stopImmediatePropagation(); // or the bench it opens would take the same click
-      return does('act');
+      if (!air) does('act'); // filming should never start by accident
+      return;
     }
     pressed.set(e.pointerId, { x: e.clientX, y: e.clientY, at: e.timeStamp });
   });
@@ -1160,6 +1327,7 @@ function boot(): void {
     document.exitPointerLock?.();
   }
   function play(on: boolean): void {
+    if (!on && rec) return void stopRec();
     playing = on;
     controls.enabled = on && !bench.active;
     controls.release();
@@ -1194,6 +1362,15 @@ function boot(): void {
   button('#slow', slowMotion);
   button('#offer', () => offered && openShare(offered));
   button('#cut', () => void wrap());
+  button('#land', land);
+  for (const [id, way] of [['#up', 1], ['#sink', -1]] as const) {
+    const b = $(id);
+    b.onpointerdown = (e) => {
+      b.setPointerCapture(e.pointerId);
+      controls.climb = way;
+    };
+    b.onpointerup = b.onpointercancel = () => void (controls.climb = 0);
+  }
   let unlockedAt = 0;
   let escapedAt = -1e9;
   /** Esc puts away whatever you hold up, and only pauses when your hands are free. False if there was nothing. */
@@ -1222,7 +1399,7 @@ function boot(): void {
   addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (staged?.film) return void (e.code === 'Escape' && wrap());
-    if (sheet.piece) return void (e.code === 'Escape' && sheet.close());
+    if (sheet.open_) return void (e.code === 'Escape' && sheet.close());
     if (e.code === 'Escape' && playing && (performance.now() - escapedAt < 300 || putAway())) return;
     if (e.code === 'Escape' && performance.now() - unlockedAt > 300) {
       if (!playing) sound.start();
@@ -1252,6 +1429,7 @@ function boot(): void {
       if (!remoteOpen) tell(`Set ${SETS[yard.set]}`, 1.5);
     }
     if (e.code === 'KeyP' && offered && offerFor > 0 && !bench.active) openShare(offered);
+    if (e.code === 'KeyG') land();
     if (e.code === 'KeyT') slowMotion();
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   });
@@ -1324,7 +1502,7 @@ function boot(): void {
   function move(dt: number): void {
     cam.fov = innerWidth < innerHeight ? 82 : 70;
     controls.nods = !remoteOpen && !bookOf(reading);
-    const steer = controls.update(dt);
+    const steer = air ? { x: 0, z: 0 } : controls.update(dt);
     const want = bench.active || down >= 0 || reading ? { x: 0, z: 0 } : steer;
     const ease = 1 - Math.exp(-dt * 11);
     walk.x += (want.x - walk.x) * ease;
@@ -1340,6 +1518,7 @@ function boot(): void {
         return d < r && d < Math.hypot(feet.x - ox, feet.z - oz);
       };
       if (tubes.some((t) => into(t.tube.x, t.tube.z, 0.7))) return;
+      if (into(PAD.x, PAD.z, 0.8)) return;
       if (into(STACK.x, STACK.z, 0.95) || SOLID.some(([sx, sz, r]) => into(sx, sz, r + 0.2))) return;
       if (hands !== 'barrow' && into(yard.barrow.x, yard.barrow.z, 0.75)) return;
       feet.x = x;
@@ -1368,11 +1547,9 @@ function boot(): void {
       if (down > 2.7) down = -1;
     }
     cam.position.set(feet.x, feet.y + 1.65 + bob - flat * 1.3, feet.z);
-    cam.rotation.set(
-      controls.pitch + (0.95 - controls.pitch) * flat + (Math.random() - 0.5) * jolt,
-      controls.yaw + (Math.random() - 0.5) * jolt,
-      flat * 0.28,
-    );
+    const { yaw, pitch } = air && !air.landing ? air.was : controls;
+    cam.rotation.set(pitch + (0.95 - pitch) * flat + (Math.random() - 0.5) * jolt, yaw + (Math.random() - 0.5) * jolt, flat * 0.28);
+    fly(dt);
   }
   /** Tilt the view towards the shell unless the player is steering. */
   function helpLook(dt: number): void {
@@ -1393,7 +1570,7 @@ function boot(): void {
     }
     flying = flying.filter((w) => w.t <= w.over + 1.5);
     if (news.length && !flying.length && sayFor <= 0) tell(news.shift()!, 6);
-    if (reading || down >= 0 || inShed(feet.x, feet.z) || holding('tube') || bench.active || performance.now() - controls.steeredAt < 1200) return;
+    if (air || reading || down >= 0 || inShed(feet.x, feet.z) || holding('tube') || bench.active || performance.now() - controls.steeredAt < 1200) return;
     const first = staged ? staged.watch : flying.find((w) => w.at(w.t));
     const p = first?.at(first.t);
     if (!p) return;
@@ -1468,6 +1645,8 @@ function boot(): void {
     board.outline(pinned);
     books.outline(booked);
     leverRim.visible = levered;
+    drone.glow(padded);
+    document.body.classList.toggle('wired', remoteOpen);
     aimLine(piece);
     $('#offer').hidden = offerFor <= 0 || !!reading;
   }
@@ -1484,7 +1663,7 @@ function boot(): void {
     const side = Math.min(0.34, 0.5 * cam.aspect);
     palm.position.set(side, -0.36 + Math.sin(step * 4.2) * 0.008, -0.72);
     palm.rotation.set(0.5, 0, -0.35);
-    palm.visible = !remoteOpen && !reading;
+    palm.visible = !remoteOpen && !reading && !air;
   }
   /** What the shell you look at is called, and the colors inside it. */
   function nameTag(at: THREE.Vector3 | null, r: Piece | undefined): void {
@@ -1535,6 +1714,7 @@ function boot(): void {
     if (booked === CATALOG) plan = `Every firework you have: ${shelf.mine.length + READY.length}`;
     else if (booked >= 0) plan = `${shelf.found.size} of ${Object.keys(KNOWN).length} effects found`;
     if (levered && tubes.length && now.act?.go) plan = 'Clears everything that is set out. You can put it back.';
+    if (padded) plan = 'See your fireworks from above. You can fly it from anywhere with the remote, too.';
     if (reading) plan = '';
     put('#plan', plan);
   }
@@ -1558,8 +1738,13 @@ function boot(): void {
     }
   }
   let waves = 0;
+  let resized = false;
   function frame(now: number): void {
     requestAnimationFrame(frame);
+    if (resized) {
+      resized = false;
+      setup();
+    }
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     waves += dt;
@@ -1585,19 +1770,24 @@ function boot(): void {
     if (bench.active || !playing) palm.visible = false;
     bench.update(dt, waves, cam, calm.matches);
     cam.updateProjectionMatrix();
-    world.inner.visible = Math.hypot(feet.x - SHED.x, feet.z - SHED.z) < 16;
+    world.inner.visible = Math.hypot(cam.position.x - SHED.x, cam.position.y - SHED.floor - 1.65, cam.position.z - SHED.z) < 16;
+    world.wide.visible = !!air;
+    if (playing) drone.update(dt, waves, !!air);
     fx.glints(world.glintAt, world.glint);
     ducks.update(dt, waves);
     if (playing) crowd.update(dt * Math.max(0.2, speed), waves, fx.soft);
-    sound.shore = THREE.MathUtils.clamp(1 - (feet.z - 2) / 12, 0, 1);
+    sound.shore = air ? 0 : THREE.MathUtils.clamp(1 - (feet.z - 2) / 12, 0, 1);
     world.update(waves);
     if (composer) composer.render();
     else gl.render(scene, cam);
     develop();
     staged?.film?.frame();
+    rec?.film.frame();
+    if (rec?.film.long) void stopRec();
     measure(now);
   }
-  addEventListener('resize', setup);
+  // Dragging the edge of a window sends a flood of these. Once per frame is plenty.
+  addEventListener('resize', () => (resized = true));
   setup();
   requestAnimationFrame(frame);
   // Handy in the browser's dev tools, and used by the automatic checks
@@ -1655,6 +1845,11 @@ function boot(): void {
       staged: () => staged,
       photos,
       openShare,
+      drone,
+      takeOff,
+      land,
+      air: () => air,
+      rec: () => rec,
       openBench,
       stageIt: (p: Piece) => stage(p, false),
       bench,

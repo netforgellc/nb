@@ -4,6 +4,7 @@ import { onFace, type Model } from './cutaway';
 import { ROWS, stickNeeded, toShots, type Cake, type Piece, type Rocket } from './pieces';
 import { COLORS, inksOf, SLOTS, WRAPS, type Filling } from './recipe';
 import { labelled, roundTube } from './label';
+import { clearLater } from './later';
 import { wrapping } from './wraps';
 import { random } from './sim';
 
@@ -41,12 +42,7 @@ abstract class Bench3D<P extends Piece> implements Model<P> {
     return o;
   }
   rebuild(piece: P): void {
-    this.body.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      o.geometry.dispose();
-      (o.material as THREE.Material).dispose();
-    });
-    this.body.clear();
+    clearLater(this.body);
     this.rooms = {};
     this.build(piece);
   }

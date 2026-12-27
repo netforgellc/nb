@@ -21,10 +21,18 @@
           <div id="shell"><small></small><b></b></div>
           <button id="remote" aria-pressed="false"><small>Remote <kbd>Q</kbd></small><b></b></button>
           <button id="slow" aria-pressed="false"><small>Slow-mo <kbd>T</kbd></small><b>Off</b></button>
+          <button id="land" hidden><small>Drone <kbd>G</kbd></small><b>Land</b></button>
         </div>
         <p id="say" aria-live="polite"></p>
         <p id="plan"></p>
         <button id="offer" hidden>Share it <kbd>P</kbd></button>
+      </div>
+      <div id="air" hidden>
+        <canvas id="noise"></canvas>
+        <i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i>
+        <div id="gauges"><b id="rec">Standby</b><span id="high"></span><span id="battery"><i></i>100%</span></div>
+        <button id="up" aria-label="Fly up">▲</button>
+        <button id="sink" aria-label="Fly down">▼</button>
       </div>
       <div id="does">
         <button id="alt" hidden><span></span> <kbd>Q</kbd></button>
