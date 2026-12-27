@@ -303,7 +303,7 @@ escape every hunt up to the limit; landing angles are judged correctly; bad link
 
 ### Later
 
-- **Ski jump:** a trick mode of its own. Being designed.
+- **Ski jump:** a trick mode of its own. Agreed, not built yet: see section 17.
 - **Trail map:** make it a picture of the mountain with its stages, instead of rows of numbers.
 
 ## 15. Main risks
@@ -316,3 +316,64 @@ escape every hunt up to the limit; landing angles are judged correctly; bad link
 
 Online leaderboard, daily mountain, multiplayer, separate slalom or freestyle courses, pickups, gear with
 different stats, avalanches, machines, wild animals, choosing your own route between zones.
+
+## 17. Ski jump mode
+
+**Status:** design agreed with the maintainer, not built. One huge jump off a giant ramp at a floodlit night
+event: speed down the run-in, take off, 6 to 8 seconds of tricks, land. About 20 seconds, then back to the top.
+
+**Rules to hold on to**
+
+1. Tricks and distance multiply each other, so neither is worth much alone.
+2. The mountain's controls carry over. Only what is listed here is new.
+3. A crash is a show, not a punishment screen.
+
+### A jump
+
+| Part | What happens |
+|---|---|
+| Run-in | Tuck for speed. The camera is behind |
+| Take-off | Press Jump at the lip: the nearer the edge, the higher and further. Too late and you drop off the end |
+| Air | The camera swings out to the side and pulls back to show the full height and the hill. A moment of slow motion at the top |
+| Landing | The camera comes in low. A shadow on the hill is the only help. The mountain's landing rules: clean, wobble, crash |
+| Crash | Ragdoll all the way down the landing hill, with a few silly points for how far you bounce |
+
+### Tricks
+
+- Pushes spin and flip as on the mountain.
+- **Hold Grab and push** to pick the kind of grab; no push is a plain grab. The body keeps the spin it already
+  had. Let go of Grab and pushes spin again.
+- **Double-tap Grab and hold: Superman,** flat out with arms ahead. It makes you glide further, and it is slow to
+  get out of. The only pose.
+- Four directions give four named grabs: tail, nose, method, Japan. **[assumed]**
+- Pushes keep their direction on screen when the camera swings to the side. To be proved first. **[assumed]**
+
+### Score
+
+- **Tricks × distance,** plus a style bonus of up to half from the judges.
+- Three judges hold up cards out of 10 for variety, a clean landing and no repeats.
+- **The yeti is the third judge.** He creeps from a 2 up to a 5 at most. A perfect jump makes him hold up a 10 and cry.
+- Three jumps make a round and the best one counts. One press starts a new round.
+- A crash loses the tricks and keeps only the bounce points. **[assumed]**
+
+### Place
+
+Night: floodlights, a packed crowd with cowbells, a big screen, northern lights, and fireworks for a new best.
+The crowd is recordings, never synthesized voices.
+
+### Around it
+
+- A "Ski jump" button beside Start, open from the beginning. It keeps its own records.
+- **Wind** differs from jump to jump, is shown by a windsock before take-off, and changes only distance. **[assumed]**
+- **Challenge link:** the same three jumps with the same wind, and a score to beat. Checked like the mountain's links.
+- **Wardrobe:** things only the ski jump unlocks: a gold medal, a daredevil helmet with a star, and a cape that
+  suits Superman. What each needs is set from simulated rounds.
+
+### Build order
+
+1. **Proof:** a plain ramp and hill with the take-off, the air, the new grabs, Superman, landing, ragdoll and the
+   camera swing. Playable on a computer and the iPhone.
+   **Stop and rethink if** the camera swing makes the controls confusing, or you can't judge the landing from the shadow.
+2. **Score:** three jumps, wind, the judges' cards, records.
+3. **Event:** the ramp, crowd, floodlights, big screen, the judges with the yeti, fireworks, sound.
+4. **Around it:** the wardrobe items, challenge links, phone checks, pull request.
