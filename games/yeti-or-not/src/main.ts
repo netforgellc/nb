@@ -1,0 +1,518 @@
+import './style.css';
+import { fromHash, toHash, type Challenge } from './challenge';
+import { ENDINGS, type EndingName } from './endings';
+import { Controls, way } from './input';
+import { ice, level, ZONES } from './mountain';
+import { Sim, STEP, T, type Event, type Input } from './sim';
+import { load, record, store } from './save';
+import { Sound } from './sound';
+import { loadModels } from './models';
+import { ITEMS, isOpen, needs, next, done, type Item } from './unlocks';
+import { fillMenu, move } from './menu';
+import { View } from './view';
+
+const $ = <E extends HTMLElement>(q: string) => document.querySelector<E>(q)!;
+try {
+  await loadModels();
+} catch (e) {
+  $('#info').textContent = 'The game could not load. Check your connection, then reload the page.';
+  throw e;
+}
+const view = new View($('#view'));
+const controls = new Controls($('#view'), $('.jump'), $('#stick'));
+const sound = new Sound();
+const save = load();
+
+type Mode = 'ready' | 'play' | 'pause' | 'over';
+let mode: Mode = 'ready';
+let sim = new Sim(1);
+/** The mountain and score a friend sent, until a new mountain is asked for. */
+let challenge: Challenge | null = null;
+let beaten = false;
+/** Trying out a place further down doesn't count towards the records. */
+let practice = false;
+let newBest = false;
+let opened: Item[] = [];
+let overFor = 0;
+let lastEnding: EndingName | null = null;
+let frames = 0;
+let played = 0;
+let sayUntil = 0;
+
+const number = (n: number) => Math.floor(n).toLocaleString('en');
+const from = $<HTMLSelectElement>('#from');
+
+function fresh(): void {
+  const start = challenge ? 0 : Number(from.value) || 0;
+  practice = start > 0;
+  sim = new Sim(challenge?.seed ?? Math.floor(Math.random() * 2 ** 32), start);
+  beaten = false;
+  view.reset(sim);
+}
+
+function say(text: string, seconds = 1.6): void {
+  $('#say').textContent = text;
+  $('#say').classList.add('on');
+  sayUntil = performance.now() + seconds * 1000;
+}
+
+/** Small text beside the skier, for things too minor to shout about. */
+function nudge(text: string): void {
+  const at = view.project(sim.x, sim.y, 3);
+  const el = document.createElement('b');
+  el.className = 'nudge';
+  el.textContent = text;
+  el.style.left = at.x + 'px';
+  el.style.top = at.y + 'px';
+  $('#hud').append(el);
+  setTimeout(() => el.remove(), 700);
+}
+
+function bump(): void {
+  $('#combo').animate?.([{ transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: 250, easing: 'ease-out' });
+}
+
+/** Hints on the trail signs, in the words of whatever is being used to play. */
+function signs(): void {
+  const hints = controls.touch
+    ? ['Push the circle\nto steer', 'Push it down\nto go faster', 'Tap Jump!', 'In the air:\npush the circle\nfor tricks']
+    : ['Ski towards\nthe mouse', 'Point far down\nto go faster', 'Click or Space\nto jump', 'In the air:\nhold an arrow\nfor tricks'];
+  view.write([...(save.runs < 4 ? hints : hints.map(() => '')), 'DO NOT\nFEED THE YETI']);
+}
+
+// ---------- the lodge: menus ----------
+const TITLES: Record<Mode, string> = { ready: 'Yeti or Not', pause: 'Paused', over: 'He got you!', play: '' };
+type Page = 'main' | 'wardrobe' | 'map' | 'settings' | 'help';
+let page: Page = 'main';
+
+function rows(host: string, list: [string, string][]): void {
+  $(host).replaceChildren(
+    ...list.flatMap(([a, b]) => {
+      const k = document.createElement('b');
+      const v = document.createElement('span');
+      k.textContent = a;
+      v.textContent = b;
+      return [k, v];
+    }),
+  );
+}
+
+function open(to: Page): void {
+  page = to;
+  for (const el of document.querySelectorAll<HTMLElement>('[data-page]')) el.hidden = el.dataset.page !== to;
+  $('h1').textContent = to === 'main' ? (mode === 'over' && newBest ? 'New best!' : TITLES[mode]) : { wardrobe: 'Wardrobe', map: 'Trail map', settings: 'Settings', help: 'How to play' }[to];
+  if (to === 'wardrobe') fillMenu.wardrobe($('#wear'), save, (item) => {
+    save.wear[item.slot] = item.id;
+    store(save);
+    view.wear(save.wear);
+    open('wardrobe');
+  });
+  if (to === 'map') {
+    const reached = level(save.furthest);
+    rows('#records', [
+      ['Best score', number(save.best)],
+      ['Furthest', `${number(save.furthest)} m, ${ZONES[reached % 4]}${reached > 3 ? `, lap ${Math.floor(reached / 4) + 1}` : ''}`],
+      ['Best combo', '×' + save.combo],
+      ['Yetis escaped', `${save.escapes} in one run`],
+      ['Skied in total', `${(save.total / 1000).toFixed(1)} km in ${save.runs} ${save.runs === 1 ? 'run' : 'runs'}`],
+    ]);
+  }
+  if (to === 'help')
+    rows('#how', controls.touch
+      ? [
+          ['Left circle', 'Ski the way you push it. Down is faster, up brakes'],
+          ['In the air', 'Push the circle again: sideways to spin, up or down to flip'],
+          ['Jump', 'Hold it again in the air to grab. Let go before you land'],
+          ['Crashed?', 'Tap fast to get up sooner'],
+          ['The yeti', 'Tuck, jump and lead him into trees. Reach the gate and you are safe'],
+        ]
+      : [
+          ['Mouse', 'Ski towards the pointer. Further down is faster, behind you brakes'],
+          ['Click', 'Jump. In the air, hold it beside the skier to spin, above or below to flip'],
+          ['Right button', 'Grab in the air. Let go before you land'],
+          ['Arrow keys', '← → turn, ↓ tuck, ↑ brake'],
+          ['Space', 'Jump, then hold an arrow to spin or flip, or Space again to grab'],
+          ['The yeti', 'Tuck, jump and lead him into trees. Reach the gate and you are safe'],
+        ]);
+}
+
+function show(to: Mode): void {
+  mode = to;
+  controls.clear();
+  controls.live = to === 'play';
+  $('#card').hidden = to === 'play';
+  $('#hud').hidden = to === 'ready';
+  view.title = to === 'ready';
+  document.body.classList.toggle('ready', view.title);
+  if (to === 'play') return;
+  $('#go').textContent = { ready: 'Start', pause: 'Resume', over: 'Again', play: '' }[to];
+  $('#result').hidden = to !== 'over';
+  $('#lodge').hidden = to !== 'over';
+  $('#share').hidden = to !== 'over' || practice;
+  $('#link').hidden = true;
+  $('#other').hidden = !challenge || to === 'pause';
+  $('#towardsbar').hidden = $('#towards').hidden = to !== 'over' || !next(save);
+  const speed = save.fps && played > 3 ? ` Average ${Math.round(frames / played)} frames per second.` : '';
+  let info = '';
+  if (to === 'over') {
+    info = challenge ? (sim.score > challenge.score ? `You beat the challenge of ${number(challenge.score)}!` : `${number(challenge.score - sim.score + 1)} more would have beaten the challenge.`) : practice ? 'Practice, so this run isn’t saved.' : '';
+    if (opened.length) info = `Unlocked: ${opened.map((i) => i.name).join(', ')}! Look in the wardrobe. ${info}`;
+    rows('#result', [
+      ['Score', number(sim.score)],
+      ['Reached', ZONES[sim.level % 4] + (sim.level > 3 ? `, lap ${Math.floor(sim.level / 4) + 1}` : '')],
+      ['Distance', number(sim.y)],
+      ['Tricks', `${number(sim.won.tricks)}, best combo ×${sim.bestCombo}`],
+      ['Near misses', number(sim.won.near)],
+      ['Yeti escapes', `${number(sim.won.yeti)} (${sim.escapes === 1 ? 'once' : sim.escapes + ' times'})`],
+      ['Best score', number(save.best)],
+    ]);
+    const item = next(save);
+    if (item) {
+      $('#towards').textContent = `Next: ${item.name}. ${needs(item)}`;
+      $('#towardsbar i').style.transform = `scaleX(${done(item, save)})`;
+    }
+  } else if (to === 'ready')
+    info = challenge ? `A friend scored ${number(challenge.score)} on this mountain. Beat it!` : save.runs ? `Best score ${number(save.best)}` : controls.touch ? 'Push the circle where you want to ski.' : 'Ski fast, land tricks, and listen for footsteps.';
+  $('#info').textContent = info + speed;
+  open('main');
+}
+
+function go(): void {
+  sound.start();
+  if (mode !== 'pause') {
+    if (mode === 'over' || Number(from.value)) fresh();
+    signs();
+    frames = played = 0;
+    $('#say').classList.remove('on');
+    newBest = false;
+    opened = [];
+    lastEnding = null;
+    if (challenge) say(`Beat ${number(challenge.score)}!`, 2.5);
+  }
+  show('play');
+  (document.activeElement as HTMLElement | null)?.blur();
+}
+
+/** Back to the top, beside the lodge. */
+function home(): void {
+  from.value = '0';
+  fresh();
+  show('ready');
+}
+
+async function share(): Promise<void> {
+  const url = location.origin + location.pathname + toHash({ seed: sim.mountain.seed, score: sim.score });
+  const text = `I scored ${number(sim.score)} in Yeti or Not. Same mountain, your turn:`;
+  try {
+    if (navigator.share && controls.touch) return await navigator.share({ text, url });
+    await navigator.clipboard.writeText(url);
+    $('#share').textContent = 'Link copied!';
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') return;
+    // No permission, or not a secure page: show the link to copy by hand.
+    const box = $<HTMLInputElement>('#link');
+    box.hidden = false;
+    box.value = url;
+    box.select();
+    $('#share').textContent = document.execCommand?.('copy') ? 'Link copied!' : 'Copy this link:';
+  }
+  setTimeout(() => ($('#share').textContent = 'Challenge a friend'), 2500);
+}
+
+function readLink(): void {
+  const c = fromHash(location.hash);
+  challenge = c === 'old' ? null : c;
+  from.disabled = !!challenge;
+  home();
+  if (c === 'old') $('#info').textContent = 'That challenge was made for an older version of the mountain, so it can’t be played any more.';
+}
+
+const LINES = {
+  beginner: ['“Sorry! Sorry! Sorry!”', '“How do I stop?”', '“It’s my first day!”'],
+  boarder: ['“Dude! My line!”', '“Nice parking spot!”', '“Did you even look?”'],
+  dog: ['The dog licks your face ♥', 'Woof! ♥'],
+};
+function react(e: Event): void {
+  const snow = (n: number, power: number) => view.burst(sim.x, sim.y, 0, n, power);
+  switch (e.type) {
+    case 'ramp':
+      return snow(8, 2);
+    case 'land':
+      snow(12, 2.5);
+      sound.thump(0.35);
+      if (e.points) say(`${e.trick} +${e.points}`);
+      if (e.points && sim.combo > 1) bump();
+      return;
+    case 'wobble':
+      sound.thump(0.4);
+      return say(e.points ? `${e.trick} +${e.points}, wobble!` : 'Wobble!', 1.1);
+    case 'near':
+      return nudge('Close! +25');
+    case 'crash':
+      snow(45, 6);
+      sound.thump(1, 90);
+      view.hit(0.7);
+      if (sim.yeti.state === 'hunt') say(controls.touch ? 'Tap fast to get up!' : 'Press fast to get up!', 1.2);
+      return;
+    case 'up':
+      sayUntil = 0;
+      return;
+    case 'warn':
+      sound.play('far', 0.55, 0.8);
+      view.omen(sim);
+      return say('Something is following you…', 2.5);
+    case 'hunt':
+      sound.thump(1, 60);
+      sound.roar(0.9);
+      view.hit(0.8);
+      return say('YETI! Tuck!', 2);
+    case 'stagger':
+      view.burst(sim.yeti.x, sim.yeti.y, 1, 20, 5);
+      sound.thump(0.7, 100);
+      sound.play('grumble', 0.8, 0.8);
+      return say('He hit something!', 1);
+    case 'drop':
+      return snow(10, 2);
+    case 'bowled':
+      return sound.thump(0.8, 90);
+    case 'clip':
+      view.smash(e.hit);
+      sound.thump(0.4, 160);
+      return nudge(e.hit.kind === 'snowman' ? 'Sorry, snowman!' : 'Clipped a flag');
+    case 'bump':
+      if (e.who === 'dog') sound.bark();
+      return say(LINES[e.who][Math.floor(Math.random() * LINES[e.who].length)], 1.8);
+    case 'gate':
+      sound.chime([12, 19, 24]);
+      return say((sim.escapes && sim.yeti.state === 'sulk' && sim.y - sim.yeti.y < 60 ? 'Escaped! ' : '') + ZONES[e.level % 4], 2.8);
+    case 'escape':
+      sound.chime();
+      sound.play('grumble', 0.7, 0.7, 0.8);
+      return say(`Escaped! +${1000 * sim.escapes}`, 2.5);
+    case 'caught': {
+      snow(40, 6);
+      sound.thump(1, 60);
+      sound.roar(0.6);
+      view.hit(1);
+      overFor = 0;
+      const all = Object.keys(ENDINGS) as EndingName[];
+      lastEnding = all[Math.floor(Math.random() * all.length)];
+      view.end(sim, lastEnding);
+      if (practice) return;
+      const had = ITEMS.filter((i) => isOpen(i, save));
+      newBest = record(save, { score: sim.score, metres: Math.floor(sim.y), combo: sim.bestCombo, escapes: sim.escapes });
+      opened = ITEMS.filter((i) => isOpen(i, save) && !had.includes(i));
+      store(save);
+    }
+  }
+}
+
+/** Ski towards the mouse. Far down the screen tucks, behind the skier brakes. Hold a button in the air for tricks. */
+function steer(): Partial<Input> {
+  const m = controls.mouse;
+  if (controls.touch) return controls.steer();
+  if (!m.on) return {};
+  const me = view.project(sim.x, sim.y, sim.z);
+  const dx = m.x - me.x;
+  const dy = m.y - me.y;
+  if (sim.state === 'air') {
+    if (!m.held || !m.inAir) return {};
+    return { [way(dx, dy)]: true };
+  }
+  const to = view.ground(m.x, m.y);
+  const x = to.x - sim.x;
+  const y = to.y - sim.y;
+  if (y < -1) return { brake: true, aim: Math.abs(x) < 2 ? 0 : Math.sign(x) * T.maxHeading };
+  return { aim: Math.hypot(x, y) < 1.5 ? 0 : Math.atan2(x, Math.max(y, 0.01)), tuck: dy > (innerHeight - me.y) * 0.5 };
+}
+
+function tick(seconds: number): void {
+  controls.fly(sim.state === 'air');
+  const mouse = steer();
+  for (const q of ['#aim', '#stick']) $(q).classList.toggle('fast', !!mouse.tuck);
+  for (let t = 0; t < seconds; t += STEP) {
+    const i = controls.read(sim.state === 'down');
+    // A trick must not carry on as a tuck or turn (or the other way round) if the skier lands or takes off mid-frame.
+    sim.step((sim.state === 'air') === controls.flying ? { ...i, ...mouse, jump: i.jump, grab: i.grab } : i);
+  }
+  for (const e of sim.events.splice(0)) react(e);
+}
+
+function hud(): void {
+  $('#score b').textContent = number(sim.score);
+  $('#score small').textContent = `${Math.max(0, Math.floor(sim.y))} m · ${Math.round(sim.speed * 3.6)} km/h`;
+  const goal = $('#goal');
+  goal.hidden = !challenge;
+  if (challenge) {
+    goal.textContent = sim.score > challenge.score ? 'Challenge beaten!' : `Beat ${number(challenge.score)}`;
+    if (!beaten && sim.score > challenge.score && mode === 'play') {
+      beaten = true;
+      say('You beat the challenge!', 2.5);
+      sound.chime();
+    }
+  }
+  const label = sim.state === 'air' ? 'Grab' : sim.state === 'down' ? 'Get up' : 'Jump';
+  if ($('.jump').textContent !== label) $('.jump').textContent = label;
+  $('#combo').hidden = sim.combo < 2;
+  $('#combo b').textContent = '×' + sim.combo;
+  $('#combo i').style.transform = `scaleX(${Math.max(0, sim.comboLeft / T.combo)})`;
+  if (performance.now() > sayUntil) $('#say').classList.remove('on');
+  const caught = sim.state === 'caught';
+  const hunted = sim.yeti.state === 'hunt' && !caught;
+  const near = hunted ? Math.max(0, 1 - sim.gap / 32) : 0;
+  $('#edge').style.opacity = String(near * 0.75);
+  const him = $('#him');
+  const at = view.project(sim.yeti.x, sim.yeti.y, 2);
+  him.hidden = !hunted || mode !== 'play' || (at.y > 20 && at.x > 0 && at.x < innerWidth);
+  if (!him.hidden) {
+    him.style.left = Math.max(60, Math.min(innerWidth - 60, at.x)) + 'px';
+    him.style.top = 'max(12px, env(safe-area-inset-top))';
+    him.querySelector('b')!.textContent = Math.round(sim.gap) + ' m';
+  }
+  sound.update({
+    playing: mode === 'play' && !caught,
+    speed: sim.speed,
+    slide: sim.state === 'ski' ? Math.abs(sim.heading - sim.going) * sim.speed : 0,
+    ice: ice(sim.y),
+    near: Math.max(near, sim.yeti.state === 'near' ? 0.08 : 0),
+    tune: hunted && mode === 'play' ? 'hunt' : sim.yeti.state === 'near' ? 'near' : 'calm',
+    zone: sim.level % 4,
+  });
+}
+
+let last = performance.now();
+let left = 0;
+let shownAt = last;
+let shownFrames = 0;
+function frame(now: number): void {
+  requestAnimationFrame(frame);
+  const real = Math.max(0, (now - last) / 1000);
+  last = now;
+  const dt = Math.min(real, 0.05);
+  if (mode === 'play') {
+    frames++;
+    played += real;
+    if (sim.state === 'caught') {
+      const { words, at } = ENDINGS[lastEnding!];
+      if (overFor < at && overFor + dt >= at) say(words, 2.2);
+      overFor += dt;
+      // Any press skips the ending, but not in the first moment, when you are still trying to get away.
+      if (view.ended || (overFor > 0.6 && Object.values(controls.read(true)).includes(true))) show('over');
+    } else {
+      left += dt;
+      const whole = Math.floor(left / STEP);
+      left -= whole * STEP;
+      tick((whole - 0.5) * STEP);
+    }
+  }
+  shownFrames++;
+  if (now - shownAt > 500) {
+    $('#fps').textContent = save.fps ? Math.round((shownFrames * 1000) / (now - shownAt)) + ' fps' : '';
+    shownAt = now;
+    shownFrames = 0;
+  }
+  document.body.classList.toggle('touch', controls.touch);
+  document.body.classList.toggle('dark', view.dark);
+  const pointing = mode === 'play' && controls.mouse.on && !controls.touch;
+  document.body.classList.toggle('mouse', pointing);
+  $('#aim').hidden = !pointing;
+  $('#aim').style.transform = `translate(${controls.mouse.x}px, ${controls.mouse.y}px)`;
+  view.draw(sim, mode === 'pause' ? 0 : dt);
+  hud();
+}
+
+// ---------- settings ----------
+function apply(): void {
+  sound.volume(save.effects, save.music);
+  view.steady = save.steady;
+  controls.lefty = save.lefty;
+  document.body.classList.toggle('big', save.big);
+  document.body.classList.toggle('lefty', save.lefty);
+}
+for (const k of ['effects', 'music'] as const) {
+  const slider = $<HTMLInputElement>('#' + k);
+  slider.value = String(save[k]);
+  slider.oninput = () => {
+    save[k] = Number(slider.value);
+    apply();
+    store(save);
+  };
+  slider.onchange = () => k === 'effects' && sound.bark();
+}
+for (const k of ['steady', 'big', 'lefty', 'fps'] as const) {
+  const box = $<HTMLInputElement>('#' + k + 'box');
+  box.checked = save[k];
+  box.onchange = () => {
+    save[k] = box.checked;
+    apply();
+    store(save);
+  };
+}
+
+fillMenu.places(from);
+from.onchange = () => mode === 'ready' && (fresh(), open('map'));
+$('#go').onclick = () => go();
+$('#menu').onclick = () => show('pause');
+$('#share').onclick = () => void share();
+$('#lodge').onclick = () => home();
+$('#other').onclick = () => {
+  history.replaceState(null, '', location.pathname + location.search);
+  readLink();
+};
+for (const b of document.querySelectorAll<HTMLElement>('[data-open]')) b.onclick = () => open(b.dataset.open as Page);
+if (parent !== window) $('#exit').hidden = false;
+$('#exit').onclick = () => parent.postMessage('nb:exit', location.origin);
+addEventListener('hashchange', readLink);
+addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && !e.repeat) {
+    if (mode === 'play') show('pause');
+    else if (page !== 'main') open('main');
+    else if (mode === 'pause') go();
+    return;
+  }
+  if (mode === 'play') return;
+  if (e.code.startsWith('Arrow')) return move(e, $('#card'));
+  if (e.repeat || (e.code !== 'Space' && e.code !== 'Enter')) return;
+  const on = document.activeElement as HTMLElement | null;
+  if (on && on !== document.body && $('#card').contains(on)) {
+    // That button's own press. The console's buttons send made-up key presses, which browsers don't turn into clicks.
+    if (!e.isTrusted) on.click();
+    return;
+  }
+  e.preventDefault();
+  if (page === 'main') go();
+});
+addEventListener('resize', () => view.resize());
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  if (mode === 'play') show('pause');
+  sound.rest();
+});
+addEventListener('pointerdown', () => sound.start());
+
+view.onPlay = (clip, loud, pitch) => (clip === 'thump' ? sound.thump(loud ?? 1, 70) : sound.play(clip, loud, pitch));
+view.wear(save.wear);
+apply();
+signs(); // before the first reset, which puts them in their places
+readLink();
+$<HTMLButtonElement>('#go').disabled = false;
+requestAnimationFrame(frame);
+
+// For automated checks: run the game forward without waiting for it.
+Object.assign(window, {
+  __yeti: {
+    get sim() { return sim; },
+    get mode() { return mode; },
+    set(seed: number, y: number) {
+      sim = new Sim(seed, y);
+      view.reset(sim);
+    },
+    end(name: EndingName) {
+      lastEnding = name;
+      view.end(sim, name);
+    },
+    items: ITEMS.filter((i) => isOpen(i, save)).length,
+    view,
+    tick,
+  },
+});

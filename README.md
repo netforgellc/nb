@@ -13,6 +13,7 @@ games and send them back as pull requests.
 | Scorched Earth | [`games/scorched-earth`](games/scorched-earth) | Plain JavaScript, no build step | ✅ yes, easiest to start with |
 | Neon Drift | [`games/neon-drift`](games/neon-drift) | One big plain JavaScript file | ✅ yes |
 | Skyburst | [`games/skyburst`](games/skyburst) | TypeScript + Three.js + Vite | ✅ yes, has tests |
+| Yeti or Not | [`games/yeti-or-not`](games/yeti-or-not) | TypeScript + Three.js + Vite | ✅ yes, has tests |
 | Glitch Harvest | [`games/glitch-harvest`](games/glitch-harvest) | Only the built files survive | ❌ not yet (see its README) |
 
 The home page (a console you plug the games into) lives in [`site/`](site).

@@ -1,0 +1,280 @@
+# Yeti or Not: game concept and spec
+
+**Status:** design agreed with the maintainer. Steps 1 to 5 of the build order are playable: slope, tricks and hunt, art,
+the four zones, and the lodge menu, trail signs, wardrobe, endings, sound, music and challenge links. The maintainer's
+iPhone held 60 frames per second after step 4; step 5 still has to be measured there. The cartridge
+is in; step 6 (polish) is still open. Run `npm install`
+and `npm run dev` in this folder. Models: `tools/models.py`, run in a background Blender, writes `public/models.glb`.
+Recordings and their licences: `public/sounds/CREDITS.md`.
+
+**Tagline:** "Ready or not, here he comes." **[assumed]**
+**Cartridge:** NB-007 (after Skyburst's NB-006) · **Folder and address:** `games/yeti-or-not/`, `/yeti-or-not/`
+**Look:** see [`docs/style-toy-diorama.jpg`](docs/style-toy-diorama.jpg), a Blender concept picture, not a screenshot
+
+Items marked **[assumed]** were filled in by the writer and have not been discussed. All numbers are
+starting points to tune by playing, not facts.
+
+## 1. Pitch
+
+Carve down an endless toy-like mountain, throw tricks, dodge dogs and beginners, and keep an ear open.
+At the end of every zone a yeti hunts you. Unlike the one in the 1991 game that inspired this, he can be
+beaten. He comes back faster.
+
+This is a new game with its own name, code, characters and art. It does not use SkiFree's name or assets.
+
+### Design rules
+
+1. **Only the yeti ends a run.** Crashes are funny and cost speed, combo and time.
+2. **Losing is your own fault.** He is always heard and seen coming, and there is always a way to escape.
+3. **No pickups or power-ups.** Skill, speed and terrain are the only tools.
+4. **Unlocks are cosmetic.** Every character skis identically.
+5. **Quick restart:** under a second from choosing to retry to skiing again.
+6. **Every action works on keyboard, touch and the console's D-pad and buttons.**
+
+## 2. The loop
+
+Ski away from the lodge → build speed and combos → warning signs → hunt → escape into the next zone, or
+get caught → score, unlocks → again.
+
+A zone lasts about 2 minutes including its hunt. A good first run lasts 2 to 4 minutes, and seeing all
+four zones takes about 8.
+
+## 3. The mountain
+
+Always in this order. After zone 4 it loops, harder and at a different time of day.
+
+| # | Zone | Terrain | What is special **[assumed]** |
+|---|---|---|---|
+| 1 | Pine forest | Trees, rocks, gentle rolls, first ramps | Teaches carving and jumping |
+| 2 | Ski village | Cabins, fences, lift line, slalom flags | Roofs to jump off; the most people and dogs |
+| 3 | Frozen lake and ice cave | Open ice, then a wide blue tunnel | Ice turns wide and brakes badly; ice columns |
+| 4 | Night ridge | Narrower ridge, big drops, northern lights | Biggest jumps; lamps and moonlight mark obstacles |
+
+- Each zone is 1,800 m long and ends at a wooden **gate** with bunting. Passing it ends the hunt.
+- **Village:** some houses are drifted over at the back. Ski up the arrows and jump off the roof; their side walls are
+  solid. Flags and snowmen only cause a wobble. **Ice:** the first 760 m is the lake, the rest the cave. **Ridge:**
+  big drops run right across, marked with red flags.
+- **Shape:** the ground rolls in long swells and falls away at both sides of the run, gently in the forest and
+  village and steeply on the ridge. The forest and village have a few small drops too. The lake and cave are flat.
+- **Time of day:** morning, noon, morning and night on the first lap; dusk, night, dusk and dawn on the second; then
+  night, dusk, noon and night. The cave has its own light. The camera never sees the sky, so the northern lights
+  fall on the snow. At night there are lamps, lit windows and a headlamp.
+- The mountain is generated from a **seed**, in chunks. The same seed always gives the same mountain,
+  hazards and hunt positions.
+- Every chunk is checked to have at least one clear route wide enough to ski at full speed.
+- In the ice cave the roof is cut away so that the fixed camera can see in. **[assumed]**
+
+## 4. Skiing
+
+| Action | Effect |
+|---|---|
+| Hold left / right | Carve smoothly that way, as seen on the screen. Sharp turns scrub speed |
+| Down | Tuck: faster, but turns wider |
+| Up | Brake |
+| Jump | Hop on flat snow; more height with speed or off a ramp |
+
+**Speed builds.** A tuck starts at about 17 m/s and climbs to 22 over 13 seconds. Clean tricks add momentum; hard
+turns, braking, wobbles and crashes spend it. Without tucking you do 13 to 15 m/s. The yeti's first hunt is at
+21.5 m/s, and he gains 0.2 with each zone up to 22.9. Going faster also shows: the snow has faint marks that rush past, the skis throw plumes, the wind gets louder and higher, and the camera pulls back so there is still time to react. Devices set to
+reduce motion get no camera shake. (Lines of wind in the air were tried and
+dropped: they looked bad and seemed to turn with the skier.)
+
+**Camera:** fixed high angle, only about 5° off the fall line, never rotates. (At 20° "straight on" drifted sideways
+and the maintainer found the keys felt backwards.) The skier sits in the upper part of the picture so
+there is more view downhill. It pulls back slightly with speed, and during a hunt it shifts to keep the
+yeti in view. Portrait phones get a higher, further camera, so both shapes see about the same distance
+ahead. **[assumed]**
+
+### Tricks
+
+In the air: left / right spins, up / down flips, and holding Grab grabs. More rotation and longer grabs
+score more.
+
+| Landing | Result |
+|---|---|
+| Roughly upright (within about 35° **[assumed]**) | Clean: combo goes up, small speed boost |
+| Sloppy (about 35 to 75° **[assumed]**), or still grabbing | Wobble: points kept, combo lost, a little slower |
+| Clearly bad | Tumble |
+
+Only keys pressed **after** take-off do tricks. A tuck or turn still held from the ground does nothing in the
+air until it is let go and pressed again; otherwise every hop out of a turn would end in a crash. Let go
+near upright and the skier straightens up alone.
+
+**Grabbing** uses the Jump control again: press and hold it in the air, and let go before landing. Jump pressed just
+before touchdown hops again instead. **[assumed]**
+
+### Crashes
+
+A ragdoll tumble: the body flops, folds round trees, bounces and slides, and the skis come off and go their own way.
+Beginners and snowboarders fall the same way. The physics is only for looks: how long a crash takes and where the
+skier gets up come from the rules, so runs stay repeatable. It takes about 2 seconds to get up. Pressing buttons
+quickly shortens that to about 1. **[assumed times]** Clipping a small thing such as a flag only causes a wobble.
+
+## 5. The yeti
+
+He hunts once near the end of each zone. Escaping opens the next zone.
+
+| Stage | What you notice |
+|---|---|
+| Signs, about 20 s before | Big footprints, a knocked-over sign, a distant roar, birds leaving, music thins out |
+| Arrival | A roar, heavy steps, and he bursts out of the trees behind you |
+| Hunt, up to 25 to 40 s | He is slightly faster than your tuck, so skiing straight is not enough |
+| Escape | He gives up, sits down and sulks or throws his hands in the air. Big bonus |
+
+**What gains distance:** big jumps, clean trick landings, and leading him into trees, rocks and cabins,
+which he hits or has to go round. On ice he slides worse than you do. **What loses it:** sharp braking,
+sloppy landings and crashes.
+
+**Crashing in a hunt:** he gains a lot, but getting up quickly makes one crash survivable. Two usually
+are not.
+
+**He gives up** when you stay about 40 m ahead for 3 seconds, or when you reach the gate.
+**[assumed]** Each later hunt is a little faster and longer, up to a limit that is always beatable.
+
+### When he catches you
+
+One of these at random, bloodless, about 4 seconds, and skippable at once:
+
+- He swallows you whole, picks his teeth with a ski and burps out your hat.
+- He shakes you and throws you off the mountain, with a tiny puff far below.
+- He packs you into a snowball and rolls it downhill.
+- He tucks you under his arm and carries you home like a teddy bear. **[assumed]**
+- He puts on your skis, falls over at once, and blames you. **[assumed]**
+
+## 6. Hazards and characters
+
+Classic slope characters only. No avalanches, machines or wild animals.
+
+| Who | Behaviour | If you hit them |
+|---|---|---|
+| Dogs | Wander, sit in the way, chase your scarf | You tumble; the dog is fine and licks your face |
+| Beginners | Slow, wobbly snowplow turns, arms out | Both of you fall over |
+| Snowboarders | Fast, cut across, use ramps | You tumble; they say something rude but harmless |
+
+Chairlifts pass overhead in the forest and village, as scenery. (Riders dropping snow was tried and removed: it was
+annoying and made the early zones too hard.)
+
+They react to the yeti too: dogs run, beginners suddenly ski very well, and anyone in his way
+is bowled over. **[assumed]** Dogs that aren't hit may run
+along beside you for a few seconds. Skimming past or jumping over people counts as a near miss.
+
+## 7. Score
+
+One number: **distance + (trick points × combo) + bonuses**.
+
+| Source | Points **[assumed]** |
+|---|---|
+| Distance | 1 per metre |
+| 360° spin / flip | 100 / 150 |
+| Grab | Right button | Hold Space again, Shift or E | Hold Jump again | Hold A again, or B |
+| Near miss | 25, and keeps the combo alive |
+| Escaping the yeti | 1000 × hunt number |
+
+Two or more kinds of trick in one jump are worth half as much again. Repeating the same trick pays half and does not
+raise the combo. **[assumed]** The combo rises by one with each clean trick, up to ×10. It ends on a wobble or crash, or after 6 seconds
+without a trick or near miss. **[assumed]**
+
+## 8. Characters and unlocks
+
+- **From the start:** a girl and a boy, both in bright gear.
+- **Unlocked by lifetime distance and best score.** No challenges, coins or shop.
+
+| Unlock | Needs **[assumed]** |
+|---|---|
+| Jackets, hats and skis (8 items) | Spread between 2 km and 60 km in total |
+| Penguin | 25 km in total |
+| Snowman (his head falls off in crashes) | Score of 15,000 |
+| Hot dog | 75 km in total |
+| The yeti, chased by a bigger yeti | Score of 60,000 |
+
+The end screen shows how close the next unlock is.
+
+## 9. First visit
+
+The player is already standing at the top, next to a small lodge. There is no title screen: the game's
+name is on the lodge sign. Pressing down or tapping starts the run.
+
+The lodge is also the menu: wardrobe for characters and outfits, a trail map with records and the challenge
+link, and settings. A clear way back to the console is always visible.
+
+Hints are painted on trail signs in the first zone: carve, tuck, jump, trick. The last sign says "DO NOT
+FEED THE YETI". They show the control names for the device in use, and stop after a few runs. **[assumed]**
+
+## 10. Sound
+
+Wind that rises with speed, the scrape of carving, thumps, dogs and distant roars. Quiet music while
+skiing, thinning out at the warning signs and building through the hunt as he gets closer. Separate
+music and effects volumes. The yeti's roar needs a recording with a suitable license, or layered
+non-vocal sounds; do not synthesize voices.
+
+Each sound cue that matters also has a visual one: a pulsing edge glow and footsteps shaking the snow
+show how close he is.
+
+## 11. Saving and sharing
+
+- Records, unlocks and settings are saved on the device only.
+- **Challenge link:** `/yeti-or-not/#c=...` holds the seed, the mountain generator's version, and the score
+  to beat. A friend skis the same mountain, and passing the target is announced.
+- Links are untrusted: check and limit every value. A link can be edited, so the score is a friendly claim,
+  not proof.
+- If the generator has changed since the link was made, say so instead of silently giving a different mountain.
+
+## 12. Controls
+
+| Action | Mouse | Keyboard | Touch | Console |
+|---|---|---|---|---|
+| Carve / spin | Ski towards the pointer / hold a button beside the skier | ← → or A D | Push the stick that way | D-pad ← → |
+| Tuck / flip forward | Point far down / hold a button below | ↓ or S | Push the stick down | D-pad ↓ |
+| Brake / flip back | Point behind the skier / hold a button above | ↑ or W | Push the stick up | D-pad ↑ |
+| Jump | Click | Space | Jump button | A |
+| Grab | Right button | Hold Space again, Shift or E | Hold Jump again | Hold A again, or B |
+| Pause | Pause button | Esc | Pause button | START |
+
+The touch stick is a circle in the bottom left corner; it points where to ski. Touching elsewhere on the left half
+brings it to the thumb. The right half of the screen jumps. A push still held from take-off does no tricks until it
+is let go or changes direction.
+
+**Comfort settings [assumed]:** camera shake off, reduced flashing, larger buttons, left-handed layout.
+
+## 13. Technical approach
+
+- TypeScript, Vite and Three.js, with the game's own lockfile, the same as Skyburst.
+- **Full window** (`fill: true`), in portrait and landscape, using the same site code as Skyburst.
+- The game sends `nb:exit` to return to the console.
+- The simulation runs at a fixed time step and is kept separate from drawing. That makes the seeded mountain
+  repeatable and lets tests run without a screen.
+- Models are made in Blender by script and packed into one small GLB. Trees and rocks are instanced.
+- Snow is one moving patch of ground. Ski tracks are drawn into a texture that follows the skier.
+- One shadow-casting sun, with shadows only near the camera. Depth blur from the concept picture is left
+  out on phones.
+- **Targets to measure:** 60 fps on the maintainer's iPhone, first load under 5 MB.
+
+**Cartridge:** an entry in `site/src/games.js`, a link in `site/public/index.html`, and
+`site/public/art/yeti-or-not.svg` showing the happy skier mid-jump with the yeti's huge shadow falling
+across the snow behind. `npm run check` fails for a folder without these.
+
+## 14. Build order
+
+1. **Proof:** one forest slope with carving, jumping, one spin and one flip, crashes, and a basic yeti hunt,
+   using simple shapes. Playable on a computer and the iPhone.
+   **Stop and rethink if** carving isn't fun without the yeti, obstacles can't be seen in time in portrait,
+   or it can't hold 60 fps.
+2. **Core:** all tricks, landings, combo, score, full hunt with warnings, restart, saving.
+3. **Art:** Blender models for the skiers, yeti, trees and lodge; snow, tracks, spray, lighting.
+4. **World:** all four zones, hazard characters, looping difficulty and time of day.
+5. **Around it:** lodge menu, trail signs, unlocks, all endings, sound and music, challenge links.
+6. **Release:** cartridge and label, comfort settings, phone testing, `npm run check`, pull request.
+
+**Tests:** the same seed gives the same mountain; every chunk has a clear route; a simulated player can
+escape every hunt up to the limit; landing angles are judged correctly; bad links are rejected.
+
+## 15. Main risks
+
+1. **Seeing far enough ahead in portrait** with a fixed camera. This is why the proof includes the phone.
+2. **Hunt balance:** too easy is dull, too hard feels like the unbeatable original.
+3. **Shadows and many trees on phones.** Fall back to simple painted shadows for distant trees.
+
+## 16. Out of scope for the first release
+
+Online leaderboard, daily mountain, multiplayer, separate slalom or freestyle courses, pickups, gear with
+different stats, avalanches, machines, wild animals, choosing your own route between zones.

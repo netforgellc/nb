@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <link rel="icon" href="data:," />
+    <title>Yeti or Not</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="edge"></div>
+    <div id="aim" hidden></div>
+    <div id="hud" hidden>
+      <div id="score"><b>0</b><small>0 m</small></div>
+      <div id="goal" hidden></div>
+      <div id="combo" hidden><b></b><i></i></div>
+      <button id="menu" aria-label="Pause">II</button>
+      <output id="fps"></output>
+      <p id="say" aria-live="polite"></p>
+      <div id="him" hidden><span>▲</span> <b></b></div>
+      <div id="stick"><i></i></div>
+      <button class="jump">Jump</button>
+    </div>
+    <div id="card">
+      <div class="sign">
+        <h1>Yeti or Not</h1>
+        <div data-page="main">
+          <p id="info"></p>
+          <div id="result" class="rows" hidden></div>
+          <p id="towards" hidden></p>
+          <div id="towardsbar" hidden><i></i></div>
+          <button id="go" disabled>Loading…</button>
+          <button id="share" hidden>Challenge a friend</button>
+          <input id="link" aria-label="Challenge link" readonly hidden />
+          <button id="other" hidden>New mountain</button>
+          <div class="pair">
+            <button data-open="wardrobe">Wardrobe</button>
+            <button data-open="map">Trail map</button>
+            <button data-open="settings">Settings</button>
+            <button data-open="help">How to play</button>
+            <button id="lodge" hidden>To the lodge</button>
+            <button id="exit" hidden>Back to the console</button>
+          </div>
+        </div>
+        <div data-page="wardrobe" hidden>
+          <div id="wear"></div>
+          <button data-open="main">Done</button>
+        </div>
+        <div data-page="map" hidden>
+          <div id="records" class="rows"></div>
+          <label class="line">Practice from <select id="from"></select></label>
+          <p class="fine">Practice runs aren’t saved. Choose “The top” for a real one.</p>
+          <button data-open="main">Done</button>
+        </div>
+        <div data-page="settings" hidden>
+          <label class="line">Music <input id="music" type="range" min="0" max="1" step="0.05" /></label>
+          <label class="line">Sounds <input id="effects" type="range" min="0" max="1" step="0.05" /></label>
+          <div class="checks">
+          <label class="line"><input id="steadybox" type="checkbox" /> No camera shake</label>
+          <label class="line"><input id="bigbox" type="checkbox" /> Bigger touch controls</label>
+          <label class="line"><input id="leftybox" type="checkbox" /> Swap touch controls</label>
+          <label class="line"><input id="fpsbox" type="checkbox" /> Show frame rate</label>
+          </div>
+          <button data-open="main">Done</button>
+        </div>
+        <div data-page="help" hidden>
+          <div id="how" class="rows"></div>
+          <button data-open="main">Done</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
