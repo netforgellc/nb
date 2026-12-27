@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GAMES, isNew } from '../src/games.js';
-import { cartWidth, drawerRows, drawerSpot, RACK, restAt, stretch } from '../src/row.js';
+import { cartWidth, drawerRows, drawerSpot, hasDrawer, RACK, restAt, stretch } from '../src/row.js';
 
 test('cartridges keep their size when they all fit', () => {
   assert.equal(cartWidth(100, 10, 430, 4), 100);
@@ -30,6 +30,11 @@ test('pulling past the end gives a little', () => {
   assert.equal(stretch(200, 450), 200);
   assert.ok(stretch(-500, 450) < 0 && stretch(-500, 450) > -60);
   assert.ok(stretch(950, 450) > 450 && stretch(950, 450) < 510);
+});
+
+test('the drawer arrives with the first game that does not fit on the rack', () => {
+  assert.equal(hasDrawer(RACK), false);
+  assert.equal(hasDrawer(RACK + 1), true);
 });
 
 test('every game has its own place in the drawer', () => {

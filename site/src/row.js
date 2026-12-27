@@ -16,6 +16,8 @@ export function cartWidth(want, gap, room, count) {
 // ---------- the living room ----------
 /** How many of the newest games stand on the rack. The drawer holds all of them. */
 export const RACK = 7;
+/** The desk only has a drawer once the rack can't hold every game. */
+export const hasDrawer = (count) => count > RACK;
 /** Rows in the drawer. There is always a spare one, or some space, so it looks ready for more. */
 export const drawerRows = (count) => Math.max(2, Math.ceil(count / RACK));
 /** Column and row of a game in the drawer. Newest at the back left, which is the top left on screen. */

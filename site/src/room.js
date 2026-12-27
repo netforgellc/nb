@@ -3,7 +3,7 @@ import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GAMES, isNew } from './games.js';
-import { RACK, drawerRows, drawerSpot } from './row.js';
+import { RACK, drawerRows, drawerSpot, hasDrawer } from './row.js';
 import { sfx, isMuted, toggleMute } from './sound.js';
 import { Crt } from './crt.js';
 import { Player, wait, calm, isDusty, markClean } from './player.js';
@@ -122,17 +122,19 @@ const wood = (base, dark, seed) =>
     c.fillStyle = dark;
     for (let k = 1; k < 4; k++) c.fillRect(0, (k * h) / 4, w, 3);
   });
-const DESK = 4.1; // the front edge of the desk
+const DRAWER = hasDrawer(GAMES.length);
+// The front edge of the desk. Without a drawer it stays out of view.
+const DESK = DRAWER ? 4.1 : 6.9;
 const tableTex = wood('#8a5a34', '#2c1507', 3);
 tableTex.wrapS = tableTex.wrapT = THREE.RepeatWrapping;
-tableTex.repeat.set(2, 0.95);
+tableTex.repeat.set(2, DRAWER ? 0.95 : 1.2);
 add(
   scene,
-  new THREE.BoxGeometry(30, 0.26, 10.2),
+  new THREE.BoxGeometry(30, 0.26, DRAWER ? 10.2 : 13),
   mat('#ffffff', 0.5, 0, { map: tableTex }),
   0,
   -0.13,
-  DESK - 5.1,
+  DESK - (DRAWER ? 5.1 : 6.5),
   false,
 );
 const wallTex = canvasTex(512, 512, (c, w, h) => {
@@ -682,21 +684,21 @@ const PITCH = 1.24, // from one row to the next
   TALL = 1.3,
   BASE = -0.3 - TALL;
 const drawer = new THREE.Group(),
+  around = new THREE.Group(), // the front of the desk, and the floor
   inside = new THREE.Group();
 drawer.position.z = DESK - 0.06;
 drawer.add(inside);
-scene.add(drawer);
+if (DRAWER) scene.add(drawer, around);
 {
   const front = mat('#ffffff', 0.45, 0, { map: wood('#7a4a28', '#241005', 7) }),
     lining = mat('#5b3a22', 0.85),
     felt = mat('#24453d', 1),
     brass = mat('#c99b4a', 0.32, 0.85),
     dark = mat('#3a2114', 0.8);
-  // The desk around it, and the floor
-  add(scene, new THREE.BoxGeometry(30, 7, 0.1), dark, 0, BASE - 3.56, DESK - 0.3, false);
+  add(around, new THREE.BoxGeometry(30, 7, 0.1), dark, 0, BASE - 3.56, DESK - 0.3, false);
   for (const s of [-1, 1])
-    add(scene, new THREE.BoxGeometry(12, TALL + 0.1, 0.1), dark, s * (WIDE / 2 + 6.06), BASE + TALL / 2, DESK - 0.3, false);
-  add(scene, new THREE.PlaneGeometry(60, 40), mat('#1d140e', 1), 0, -7, 12, false).rotation.x = -Math.PI / 2;
+    add(around, new THREE.BoxGeometry(12, TALL + 0.1, 0.1), dark, s * (WIDE / 2 + 6.06), BASE + TALL / 2, DESK - 0.3, false);
+  add(around, new THREE.PlaneGeometry(60, 40), mat('#1d140e', 1), 0, -7, 12, false).rotation.x = -Math.PI / 2;
 
   const face = new THREE.Group();
   drawer.add(face);
@@ -776,9 +778,9 @@ function views() {
       const half = Math.tan((fov * Math.PI) / 360);
       return Math.max(h / 2 / half, w / 2 / (half * a));
     };
-  const d = fit(Math.max(a > 1 ? 8.6 : 7.1, RACK_W + 0.2), 8.1) + 0.6,
+  const d = fit(Math.max(a > 1 ? 8.6 : 7.1, RACK_W + 0.2), DRAWER ? 8.1 : 7.2) + 0.6,
     dir = V(0, 0.46, 1).normalize(),
-    look = V(0, 0.98, 0.5);
+    look = V(0, DRAWER ? 0.98 : 1.42, 0.5);
   const over = V(0, 0.84, 0.54).normalize(),
     bottom = V(0, BASE + 0.45, DESK + DEEP / 2);
   // Wide lens up close, so the camera sits in front of the console and nothing blocks the picture.
@@ -852,7 +854,7 @@ const cap = (
   b = 'Pick a cartridge',
   s = matchMedia('(pointer: coarse)').matches
     ? 'Drag it into the console, or just tap it'
-    : 'Drag it into the console, click it, or press its number. D opens the drawer',
+    : 'Drag it into the console, click it, or press its number' + (DRAWER ? '. D opens the drawer' : ''),
 ) => {
   $('#cap b').textContent = b;
   $('#cap span').textContent = s;
@@ -1089,7 +1091,7 @@ async function closeUp() {
 }
 const openUp = guard(async () => {
   if (spot === 'drawer') return closeUp();
-  if (spot !== 'sofa') return;
+  if (!DRAWER || spot !== 'sofa') return;
   hover = null;
   peeking = false;
   sfx.slide();
@@ -1346,7 +1348,7 @@ for (const o of carts) {
   };
   $('#alt').append(a);
 }
-{
+if (DRAWER) {
   const b = document.createElement('button');
   b.textContent = 'Open or close the drawer';
   b.onclick = openUp;
