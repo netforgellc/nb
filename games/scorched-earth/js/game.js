@@ -155,6 +155,7 @@ class Game {
 
     this.logs = [];
     this.keys = Object.create(null);
+    this.aimSpeed = 1; // the touch stick lowers this for fine aiming
     this.bound = { harvest: null };
     this.previewPts = null;
 
@@ -297,7 +298,7 @@ class Game {
   aimByKey(dt) {
     const t = this.current.tank;
     const k = this.keys;
-    const rot = (k.ArrowLeft || k.a) && (k.ArrowRight || k.d) ? 0 : 95 * dt;
+    const rot = (k.ArrowLeft || k.a) && (k.ArrowRight || k.d) ? 0 : 95 * this.aimSpeed * dt;
     if (k.ArrowLeft || k.a) {
       if (t.aimDir > 0) {
         t.angle = Math.min(86, t.angle + rot);
@@ -316,8 +317,8 @@ class Game {
         if (t.angle >= 86) { t.aimDir = 1; t.angle = 84; }
       }
     }
-    if (k.ArrowUp || k.w) t.power = Math.min(100, t.power + 60 * dt);
-    if (k.ArrowDown || k.s) t.power = Math.max(WEAPONS[t.weapon].minPower, t.power - 60 * dt);
+    if (k.ArrowUp || k.w) t.power = Math.min(100, t.power + 60 * this.aimSpeed * dt);
+    if (k.ArrowDown || k.s) t.power = Math.max(WEAPONS[t.weapon].minPower, t.power - 60 * this.aimSpeed * dt);
   }
 
   aimByPointer(px, py, dragging) {
@@ -884,7 +885,7 @@ class Game {
       el('rangle').innerHTML = 'ANGLE <b>' + Math.round(t.angle * t.aimDir) + '&deg;</b>';
       el('rpower').innerHTML = 'POWER <b>' + Math.round(t.power) + '</b>';
       el('powerfill').style.width = t.power + '%';
-      el('powerpct').textContent = t.power + '%';
+      el('powerpct').textContent = Math.round(t.power) + '%';
       el('rweapon').textContent = w.label + (this.preview ? '' : '');
     }
     const bar = el('weaponbar');

@@ -605,6 +605,20 @@ a:focus-visible {
 .full #full:is(:hover, :focus-visible) {
   opacity: 1;
 }
+/* Games with `fill` have their own way out, so our exit button goes too, and so does the glare on the glass. */
+.fill #full,
+.fill .crt .lines {
+  display: none;
+}
+.fill .scr {
+  animation: grow 0.45s cubic-bezier(0.2, 0.8, 0.25, 1);
+}
+@keyframes grow {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

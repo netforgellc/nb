@@ -676,7 +676,8 @@ function puff(at) {
 // ---------- camera ----------
 const view = { pos: V(0, 6, 11), look: V(0, 1.4, 0), fov: 34 };
 let leaning = 0,
-  tight = false;
+  tight = false,
+  spot = 'sofa';
 function views() {
   const a = cam.aspect,
     fit = (w, h, fov = 34) => {
@@ -698,6 +699,12 @@ function views() {
       look: V(SC.x, SC.y - (near ? 0.13 : 0.5), SC.z),
       fov: pf,
     },
+    // So close that the picture covers the whole window
+    dive: {
+      pos: V(SC.x, SC.y, SC.z + (0.94 * Math.min(SH, SW / a)) / 2 / Math.tan((pf * Math.PI) / 360)),
+      look: SC.clone(),
+      fov: pf,
+    },
   };
 }
 // On tall screens the camera rests behind the rack, so take it out of shot while sitting close.
@@ -707,7 +714,8 @@ function clearRack() {
   for (const o of carts) o.visible = show || o === current;
 }
 async function go(name, ms = 1100) {
-  tight = name === 'play';
+  spot = name;
+  tight = name !== 'sofa';
   const to = views()[name],
     p0 = view.pos.clone(),
     l0 = view.look.clone(),
@@ -726,7 +734,7 @@ function resize() {
   css.setSize(w, h);
   cam.aspect = w / h;
   cam.updateProjectionMatrix();
-  const v = views()[tight ? 'play' : 'sofa'];
+  const v = views()[spot];
   view.pos.copy(v.pos);
   view.look.copy(v.look);
   view.fov = v.fov;
@@ -818,6 +826,13 @@ function setPlaying(on) {
   document.body.classList.toggle('playing', on);
   crtEl.style.pointerEvents = on ? 'auto' : 'none';
 }
+/** The camera is already inside the picture. Stretch the real game to the window, then fade the room away. */
+async function fillWindow() {
+  document.body.classList.add('filled');
+  await wait(200); // the game lays itself out again behind the static
+  document.body.classList.add('gone');
+  await wait(350);
+}
 async function boot() {
   const o = current,
     g = o.userData.game;
@@ -845,9 +860,11 @@ async function boot() {
   sfx.chime();
   setGlow('#ffb62a', 13);
   await Promise.all([go('play', 1250), wait(1500), Promise.race([loaded, wait(9000)])]);
+  if (g.fill) await go('dive', 750);
   crt.set('static');
   sfx.static(0.12);
   await wait(110);
+  if (g.fill) await fillWindow();
   crt.set('clear');
   setGlow(g.glow, 15);
   setPlaying(true);
@@ -858,6 +875,7 @@ async function shut() {
   power = false;
   $('#fix').hidden = true;
   setPlaying(false);
+  document.body.classList.remove('filled', 'gone');
   led.material.emissiveIntensity = 0;
   player.unload();
   sfx.off();
@@ -1098,6 +1116,7 @@ const mute = () => {
 };
 $('#mute').textContent = isMuted() ? 'Sound off' : 'Sound on';
 $('#mute').onclick = mute;
+player.onExit = eject;
 $('#eject').onclick = eject;
 $('#reset').onclick = reset;
 $('#back').onclick = lean;

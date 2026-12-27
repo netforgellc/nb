@@ -142,3 +142,33 @@ a:focus-visible {
     font-size: 13px;
   }
 }
+
+/* A game with `fill` takes the whole window. Its iframe can't be moved in the page, because that would
+   restart it, so the 3D placement around it is switched off instead. The room's picture stays on top
+   until it has faded out. */
+.filled #stage div {
+  transform: none !important;
+  perspective: none !important;
+}
+.filled .crt {
+  position: fixed !important;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* The game normally sits in a fixed 1024x768 page, slightly shrunk to clear the curved edges. */
+.filled .crt iframe {
+  width: 100%;
+  height: 100%;
+  transform: none;
+}
+.filled .crt .lines,
+.filled :is(#bar, #cap, #mute, #alt) {
+  display: none;
+}
+.filled #stage > canvas {
+  transition: opacity 0.3s;
+}
+.gone #stage > canvas {
+  opacity: 0;
+}
