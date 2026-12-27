@@ -479,12 +479,6 @@ a:focus-visible {
   body.play {
     --sw: min(100vw - 44px, (100dvh - 376px) * 4/3);
   }
-  /* Keep three-word cartridge labels inside the short face on narrow phones. */
-  .cart.long-label .nm {
-    padding: 2px 1px;
-    font-size: calc(var(--cw) * 0.08);
-    letter-spacing: -0.02em;
-  }
   #carts {
     gap: 9px;
     margin-top: max(12px, env(safe-area-inset-top));

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { GAMES } from './games.js';
+import { GAMES, isNew } from './games.js';
 import { sfx, isMuted, toggleMute } from './sound.js';
 import { Crt } from './crt.js';
 import { Player, wait, calm, isDusty, markClean } from './player.js';
@@ -550,6 +550,17 @@ const cartGeo = new THREE.ExtrudeGeometry(shape, {
   curveSegments: 8,
 });
 cartGeo.translate(0, 0, -0.075);
+const newTex = canvasTex(256, 128, (c, w, h) => {
+  c.fillStyle = '#ffe03a';
+  c.beginPath();
+  rr(c, 4, 4, w - 8, h - 8, 18);
+  c.fill();
+  c.fillStyle = '#b3141c';
+  c.font = '900 84px Archivo';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('NEW', w / 2, h / 2 + 5);
+});
 const carts = await Promise.all(
   GAMES.map(async (g, i) => {
     const o = new THREE.Group(),
@@ -616,6 +627,10 @@ const carts = await Promise.all(
       false,
     );
     back.rotation.y = Math.PI;
+    if (isNew(g)) {
+      const s = new THREE.PlaneGeometry(0.36, 0.18);
+      add(o, s, mat('#ffffff', 0.5, 0, { map: newTex, transparent: true }), 0.37, 1.1, 0.107, false).rotation.z = -0.16;
+    }
     const home = { p: V((i - (GAMES.length - 1) / 2) * 1.32, 0.13, 3.42), r: V(-0.2, 0, 0) };
     o.position.copy(home.p);
     o.rotation.x = home.r.x;
@@ -987,6 +1002,9 @@ const blow = guard(async () => {
 });
 const lean = guard(async () => {
   setPlaying(false);
+  // The keyboard belongs to the room again
+  document.activeElement?.blur();
+  window.focus();
   await go('sofa', 800);
   cap(current.userData.game.name.join(' '), 'Click the TV to sit closer');
 });
