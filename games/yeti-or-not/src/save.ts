@@ -9,6 +9,10 @@ export interface Save extends Record<Count, number> {
   combo: number;
   escapes: number;
   runs: number;
+  /** The ski jump: best score, longest landed jump, and rounds finished. */
+  jumpBest: number;
+  jumpFar: number;
+  rounds: number;
   /** What they are wearing, by slot. */
   wear: Record<Slot, string>;
   /** Things that have been unwrapped in the wardrobe, and those that have been tried on. */
@@ -24,7 +28,7 @@ export interface Save extends Record<Count, number> {
   fps: boolean;
 }
 const KEY = 'yeti-or-not.save';
-const EMPTY: Save = { best: 0, furthest: 0, total: 0, combo: 1, escapes: 0, runs: 0,
+const EMPTY: Save = { best: 0, furthest: 0, total: 0, combo: 1, escapes: 0, runs: 0, jumpBest: 0, jumpFar: 0, rounds: 0,
   trees: 0, lamps: 0, snowmen: 0, saves: 0, crashes: 0, caught: 0, out: 0, flight: 0, shown: [], tried: [],
   wear: { who: 'girl', coat: 'own', hat: 'own', ski: 'own' }, effects: 0.8, music: 0.6, steady: false, big: false, lefty: false, fps: false,
 };
@@ -33,7 +37,7 @@ export function parse(text: string | null): Save {
   const out: Save = { ...EMPTY, wear: { ...EMPTY.wear }, shown: [], tried: [] };
   try {
     const d = JSON.parse(text ?? '{}');
-    for (const k of ['best', 'furthest', 'total', 'combo', 'escapes', 'runs', ...COUNTS] as const)
+    for (const k of ['best', 'furthest', 'total', 'combo', 'escapes', 'runs', 'jumpBest', 'jumpFar', 'rounds', ...COUNTS] as const)
       if (Number.isFinite(d?.[k]) && d[k] >= 0) out[k] = Math.min(1e9, Math.floor(d[k]));
     if (d?.out === undefined) out.out = out.escapes; // from before these were counted
     for (const k of ['effects', 'music'] as const) if (Number.isFinite(d?.[k])) out[k] = Math.min(1, Math.max(0, d[k]));

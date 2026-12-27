@@ -303,7 +303,7 @@ escape every hunt up to the limit; landing angles are judged correctly; bad link
 
 ### Later
 
-- **Ski jump:** a trick mode of its own. A plain test version is playable: see section 17.
+- **Ski jump:** a trick mode of its own. Playable, still without the event around it: see section 17.
 - **Trail map:** make it a picture of the mountain with its stages, instead of rows of numbers.
 
 ## 15. Main risks
@@ -319,7 +319,7 @@ different stats, avalanches, machines, wild animals, choosing your own route bet
 
 ## 17. Ski jump mode
 
-**Status:** design agreed with the maintainer. Step 1, the plain test version, is built and waiting to be played: rules in
+**Status:** design agreed with the maintainer. Steps 1 and 2 are playable, still without the event around them: rules in
 `src/jump.ts`, drawing in `src/jumpview.ts`. One huge jump off a giant ramp at a floodlit night
 event: speed down the run-in, take off, 6 to 8 seconds of tricks, land. About 20 seconds, then back to the top.
 
@@ -333,9 +333,9 @@ event: speed down the run-in, take off, 6 to 8 seconds of tricks, land. About 20
 
 | Part | What happens |
 |---|---|
-| Run-in | Tuck for speed. The camera is behind |
+| Run-in | Tuck for speed: about 108 km/h at the lip, well above anything on the mountain. The camera is behind |
 | Take-off | Press Jump at the lip: the nearer the edge, the higher and further. Too late and you drop off the end |
-| Air | The camera swings out to the side and pulls back to show the full height and the hill. A moment of slow motion at the top |
+| Air | The camera swings out to the side and pulls back to show the full height and the hill. (Slow motion at the top was tried and removed) |
 | Landing | The camera comes in low. A shadow on the hill is the only help. The mountain's landing rules: clean, wobble, crash |
 | Crash | Ragdoll all the way down the landing hill, with a few silly points for how far you bounce |
 
@@ -347,12 +347,14 @@ event: speed down the run-in, take off, 6 to 8 seconds of tricks, land. About 20
 - **Double-tap Grab and hold: Superman,** flat out with arms ahead. It makes you glide further, and it is slow to
   get out of. The only pose.
 - Four directions give four named grabs: tail, nose, method, Japan. **[assumed]**
-- Pushes keep their direction on screen when the camera swings to the side. To be proved first. **[assumed]**
+- Pushes keep their direction on screen when the camera swings to the side. Played and confirmed.
 
 ### Score
 
 - **Tricks × distance,** plus a style bonus of up to half from the judges.
-- Three judges hold up cards out of 10 for variety, a clean landing and no repeats.
+- Three judges (penguin, snowman, yeti **[assumed]**) hold up cards out of 10 for variety, a clean landing and no repeats.
+- After the second flip or spin of the same kind each is worth half, and long holds stop paying, so a mixed jump
+  always beats one trick done all the way. Perfect means five kinds of trick, a clean landing and a perfect take-off. **[assumed]**
 - **The yeti is the third judge.** He creeps from a 2 up to a 5 at most. A perfect jump makes him hold up a 10 and cry.
 - Three jumps make a round and the best one counts. One press starts a new round.
 - A crash loses the tricks and keeps only the bounce points. **[assumed]**

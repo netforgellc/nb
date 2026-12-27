@@ -1,5 +1,6 @@
 // The ski jump: one ramp, one flight, one landing. Like sim.ts, only the rules: no drawing, no sound, no clock.
 // `y` is metres downhill from the lip of the ramp, `h` the height above the foot of it.
+import { rng } from './mountain';
 import { NONE, rotate, STEP, T, toward, turnOf, type Input } from './sim';
 
 /** Numbers to tune by playing. Metres, seconds, radians. */
@@ -8,8 +9,8 @@ export const J = {
   gravity: 7.5,
   start: -96,
   /** On the ramp: pull, and drag standing up and tucked. */
-  pull: 12,
-  drag: [0.0085, 0.0045],
+  pull: 17,
+  drag: [0.007, 0.0035],
   /** The lip stands this far above the snow. */
   lip: 3.5,
   /** Upward speed from a jump at the wrong moment and at the perfect one, and what dropping off the end costs. */
@@ -23,9 +24,9 @@ export const J = {
   gather: 0.7,
   /** Gravity while stretched out flat. */
   glide: 0.68,
-  /** How slowly time runs at the highest point, and for how long (as a change in falling speed). */
-  slow: 0.4,
-  slowFor: 2.2,
+  /** What a wind of 1 does to your speed over the ground, each second. The strongest is 3, either way. */
+  wind: 0.22,
+  gale: 3,
 };
 
 export type Grab = 'plain' | 'tail' | 'nose' | 'method' | 'japan';
@@ -38,12 +39,12 @@ const smooth = (v: number, a: number, b: number) => {
 };
 /** How steeply the ramp and the landing hill fall, in radians. */
 const rampAngle = (y: number) => 0.12 + 0.52 * smooth(y, -98, -80) - 0.74 * smooth(y, -52, -4);
-const hillAngle = (y: number) => (y < 0 ? 0.26 * smooth(y, -5, 0) + 0.3 * (1 - smooth(y, -62, -38)) : 0.26 + 0.35 * smooth(y, 0, 30) - 0.61 * smooth(y, 225, 310));
+const hillAngle = (y: number) => (y < 0 ? 0.26 * smooth(y, -5, 0) + 0.3 * (1 - smooth(y, -62, -38)) : 0.26 + 0.3 * smooth(y, 0, 30) - 0.56 * smooth(y, 290, 380));
 
 /** Heights along a slope, added up once from its steepness. */
 const CUT = 0.25;
 const FROM = -140;
-const TO = 520;
+const TO = 600;
 const heights = (angle: (y: number) => number, zero: number): Float64Array => {
   const out = new Float64Array((TO - FROM) / CUT + 1);
   for (let i = 1; i < out.length; i++) out[i] = out[i - 1] - Math.tan(angle(FROM + (i - 0.5) * CUT)) * CUT;
@@ -73,6 +74,7 @@ export type JumpEvent =
   | { type: 'rest'; bounced: number };
 
 export class Jump {
+  constructor(readonly wind = 0) {}
   events: JumpEvent[] = [];
   state: 'gate' | 'run' | 'air' | 'land' | 'down' | 'done' = 'gate';
   time = 0;
@@ -93,6 +95,8 @@ export class Jump {
   /** Stretched out flat: 0 to 1. */
   flat = 0;
   wobbling = 0;
+  /** Came down badly, but stayed up. */
+  rough = false;
   /** Timing of the jump: 0 to 1, or -1 for none. */
   timing = -1;
   metres = 0;
@@ -103,8 +107,6 @@ export class Jump {
   private last: Input = NONE;
   private stale: Input = NONE;
   private stretching = false;
-  /** Real time, which goes on at the same pace in slow motion: fingers do too. */
-  private clock = 0;
   private tapped = -9;
   /** The turning speed that a grab keeps up, and when it was last pushed. */
   private turning = [0, 0];
@@ -118,16 +120,9 @@ export class Jump {
   get above(): number {
     return this.state === 'air' ? this.h - hill(this.y) : 0;
   }
-  /** How fast time should run: slower around the highest point over the snow. */
-  get pace(): number {
-    if (this.state !== 'air') return 1;
-    const rise = this.vz + this.vy * Math.tan(hillAngle(this.y));
-    return 1 - (1 - J.slow) * Math.exp(-((rise / J.slowFor) ** 2));
-  }
 
   step(input: Input): void {
     const dt = STEP;
-    this.clock += dt / this.pace;
     this.time += dt;
     this.since += dt;
     this.wobbling = Math.max(0, this.wobbling - dt);
@@ -179,12 +174,12 @@ export class Jump {
 
     const grip = on.grab || on.jump;
     if (grip && !this.held) {
-      if (this.clock - this.tapped < J.twice) {
+      if (this.time - this.tapped < J.twice) {
         this.stretching = true;
         this.events.push({ type: 'stretch' });
       }
-      this.tapped = this.clock;
-      this.kept = this.clock - this.pushed < 0.25 ? [...this.turning] : [0, 0];
+      this.tapped = this.time;
+      this.kept = this.time - this.pushed < 0.25 ? [...this.turning] : [0, 0];
     }
     this.held = grip ? this.held + dt : 0;
     if (!grip) this.stretching = false;
@@ -194,7 +189,7 @@ export class Jump {
     const push = [((on.right ? 1 : 0) - (on.left ? 1 : 0)) * T.spin, ((on.tuck ? 1 : 0) - (on.brake ? 1 : 0)) * T.flip];
     if (!grip && (push[0] || push[1])) {
       this.turning = push;
-      this.pushed = this.clock;
+      this.pushed = this.time;
     }
     if (this.flat > 0) {
       // Stretching out stops any turn, and brings you round to the nearest way up.
@@ -217,6 +212,7 @@ export class Jump {
       this.tally.stretch += dt;
     }
 
+    this.vy += this.wind * J.wind * dt;
     this.y += this.vy * dt;
     this.h += this.vz * dt;
     this.vz -= J.gravity * (1 - (1 - J.glide) * this.flat) * dt;
@@ -251,6 +247,7 @@ export class Jump {
       this.events.push({ type: 'crash', metres });
     } else {
       const rough = off > T.clean || this.held > 0.2 || this.flat > 0.1;
+      this.rough = rough;
       if (rough) this.wobbling = 1.2;
       this.become('land');
       this.events.push({ type: rough ? 'wobble' : 'land', metres });
@@ -265,8 +262,8 @@ export class Jump {
     const down = this.state === 'down';
     if (!down) this.spin = rotate(this.spin, 0, dt);
     this.flat = Math.max(0, this.flat - dt * 3);
-    const want = down ? 21 : 25;
-    this.speed = toward(this.speed, a > 0.3 ? want : 0, (a > 0.3 ? 5 : down ? 8 : 9) * dt);
+    const want = down ? 25 : 32;
+    this.speed = toward(this.speed, a > 0.3 ? want : 0, (a > 0.3 ? 5 : down ? 9 : 11) * dt);
     this.y += this.speed * Math.cos(a) * dt;
     this.h = hill(this.y);
     if (this.speed > 0.1) return;
@@ -277,29 +274,93 @@ export class Jump {
     this.become('done');
   }
 
+  /** Skips to the end, for anyone who has seen enough. */
+  finish(): void {
+    while (this.state === 'land' || this.state === 'down') this.step(NONE);
+  }
+
   /** Everything done in the air, in words, and what it is worth before distance. */
-  get tricks(): { names: string[]; points: number } {
+  get tricks(): { names: string[]; points: number; repeats: number } {
     const { spins, front, back, stretch, grabs } = this.tally;
     const names: string[] = [];
-    let points = spins * 100 + (front + back) * 150;
-    const times = (n: number, what: string) => n && names.push((n > 1 ? `${n}× ` : '') + what);
-    times(back, 'Backflip');
-    times(front, 'Front flip');
-    if (spins) names.push(`${spins * 360} spin`);
+    let points = 0;
+    let repeats = 0;
+    // After the second of the same kind, each is worth half.
+    const turns = (n: number, each: number, name: string) => {
+      if (!n) return;
+      names.push(name);
+      points += each * (Math.min(2, n) + Math.max(0, n - 2) / 2);
+      repeats += Math.max(0, n - 2);
+    };
+    const times = (n: number) => (n > 1 ? `${n}× ` : '');
+    turns(back, 150, times(back) + 'Backflip');
+    turns(front, 150, times(front) + 'Front flip');
+    turns(spins, 100, `${spins * 360} spin`);
+    // Holding on for longer pays, but not for ever.
+    const held = (t: number, each: number, most: number) => each * Math.max(1, Math.floor(Math.min(t, most) / 0.5));
     for (const [k, t] of Object.entries(grabs) as [Grab, number][])
       if (t >= 0.3) {
         names.push(GRABS[k]);
-        points += (k === 'plain' ? 50 : 75) * Math.max(1, Math.floor(t / 0.5));
+        points += held(t, k === 'plain' ? 50 : 75, 1.5);
       }
     if (stretch) {
       names.push('Superman');
-      points += 45 * Math.max(1, Math.floor(stretch / 0.5));
+      points += held(stretch, 60, 2.5);
     }
-    return { names, points: points * (1 + 0.25 * Math.max(0, names.length - 1)) };
+    return { names, repeats, points: points * (1 + 0.25 * Math.max(0, names.length - 1)) };
   }
-  /** Tricks times distance. A crash is only worth its bounces. */
-  get score(): number {
+  /** Tricks times distance, before the judges. A crash is only worth its bounces. */
+  get base(): number {
     if (this.state === 'down' || this.bounced) return this.bounced;
     return Math.round(((50 + this.tricks.points) * this.metres) / 100);
+  }
+}
+
+export interface Marks {
+  /** Out of 10: two judges who know their job, then the yeti. */
+  cards: [number, number, number];
+  bonus: number;
+  /** The one kind of jump that moves him to tears. */
+  perfect: boolean;
+}
+/** Style: variety, a clean landing and no repeats, within the jump or from `before` in the same round. */
+export function judge(j: Jump, before: string[] = []): Marks {
+  if (j.state === 'down' || j.bounced) return { cards: [0, 0, 0], bonus: 0, perfect: false };
+  const { names, repeats } = j.tricks;
+  const again = names.length > 0 && before.includes(names.join());
+  const style = !names.length ? (j.rough ? 1 : 3) : Math.max(1, Math.min(10, 2 + Math.min(5, names.length) + (j.rough ? 0 : 3) - repeats - (again ? 2 : 0)));
+  const perfect = style === 10 && j.timing > 0.95;
+  // The second judge cares more about the landing, the first about the show.
+  const second = Math.max(1, Math.min(10, style + (j.rough ? -1 : names.length && style < 9 ? 1 : 0)));
+  const cards: Marks['cards'] = [style, second, perfect ? 10 : Math.min(5, 2 + Math.floor((style * 3) / 10))];
+  return { cards, perfect, bonus: Math.round((j.base * (cards[0] + cards[1] + cards[2])) / 60) };
+}
+
+export const JUMPS = 3;
+/** Three jumps, of which the best one counts. The same seed brings the same winds. */
+export class Round {
+  readonly winds: number[];
+  readonly done: { score: number; metres: number; names: string[]; crashed: boolean }[] = [];
+  jump: Jump;
+  constructor(readonly seed: number) {
+    const random = rng(seed);
+    this.winds = Array.from({ length: JUMPS }, () => Math.round((random() * 2 - 1) * J.gale));
+    this.jump = new Jump(this.winds[0]);
+  }
+  get best(): number {
+    return Math.max(0, ...this.done.map((d) => d.score));
+  }
+  /** Marks the jump. It counts from here on. */
+  mark(): Marks {
+    const j = this.jump;
+    const marks = judge(j, this.done.map((d) => d.names.join()));
+    this.done.push({ score: j.base + marks.bonus, metres: j.metres, names: j.tricks.names, crashed: j.bounced > 0 || j.state === 'down' });
+    return marks;
+  }
+  /** The next jump, or false when all have been made. */
+  next(): boolean {
+    if (this.done.length >= JUMPS) return false;
+    this.jump = new Jump(this.winds[this.done.length]);
+    return true;
   }
 }

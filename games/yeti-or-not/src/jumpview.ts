@@ -50,7 +50,7 @@ export class JumpView {
     Object.assign(this.light.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 130 });
 
     const snow = new THREE.MeshLambertMaterial({ color: 0xf4f7ff, map: snowPicture() });
-    s.add(this.sheet(-120, 70, 14, -110, 480, 420, land, snow));
+    s.add(this.sheet(-120, 70, 14, -110, 560, 470, land, snow));
     const track = new THREE.MeshLambertMaterial({ color: 0xe6eeff, map: snow.map });
     s.add(this.sheet(-WIDE, WIDE, 2, J.start - 16, 0, 224, (_, y) => ramp(y), track));
 
@@ -74,7 +74,7 @@ export class JumpView {
       box(color, 0, ramp(y) + 0.03, y, WIDE * 2, 0.04, long, steep(y, 'ramp'), true);
     // How far: a line across the hill and a number at the far side
     let y = 0;
-    for (let m = 40; m <= 280; m += 20) {
+    for (let m = 40; m <= 400; m += 20) {
       while (measure(y) < m) y += 0.1;
       const big = m % 100 === 0;
       box(big ? 0xff4b3e : 0x4f86e0, 0, hill(y) + 0.02, y, 24, 0.05, big ? 0.9 : 0.4, steep(y));
@@ -85,7 +85,18 @@ export class JumpView {
     }
     // Trees up the far side, and a long way off on the near one, out of the camera's way
     const random = rng(5);
-    const spots = Array.from({ length: 230 }, (_, i) => (i % 5 ? [21 + random() ** 1.5 * 42, -100 + random() * 520] : [-105 - random() * 14, -60 + random() * 480]));
+    for (const [x, z] of [[-WIDE - 1.4, J.start + 8], [-WIDE - 1.6, -3]]) {
+      const pole = box(0xfff6e4, x, ramp(z) + 0.6, z, 0.12, 4.4, 0.12);
+      const sock = new THREE.Group();
+      sock.position.set(x, pole.position.y + 2.1, z);
+      for (let i = 0; i < 4; i++) {
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.42 - i * 0.07, 0.35 - i * 0.07, 0.5, 14, 1, true).rotateX(-Math.PI / 2).translate(0, 0, 0.25 + i * 0.5), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffffff : 0xff6a1f, side: THREE.DoubleSide }));
+        sock.add(ring);
+      }
+      s.add(sock);
+      this.socks.push(sock);
+    }
+    const spots = Array.from({ length: 290 }, (_, i) => (i % 5 ? [21 + random() ** 1.5 * 42, -100 + random() * 640] : [-105 - random() * 14, -60 + random() * 600]));
     for (const [n, name] of ['tree_0', 'tree_1', 'tree_2'].entries())
       for (const part of shapes(name)) {
         const mine = spots.filter((_, i) => i % 3 === n);
@@ -101,7 +112,7 @@ export class JumpView {
     // Little lights along the ramp and the hill. They rush past, which is how fast looks fast.
     const lights: [number, number, number][] = [];
     for (let z = J.start; z <= 0; z += 6) for (const side of [-1, 1]) lights.push([side * (WIDE + 0.15), ramp(z) + 0.5, z]);
-    for (let z = 8; z < 340; z += 8) lights.push([12.4, hill(z) + 0.6, z]);
+    for (let z = 8; z < 440; z += 8) lights.push([12.4, hill(z) + 0.6, z]);
     this.lamps = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.2, 1), new THREE.MeshBasicMaterial({ color: 0xffd98a }), lights.length);
     lights.forEach((p, i) => this.lamps.setMatrixAt(i, new THREE.Matrix4().makeTranslation(...p)));
     this.lamps.frustumCulled = false;
@@ -119,6 +130,7 @@ export class JumpView {
     s.add(this.lamps, this.stars, this.puffs, this.shade, this.skier.root);
   }
   private stars: THREE.Points;
+  private socks: THREE.Group[] = [];
   /** A dark patch right under you, larger the higher you are. All there is to tell you when to be ready. */
   private shade = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x16265c, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
 
@@ -172,6 +184,8 @@ export class JumpView {
     this.time += dt;
     this.pose(j, dt);
     this.snow(j, dt);
+    // Points the way the wind blows, and hangs down when there is none.
+    this.socks.forEach((o, i) => o.rotation.set(1.35 * (1 - Math.min(1, Math.abs(j.wind) / 3) * 0.95) + Math.sin(this.time * 5 + i) * 0.05, (j.wind < 0 ? Math.PI : 0) + Math.sin(this.time * 2.3 + i) * 0.15, 0, 'YXZ'));
     this.follow(j, dt);
     this.renderer.render(this.scene, this.camera);
   }
@@ -255,7 +269,7 @@ export class JumpView {
 
   private snow(j: Jump, dt: number): void {
     const on = j.state === 'land' || j.state === 'run';
-    if (on && j.speed > 4 && dt) for (let n = j.speed * dt * (j.state === 'run' ? 1.5 : 4) + Math.random(); n >= 1; n--) this.puffAt((Math.random() - 0.5) * 0.7, j.h + 0.05, j.y - 0.8, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, j.speed * 0.3, (0.07 + Math.random() * 0.14) * (j.state === 'run' ? 0.4 : 1));
+    if (on && j.speed > 4 && dt) for (let n = j.speed * dt * (j.state === 'run' ? 1.5 : 4) + Math.random(); n >= 1; n--) this.puffAt((Math.random() - 0.5) * 0.7, j.h + 0.05, j.y - 0.8, (Math.random() - 0.5) * 3, j.state === 'run' ? 0.5 : 1 + Math.random() * 2, j.speed * (j.state === 'run' ? 0.9 : 0.3), (0.07 + Math.random() * 0.14) * (j.state === 'run' ? 0.4 : 1));
     const M = new THREE.Matrix4();
     this.puff.forEach((p, i) => {
       p.t = Math.min(1, p.t + dt / 0.8);
@@ -271,14 +285,14 @@ export class JumpView {
   private want(j: Jump): Shot {
     const upright = innerWidth < innerHeight;
     if (j.state === 'gate') return { turn: 0.38, up: 0.32, tall: upright ? 11 : 8.5, lens: 56, ahead: 2, lift: 1 };
-    if (j.state === 'run') return { turn: 0, up: 0.36, tall: upright ? 11 : 8.5, lens: 60, ahead: 2.4, lift: 1.5 };
+    if (j.state === 'run') return { turn: 0, up: 0.36, tall: (upright ? 11 : 8.5) + j.speed * 0.06, lens: 58 + j.speed * 0.5, ahead: 2.4, lift: 1.5 };
     if (j.state === 'air') {
       // Enough of the hill in the picture to judge the drop, but never so much that you are a dot.
-      const tall = clamp(j.above * 1.1 + 9, upright ? 16 : 13, upright ? 28 : 23);
+      const tall = clamp(j.above * 1.1 + 11, upright ? 19 : 15.5, upright ? 33 : 27);
       return { turn: 1.3, up: 0.34, tall, lens: 32, ahead: upright ? 1.5 : 4, lift: 1 - Math.min(tall * 0.27, j.above * 0.42) };
     }
     const fallen = j.state === 'down' || !!this.doll;
-    return { turn: 1.15, up: 0.27, tall: upright ? 15 : 11, lens: 34, ahead: fallen ? 2 : 3, lift: 1.4 };
+    return { turn: 1.15, up: 0.27, tall: upright ? 17 : 12.5, lens: 34, ahead: fallen ? 2 : 3, lift: 1.4 };
   }
 
   private follow(j: Jump, dt: number): void {

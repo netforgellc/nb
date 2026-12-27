@@ -5,7 +5,7 @@ import { Controls, way } from './input';
 import { ice, level, ZONES, type Obstacle } from './mountain';
 import { Sim, STEP, T, type Event, type Input } from './sim';
 import { load, record, store, tally } from './save';
-import { Jump, measure, type JumpEvent } from './jump';
+import { JUMPS, measure, Round, type Jump, type JumpEvent, type Marks } from './jump';
 import { JumpView } from './jumpview';
 import { Room } from './room';
 import { Sound } from './sound';
@@ -35,7 +35,10 @@ let sim = new Sim(1);
 /** The ski jump, while that is what is being played. Its scene is made the first time. */
 let jump: Jump | null = null;
 let hall: JumpView | null = null;
-let bestJump = 0;
+let round = new Round(1);
+/** The judges' cards, once they are up, and the timers that turn them. */
+let marks: Marks | null = null;
+let turning: ReturnType<typeof setTimeout>[] = [];
 /** The mountain and score a friend sent, until a new mountain is asked for. */
 let challenge: Challenge | null = null;
 let beaten = false;
@@ -124,7 +127,7 @@ function open(to: Page): void {
   }
   $('#hud').hidden = mode === 'ready';
   for (const el of document.querySelectorAll<HTMLElement>('[data-page]')) el.hidden = el.dataset.page !== to;
-  $('h1').textContent = to === 'main' ? (mode === 'over' && newBest ? 'New best!' : TITLES[mode]) : { map: 'Trail map', settings: 'Settings', help: 'How to play' }[to];
+  $('h1').textContent = to === 'main' ? (mode === 'over' && newBest ? 'New best!' : mode === 'over' && jump ? 'Round over' : TITLES[mode]) : { map: 'Trail map', settings: 'Settings', help: 'How to play' }[to];
   if (to === 'map') {
     const reached = level(save.furthest);
     rows('#records', [
@@ -132,6 +135,7 @@ function open(to: Page): void {
       ['Furthest', `${number(save.furthest)} m, ${ZONES[reached % 4]}${reached > 3 ? `, lap ${Math.floor(reached / 4) + 1}` : ''}`],
       ['Best combo', '×' + save.combo],
       ['Yetis escaped', `${save.escapes} in one run`],
+      ['Ski jump', save.jumpBest ? `${number(save.jumpBest)}, longest ${save.jumpFar} m` : 'Not tried yet'],
       ['Skied in total', `${(save.total / 1000).toFixed(1)} km in ${save.runs} ${save.runs === 1 ? 'run' : 'runs'}`],
     ]);
   }
@@ -167,14 +171,18 @@ function show(to: Mode): void {
   $('#go').textContent = { ready: 'Start', pause: 'Resume', over: 'Again', play: '' }[to];
   $('#result').hidden = to !== 'over';
   $('#lodge').hidden = to !== 'over' && !jump;
-  $('#leap').hidden = to !== 'ready' && to !== 'over';
-  $('#share').hidden = to !== 'over' || practice;
+  $('#leap').hidden = to !== 'ready' && (to !== 'over' || !!jump);
+  $('#share').hidden = to !== 'over' || practice || !!jump;
   $('#link').hidden = true;
-  $('#other').hidden = !challenge || to === 'pause';
-  $('#towardsbar').hidden = $('#towards').hidden = to !== 'over' || !next(save);
+  $('#other').hidden = !challenge || to === 'pause' || !!jump;
+  $('#towardsbar').hidden = $('#towards').hidden = to !== 'over' || !next(save) || !!jump;
   const speed = save.fps && played > 3 ? ` Average ${Math.round(frames / played)} frames per second.` : '';
   let info = '';
-  if (to === 'over') {
+  if (to === 'over' && jump) {
+    const top = round.done.findIndex((d) => d.score === round.best);
+    info = `Best of ${JUMPS}: ${number(round.best)} points. Your record is ${number(save.jumpBest)}.`;
+    rows('#result', round.done.map((d, i) => [`Jump ${i + 1}${i === top ? ' ★' : ''}`, d.crashed ? `${number(d.score)}. Crashed, bounced ${d.score} m` : `${number(d.score)}. ${d.metres} m, ${d.names.join(' + ') || 'no tricks'}`]));
+  } else if (to === 'over') {
     info = challenge ? (sim.score > challenge.score ? `You beat the challenge of ${number(challenge.score)}!` : `${number(challenge.score - sim.score + 1)} more would have beaten the challenge.`) : practice ? 'Practice, so this run isn’t saved.' : '';
     if (opened.length) info = `Unlocked: ${opened.map((i) => i.name).join(', ')}! It’s waiting in the wardrobe. ${info}`;
     rows('#result', [
@@ -200,6 +208,7 @@ function show(to: Mode): void {
 
 function go(): void {
   sound.start();
+  if (jump && mode === 'over') return leap();
   if (mode !== 'pause') {
     if (mode === 'over' || Number(from.value)) fresh();
     signs();
@@ -224,6 +233,7 @@ const jumpHelp = (): [string, string][] =>
         ['In the air', 'Push the circle: sideways to spin, up or down to flip'],
         ['Grabs', 'Hold Grab and push the circle. Four ways, four grabs'],
         ['Superman', 'Tap Grab twice and hold. You glide further, but let go in good time'],
+        ['Score', 'Tricks times distance, and the judges like variety. Your best jump of three counts'],
       ]
     : [
         ['On the ramp', 'Hold ↓, or point below the skier, to go faster'],
@@ -231,10 +241,13 @@ const jumpHelp = (): [string, string][] =>
         ['In the air', 'Arrow keys: ← → spin, ↑ ↓ flip. Or hold the mouse button beside, above or below'],
         ['Grabs', 'Hold Space or the right button and push a way. Four ways, four grabs'],
         ['Superman', 'Tap Space or the right button twice and hold. You glide further, but let go in good time'],
+        ['Score', 'Tricks times distance, and the judges like variety. Your best jump of three counts'],
       ];
 
 function leap(): void {
   sound.start();
+  newBest = false;
+  round = new Round(Math.floor(Math.random() * 2 ** 32));
   if (!hall) hall = new JumpView(view.renderer);
   hall.steady = view.steady;
   hall.wear(save.wear);
@@ -242,11 +255,61 @@ function leap(): void {
   show('play');
   (document.activeElement as HTMLElement | null)?.blur();
 }
-/** Back to the top of the ramp. */
+/** To the top of the ramp, for the jump that is next. */
 function again(): void {
-  jump = new Jump();
+  clearCards();
+  jump = round.jump;
   hall!.reset(jump);
-  say(controls.touch ? 'Tap Jump to go' : 'Space or click to go', 60);
+  const n = round.done.length + 1;
+  say(`${n === JUMPS ? 'Last jump' : `Jump ${n} of ${JUMPS}`}\n${controls.touch ? 'Tap Jump to go' : 'Space or click to go'}`, 60);
+}
+/** Which way the wind blows, seen from the top. */
+const windy = (w: number) => (w ? `Wind ${Math.abs(w)} ${w > 0 ? 'behind you ▲' : 'against you ▼'}` : 'No wind');
+
+function clearCards(): void {
+  marks = null;
+  turning.splice(0).forEach(clearTimeout);
+  $('#cards').hidden = true;
+}
+/** Counts the jump and has the judges hold up their cards, one after the other. The yeti takes his time. */
+function score(j: Jump): void {
+  marks = round.mark();
+  const { score: got, metres } = round.done.at(-1)!;
+  if (j.state === 'land') save.jumpFar = Math.max(save.jumpFar, metres);
+  if (got > save.jumpBest) {
+    save.jumpBest = got;
+    newBest = true;
+  }
+  store(save);
+  const lines = `${j.rough ? 'Wobble! ' : ''}${metres} m\n${j.tricks.names.join(' + ') || 'No tricks'}\n`;
+  say(`${lines}${number(j.base)} points`, 60);
+  const cards = [...document.querySelectorAll<HTMLElement>('#cards > div')];
+  for (const c of cards) c.className = '';
+  $('#cards').hidden = false;
+  marks.cards.forEach((n, i) => {
+    turning.push(
+      setTimeout(() => {
+        cards[i].querySelector('b')!.textContent = String(n);
+        cards[i].className = 'up' + (i === 2 && marks?.perfect ? ' tears' : '');
+        sound.thump(0.25, 240);
+        if (i < 2) return;
+        sound.play(marks?.perfect ? 'far' : 'grumble', 0.5, marks?.perfect ? 1.6 : 0.8);
+        say(`${lines}${number(got)} points${got === save.jumpBest ? ', new best!' : ''}`, 60);
+        if (got === save.jumpBest) sound.chime();
+      }, [700, 1200, 2100][i]),
+    );
+  });
+}
+/** On to the next jump, or the results after the last. */
+function onward(): void {
+  const j = jump!;
+  j.finish(); // skipping a crash doesn't cost you the bounces
+  for (const e of j.events.splice(0)) reactJump(e, j);
+  if (round.next()) return again();
+  clearCards();
+  save.rounds++;
+  store(save);
+  show('over');
 }
 
 function reactJump(e: JumpEvent, j: Jump): void {
@@ -265,25 +328,24 @@ function reactJump(e: JumpEvent, j: Jump): void {
       hall!.burst(j, 40, 5);
       sound.thump(0.7, 90);
       hall!.hit(0.4);
-      return result(j);
+      return score(j);
     case 'wobble':
       hall!.burst(j, 40, 6);
       sound.thump(0.8, 80);
       hall!.hit(0.6);
-      return result(j, 'Wobble! ');
+      return score(j);
     case 'crash':
       hall!.burst(j, 60, 8);
       sound.thump(1, 60);
       hall!.hit(1);
       return say(`Crash at ${e.metres} m!`, 2);
-    case 'rest':
-      return say(`Bounced ${e.bounced} m! +${e.bounced}`, 60);
+    case 'rest': {
+      round.mark();
+      if (e.bounced > save.jumpBest) save.jumpBest = e.bounced;
+      store(save);
+      return say(`Bounced ${e.bounced} m!\n${e.bounced} points`, 60);
+    }
   }
-}
-function result(j: Jump, first = ''): void {
-  const best = j.score > bestJump;
-  bestJump = Math.max(bestJump, j.score);
-  say(`${first}${j.metres} m\n${j.tricks.names.join(' + ') || 'No tricks'}\n${number(j.score)} points${best ? ', best so far!' : ''}`, 60);
 }
 
 function steerJump(j: Jump): Partial<Input> {
@@ -305,11 +367,11 @@ function tickJump(seconds: number): void {
     const over = j.state === 'done' || ((j.state === 'land' || j.state === 'down') && j.since > 1.2);
     if (over && i.jump && !pressing) {
       pressing = true;
-      return again();
+      return onward();
     }
     // The press that started this jump must be let go before it can start the run.
     if (!i.jump) pressing = false;
-    if (pressing && j.state === 'gate') i.jump = false;
+    if (pressing && j.state === 'gate') i.jump = i.tuck = false;
     j.step((j.state === 'air') === controls.flying ? { ...i, ...push, jump: i.jump, grab: i.grab } : i);
   }
   for (const e of j.events.splice(0)) reactJump(e, j);
@@ -320,9 +382,9 @@ function hudJump(j: Jump): void {
   const flying = j.state === 'air';
   const past = j.state === 'land' || j.state === 'down' || j.state === 'done';
   $('#score b').textContent = `${past ? j.metres : flying ? Math.round(measure(j.y)) : 0} m`;
-  $('#score small').textContent = flying ? `${Math.round(j.above)} m up` : `${Math.round(j.speed * 3.6)} km/h`;
-  $('#goal').hidden = !bestJump;
-  $('#goal').textContent = `Best ${number(bestJump)}`;
+  $('#score small').textContent = j.state === 'gate' ? windy(j.wind) : flying ? `${Math.round(j.above)} m up` : `${Math.round(j.speed * 3.6)} km/h`;
+  $('#goal').hidden = !round.best;
+  $('#goal').textContent = `Best this round ${number(round.best)}`;
   const label = flying ? 'Grab' : j.state === 'gate' ? 'Go' : past ? 'Again' : 'Jump';
   if ($('.jump').textContent !== label) $('.jump').textContent = label;
   $('#combo').hidden = $('#him').hidden = true;
@@ -342,6 +404,7 @@ function hudJump(j: Jump): void {
 /** Back to the top, beside the lodge. */
 function home(): void {
   jump = null;
+  clearCards();
   from.value = '0';
   fresh();
   show('ready');
@@ -587,8 +650,7 @@ function frame(now: number): void {
   last = now;
   const dt = Math.min(real, 0.05);
   if (jump && mode === 'play') {
-    // Slow motion at the top of the flight
-    left += dt * jump.pace;
+    left += dt;
     const whole = Math.floor(left / STEP);
     left -= whole * STEP;
     tickJump((whole - 0.5) * STEP);
@@ -622,7 +684,7 @@ function frame(now: number): void {
   $('#aim').hidden = !pointing;
   $('#aim').style.transform = `translate(${controls.mouse.x}px, ${controls.mouse.y}px)`;
   if (room.active) room.draw(dt);
-  else if (jump) hall!.draw(jump, mode === 'play' ? dt * jump.pace : 0);
+  else if (jump) hall!.draw(jump, mode === 'play' ? dt : 0);
   else view.draw(sim, mode === 'pause' || (freeze > 0 && mode === 'play') ? 0 : dt);
   hud();
 }
@@ -729,6 +791,7 @@ Object.assign(window, {
     tick,
     get jump() { return jump; },
     get hall() { return hall; },
+    get round() { return round; },
     tickJump,
   },
 });
