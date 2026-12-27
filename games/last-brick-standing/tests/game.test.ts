@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { meet } from '../src/fall';
+import { HALF, meet } from '../src/fall';
 import { BALL, Game, STEP } from '../src/game';
-import { build, NAMES } from '../src/level';
+import { build, columnX, NAMES } from '../src/level';
 import { unsupported, type Power } from '../src/structure';
 import { caught } from '../tools/catching';
 import { play } from './bot';
@@ -28,7 +28,7 @@ describe('the castle stands', () => {
   it('has a hanging section that comes down with either chain, or with the stone a chain hangs from', () => {
     const { blocks, chains } = build();
     for (const c of chains) {
-      expect(unsupported(blocks, chains, c)).toHaveLength(8);
+      expect(unsupported(blocks, chains, c)).toHaveLength(13);
       expect(c.from?.set).toBe(true);
     }
     // The wall itself stays up whatever is missing
@@ -138,7 +138,7 @@ const shoot = (wall: string, column: number, power?: Power) => {
   const g = new Game(build(0, wall));
   g.launch();
   if (power) g.give(power);
-  Object.assign(g.ball, { x: (column - 5.5) * 0.75, y: 5, vx: 0, vy: 12, curve: 0 });
+  Object.assign(g.ball, { x: columnX(column), y: 5, vx: 0, vy: 12, curve: 0 });
   return g;
 };
 const standing = (g: Game) => g.blocks.filter((b) => b.state === 'up').length;
@@ -165,7 +165,7 @@ describe('materials', () => {
       for (let i = 0; i < 3000 && standing(g); i++) {
         g.step();
         for (const h of g.happened.splice(0)) if (h.t === 'hit') n++;
-        if (g.ball.vy < 0) Object.assign(g.ball, { x: -5.5 * 0.75, y: 10, vx: 0, vy: 12 });
+        if (g.ball.vy < 0) Object.assign(g.ball, { x: columnX(0), y: 10, vx: 0, vy: 12 });
       }
       expect(n, c).toBe(hits);
     }
@@ -247,10 +247,11 @@ describe('ball', () => {
       g.want = g.ball.x + Math.sin(i / 97) * 0.7;
       g.ball.heat = 1;
       g.step();
-      expect(Math.abs(g.ball.x)).toBeLessThanOrEqual(4.5);
+      expect(Math.abs(g.ball.x)).toBeLessThanOrEqual(HALF);
       expect(g.ball.y).toBeLessThan(15.7);
       for (const b of g.blocks)
-        if (b.state === 'up') expect(Math.abs(g.ball.x - b.x) > b.w / 2 - 0.03 || Math.abs(g.ball.y - b.y) > b.h / 2 - 0.03).toBe(true);
+        if (b.state === 'up' && Math.abs(g.ball.x - b.x) <= b.w / 2 - 0.03 && Math.abs(g.ball.y - b.y) <= b.h / 2 - 0.03)
+          expect.fail(`the ball is inside block ${b.id}`);
     }
   });
 

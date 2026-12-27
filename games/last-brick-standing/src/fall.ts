@@ -2,7 +2,7 @@
 import { massOf, type Block, type Chain } from './structure';
 
 export const GRAVITY = 17;
-export const HALF = 4.5; // half the width of the field
+export const HALF = 6.75; // half the width of the field
 
 interface Touch {
   a: Block;

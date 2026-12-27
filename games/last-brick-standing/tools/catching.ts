@@ -11,11 +11,11 @@ export function caught(react: number, hand: number, heat: number, tries = 400) {
     const g = new Game();
     g.batHits = 15;
     g.launch();
-    const x = (roll() - 0.5) * 8,
+    const x = (roll() - 0.5) * (2 * HALF - 1),
       lean = (roll() - 0.5) * 2;
     Object.assign(g.ball, { heat, x, y: 7.6, vx: Math.sin(lean), vy: -Math.cos(lean), curve: 0 });
     // The bat waits somewhere below, not far off
-    g.bat.x = g.want = Math.max(-3.4, Math.min(3.4, x + (roll() - 0.5) * 6));
+    g.bat.x = g.want = Math.max(BAT.half - HALF, Math.min(HALF - BAT.half, x + (roll() - 0.5) * 8));
     const start = g.batHits,
       slip = (roll() + roll() - 1) * 0.5;
     for (let t = 0; t < 4 && g.phase === 'play' && g.batHits === start; t += STEP) {

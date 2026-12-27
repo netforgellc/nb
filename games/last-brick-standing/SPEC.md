@@ -5,7 +5,8 @@ wild: faster, hotter and worth more with every block, until it finds its way bac
 
 **Status:** steps 1 and 2 are built. The maintainer tried step 1: the ball running wild is fun, and an iPhone
 keeps up. The ball came back too fast to catch, so it now eases off on the way down. Step 2, with all
-materials, power-ups and three trial walls, is waiting to be tried.
+materials, power-ups and three trial walls, was liked too, but the field was too narrow. The wider one is
+waiting to be tried.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
 came down. The maintainer found that less fun than the original games' best moment: a good bounce that
@@ -40,9 +41,10 @@ A level should take 1 to 3 minutes. **[assumed]**
 
 - A tall 3D scene seen almost straight on. The ball and blocks stay in one flat plane, so it reads like
   a classic. Blocks have real depth, and debris tumbles out toward you.
-- 9 units wide and 16 high. A normal block is 0.75 x 0.44, so twelve fit side
-  by side. **[assumed]**
-- **Phones:** upright, with the field filling the screen and a strip under the bat for your thumb, so
+- 13.5 units wide and 16 high, close to the shape of the original games. A normal block is 0.75 x 0.44, so
+  eighteen fit side by side. The first version was 9 wide, which the maintainer found too narrow.
+- The bat is 2.84 wide, about a fifth of the field. A wider field needs a wider bat, or it gets much harder.
+- **Phones:** upright, with the field going from edge to edge and a strip under the bat for your thumb, so
   your hand never covers the action.
 - **Computers and sideways phones:** the same tall field in the middle, with the hall around it.
 - The camera is still during play, apart from a light shake when something heavy lands. **[assumed]**

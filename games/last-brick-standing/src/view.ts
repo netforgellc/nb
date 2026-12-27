@@ -15,7 +15,7 @@ import { HITS, type Block, type Power } from './structure';
 export type Quality = 0 | 1 | 2;
 /** What must fit on screen: the field, a strip under the bat for a thumb, and room at the top. */
 const TALL = 18.8,
-  WIDE = 9.8,
+  WIDE = 13.8,
   HIGHEST = 16.9;
 
 export class View {
@@ -45,7 +45,7 @@ export class View {
   private trickle = 0;
   private time = 0;
   private tugs = new Map<number, number>();
-  private shade = 8; // how far to the sides shadows reach
+  private shade = 10.5; // how far to the sides shadows reach
 
   constructor(
     mount: HTMLElement,
@@ -181,7 +181,7 @@ export class View {
         void main() { float side = smoothstep(0.0, 0.35, vU.x) * smoothstep(1.0, 0.65, vU.x);
         gl_FragColor = vec4(vec3(0.16, 0.24, 0.42) * side * vU.y * (1.0 - smoothstep(0.75, 1.0, vU.y)) * 0.2, 1.0); }`.replace('smoothstep(1.0, 0.65, vU.x)', '(1.0 - smoothstep(0.65, 1.0, vU.x))'),
     });
-    for (const x of [-10.5, -2.6, 2.6, 10.5]) {
+    for (const x of [-12.75, -4.4, 0, 4.4, 12.75]) {
       const pane = new THREE.Mesh(new THREE.ShapeGeometry(arch(1.25, 6.6), 16), night);
       pane.position.set(x, 5, -6.9);
       const hole = arch(1.65, 6.75);
@@ -198,7 +198,7 @@ export class View {
     // The side walls, built from big stones, and more pillars further out for wide screens
     const stones = new THREE.MeshStandardMaterial({ map: tex.stone, normalMap: tex.stoneN, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 1 });
     const all: { m: THREE.Matrix4; c: THREE.Color }[] = [];
-    for (const [x, z, w, d] of [[HALF + 0.9, -0.6, 1.8, 3.4], [-HALF - 0.9, -0.6, 1.8, 3.4], [13, -5.4, 2.4, 2], [-13, -5.4, 2.4, 2]]) {
+    for (const [x, z, w, d] of [[HALF + 0.9, -0.6, 1.8, 3.4], [-HALF - 0.9, -0.6, 1.8, 3.4], [15.3, -5.4, 2.4, 2], [-15.3, -5.4, 2.4, 2]]) {
       let y = -7,
         k = Math.round(x * 7);
       while (y < 23) {
@@ -241,7 +241,7 @@ export class View {
         }`,
     });
     // None behind the field, where a flame could be taken for the ball
-    for (const x of [-9.2, 9.2]) {
+    for (const x of [-11.4, 11.4]) {
       const f = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.5), flame);
       f.position.set(x, 6.9, -5.9);
       const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.1, 0.5, 12), iron);
@@ -262,7 +262,7 @@ export class View {
     sun.target.position.set(0, 7, 0);
     sun.castShadow = true;
     const size = this.quality === 2 ? 2048 : 1024;
-    if (this.quality === 2) this.shade = 17;
+    if (this.quality === 2) this.shade = 19;
     sun.shadow.mapSize.set(size, size);
     Object.assign(sun.shadow.camera, { left: -this.shade, right: this.shade, top: 13, bottom: -13, near: 4, far: 60 });
     sun.shadow.normalBias = 0.03;
@@ -284,8 +284,8 @@ export class View {
       far = tall / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    // On tall phones the extra room goes under the bat, for the thumb
-    const y = HIGHEST - tall / 2;
+    // On tall phones most of the extra room goes under the bat, for the thumb
+    const y = HIGHEST + (tall - TALL) * 0.3 - tall / 2;
     this.camera.userData = { y, far };
     this.camera.position.set(0, y, far);
     const px = this.gl.getPixelRatio();

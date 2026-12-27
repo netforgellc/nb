@@ -16,73 +16,76 @@ interface Plan {
 
 export const W = 0.75;
 export const H = 0.44;
+/** Blocks side by side, and where the middle of each column is. */
+export const COLUMNS = 18;
+export const columnX = (i: number) => (i - (COLUMNS - 1) / 2) * W;
 const TOP = 14.35; // the top edge of the wall. The space above it is where the ball runs wild.
 
 const PLANS: Plan[] = [
   {
     name: 'The shaft',
     wall: `
-s.ss.ss.ss.s
-srrssTssssrs
-swwsssssswww
-rr........r.
-ss........s.
-sw........w.
-sw........w.
-ss........s.
-rr........r.
-HHHHHHHHHHH.
-srsswsPwssr.
-swwssrrssww.
-HHHHHHHHHHH.
-ss.sM..ss.s.
-ss.ss..ss.s.`,
-    hang: { row: 6.4, from: 3, load: ['swws', 'sws'] },
+s.ss.ss.ss.ss.ss..
+srrssTssrrsssssr..
+swwssssswwssssss..
+rr.............r..
+ss.............s..
+sw.............w..
+sw.............w..
+ss.............s..
+rr.............r..
+HHHHHHHHHHHHHHHH..
+srsswwsPrrswwssr..
+swwssrrsssssrrsw..
+HHHHHHHHHHHHHHHH..
+ss.sM.ss.ss.ss.s..
+ss.ss.ss.ss.ss.s..`,
+    hang: { row: 6.4, from: 3, load: ['swwssws', 'swwws'] },
   },
   {
     // Glass on the way in: the ball goes straight through it. Ice in the middle: one hit clears a patch.
     name: 'Glass and ice',
     wall: `
-s.iiiiiiii.s
-srssBiissTrs
-ssrsssssssss
-gg........gg
-gg..iiii..gg
-sg.iiPiii.gs
-sg.iiiiii.gs
-gg..iiii..gg
-gg........gg
-SssrssssrssS
-sHHssrrssHHs
-sHgggssgggHs
-.HgFgssgMgH.
-.HgggHHgggH.`,
+s.iiiiii.iiiiiii.s
+srssBiiisssiiissTr
+ssrssssssrssssssrs
+ggg............ggg
+ggg..iiiiiiii..ggg
+sgg.iiiiiiiiii.ggs
+sgg.iiiiPiiiii.ggs
+ggg..iiiiiiii..ggg
+ggg............ggg
+SssrsssSssSsssrssS
+sHHssrrssssrrssHHs
+sHggggsssssssggggH
+.HgFggssggssggMgH.
+.HggggHHggHHggggH.`,
   },
   {
     // Lots of wood to burn, and steel to keep the ball in
     name: 'Timber and steel',
     wall: `
-.wwwwwwwwww.
-.wFwwsswwBw.
-.wwwwsswwww.
-.ww......ww.
-.ww......ww.
-.ww......ww.
-.ww......ww.
-.SS......SS.
-.wwwwPwwwww.
-.wwrwwwwrww.
-.SSwwSSwwSS.
-.ssMssssTss.
-.ssrssssrss.`,
-    hang: { row: 6, from: 3, load: ['www', 'w'] },
+.wwwwwwwwwwwwwwww.
+.wFwwssswwwssswBw.
+.wwwwssswwwssswww.
+.www..........www.
+.www..........www.
+.www..........www.
+.www..........www.
+.SSS..........SSS.
+.wwwwwwwPwwwwwwww.
+.wwrwwwrwwwrwwwrw.
+.SSwwwSSwwSSwwwSS.
+.ssMsssssssssssTs.
+.ssrssssrrssssrss.`,
+    hang: { row: 6, from: 3, load: ['wwwwww', 'www'] },
   },
 ];
 /** The most bat hits for three stars and for two. */
 export const PAR = [
-  [30, 50],
-  [24, 42],
-  [20, 38],
+  [32, 54],
+  [36, 58],
+  [32, 50],
 ];
 export const NAMES = PLANS.map((p) => p.name);
 const GIFTS: Record<string, Power> = { P: 'plough', F: 'fire', T: 'three', B: 'blast', M: 'magnet' };
@@ -116,7 +119,7 @@ export function build(index = 0, wall?: string): Level {
         // A power-up sits in the same material as the block to its left
         k = KINDS[gift ? line[i - 1] : c];
       if (!k) return;
-      const b = put(k.kind, (i - 5.5) * W, TOP - (row + 0.5) * H, W, H, true, k.tint);
+      const b = put(k.kind, columnX(i), TOP - (row + 0.5) * H, W, H, true, k.tint);
       if (gift) b.gift = gift;
     }),
   );

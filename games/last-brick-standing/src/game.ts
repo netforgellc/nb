@@ -5,7 +5,7 @@ import { massOf, unsupported, type Block, type Chain, type Kind, type Power } fr
 
 export const TOP = 15.6;
 export const BAT_Y = 0.9;
-export const BAT = { half: 0.95, thick: 0.24 };
+export const BAT = { half: 1.42, thick: 0.24 };
 export const BALL = 0.21;
 export const STEP = 1 / 120;
 const WIDEST = (62 * Math.PI) / 180; // how far from straight up the ends of the bat send the ball

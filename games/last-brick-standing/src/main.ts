@@ -142,10 +142,10 @@ addEventListener('pointermove', (e) => {
     else game.want = clamp(view.across(e.clientX));
   } else if (finger?.id === e.pointerId) {
     finger.now = e.clientX;
-    // The bat follows the thumb by the same distance, wherever the thumb is
-    const by = (view.across(e.clientX) - view.across(finger.x)) * 1.15;
+    // The bat follows the thumb by the same distance, wherever the thumb is, and a little more
+    const by = (view.across(e.clientX) - view.across(finger.x)) * 1.35;
     finger.far = Math.max(finger.far, Math.abs(e.clientX - finger.x));
-    if (game.isHeld) return game.turnAim(finger.aim + by * 0.32);
+    if (game.isHeld) return game.turnAim(finger.aim + by * 0.2);
     game.want = clamp(finger.from + by);
     if (game.want !== finger.from + by) finger = { ...finger, x: e.clientX, from: game.want };
   }
