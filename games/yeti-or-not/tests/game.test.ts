@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
 import { apart, CLEAR, ice, KINDS, Mountain, WORLD, ZONE, type Kind } from '../src/mountain';
 import { NONE, Sim, STEP, T, type Input } from '../src/sim';
-import { parse, record, tally } from '../src/save';
+import { parse, record, tally, Visits } from '../src/save';
 import { fromHash, fromJumpHash, RAMP, toHash, toJumpHash } from '../src/challenge';
 import { COUNTS, find, ITEMS, isOpen, next, soFar } from '../src/unlocks';
-import { play } from './bot';
+import { downTo } from '../src/trailmap';
+import { drive, play } from './bot';
 
 const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
 const run = (sim: Sim, seconds: number, input: Partial<Input> = {}) => {
@@ -465,4 +466,65 @@ test('ski jump links are their own kind, checked just as carefully', () => {
   }
   for (const bad of ['', '#j=', `#j=${RAMP}.zzzzzzz.1`, `#j=${RAMP}.5.3<script>`, `#j=${RAMP}.5`]) expect(fromJumpHash(bad)).toBeNull();
   expect(fromJumpHash('#j=9999.5.3')).toBe('old');
+});
+
+test('each stage keeps its own record, over all laps', () => {
+  const v = new Visits();
+  v.hunt();
+  v.escape();
+  v.gate(1, 3000);
+  v.hunt();
+  v.gate(2, 7000); // points count for the stage they were made in
+  v.gate(3, 7500);
+  v.gate(4, 9000);
+  v.hunt();
+  v.caught(9400);
+  const s = parse(null);
+  record(s, { score: 9400, metres: 7300, combo: 2, escapes: 1 }, tally(), v);
+  expect(s.stages).toEqual([{ best: 3000, out: 1, caught: 1 }, { best: 4000, out: 0, caught: 0 }, { best: 500, out: 0, caught: 0 }, { best: 1500, out: 0, caught: 0 }]);
+  const again = new Visits();
+  again.caught(3500);
+  record(s, { score: 3500, metres: 900, combo: 1, escapes: 0 }, tally(), again);
+  expect(s.stages[0]).toEqual({ best: 3500, out: 1, caught: 2 });
+  expect(parse(JSON.stringify(s)).stages).toEqual(s.stages);
+});
+
+test('stage records add up in real runs', () => {
+  let out = 0;
+  for (const seed of seeds.slice(0, 8)) {
+    const sim = new Sim(seed);
+    const v = new Visits();
+    while (sim.time < 400 && sim.state !== 'caught') {
+      sim.step(drive(sim, { tuck: true, tricks: true }));
+      for (const e of sim.events.splice(0)) {
+        if (e.type === 'hunt') v.hunt();
+        else if (e.type === 'escape') v.escape();
+        else if (e.type === 'gate') v.gate(e.level, sim.score);
+        else if (e.type === 'caught') v.caught(sim.score);
+      }
+    }
+    expect(v.stages.reduce((n, s) => n + s.out, 0)).toBe(sim.escapes);
+    expect(v.stages.reduce((n, s) => n + s.caught, 0)).toBe(sim.state === 'caught' ? 1 : 0);
+    if (sim.state === 'caught' && sim.level < 4) expect(v.stages.reduce((n, s) => n + s.best, 0)).toBe(sim.score);
+    // An escape at the gate belongs to the stage he was hunting in.
+    v.stages.forEach((s, i) => i > sim.level && expect(s.out).toBe(0));
+    out += sim.escapes;
+  }
+  expect(out).toBeGreaterThan(4);
+});
+
+test('damaged stage records are repaired', () => {
+  const none = { best: 0, out: 0, caught: 0 };
+  for (const stages of [undefined, null, 'x', {}, [null, 5], [{ best: -4, out: 'a', caught: null }]]) expect(parse(JSON.stringify({ stages })).stages).toEqual([none, none, none, none]);
+  expect(parse(JSON.stringify({ stages: [{ best: 12.7, out: 2 }, {}, {}, {}, { best: 9 }] })).stages).toEqual([{ best: 12, out: 2, caught: 0 }, none, none, none]);
+  const [a, b] = [parse(null), parse(null)];
+  a.stages[0].best = 5;
+  expect(b.stages[0].best).toBe(0);
+});
+
+test('the flag moves steadily down the trail map, once per lap', () => {
+  const down = Array.from({ length: 73 }, (_, i) => downTo(Math.min(i * 100, 7199)));
+  down.forEach((z, i) => i && expect(z).toBeGreaterThan(down[i - 1]));
+  expect(downTo(ZONE)).toBeCloseTo(-14);
+  expect(downTo(ZONE * 3)).toBeCloseTo(18);
 });

@@ -1,23 +1,4 @@
-// The parts of the lodge menu that are made from lists, and moving through it with the arrow keys or D-pad.
-import { CAVE, ZONE } from './mountain';
-import { T } from './sim';
-
-const PLACES: [string, number][] = [
-  ['The top', 0],
-  ['Just before the yeti', ZONE - T.hunt[0] - T.warn - 40],
-  ['Ski village', ZONE + 5],
-  ['Frozen lake', ZONE * 2 + 5],
-  ['Ice cave', ZONE * 2 + CAVE - 40],
-  ['Night ridge', ZONE * 3 + 5],
-  ['Second time round', ZONE * 4 + 5],
-];
-
-export const fillMenu = {
-  places(from: HTMLSelectElement): void {
-    from.append(...PLACES.map(([name, y]) => new Option(name, String(y))));
-  },
-};
-
+// Moving through the lodge menu with the arrow keys or D-pad.
 /** Moves to the nearest button in the direction of an arrow key. */
 export function move(e: KeyboardEvent, host: HTMLElement): void {
   const now = document.activeElement as HTMLElement;
