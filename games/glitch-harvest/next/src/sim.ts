@@ -29,7 +29,7 @@ export const T = {
   skullRise: 1,
   stun: 1.6,
   hopperApart: 20,
-  iceGrip: 1.5,
+  iceGrip: 1.1,
   door: 1.2, // this close to the middle of a wrap tear takes you through
   tape: 80, // how many places a skull remembers, ten a second
   tapeSpeed: 1.5,
@@ -289,7 +289,7 @@ export class Sim {
         continue;
       }
       if (this.rewind(s, dt)) continue;
-      let [wx, wy, ease] = [0, 0, this.glitches.at('ice', s) ? 0.9 : 3];
+      let [wx, wy, ease] = [0, 0, this.glitches.at('ice', s) ? 0.7 : 3];
       const to = this.delta(s, r);
       const d = Math.hypot(to.x, to.y);
       s.hunting = s.stun <= 0 && d < T.skullSees * (s.hunting ? 1.35 : 1);

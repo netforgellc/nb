@@ -66,6 +66,19 @@ class Swarm {
 
 const lit = (color: string, glow = 0) => dims(new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: glow }));
 
+/** A soft round spot of light. */
+function glow(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const fade = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  fade.addColorStop(0, 'rgba(255,255,255,.6)');
+  fade.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = fade;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
 /** A hole in the picture: broken blocks round the rim, and the rule's own pattern inside. */
 const tearMaterial = () =>
   new THREE.ShaderMaterial({
@@ -126,6 +139,9 @@ export class View {
   private heads: Swarm;
   private jaws: Swarm;
   private eyes: Swarm;
+  /** Skulls' eyes in the dark: drawn over everything, so a skull facing away or behind a part still shows. */
+  private glints: Swarm;
+  private halos: Swarm;
   private bits: Swarm;
   private flying: { x: number; y: number; z: number; vx: number; vy: number; vz: number; left: number; color: THREE.Color }[] = [];
   private colors = Object.fromEntries(Object.entries(LOOK).map(([k, v]) => [k, new THREE.Color(v[0])]));
@@ -170,6 +186,10 @@ export class View {
     this.heads = new Swarm(this.scene, new THREE.SphereGeometry(0.62, 16, 12), white, SKULLS);
     this.jaws = new Swarm(this.scene, new THREE.BoxGeometry(0.6, 0.4, 0.7).translate(0.2, 0, 0), white, SKULLS);
     this.eyes = new Swarm(this.scene, new THREE.SphereGeometry(0.17, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff' }), SKULLS * 2);
+    this.halos = new Swarm(this.scene, new THREE.PlaneGeometry(1, 1).rotateX(PITCH - Math.PI / 2), new THREE.MeshBasicMaterial({ map: glow(), transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false }), SKULLS);
+    this.glints = new Swarm(this.scene, new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshBasicMaterial({ depthTest: false, transparent: true }), SKULLS * 2);
+    this.halos.mesh.renderOrder = 8;
+    this.glints.mesh.renderOrder = 9;
     this.bits = new Swarm(this.scene, new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial(), 420);
     this.cone = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.2, 4).rotateX(Math.PI), lit('#b4ff39', 0.8));
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.2, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff4d5e', transparent: true, depthTest: false }));
@@ -393,7 +413,13 @@ export class View {
       this.shades.add(a.x, 0.04, a.y, 0.6 * out);
       this.heads.add(a.x, y, a.y, 1, 1, -face, look);
       this.jaws.add(a.x, y - 0.45, a.y, 1, 1, -face, look);
-      for (const e of [-1, 1]) this.eyes.add(a.x + cx * 0.5 - cz * 0.24 * e, y + 0.12, a.y + cz * 0.5 + cx * 0.24 * e, a.hunting ? 1.25 : 1, undefined, 0, a.hunting ? RED : unlit ? AMBER : BLACK);
+      if (unlit) {
+        // Two eyes side by side on the screen whichever way it faces, leaning towards where it is going.
+        const color = a.hunting ? RED : AMBER;
+        const wide = a.hunting ? 1.35 : 1.1;
+        this.halos.add(a.x, y + 0.1, a.y, (a.hunting ? 4.2 : 3) * out, undefined, 0, color);
+        for (const e of [-1, 1]) this.glints.add(a.x + 0.25 * e + cx * 0.22, y + 0.12, a.y + cz * 0.22, wide * (0.3 + 0.7 * out), undefined, 0, color);
+      } else for (const e of [-1, 1]) this.eyes.add(a.x + cx * 0.5 - cz * 0.24 * e, y + 0.12, a.y + cz * 0.5 + cx * 0.24 * e, a.hunting ? 1.25 : 1, undefined, 0, a.hunting ? RED : BLACK);
     }
 
     // During a rewind, dots show where each skull is about to go.
@@ -408,7 +434,7 @@ export class View {
       this.bits.add(b.x, b.y, b.z, Math.min(1, b.left * 3), undefined, b.left * 9, b.color);
       return b.left > 0;
     });
-    for (const w of [this.balls, this.crowns, this.shades, this.heads, this.jaws, this.eyes, this.bits]) w.done();
+    for (const w of [this.balls, this.crowns, this.shades, this.heads, this.jaws, this.eyes, this.halos, this.glints, this.bits]) w.done();
 
     this.pads.forEach((pad, i) => {
       const on = i === sim.open;
