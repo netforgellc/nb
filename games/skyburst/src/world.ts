@@ -1,6 +1,8 @@
 // The lakeside: sky, hills, ground, plants and water, with the models from tools/world.py placed in it.
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { PAD } from './flyer';
 import { DOCK, groundAt, inShed, LOG, SHED, wobble } from './land';
 import { groundMap, many, model, wind } from './models';
 import { COLORS } from './recipe';
@@ -13,6 +15,8 @@ export interface World {
   scene: THREE.Scene;
   water: Reflector;
   inner: THREE.Group;
+  /** The far shore and its forest. You can only see them from the air, so they are only drawn then. */
+  wide: THREE.Group;
   /** Where the shell sits on the bench. */
   bench: THREE.Vector3;
   /** Position and color of up to three lights that shine on the lake. */
@@ -31,6 +35,66 @@ function path(x: number, z: number): number {
   const k = THREE.MathUtils.clamp((19.6 - z) / 10, 0, 1);
   const off = Math.abs(x - (SHED.door - 6 * k * k) + Math.sin(z * 0.9) * 0.25);
   return (1 - THREE.MathUtils.smoothstep(off, 0.45, 1.25)) * (z > 9 && z < 20.2 ? 1 : 0);
+}
+
+/** The land beyond the part you can walk on: the shore bends round the lake, and forest climbs to the hills. */
+function farShore(): THREE.Group {
+  const all = new THREE.Group();
+  const any = random(23);
+  const bend = (x: number) => Math.max(0, Math.abs(x) - 66) ** 2 * 0.0011;
+  const heightAt = (x: number, z: number) => groundAt(x, z + bend(x)) + 16 * THREE.MathUtils.smoothstep(z + bend(x), 80, 380);
+  const [cols, rows] = [140, 44];
+  const pos: number[] = [];
+  const col: number[] = [];
+  const uv: number[] = [];
+  const at: number[] = [];
+  const c = new THREE.Color();
+  for (let j = 0; j <= rows; j++)
+    for (let i = 0; i <= cols; i++) {
+      const u = (i / cols) * 2 - 1;
+      const x = Math.sign(u) * Math.abs(u) ** 1.5 * 645;
+      const z = -bend(x) - 13 + (j / rows) ** 1.9 * 650;
+      const y = heightAt(x, z);
+      // Out of sight under the detailed ground
+      const under = Math.abs(x) < 63 && z < 63;
+      pos.push(x, y - (under ? 2 : 0.03), z);
+      uv.push(x / 9, z / 9);
+      c.set(0xa89a86).lerp(new THREE.Color(0x5d5548), 1 - THREE.MathUtils.smoothstep(y, 0.03, 0.2));
+      c.lerp(new THREE.Color(0x5b7d45), THREE.MathUtils.smoothstep(y, 0.5, 0.95)).multiplyScalar(0.8 + any() * 0.2);
+      col.push(c.r, c.g, c.b);
+      if (i === cols || j === rows) continue;
+      const a = j * (cols + 1) + i;
+      at.push(a, a + cols + 1, a + 1, a + 1, a + cols + 1, a + cols + 2);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(at);
+  g.computeVertexNormals();
+  all.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, map: groundMap })));
+
+  // Simple trees, because they are far away and there are a lot of them
+  const tree = mergeGeometries([new THREE.ConeGeometry(2.5, 6, 6).translate(0, 4, 0), new THREE.ConeGeometry(1.8, 5.5, 6).translate(0, 7.8, 0)]);
+  const spots: THREE.Matrix4[] = [];
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let tries = 0; spots.length < 1500 && tries < 6000; tries++) {
+    const x = (any() * 2 - 1) ** 3 * 180 + (any() * 2 - 1) * 330;
+    const z = -bend(x) + 9 + any() ** 1.7 * 330;
+    if (Math.abs(x) < 60 && z < 61) continue;
+    const s = 0.8 + any() * 0.75;
+    spots.push(new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) - 0.6, z), q.setFromAxisAngle(up, any() * 6), new THREE.Vector3(s, s * (0.9 + any() * 0.4), s)));
+  }
+  const wood = new THREE.InstancedMesh(tree, new THREE.MeshLambertMaterial({ flatShading: true }), spots.length);
+  spots.forEach((m, i) => {
+    wood.setMatrixAt(i, m);
+    wood.setColorAt(i, c.set(0x1d3a24).lerp(new THREE.Color(0x35502c), any()).multiplyScalar(1.3 + any() * 1.1));
+  });
+  wood.frustumCulled = false;
+  all.add(wood);
+  all.traverse((o) => o.layers.set(1)); // not reflected in the lake
+  return all;
 }
 
 /** `lush` is how much grass to grow, 0 to 1. */
@@ -170,7 +234,7 @@ export function makeWorld(reflection: number, lush: number): World {
   const meadow = (sparse: number) => (): Place => {
     const x = (rnd() - 0.5) * 72;
     const z = 3 + rnd() * 33;
-    return groundAt(x, z) > 0.72 + rnd() * sparse && !inShed(x, z, 0.25) && path(x, z) < 0.2 + rnd() * 0.4 ? { x, z, s: 0.75 + rnd() * 0.8 } : null;
+    return groundAt(x, z) > 0.72 + rnd() * sparse && !inShed(x, z, 0.25) && Math.hypot(x - PAD.x, z - PAD.z) > 0.85 && path(x, z) < 0.2 + rnd() * 0.4 ? { x, z, s: 0.75 + rnd() * 0.8 } : null;
   };
   scatter('grass', 9000 * lush, meadow(0.3), 1);
   scatter('flower', 260 * lush, meadow(0.9), 1);
@@ -346,5 +410,8 @@ export function makeWorld(reflection: number, lush: number): World {
   live.uGlint.value = glint;
   live.uRing.value = rings;
   const time = live.uTime;
-  return { scene, inner, water, bench, glintAt, glint, ring: (x, z, size) => void rings[nextRing++ % rings.length].set(x, z, time.value as number, size), update: (t) => void (time.value = wind.value = t) };
+  const wide = farShore();
+  wide.visible = false;
+  scene.add(wide);
+  return { scene, inner, wide, water, bench, glintAt, glint, ring: (x, z, size) => void rings[nextRing++ % rings.length].set(x, z, time.value as number, size), update: (t) => void (time.value = wind.value = t) };
 }

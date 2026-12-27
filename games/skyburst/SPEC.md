@@ -1,7 +1,7 @@
 # Skyburst: game concept and spec
 
 **Status:** approved by the maintainer. Steps 1 (proof), 2 (bench) and 3 (outside) of the build order are
-playable, and so are step 4 (all five types) and step 5 (the world). Of step 6, the request notes, the discovery book, sharing and star placement are in. The drone is next.
+playable, and so are step 4 (all five types) and step 5 (the world). Of step 6, the request notes, the discovery book, sharing, star placement and the drone are in. Step 7, the launch, is next.
 Measured on the maintainer's iPhone after step 1: 60 frames per second, 55 during a Gold Willow.
 **Tagline:** "Build it, light it, and run!"
 **Cartridge:** NB-006 · **Folder and address:** `games/skyburst/`, `/skyburst/`
@@ -196,7 +196,13 @@ It shows what you have found and how many remain, but does not list goals.
   looks around, and walking still works.
 - **Watching:** after lighting, the view tilts up gently if you are not steering **[assumed]**. Slow motion
   is one button.
-- **Drone view:** optional. Fly around the burst, then drop back to where you were standing.
+- **The drone** stands on a landing pad by the shore. Look at it and press, or use the Drone button on the remote, which
+  works from anywhere. You fly it with the walking and looking controls, plus up and down, and it hovers when you let go.
+  The number keys and the remote still set things off, so a shell can come up at you. A burst close by throws it about,
+  with sparks and static, and then it steadies itself. It never crashes. Its screen shows the height, a battery that never
+  runs out, and a red dot while it films. A film can be up to 40 seconds long, and opens the share sheet. Landing puts you
+  back where you stood, and the drone flies itself home. It can't leave the lake, touch the ground or hit the shed; the
+  rules are in `src/flyer.ts`. The far shore and its forest are only drawn while it is up.
 - **The clean-up lever** by the shed door clears everything that is set out, in all three sets. Its label says how
   many, and how many were not fired. Those go back in the wheelbarrow until it is full, and the rest are put away.
   The lever stays down and offers "Put it all back" until something new is set out.
@@ -281,6 +287,7 @@ The game always fills the window (section 12), so the console's own on-screen bu
 | Second action (push, lean, move, remote) | Q | Smaller button | B |
 | Remote buttons | Click, or 1 to 9 and 0 | Tap | L and R choose, A presses, B puts it away |
 | Slow motion | T | Button | |
+| Drone | WASD and mouse, Space up, X down, Shift for speed, E to film, G to land | Thumbs, arrow buttons, Film, Land | D-pad goes where you look, A films, land with the remote |
 | Menu | Esc | Button | Start |
 | Build | Click or drag | Tap a part, tap its spot, swipe to spin | D-pad moves, A picks, B goes back, L and R change layer |
 

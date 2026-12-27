@@ -18,6 +18,9 @@ export interface ShareHooks {
 }
 export class ShareSheet {
   piece: Piece | null = null;
+  get open_(): boolean {
+    return !this.root.hidden;
+  }
   private picture: File | null = null;
   private video: File | null = null;
   private root = $('#share');
@@ -32,7 +35,23 @@ export class ShareSheet {
     $('#shut').onclick = () => this.close();
     this.address.onfocus = () => this.address.select();
   }
+  /** Only a video, for a flight where nothing was launched. */
+  openVideo(video: File | null, problem = ''): void {
+    this.piece = null;
+    this.video = video;
+    this.picture = null;
+    this.root.hidden = false;
+    this.root.classList.add('only-video');
+    $('#share h2').textContent = 'From the drone';
+    const film = $('#film');
+    film.hidden = !video;
+    if (video) film.textContent = canSend(video) ? 'Send video' : 'Save video';
+    $('#again').hidden = true;
+    this.tell(problem || (video ? `Your video is ready (${(video.size / 1e6).toFixed(1)} MB).` : ''));
+    $('#shut').focus();
+  }
   open(p: Piece, photo?: HTMLCanvasElement, video: File | null = null, problem = ''): void {
+    this.root.classList.remove('only-video');
     this.piece = p;
     this.video = video;
     this.picture = null;

@@ -218,6 +218,39 @@ export class Sound {
     s.start();
     s.stop(c.currentTime + 60);
   }
+  private rotors: { all: GainNode; tones: OscillatorNode[] } | null = null;
+  /** The drone's hum as its own microphone would hear it. `effort` is 0 when hovering, 1 at full speed, null when it is off. */
+  hum(effort: number | null): void {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    if (effort === null) {
+      const old = this.rotors;
+      this.rotors = null;
+      old?.all.gain.setTargetAtTime(0, c.currentTime, 0.15);
+      for (const o of old?.tones ?? []) o.stop(c.currentTime + 1);
+      return;
+    }
+    if (!this.rotors) {
+      const all = c.createGain();
+      const f = c.createBiquadFilter();
+      all.gain.value = 0;
+      f.type = 'lowpass';
+      f.frequency.value = 900;
+      f.connect(all).connect(this.out);
+      // Four motors, never quite in tune
+      const tones = [0, 5, -6, 11].map((off) => {
+        const o = c.createOscillator();
+        o.type = 'sawtooth';
+        o.detune.value = off * 3;
+        o.connect(f);
+        o.start();
+        return o;
+      });
+      this.rotors = { all, tones };
+    }
+    this.rotors.all.gain.setTargetAtTime(0.006 + 0.007 * effort, c.currentTime, 0.2);
+    for (const o of this.rotors.tones) o.frequency.setTargetAtTime(168 + 60 * effort, c.currentTime, 0.18);
+  }
   /** Paper in your hands. */
   rustle(): void {
     if (!this.ctx) return;
