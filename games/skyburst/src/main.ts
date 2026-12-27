@@ -967,10 +967,11 @@ function boot(): void {
       play(false);
       $('#card').hidden = true;
     }
+    const brief = performance.now() - r.from < 2500;
     const video = await r.film.stop();
     r.quiet?.();
     if (!show) return;
-    const problem = video ? '' : 'The video did not work. Sorry!';
+    const problem = video ? '' : brief ? 'That was too short to make a video. Film a little longer.' : 'The video did not work. Sorry!';
     if (r.piece) openShare(r.piece, video, problem);
     else sheet.openVideo(video, problem);
   }
