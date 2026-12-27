@@ -1,4 +1,4 @@
-// The sums behind the handheld's sliding row of cartridges. No page in here, so it can be tested.
+// The sums behind the handheld's sliding row and the living room's carry case. No page in here, so it can be tested.
 
 /**
  * How wide to make the cartridges. If they all fit, as wide as wanted. If not, a little narrower or
@@ -24,3 +24,13 @@ export function stretch(x, max) {
   const past = x < 0 ? x : x > max ? x - max : 0;
   return x - past + (past * 60) / (60 + Math.abs(past));
 }
+
+// ---------- the living room ----------
+/** How many of the newest games stand on the rack. */
+export const RACK = 7;
+/** The carry case, with every game in it, arrives once the rack can't hold them all. */
+export const hasCase = (count) => count > RACK;
+/** Cartridges in the case, counted with both halves open side by side. */
+export const CASE = { ACROSS: 6, ROWS: 4 };
+/** Where a game lies in the case. Newest at the top left. */
+export const caseSpot = (i) => ({ column: i % CASE.ACROSS, row: Math.floor(i / CASE.ACROSS) });
