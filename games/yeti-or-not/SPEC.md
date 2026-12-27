@@ -371,7 +371,7 @@ Jumping Hills Construction Norm 2018.
 ### Place
 
 Night: floodlights, a packed crowd with cowbells, a big screen, northern lights, and fireworks for a new best.
-The crowd is recordings, never synthesized voices. After a landing the picture cuts to the judges' table while the
+The crowd's voices are recordings, never synthesized. After a landing the picture cuts to the judges' table while the
 cards go up, then back to the skier. A crash is never interrupted.
 
 ### Around it
@@ -390,5 +390,5 @@ cards go up, then back to the skier. A crash is never interrupted.
    camera swing. Playable on a computer and the iPhone.
    **Stop and rethink if** the camera swing makes the controls confusing, or you can't judge the landing from the shadow.
 2. **Score:** three jumps, wind, the judges' cards, records.
-3. **Event:** the ramp, crowd, floodlights, big screen, the judges with the yeti, fireworks, sound.
+3. **Event:** the ramp, crowd (`src/stands.ts`, moved by the graphics card), floodlights, big screen, the judges with the yeti, fireworks, sound.
 4. **Around it:** the wardrobe items, challenge links, phone checks, pull request.

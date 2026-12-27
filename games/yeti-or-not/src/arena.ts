@@ -1,19 +1,16 @@
 // Everything around the ski jump: the crowd, the boards, floodlights, big screens, northern lights, fireworks and
 // the three judges. Only for looks. All of it is on the far side, where the camera never goes.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hill, type Jump, type Marks } from './jump';
 import { makeSkier, makeYeti, stand } from './models';
-import { rng } from './mountain';
 import { hidePoles } from './room';
+import { Stands } from './stands';
 
-const { clamp, lerp } = THREE.MathUtils;
+const { lerp } = THREE.MathUtils;
 const FONT = `ui-rounded, 'SF Pro Rounded', 'Trebuchet MS', sans-serif`;
 /** Where the judges sit, down the hill, and how far to the side. */
 const BENCH = 352;
 const SIDE = 17;
-/** People drawn at once. Only those near the camera are. */
-const SHOWN = 420;
 const SPARKS = 900;
 const TEARS = 16;
 /** Seconds after landing: when the picture cuts to the judges, each card goes up, and it cuts back. */
@@ -39,17 +36,12 @@ function fit(g: CanvasRenderingContext2D, text: string, x: number, y: number, si
   g.fillText(text, x, y);
 }
 
-interface Fan { x: number; y: number; z: number; size: number; own: number; keen: number; coat: THREE.Color; hat: THREE.Color }
 interface Judge { root: THREE.Object3D; card: THREE.Mesh; high: number; low: number; up: number; pose: (up: number, t: number, tears: boolean) => void }
 
 export class Arena {
   /** How excited everybody is, 0 to 1. */
   buzz = 0.2;
-  private fans: Fan[] = [];
-  private coats: THREE.InstancedMesh;
-  private arms: THREE.InstancedMesh;
-  private heads: THREE.InstancedMesh;
-  private hats: THREE.InstancedMesh;
+  private stands: Stands;
   private judges: Judge[] = [];
   private marks: Marks | null = null;
   private drops: THREE.InstancedMesh;
@@ -66,24 +58,7 @@ export class Arena {
   onBang: () => void = () => {};
 
   constructor(private scene: THREE.Scene, private land: (x: number, y: number) => number) {
-    const random = rng(11);
-    this.coats = this.batch(mergeGeometries([new THREE.CapsuleGeometry(0.27, 0.55, 2, 8).translate(0, 0.85, 0), new THREE.CylinderGeometry(0.2, 0.17, 0.6, 7).translate(0, 0.3, 0)]));
-    this.arms = this.batch(mergeGeometries([-1, 1].map((s) => new THREE.CylinderGeometry(0.075, 0.09, 0.62, 6).rotateZ(-s * 0.35).translate(s * 0.36, 1.5, 0))));
-    this.heads = this.batch(new THREE.IcosahedronGeometry(0.2, 1).translate(0, 1.52, 0));
-    this.hats = this.batch(mergeGeometries([new THREE.SphereGeometry(0.215, 8, 4, 0, 7, 0, 1.5).translate(0, 1.56, 0), new THREE.SphereGeometry(0.08, 6, 4).translate(0, 1.81, 0)]));
-    const bright = [0xff4b3e, 0xffd23f, 0x35c4c4, 0xff7ab0, 0x9be22d, 0x4f86e0, 0xffffff, 0xff9a1f, 0x8a5cf0];
-    const skin = [0xffd9b8, 0xf0b98d, 0xc68642, 0x8d5524, 0x5c3a21];
-    for (let row = 0; row < 4; row++)
-      for (let z = 44 + row * 0.3; z < 420; z += 0.95) {
-        if (random() < 0.18) continue;
-        // Behind the judges they stand further back.
-        const x = 15 + row * 1.25 + random() * 0.4 + (Math.abs(z - BENCH) < 6.5 ? 5.4 : 0);
-        this.fans.push({
-          x, z, y: land(x, z) + 0.2 + row * 0.55, size: 0.95 + random() * 0.25, own: random() * 6.28, keen: random(),
-          coat: new THREE.Color(bright[Math.floor(random() * bright.length)]), hat: new THREE.Color(bright[Math.floor(random() * bright.length)]),
-        });
-      }
-    this.skins = this.fans.map(() => new THREE.Color(skin[Math.floor(random() * skin.length)]));
+    this.stands = new Stands(scene, land, 44, 420, BENCH);
     this.boards();
     this.masts();
     this.screen.width = 512;
@@ -103,17 +78,6 @@ export class Arena {
     this.sparks.frustumCulled = false;
     scene.add(this.drops, this.sparks);
   }
-  private skins: THREE.Color[];
-
-  private batch(g: THREE.BufferGeometry): THREE.InstancedMesh {
-    const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial(), SHOWN);
-    m.setColorAt(0, new THREE.Color());
-    m.frustumCulled = false;
-    m.count = 0;
-    this.scene.add(m);
-    return m;
-  }
-
   /** Boards along the foot of the crowd. The sponsors are what you would expect. */
   private boards(): void {
     const lines: [string, string, string][] = [
@@ -346,35 +310,16 @@ export class Arena {
     this.onBang();
   }
 
-  /** Every frame. `focus` is how far down the hill the camera is looking, and `since` seconds after a landing. */
-  step(dt: number, time: number, j: Jump, focus: number, eye: THREE.Vector3, since: number, words: [string, string, string]): void {
+  /** Every frame. `focus` is how far down the hill the camera is looking, and `since` seconds after a landing. The crowd watches `star`. */
+  step(dt: number, time: number, j: Jump, focus: number, star: [number, number], eye: THREE.Vector3, since: number, words: [string, string, string]): void {
     this.sky.uTime.value = time;
     this.lights.position.copy(eye);
     this.write(words, time);
-    // The crowd: hopping as much as they are excited, arms up when they are really pleased
+    // They hop as much as they are excited, and their arms go up when they are really pleased
     const want = j.state === 'air' ? 0.45 : j.state === 'run' ? 0.35 : 0.15;
     this.buzz += (want - this.buzz) * (1 - Math.exp(-dt * (this.buzz > want ? 0.55 : 2)));
+    this.stands.step(time, this.buzz, focus, star);
     const M = new THREE.Matrix4();
-    let n = 0;
-    for (let i = 0; i < this.fans.length && n < SHOWN; i++) {
-      const f = this.fans[i];
-      if (Math.abs(f.z - focus - 6) > 52) continue;
-      const go = clamp(this.buzz * 1.6 - f.keen * 0.6, 0, 1);
-      const hop = Math.abs(Math.sin(time * (5 + f.keen * 3) + f.own)) * 0.42 * go;
-      M.makeRotationY(-Math.PI / 2 + Math.sin(time * 1.3 + f.own) * 0.2).scale(new THREE.Vector3(f.size, f.size, f.size)).setPosition(f.x, f.y + hop, f.z);
-      for (const m of [this.coats, this.heads, this.hats]) m.setMatrixAt(n, M);
-      M.elements[13] -= (1 - clamp(go * 2.4 - 0.7, 0, 1)) * 0.75;
-      this.arms.setMatrixAt(n, M);
-      this.coats.setColorAt(n, f.coat);
-      this.arms.setColorAt(n, f.coat);
-      this.hats.setColorAt(n, f.hat);
-      this.heads.setColorAt(n, this.skins[i]);
-      n++;
-    }
-    for (const m of [this.coats, this.heads, this.hats, this.arms]) {
-      m.count = n;
-      m.instanceMatrix.needsUpdate = m.instanceColor!.needsUpdate = true;
-    }
     // The judges
     this.judges.forEach((k, i) => {
       const up = !!this.marks && since > SHOW.cards[i];

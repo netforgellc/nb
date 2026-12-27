@@ -121,7 +121,8 @@ export class JumpView {
     // Little lights along the ramp and the hill. They rush past, which is how fast looks fast.
     const lights: [number, number, number][] = [];
     for (let z = J.start; z <= 0; z += 6) for (const side of [-1, 1]) lights.push([side * (WIDE + 0.15), ramp(z) + 0.5, z]);
-    for (let z = 8; z < 440; z += 8) if (Math.abs(z - 352) > 9) lights.push([12.4, hill(z) + 0.6, z]);
+    // Between the sponsors' boards, which are 8 m long and start at 48
+    for (let z = 5.8; z < 440; z += 8.4) if (Math.abs(z - 352) > 9) lights.push([12.9, hill(z) + 1.15, z]);
     this.lamps = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.2, 1), new THREE.MeshBasicMaterial({ color: 0xffd98a }), lights.length);
     lights.forEach((p, i) => this.lamps.setMatrixAt(i, new THREE.Matrix4().makeTranslation(...p)));
     this.lamps.frustumCulled = false;
@@ -239,7 +240,7 @@ export class JumpView {
       this.stars.position.copy(from);
       focus = to.z;
     }
-    this.arena.step(dt, this.time, j, focus, this.camera.position, this.judging, this.words);
+    this.arena.step(dt, this.time, j, focus, [0, this.onJudges ? focus : j.y], this.camera.position, this.judging, this.words);
     this.renderer.render(this.scene, this.camera);
   }
 

@@ -1231,6 +1231,83 @@ for s_ in (-1, 1):
     m.pipe([(0, 1.42, 0), (s_ * 0.2, 1.44, 0.02), (s_ * 0.36, 1.47, 0.05), (s_ * 0.4, 1.54, 0.07)], 0.026, 0x8A5230, "plain", 7)
     m.ball(0.04, (s_ * 0.4, 1.55, 0.07), 0xE0B27A, n=8)
 
+# ---------- the crowd at the ski jump ----------
+# Hundreds are drawn at once, so few triangles each. Every pure color stands for a piece of clothing that the game
+# gives each fan their own color for; grays stay as they are. The feet are at the origin.
+F_COAT, F_TRIM, F_SKIN, F_PANTS, F_HAIR, F_HAT, F_DARK = 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0x00FFFF, 0xFF00FF, 0x2C2C2C
+
+
+def fan(name, coat, head=0.235):
+    m = Model("fan_" + name, 0.6, 0.35)
+    for s in (-1, 1):
+        m.lathe([(0.105, 0.1), (0.125, 0.56)], 5, (s * 0.115, 0, 0), (0, 0, 0), F_PANTS)
+        m.lathe([(0.115, 0), (0.125, 0.06), (0.08, 0.15)], 6, (s * 0.12, 0, 0.035), (0, 0, 0), F_DARK, sz=1.45)
+    m.lathe([(r, y) for r, y, _ in coat], 9, (0, 0, 0), (0, 0, 0), F_COAT, cols=[c for *_, c in coat], sz=0.86)
+    m.lathe([(0.13, 1.06), (0.205, 1.08), (0.215, 1.14), (0.17, 1.2)], 8, (0, 0, 0.015), (0, 0, 0), F_TRIM)  # scarf
+    m.box(0.1, 0.24, 0.05, (0.09, 0.99, 0.23), (-0.1, 0, 0.12), F_TRIM, "plain", 0.004, 0.05)
+    y = 1.17 + head * 0.86
+    m.ball(head, (0, y, 0), F_SKIN, n=9, sy=0.96)
+    for s in (-1, 1):  # eyes
+        m.lathe([(0.038, 0), (0.0, 0.022)], 6, (s * 0.088, y + 0.015, head * 0.9), (math.pi / 2, s * 0.36, 0), F_DARK, sz=1.3)
+    m.lathe([(0.042, 0), (0.0, 0.04)], 5, (0, y - 0.035, head * 0.95), (math.pi / 2 + 0.1, 0, 0), F_SKIN)
+    m.pipe([(x, y - 0.088 - 0.034 * (1 - (x / 0.075) ** 2), math.sqrt(head ** 2 - x * x - 0.0115) + 0.002) for x in (-0.075, -0.04, 0, 0.04, 0.075)], 0.0135, F_DARK, "plain", 4)  # a smile
+    return m, y, head
+
+
+def puffer(low=0.48):
+    seam = 0xC80000
+    return [(0.2, low, F_TRIM), (0.262, low + 0.01, F_TRIM), (0.268, low + 0.07, F_TRIM), (0.255, low + 0.075, seam), (0.292, 0.65, F_COAT), (0.262, 0.73, seam), (0.288, 0.81, F_COAT), (0.255, 0.89, seam), (0.262, 0.98, F_COAT), (0.215, 1.09, F_COAT), (0.1, 1.15, F_COAT)]
+
+
+def knit(m, y, h, pom=True):
+    m.lathe([(h * 1.0, y + 0.03), (h * 1.12, y + 0.045), (h * 1.12, y + 0.115)], 9, (0, 0, -0.012), (-0.1, 0, 0), F_TRIM)
+    m.lathe([(h * 1.04, y + 0.115), (h * 0.95, y + 0.2), (h * 0.58, y + 0.275), (0, y + 0.295)], 9, (0, 0, -0.012), (-0.1, 0, 0), F_HAT)
+    if pom:
+        m.ball(0.078, (0, y + 0.325, -0.045), F_TRIM, n=5)
+
+
+m, y, h = fan("puffer", puffer())
+knit(m, y, h)
+m.ball(h * 1.02, (0, y - 0.015, -0.085), F_HAIR, n=8, sy=0.95)
+
+m, y, h = fan("long", [(0.2, 0.3, 0xC80000), (0.315, 0.31, 0xC80000), (0.31, 0.38, F_COAT), (0.262, 0.68, F_COAT), (0.27, 0.69, F_TRIM), (0.268, 0.75, F_TRIM), (0.255, 0.76, F_COAT), (0.262, 0.95, F_COAT), (0.215, 1.09, F_COAT), (0.1, 1.15, F_COAT)])
+m.ball(h * 1.04, (0, y + 0.055, -0.06), F_HAIR, n=8)
+m.lathe([(0.12, -0.4), (0.2, -0.25), (0.235, 0.0), (0.2, 0.1)], 8, (0, y, -0.09), (0.06, 0, 0), F_HAIR, sz=0.75)
+m.lathe([(h * 1.06, 0.045), (h * 1.13, 0.06), (h * 1.12, 0.125), (h * 1.02, 0.14)], 9, (0, y, -0.02), (-0.16, 0, 0), F_HAT)  # headband
+for s in (-1, 1):
+    m.lathe([(0.08, 0), (0.0, 0.055)], 7, (s * h * 1.0, y + 0.0, -0.01), (0, 0, -s * math.pi / 2), F_HAT)
+
+m, y, h = fan("parka", puffer(0.42))
+m.ball(h * 1.16, (0, y + 0.02, -0.1), F_COAT, n=9)
+m.pipe([(math.sin(a / 9 * TAU) * h * 0.98, y + 0.01 + math.cos(a / 9 * TAU) * h * 1.02, 0.095 - 0.03 * math.cos(a / 9 * TAU)) for a in range(10)], 0.058, 0xE6E6E6, "plain", 5)
+m.ball(h * 0.8, (0, y + 0.115, 0.012), F_HAIR, n=7, sy=0.72)  # a fringe
+
+m, y, h = fan("kid", puffer(), 0.285)
+knit(m, y, h, False)
+for s in (-1, 1):  # a hat with two corners, and a pompom on each
+    m.pipe([(s * 0.08, y + 0.2, -0.03), (s * 0.2, y + 0.33, -0.05), (s * 0.3, y + 0.35, -0.05)], 0.12, F_HAT, "plain", 5, 0.04)
+    m.ball(0.07, (s * 0.33, y + 0.35, -0.05), F_TRIM, n=5)
+m.ball(h * 1.02, (0, y - 0.015, -0.085), F_HAIR, n=8, sy=0.95)
+
+m = Model("fan_arm", 0.35, 0.2)  # hangs from the shoulder
+m.lathe([(0.0, 0.085), (0.075, 0.055), (0.1, -0.03), (0.088, -0.2), (0.078, -0.4)], 6, (0, 0, 0), (-0.06, 0, 0), F_COAT)
+m.lathe([(0.075, 0), (0.094, 0.012), (0.075, 0.06)], 6, (0, -0.41, 0.032), (0, 0, 0), F_TRIM)
+m.ball(0.088, (0, -0.47, 0.036), F_HAT, n=5, sy=1.15)
+
+# In the right hand. Up is down here, because the arm is held high.
+m = Model("fan_flag", 0.2, 0.2)
+m.pipe([(0, -0.34, 0.09), (0, -1.5, 0.09)], 0.016, 0xD0D0D0, "plain", 5)
+for k in range(4):
+    for i, c in enumerate((F_HAT, F_TRIM)):
+        m.box(0.165, 0.2, 0.014, (0.09 + k * 0.155, -1.38 + i * 0.2 + 0.012 * math.sin(k * 1.8), 0.09 + 0.03 * math.sin(k * 1.8)), (0, 0.32 * math.cos(k * 1.8) * -1, 0), c, "plain", 0.002, 0.04)
+m = Model("fan_finger", 0.4, 0.2)
+m.box(0.27, 0.27, 0.12, (0, -0.56, 0.036), (0, 0, 0), F_TRIM, "plain", 0.045, 0)
+m.box(0.095, 0.36, 0.1, (-0.03, -0.83, 0.036), (0, 0, 0), F_TRIM, "plain", 0.04, 0)
+m.box(0.08, 0.17, 0.1, (0.15, -0.62, 0.036), (0, 0, 0.7), F_TRIM, "plain", 0.035, 0)
+m = Model("fan_bell", 0.4, 0.2)
+m.lathe([(0.03, -0.54), (0.075, -0.56), (0.13, -0.76), (0.115, -0.76), (0.0, -0.62)], 9, (0, 0, 0.036), (0, 0, 0), 0xC4C4C4, sz=0.7)
+m.ball(0.035, (0, -0.76, 0.036), F_DARK, n=6)
+
 # ---------- two more pairs of skis ----------
 
 
@@ -1510,6 +1587,7 @@ if PREVIEW:
     odd = lambda w, x: [p for p in kid(w, x) if p[0] in obs] + [("boy_ski", x + s * 0.17, 0, 0) for s in (-1, 1)]
     shoot("odd", odd("penguin", -2.4) + odd("snowman", -0.8) + odd("hotdog", 0.8) + odd("imp", 2.4), (0.8, 3, 9), (0, 0.95, 0), 34)
     shoot("hats", [("hat_propeller", -2, 0.3, 0), ("hat_blades", -2, 0.6, 0), ("hat_cone", -0.8, 0.3, 0), ("hat_crown", 0.4, 0.3, 0), ("beanie", 1.6, 0, 0), ("post", 5, -0.4, -4)], (0.5, 3, 8), (0.8, 0.5, 0), 34)
+    shoot("fans", [p for i, k in enumerate(("puffer", "long", "parka", "kid")) for p in [("fan_" + k, i * 1.2 - 2.4, 0, 0)] + [("fan_arm", i * 1.2 - 2.4 + s * 0.27, 1.02, 0) for s in (-1, 1)]] + [("fan_" + k, 2.2 + i * 0.7, 1.6, 0) for i, k in enumerate(("flag", "finger", "bell"))], (0.6, 1.7, 9), (0.4, 0.95, 0), 40)
     shoot("gear", [("hat_daredevil", -0.9, 0.5, 0), ("medal", 0, 0.75, 0), ("stand", 1.1, 0, 0), ("hat_daredevil", 1.1, 1.72, 0), ("medal", 1.5, 1.5, 0.1)], (0.9, 1.9, 7), (0.2, 1.05, 0), 26)
     shoot("new", [("rain_top", -3, 0.95, 0), ("rain_arm_r", -2.75, 1.31, 0.05), ("rain_arm_l", -3.25, 1.31, 0.05), ("girl_head", -3, 1.45, 0.05), ("wool_top", -1.5, 0.95, 0), ("wool_arm_r", -1.25, 1.31, 0.05), ("wool_arm_l", -1.75, 1.31, 0.05), ("boy_head", -1.5, 1.45, 0.05), ("hat_viking", 0, 1.3, 0), ("hat_wizard", 1.3, 1.3, 0), ("banana_ski", 0, 0, 0), ("banana_ski", 0.36, 0, 0), ("bread_ski", 1.2, 0, 0), ("bread_ski", 1.56, 0, 0), ("hang_coat", 2.4, 2, 0), ("hang_rain", 3.1, 2, 0), ("hang_wool", 3.8, 2, 0), ("hang_scarf", 4.4, 2, 0)], (0.8, 3, 9), (0.7, 1.05, 0), 44)
     walls = [("room_wall", x, 0, 0) for x in (-4, 0, 4)] + [("room_floor", x, 0, 0) for x in (-4, 0, 4)]
