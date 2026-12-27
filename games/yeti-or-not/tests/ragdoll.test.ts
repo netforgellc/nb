@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { expect, test } from 'vitest';
 import type { Skier } from '../src/models';
-import { Mountain } from '../src/mountain';
+import { KINDS, Mountain } from '../src/mountain';
 import { Ragdoll } from '../src/ragdoll';
 import { NONE, Sim } from '../src/sim';
 
@@ -83,4 +83,30 @@ test('after hitting a tree you get up beside it, not inside or behind it', () =>
   }
   expect(closest).toBeGreaterThan(0.8);
   expect(Math.abs(sim.x - tree.x)).toBeGreaterThan(0.5);
+});
+
+test('hugging, swinging and tripping bodies stay in one piece and end up where the rules say', () => {
+  for (const [kind, off] of [['tree', 0.02], ['tree', 0.45], ['lamp', 0.25], ['rock', 0], ['house', 1.5]] as const)
+    for (const speed of [9, 22]) {
+      const sim = Object.assign(new Sim(1), { y: 300, speed }) as Sim;
+      const { r, h } = KINDS[kind];
+      const o = { id: 'o', kind, x: sim.x + off, y: 304, r, h, half: 0, size: 1, turn: 0 };
+      const m = new Mountain(1);
+      m.around = sim.mountain.around = (_x, _y, _r, fn) => fn(o);
+      sim.mountain.ramp = () => null;
+      sim.crowd.step = () => {};
+      while (sim.state !== 'down') sim.step(NONE);
+      const who = bones(sim.x, sim.y, m.height(sim.x, sim.y));
+      const fall = new Ragdoll(who, new THREE.Vector3(), m, sim.fall!);
+      const hips = new THREE.Vector3();
+      while (sim.state === 'down') {
+        for (let k = 0; k < 2; k++) sim.step(NONE);
+        fall.step(1 / 60, { x: sim.x, y: sim.y, vx: Math.sin(sim.going) * sim.speed, vy: Math.cos(sim.going) * sim.speed });
+        fall.pose();
+        fall.middle(hips);
+        expect(who.head.localToWorld(new THREE.Vector3(0, 0.36, 0.05)).distanceTo(hips)).toBeLessThan(1.6);
+        expect(hips.y).toBeGreaterThan(m.height(hips.x, hips.z) - 0.1);
+      }
+      expect(Math.hypot(hips.x - sim.x, hips.z - sim.y), `${kind} ${sim.fall?.how} at ${speed}`).toBeLessThan(3);
+    }
 });

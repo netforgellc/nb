@@ -26,7 +26,7 @@ export interface Obstacle {
 /** Radius, height, half length, and whether hitting it only makes you wobble. */
 export const KINDS: Record<Kind, { r: number; h: number; half?: number; soft?: true }> = {
   tree: { r: 0.5, h: 3.4 },
-  sapling: { r: 0.4, h: 1.0 },
+  sapling: { r: 0.4, h: 1.0, soft: true },
   rock: { r: 0.8, h: 0.75 },
   house: { r: 2.3, h: 9 },
   fence: { r: 0.2, h: 0.9, half: 1.5 },
@@ -52,7 +52,7 @@ export interface Ramp {
 }
 
 /** Raise this whenever the mountain or the rules change, so that old challenge links say so. */
-export const WORLD = 1;
+export const WORLD = 2;
 
 export const CELL = 40;
 /** Length of a zone. They come in this order, then start again, harder. */

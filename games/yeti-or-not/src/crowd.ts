@@ -1,6 +1,7 @@
 // Everyone else on the slope: dogs, beginners and snowboarders.
 // Stepped with the rest of the rules, so the same mountain and the same skiing always meet the same crowd.
-import { apart, CELL, level, mix, rng, type Mountain } from './mountain';
+import { knock, type Knock } from './knock';
+import { apart, CELL, KINDS, level, mix, rng, type Mountain } from './mountain';
 import type { Sim } from './sim';
 
 export type Who = 'dog' | 'beginner' | 'boarder';
@@ -20,6 +21,8 @@ export interface Person {
   own: number;
   /** The push that knocked them over, in metres per second across and down the slope. */
   push: [number, number];
+  /** What they ran into, if that is why they are down. */
+  knock?: Knock;
 }
 /** Chance of each in 40 m of slope, by zone. */
 const CHANCE: Record<Who, number>[] = [
@@ -53,6 +56,18 @@ export class Crowd {
     p.speed = Math.min(8, Math.hypot(x, y) * 0.4);
   }
 
+  /** They run into things just as you do. */
+  private crash(p: Person, sim: Sim, vx: number, vy: number): void {
+    this.m.around(p.x, p.y, 3, (o) => {
+      if (p.mood === 'down' || KINDS[o.kind].soft || p.z > o.h || apart(o, p.x, p.y) > o.r + 0.3) return;
+      const k = knock(o, p.x, p.y, Math.atan2(vx, vy), Math.hypot(vx, vy));
+      this.topple(p, Math.sin(k.going) * k.speed, Math.cos(k.going) * k.speed);
+      p.knock = k;
+      if (k.how !== 'trip' && k.how !== 'whip') p.speed = 0;
+      sim.events.push({ type: 'smack', knock: k });
+    });
+  }
+
   private fill(row: number, sim: Sim): void {
     if (row < 3) return;
     const r = rng(mix(this.m.seed, row, 41));
@@ -71,6 +86,7 @@ export class Crowd {
     p.z = Math.max(0, p.z + p.vz * dt);
     p.vz = p.z ? p.vz - 13 * dt : 0;
     if (p.mood === 'down') {
+      if (p.knock && p.time < p.knock.hold) return;
       p.speed = Math.max(0, p.speed - 10 * dt);
       p.y += p.speed * dt;
       return;
@@ -106,15 +122,18 @@ export class Crowd {
       if (!p.z && Math.sin(p.time * 1.3 + p.own) > 0.995) p.vz = 5;
       p.z = p.vz && !p.z ? 0.01 : p.z;
     }
+    // Not everyone looks where they are going, least of all with a yeti about.
+    const care = p.who !== 'dog' && p.own > (hunted ? 3.4 : 5.2) ? 0.25 : 1;
     if (p.who !== 'dog' || vx || vy)
       this.m.around(p.x, p.y + 1.5, 3, (o) => {
         // Slide round whatever is in the way.
         const gap = apart(o, p.x, p.y + 1.5) - o.r;
-        if (gap < 1.4) vx += (Math.sign(p.x - o.x) || 1) * (1.4 - gap) * (4 + vy * 0.8);
+        if (gap < 1.4) vx += (Math.sign(p.x - o.x) || 1) * (1.4 - gap) * (4 + vy * 0.8) * care;
       });
     p.x += vx * dt;
     p.y += vy * dt;
     p.speed = Math.hypot(vx, vy);
     if (p.speed > 0.5) p.dir = p.who === 'boarder' ? p.dir : Math.atan2(vx, vy);
+    if (p.who !== 'dog') this.crash(p, sim, vx, vy);
   }
 }

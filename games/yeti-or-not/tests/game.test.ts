@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { apart, CLEAR, ice, KINDS, Mountain, ZONE, type Kind } from '../src/mountain';
+import { apart, CLEAR, ice, KINDS, Mountain, WORLD, ZONE, type Kind } from '../src/mountain';
 import { NONE, Sim, STEP, T, type Input } from '../src/sim';
 import { parse, record } from '../src/save';
 import { fromHash, toHash } from '../src/challenge';
@@ -302,7 +302,9 @@ test('the yeti bowls over people in his way, but not dogs', () => {
 
 test('challenge links survive the trip, and bad ones are refused', () => {
   for (const c of [{ seed: 0, score: 0 }, { seed: 4294967295, score: 98765 }, { seed: 12345, score: 5 }]) expect(fromHash(toHash(c))).toEqual(c);
-  for (const bad of ['', '#', '#c=', '#c=1.zzzzzzz.1', '#c=1.5.zzzzzz', '#c=1.-5.3', '#c=1.5.3<script>', '#c=1.5', '#x=1.5.3']) expect(fromHash(bad)).toBeNull();
+  const v = `#c=${WORLD}`;
+  for (const bad of ['', '#', '#c=', `${v}.zzzzzzz.1`, `${v}.5.zzzzzz`, `${v}.-5.3`, `${v}.5.3<script>`, `${v}.5`, `#x=${WORLD}.5.3`]) expect(fromHash(bad)).toBeNull();
+  expect(fromHash('#c=1.5.3')).toBe('old');
   expect(fromHash('#c=9999.5.3')).toBe('old');
 });
 
@@ -312,4 +314,96 @@ test('things open with distance and score, nearest first', () => {
   expect(next({ total: 1900, best: 0 })?.id).toBe('lime');
   expect(isOpen(ITEMS.find((i) => i.id === 'penguin')!, { total: 25000, best: 0 })).toBe(true);
   expect(next({ total: 1e9, best: 1e9 })).toBeUndefined();
+});
+
+/** Skis straight at something standing `off` metres to the right of the line. */
+function into(kind: Kind, off: number, speed = 20): Sim {
+  const sim = alone(300);
+  const { r, h, half = 0 } = KINDS[kind];
+  const o = { id: 'o', kind, x: sim.x + off, y: 301.5, r, h, half, size: 1, turn: 0 };
+  sim.mountain.around = (_x, _y, _r, fn) => fn(o);
+  sim.mountain.ramp = () => null;
+  sim.crowd.step = () => {};
+  sim.speed = speed;
+  sim.events = [];
+  for (let k = 0; k < 200 && !sim.events.some((e) => e.type === 'crash' || e.type === 'twirl' || e.type === 'clip'); k++) sim.step(NONE);
+  return sim;
+}
+/** Until back on the skis. Gives the furthest point reached. */
+function sit(sim: Sim): number {
+  while (sim.state === 'down') sim.step(NONE);
+  return sim.y;
+}
+
+test('head-on stops you dead, off centre whips you round and throws you on', () => {
+  for (const kind of ['tree', 'lamp'] as const) {
+    const reach = KINDS[kind].r + 0.3;
+    const dead = into(kind, 0.1 * reach);
+    expect(['splat', 'bounce']).toContain(dead.fall?.how);
+    expect(sit(dead)).toBeLessThan(303);
+    const clip = into(kind, 0.55 * reach);
+    expect(clip.fall?.how).toBe('whip');
+    expect(sit(clip)).toBeGreaterThan(308);
+  }
+});
+
+test('low things trip you, and faster means further, for a few points', () => {
+  const far = [10, 15, 20].map((v) => {
+    const sim = into('rock', 0, v);
+    expect(sim.fall?.how).toBe('trip');
+    sit(sim);
+    expect(sim.combo).toBe(1);
+    return { y: sim.y, points: sim.won.falls };
+  });
+  expect(far[1].y).toBeGreaterThan(far[0].y + 4);
+  expect(far[2].y).toBeGreaterThan(far[1].y + 4);
+  expect(far[2].points).toBeGreaterThan(far[0].points);
+  expect(far[2].points).toBeLessThan(150);
+});
+
+test('a light clip spins you, and only steering against it saves you', () => {
+  const edge = 0.9 * (KINDS.tree.r + 0.3);
+  for (const [off, save, wrong] of [[edge, 'left', 'right'], [-edge, 'right', 'left']] as const) {
+    const go = (keys: Partial<typeof NONE>) => {
+      const sim = into('tree', off);
+      expect(sim.twirl).not.toBeNull();
+      run(sim, 1.3, keys);
+      return sim.state;
+    };
+    expect(go({ [save]: true })).toBe('ski');
+    expect(go({ [wrong]: true })).toBe('down');
+    expect(go({})).toBe('down');
+    const mouse = into('tree', off);
+    run(mouse, 0.6, { aim: save === 'left' ? -1 : 1 });
+    expect(mouse.twirl?.saved ?? true).toBe(true);
+  }
+});
+
+test('small trees snap and only slow you down', () => {
+  const sim = into('sapling', 0);
+  expect(sim.state).toBe('ski');
+  expect(sim.speed).toBeLessThan(17);
+  expect(sim.clipped.has('o')).toBe(true);
+});
+
+test('being thrown far never shakes off the yeti', () => {
+  const gained = (kind: Kind, off: number) => {
+    const sim = into(kind, off);
+    Object.assign(sim.yeti, { state: 'hunt', x: sim.x, y: sim.y - 28, speed: 21, cool: 99 });
+    const before = sim.gap;
+    while (sim.state === 'down') sim.step(NONE);
+    return before - sim.gap;
+  };
+  const tree = gained('tree', 0);
+  for (const g of [gained('rock', 0), gained('tree', 0.45)]) expect(Math.abs(g - tree)).toBeLessThan(5);
+});
+
+test('other people run into things too', () => {
+  const sim = new Sim(1, 300);
+  const o = { id: 'o', kind: 'tree' as const, x: 0, y: 330, r: 0.5, h: 3.4, half: 0, size: 1, turn: 0 };
+  sim.mountain.around = (x, y, r, fn) => Math.hypot(x - o.x, y - o.y) < r + 2 && fn(o);
+  sim.crowd.people = [{ id: 'a', who: 'boarder', x: 0.1, y: 329.4, z: 0, vz: 0, dir: 0, speed: 11, time: 0, own: 6, push: [0, 0], mood: 'calm' }];
+  run(sim, 0.2);
+  expect(sim.crowd.people[0].mood).toBe('down');
+  expect(sim.crowd.people[0].knock?.into).toBe(o);
 });

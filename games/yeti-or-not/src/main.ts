@@ -2,7 +2,7 @@ import './style.css';
 import { fromHash, toHash, type Challenge } from './challenge';
 import { ENDINGS, type EndingName } from './endings';
 import { Controls, way } from './input';
-import { ice, level, ZONES } from './mountain';
+import { ice, level, ZONES, type Obstacle } from './mountain';
 import { Sim, STEP, T, type Event, type Input } from './sim';
 import { load, record, store } from './save';
 import { Sound } from './sound';
@@ -38,6 +38,8 @@ let lastEnding: EndingName | null = null;
 let frames = 0;
 let played = 0;
 let sayUntil = 0;
+/** Seconds the world stands still after a hard knock. */
+let freeze = 0;
 
 const number = (n: number) => Math.floor(n).toLocaleString('en');
 const from = $<HTMLSelectElement>('#from');
@@ -163,6 +165,7 @@ function show(to: Mode): void {
       ['Distance', number(sim.y)],
       ['Tricks', `${number(sim.won.tricks)}, best combo ×${sim.bestCombo}`],
       ['Near misses', number(sim.won.near)],
+      ...(sim.won.falls ? [['Crash flights', number(sim.won.falls)] as [string, string]] : []),
       ['Yeti escapes', `${number(sim.won.yeti)} (${sim.escapes === 1 ? 'once' : sim.escapes + ' times'})`],
       ['Best score', number(save.best)],
     ]);
@@ -248,10 +251,33 @@ function react(e: Event): void {
       return say(e.points ? `${e.trick} +${e.points}, wobble!` : 'Wobble!', 1.1);
     case 'near':
       return nudge('Close! +25');
+    case 'twirl':
+      collide(e.hit, sim.going, sim.speed * 0.5);
+      return say(e.turn > 0 ? '◀ Steer left!' : 'Steer right! ▶', T.twirl);
+    case 'saved':
+      sound.chime([12, 19]);
+      return say('Saved it!', 1.1);
+    case 'flew':
+      snow(30, 5);
+      sound.thump(0.8, 80);
+      return say(`Flew ${e.metres} m! +${e.points}`, 1.8);
+    case 'smack': {
+      const near = 1 - Math.abs(e.knock.into.y - sim.y) / 40;
+      return near > 0 ? collide(e.knock.into, e.knock.from, e.knock.power, near * 0.6) : undefined;
+    }
     case 'crash':
       snow(45, 6);
       sound.thump(1, 90);
       view.hit(0.7);
+      if (e.knock) {
+        collide(e.knock.into, e.knock.from, e.knock.power);
+        if (e.knock.power > 12) {
+          freeze = 0.075;
+          sound.thump(1, 55);
+          view.kick(e.knock.from, 0.9);
+          view.hit(1);
+        }
+      }
       if (sim.yeti.state === 'hunt') say(controls.touch ? 'Tap fast to get up!' : 'Press fast to get up!', 1.2);
       return;
     case 'up':
@@ -268,6 +294,7 @@ function react(e: Event): void {
       return say('YETI! Tuck!', 2);
     case 'stagger':
       view.burst(sim.yeti.x, sim.yeti.y, 1, 20, 5);
+      collide(e.knock.into, e.knock.from, 22, 0.6);
       sound.thump(0.7, 100);
       sound.play('grumble', 0.8, 0.8);
       return say('He hit something!', 1);
@@ -276,6 +303,11 @@ function react(e: Event): void {
     case 'bowled':
       return sound.thump(0.8, 90);
     case 'clip':
+      if (e.hit.kind === 'sapling') {
+        view.strike(e.hit, sim.going, sim.speed);
+        sound.thump(0.5, 260);
+        return nudge('Timber!');
+      }
       view.smash(e.hit);
       sound.thump(0.4, 160);
       return nudge(e.hit.kind === 'snowman' ? 'Sorry, snowman!' : 'Clipped a flag');
@@ -305,6 +337,13 @@ function react(e: Event): void {
       store(save);
     }
   }
+}
+
+/** Whatever was hit has something to say about it. */
+function collide(o: Obstacle, way: number, power: number, loud = 1): void {
+  view.strike(o, way, power);
+  if (o.kind === 'lamp') sound.clang(loud);
+  else if (loud < 1) sound.thump(loud, 100);
 }
 
 /** Ski towards the mouse. Far down the screen tucks, behind the skier brakes. Hold a button in the air for tricks. */
@@ -398,7 +437,8 @@ function frame(now: number): void {
       overFor += dt;
       // Any press skips the ending, but not in the first moment, when you are still trying to get away.
       if (view.ended || (overFor > 0.6 && Object.values(controls.read(true)).includes(true))) show('over');
-    } else {
+    } else if (freeze > 0) freeze -= dt;
+    else {
       left += dt;
       const whole = Math.floor(left / STEP);
       left -= whole * STEP;
@@ -417,7 +457,7 @@ function frame(now: number): void {
   document.body.classList.toggle('mouse', pointing);
   $('#aim').hidden = !pointing;
   $('#aim').style.transform = `translate(${controls.mouse.x}px, ${controls.mouse.y}px)`;
-  view.draw(sim, mode === 'pause' ? 0 : dt);
+  view.draw(sim, mode === 'pause' || (freeze > 0 && mode === 'play') ? 0 : dt);
   hud();
 }
 

@@ -75,7 +75,7 @@ Always in this order. After zone 4 it loops, harder and at a different time of d
 
 **Speed builds.** A tuck starts at about 17 m/s and climbs to 22 over 13 seconds. Clean tricks add momentum; hard
 turns, braking, wobbles and crashes spend it. Without tucking you do 13 to 15 m/s. The yeti's first hunt is at
-21.5 m/s, and he gains 0.2 with each zone up to 22.9. Going faster also shows: the snow has faint marks that rush past, the skis throw plumes, the wind gets louder and higher, and the camera pulls back so there is still time to react. Devices set to
+21.6 m/s, and he gains 0.2 with each zone up to 23. Going faster also shows: the snow has faint marks that rush past, the skis throw plumes, the wind gets louder and higher, and the camera pulls back so there is still time to react. Devices set to
 reduce motion get no camera shake. (Lines of wind in the air were tried and
 dropped: they looked bad and seemed to turn with the skier.)
 
@@ -105,10 +105,27 @@ before touchdown hops again instead. **[assumed]**
 
 ### Crashes
 
-A ragdoll tumble: the body flops, folds round trees, bounces and slides, and the skis come off and go their own way.
-Beginners and snowboarders fall the same way. The physics is only for looks: how long a crash takes and where the
-skier gets up come from the rules, so runs stay repeatable. It takes about 2 seconds to get up. Pressing buttons
-quickly shortens that to about 1. **[assumed times]** Clipping a small thing such as a flag only causes a wobble.
+What happens depends on what you hit and how squarely. Agreed with the maintainer:
+
+| Hit | Result |
+|---|---|
+| Tree, lamp post or other tall thing, dead centre | Stops you dead. Usually a splat: you hug it, slide down, and a tree drops its snow on you. Sometimes you bounce off backwards |
+| The same, off centre | You whip once round it and are flung on down the hill. Houses and cave walls are too wide, so you are thrown off to the side |
+| The same, only the very edge, while skiing | It spins you round. Steer against the spin within 1 second to save it and keep your combo, or go down |
+| Rock, fence or ice block | Trips you: you fly over the top, further the faster you were going |
+| Small tree | Snaps. You plough through, a little slower |
+| Flag or snowman | A wobble |
+| People, or a bad landing | A tumble |
+
+- **Things react:** trees shake, drop snow and sometimes turn out birds or an angry squirrel; lamp posts sway and flicker.
+- **Impact:** hard hits stop the world for a split second, with a jolt of the camera and a thump.
+- A flight of 6 m or more earns a few points for distance and height. The combo is still lost.
+- **Everyone** follows the same rule, in `src/knock.ts`: other skiers, some of whom don't look where they are going, and
+  the yeti.
+- It takes about 2 seconds to get up, or about 1 if you press quickly, but never before you have landed. The yeti
+  gains on you equally fast however far you are thrown.
+- The ragdoll physics is only for looks: how long a crash takes and where the skier gets up come from the rules, so runs
+  stay repeatable.
 
 ## 5. The yeti
 

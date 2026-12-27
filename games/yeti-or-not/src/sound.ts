@@ -146,6 +146,23 @@ export class Sound {
     });
   }
 
+  /** A lamp post, struck like a bell. */
+  clang(loud: number): void {
+    const c = this.ctx;
+    if (!c) return;
+    const t = c.currentTime;
+    [310, 742, 1190, 1873].forEach((f, i) => {
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.frequency.value = f;
+      g.gain.setValueAtTime((loud * 0.22) / (i + 1), t);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + 1.1 - i * 0.2);
+      o.connect(g).connect(this.fx);
+      o.start(t);
+      o.stop(t + 1.2);
+    });
+  }
+
   thump(power: number, freq = 110): void {
     const c = this.ctx;
     if (!c) return;
