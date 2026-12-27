@@ -2,7 +2,8 @@
 
 **Status:** design agreed with the maintainer. Step 1, the proof, passed: flying feels good, threats are easy to spot,
 and it ran at 60 fps on the maintainer's iPhone. Step 2, the map maker, passed too.
-Step 3, the enemy network, is playable in [`next/`](next/) and waits for a verdict.
+Step 3, the enemy network, passed: the hunter helicopter is hard, and that
+is wanted (section 5).
 The live game is still the 2D version described in [`SPEC.md`](SPEC.md); the site build ignores `next/`. This file replaces `SPEC.md`, `IMPLEMENTATION_PLAN.md` and `ART_REQUEST.md` when the new version ships.
 
 **Look:** [`docs/style-A.jpg`](docs/style-A.jpg), a Blender concept render, not a screenshot. Its pink fire is a render flaw;
@@ -136,6 +137,17 @@ Each zone has working parts joined by visible links: power lines, roads, pipes a
 **The enemy reacts but never undoes your work.** As main objectives fall, an alert level rises from 1 to 4: more patrols,
 rerouted convoys, stronger escorts, then hunter helicopters. A hunt is announced, can be outrun or hidden from, and never
 starts within a minute of leaving base **[assumed]**.
+
+**The hunter arc, agreed after step 3.** Hunters start out as something you run from and end as something you can beat.
+Do not weaken them to make the early game easier; give the player tools instead:
+
+1. **At first:** hide behind land, outrun them, or knock out the command posts that send them. A straight fight with the
+   starting gun and rockets should be possible but costly.
+2. **With the right load:** air-to-air missiles make it a fair fight, at the price of a wing slot.
+3. **With upgrades:** gun, countermeasures and sensors turn the tables. Late zones may send pairs, so that the threat
+   does not vanish **[assumed]**.
+
+Check in step 4 with the scripted pilot: the share of hunter fights won should climb clearly across these three stages.
 
 ## 6. Making the maps
 
