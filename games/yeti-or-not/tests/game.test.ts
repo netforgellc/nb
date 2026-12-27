@@ -335,15 +335,38 @@ function sit(sim: Sim): number {
   return sim.y;
 }
 
-test('head-on stops you dead, off centre whips you round and throws you on', () => {
-  for (const kind of ['tree', 'lamp'] as const) {
+test('head-on stops you dead, and only a lamp post swings you round', () => {
+  for (const kind of ['tree', 'lamp', 'column', 'spire'] as const) {
     const reach = KINDS[kind].r + 0.3;
     const dead = into(kind, 0.1 * reach);
     expect(['splat', 'bounce']).toContain(dead.fall?.how);
     expect(sit(dead)).toBeLessThan(303);
     const clip = into(kind, 0.55 * reach);
-    expect(clip.fall?.how).toBe('whip');
-    expect(sit(clip)).toBeGreaterThan(308);
+    if (kind === 'lamp') {
+      expect(clip.fall?.how).toBe('whip');
+      expect(sit(clip)).toBeGreaterThan(308);
+    } else expect(clip.twirl?.hard).toBeGreaterThan(0.3);
+  }
+});
+
+test('a harder clip leaves less time, costs more speed and throws you further, but can be saved', () => {
+  const at = [0.85, 0.65, 0.45].map((off) => {
+    const go = () => into('tree', off * (KINDS.tree.r + 0.3));
+    const { speed, twirl } = go();
+    const saved = go();
+    run(saved, 0.3); // a moment of surprise
+    run(saved, 0.9, { left: true });
+    expect(saved.state).toBe('ski');
+    const lost = go();
+    while (lost.state === 'ski') lost.step(NONE);
+    expect(lost.fall?.how).toBe('glance');
+    const y = lost.y;
+    return { speed, limit: twirl!.limit, flew: sit(lost) - y };
+  });
+  for (const i of [1, 2]) {
+    expect(at[i].limit).toBeLessThan(at[i - 1].limit);
+    expect(at[i].speed).toBeLessThan(at[i - 1].speed);
+    expect(at[i].flew).toBeGreaterThan(at[i - 1].flew);
   }
 });
 
@@ -395,7 +418,7 @@ test('being thrown far never shakes off the yeti', () => {
     return before - sim.gap;
   };
   const tree = gained('tree', 0);
-  for (const g of [gained('rock', 0), gained('tree', 0.45)]) expect(Math.abs(g - tree)).toBeLessThan(5);
+  for (const g of [gained('rock', 0), gained('lamp', 0.25)]) expect(Math.abs(g - tree)).toBeLessThan(5);
 });
 
 test('other people run into things too', () => {

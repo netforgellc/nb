@@ -125,27 +125,34 @@ function ground(light: { uTime: { value: number }; uAurora: { value: number } })
 }
 
 /** Small, brown and offended. */
-function makeSquirrel(): THREE.Group {
-  const g = new THREE.Group();
-  const add = (color: number, r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
+function makeSquirrel(): { root: THREE.Group; tail: THREE.Group } {
+  const root = new THREE.Group();
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.2, -0.22);
+  root.add(tail);
+  const add = (on: THREE.Group, color: number, r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
     const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), new THREE.MeshLambertMaterial({ color }));
     b.position.set(x, y, z);
     b.scale.set(sx, sy, sz);
     b.castShadow = true;
-    g.add(b);
+    on.add(b);
   };
-  add(0xa8562a, 0.2, 0, 0.24, 0, 0.8, 0.9, 1.35);
-  add(0xf3dcc0, 0.13, 0, 0.2, 0.1);
-  add(0xa8562a, 0.15, 0, 0.44, 0.24);
-  add(0xc26b34, 0.19, 0, 0.5, -0.32, 0.7, 1.5, 0.8);
-  add(0xc26b34, 0.15, 0, 0.8, -0.24, 0.7, 0.8, 1);
+  add(root, 0xa8562a, 0.2, 0, 0.24, 0, 0.8, 0.9, 1.35);
+  add(root, 0xf3dcc0, 0.13, 0, 0.2, 0.1);
+  add(root, 0xa8562a, 0.15, 0, 0.44, 0.24);
+  add(tail, 0xc26b34, 0.14, 0, 0.06, 0, 0.75, 1.3, 1); // joins it to the body, whichever way it points
+  add(tail, 0xc26b34, 0.19, 0, 0.27, -0.05, 0.7, 1.5, 0.8);
+  add(tail, 0xc26b34, 0.15, 0, 0.6, -0.02, 0.7, 0.8, 1);
   for (const s of [-1, 1]) {
-    add(0xa8562a, 0.05, s * 0.08, 0.6, 0.2, 0.7, 1.5, 0.7);
-    add(0x22263a, 0.03, s * 0.09, 0.47, 0.35);
+    add(root, 0xa8562a, 0.05, s * 0.08, 0.6, 0.2, 0.7, 1.5, 0.7);
+    add(root, 0x22263a, 0.03, s * 0.09, 0.47, 0.35);
   }
-  g.scale.setScalar(1.3);
-  return g;
+  root.scale.setScalar(1.7);
+  return { root, tail };
 }
+/** Seconds: when the squirrel lands, and when it has said enough. */
+const LANDS = 0.45;
+const LEAVES = 2.9;
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -241,7 +248,7 @@ export class View {
   private flew = false;
   /** What the yeti is doing with you, once he has you. */
   private ending: Ending | null = null;
-  onPlay: (clip: Clip | 'thump', loud?: number, pitch?: number) => void = () => {};
+  onPlay: (clip: Clip | 'thump', loud?: number, pitch?: number, wait?: number) => void = () => {};
   private wearing: Wear = { who: 'girl', coat: 'own', hat: 'own', ski: 'own' };
   private signs: { o: THREE.Group; board: THREE.Mesh }[] = [];
   /** Before the run: 1 shows the lodge and the skier up close, 0 is the normal view. */
@@ -313,8 +320,8 @@ export class View {
     for (const b of this.birds) b.castShadow = true;
     s.add(this.sign, this.lodge, ...this.birds);
     this.heap.castShadow = this.heap.receiveShadow = true;
-    this.heap.visible = this.squirrel.visible = false;
-    s.add(this.puffs, this.skier.root, this.yeti.root, this.heap, this.squirrel);
+    this.heap.visible = this.squirrel.root.visible = false;
+    s.add(this.puffs, this.skier.root, this.yeti.root, this.heap, this.squirrel.root);
     this.skier.root.scale.setScalar(1.25);
     this.yeti.root.scale.setScalar(1.15);
     this.yeti.root.traverse((m) => m instanceof THREE.Mesh && (m.material = this.fur));
@@ -495,7 +502,7 @@ export class View {
       });
     } else {
       this.dash = { t: 0, x: o.x, y: o.y, side: Math.random() < 0.5 ? -1 : 1 };
-      this.onPlay('grumble', 0.35, 2.6);
+      this.onPlay('squirrel', 0.8, 1, LANDS);
     }
   }
   /** The camera jumps the way the blow went. */
@@ -534,18 +541,21 @@ export class View {
       }
       if (!over || o.y < sim.y - 60) this.struck.delete(id);
     }
-    // The squirrel leaps out, then makes for the nearest edge of the picture.
+    // The squirrel leaps out, tells you what it thinks of you, then runs for it.
     const d = this.dash;
-    this.squirrel.visible = d.t < 3;
-    if (d.t < 3) {
-      d.t += dt;
-      const run = Math.max(0, d.t - 0.45);
-      const x = d.x + d.side * (Math.min(d.t, 0.45) * 5 + run * 8);
-      const y = d.y + 1 + d.t * 1.5;
-      const up = d.t < 0.45 ? 2.2 + d.t * 3 - d.t * d.t * 17 : Math.abs(Math.sin(run * 16)) * 0.35;
-      this.squirrel.position.set(x, this.h(x, y) + Math.max(0, up), y);
-      this.squirrel.rotation.set(0, d.side * 1.4, d.t < 0.45 ? 0 : Math.sin(run * 16) * 0.2);
-    }
+    const { root, tail } = this.squirrel;
+    root.visible = d.t < LEAVES + 2.5;
+    if (!root.visible) return;
+    d.t += dt;
+    const run = Math.max(0, d.t - LEAVES);
+    const x = d.x + d.side * (Math.min(d.t, LANDS) * 5 + run * 8);
+    const y = d.y + 1 + Math.min(d.t, LANDS) * 1.5 + run * 1.5;
+    const barking = d.t > LANDS && !run;
+    const bark = barking ? Math.abs(Math.sin(d.t * 14)) : 0;
+    const up = d.t < LANDS ? 2.2 + d.t * 3 - d.t * d.t * 17 : run ? Math.abs(Math.sin(run * 16)) * 0.35 : bark * 0.05;
+    root.position.set(x, this.h(x, y) + Math.max(0, up), y);
+    root.rotation.set(barking ? -0.3 - bark * 0.12 : 0, barking ? Math.atan2(sim.x - x, sim.y - y) : d.side * 1.4, run ? Math.sin(run * 16) * 0.2 : 0);
+    tail.rotation.set(barking ? -0.2 + bark * 0.7 : -0.7, 0, barking ? Math.sin(d.t * 9) * 0.25 : 0);
   }
 
   private drawBirds(dt: number): void {

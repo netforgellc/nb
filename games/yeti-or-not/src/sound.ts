@@ -2,7 +2,7 @@
 // thumps and music are made here, from noise and simple waves.
 import { Music, type Tune } from './music';
 
-const CLIPS = ['roar_0', 'roar_1', 'roar_2', 'far', 'bark_0', 'bark_1', 'munch', 'burp', 'grumble'] as const;
+const CLIPS = ['roar_0', 'roar_1', 'roar_2', 'far', 'bark_0', 'bark_1', 'munch', 'burp', 'grumble', 'squirrel'] as const;
 export type Clip = (typeof CLIPS)[number];
 export interface Scene {
   playing: boolean;

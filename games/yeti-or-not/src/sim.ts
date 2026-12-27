@@ -1,6 +1,6 @@
 // The rules of the game, stepped at a fixed rate. No drawing, no sound, no clock.
 import { Crowd, type Person } from './crowd';
-import { knock, LIGHT, offCentre, trips, type How, type Knock } from './knock';
+import { force, HEAD_ON, knock, LIGHT, offCentre, thrown, trips, wide, type How, type Knock } from './knock';
 import { apart, CELL, ice, KINDS, level, Mountain, ZONE, type Obstacle } from './mountain';
 
 export const STEP = 1 / 120;
@@ -28,9 +28,9 @@ export const T = {
   down: 2,
   downMin: 1,
   mash: 0.17,
-  /** A light clip spins you round. Seconds you have to save it, and how long you must steer against it. */
-  twirl: 1,
-  save: 0.35,
+  /** A clip spins you round. Seconds you have to save it, and how long you must steer against it: light, middling, hardest. */
+  twirl: [1, 0.8, 0.6],
+  save: [0.35, 0.25],
   /** Seconds a combo lasts without a new trick or near miss, and its limit. */
   combo: 6,
   comboMax: 10,
@@ -63,8 +63,8 @@ export type Event =
   | { type: 'jump' | 'ramp' | 'up' | 'warn' | 'hunt' | 'escape' | 'caught' | 'saved' }
   /** Without a knock it was a bad landing, or running into somebody. */
   | { type: 'crash'; knock?: Knock }
-  /** A light clip. `turn` is the way it spins you: -1 left, 1 right. */
-  | { type: 'twirl'; hit: Obstacle; turn: number }
+  /** A clip. `turn` is the way it spins you: -1 left, 1 right. `hard` goes from 0 to 1, and `time` is how long you have. */
+  | { type: 'twirl'; hit: Obstacle; turn: number; hard: number; time: number }
   | { type: 'flew'; metres: number; points: number }
   /** Somebody else ran into something. */
   | { type: 'smack'; knock: Knock }
@@ -118,8 +118,8 @@ export class Sim {
   safe = 0;
   /** What you ran into, while lying down because of it. */
   fall: Knock | null = null;
-  /** Spinning after a light clip: the way it turns you, how far round you are, and how long you have fought it. */
-  twirl: { turn: number; angle: number; time: number; fought: number; saved: boolean } | null = null;
+  /** Spinning after a clip: the way it turns you, how far round you are, how long you have fought it, and what hit you how hard. */
+  twirl: { turn: number; angle: number; time: number; limit: number; fought: number; saved: boolean; hit: Obstacle; hard: number; power: number } | null = null;
 
   yeti = { state: 'away' as 'away' | 'near' | 'hunt' | 'sulk', x: 0, y: 0, speed: 0, stagger: 0, cool: 0, time: 0, ahead: 0, side: 0, how: 'splat' as How };
   nextHunt: number;
@@ -219,13 +219,13 @@ export class Sim {
     }
   }
 
-  /** Spinning after a light clip. Steer against it in time, or go down. */
+  /** Spinning after a clip. Steer against it in time, or go down. */
   private spun(input: Input, dt: number): void {
     const t = this.twirl!;
     this.tucked = false;
     this.speed = toward(this.speed, 9, 3 * dt);
     t.time += dt;
-    t.angle += t.turn * (t.saved ? 11 : 8) * dt;
+    t.angle += t.turn * (t.saved ? 11 : 8 + 5 * t.hard) * dt;
     if (t.saved) {
       // Come all the way round before skiing on.
       if (Math.cos(t.angle) > 0.97) this.twirl = null;
@@ -234,11 +234,11 @@ export class Sim {
     let dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (!dir && input.aim !== undefined && Math.abs(input.aim - this.going) > 0.25) dir = Math.sign(input.aim - this.going);
     if (dir === -t.turn) t.fought += dt;
-    if (t.fought >= T.save) {
+    if (t.fought >= T.save[t.hard ? 1 : 0]) {
       t.saved = true;
       this.wobbling = 0.8;
       this.events.push({ type: 'saved' });
-    } else if (t.time >= T.twirl) this.crash();
+    } else if (t.time >= t.limit) this.crash({ ...thrown(t.hit, -t.turn, this.going, t.power, t.hard), late: true });
   }
 
   private leave(vz: number, input: Input): void {
@@ -376,8 +376,7 @@ export class Sim {
     this.events.push({ type: 'flew', metres, points });
   }
 
-  private crash(into?: Obstacle): void {
-    const k = into && knock(into, this.x, this.y, this.going, this.speed);
+  private crash(k?: Knock): void {
     this.state = 'down';
     this.downFor = T.down;
     this.downTime = this.rested = this.stuck = 0;
@@ -429,16 +428,20 @@ export class Sim {
     });
     if (!hit) return;
     if (!KINDS[hit.kind].soft) {
-      if (this.state !== 'ski' || trips(hit)) return this.crash(hit);
+      const full = () => this.crash(knock(hit!, this.x, this.y, this.going, this.speed));
+      if (this.state !== 'ski' || trips(hit)) return full();
       const { off, side } = offCentre(hit, this.x, this.y, this.going);
-      if (off < LIGHT) return this.crash(hit);
+      if (off < HEAD_ON || (off < LIGHT && (hit.kind === 'lamp' || wide(hit)))) return full();
       if (this.passed.has(hit.id)) return; // already spinning because of this one
       this.passed.add(hit.id);
-      this.speed *= 0.8;
-      this.going += side * 0.15;
+      const hard = force(off);
+      const limit = hard ? T.twirl[1] + (T.twirl[2] - T.twirl[1]) * hard : T.twirl[0];
+      const power = this.speed;
+      this.speed *= hard ? 0.7 - 0.15 * hard : 0.8;
+      this.going += side * (0.15 + 0.15 * hard);
       this.heading = this.going;
-      this.twirl = { turn: -side, angle: 0, time: 0, fought: 0, saved: false };
-      this.events.push({ type: 'twirl', hit, turn: -side });
+      this.twirl = { turn: -side, angle: 0, time: 0, limit, fought: 0, saved: false, hit, hard, power };
+      this.events.push({ type: 'twirl', hit, turn: -side, hard, time: limit });
       return;
     }
     this.clipped.add(hit.id);

@@ -124,6 +124,7 @@ export class Ragdoll {
     const spin = new THREE.Vector3(push.z, 0, -push.x).multiplyScalar(Math.min(9, 3 + speed * 0.4) / Math.max(speed, 0.1));
     spin.add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(6));
     spin.multiplyScalar(wild);
+    spin.y += this.knock?.twist ?? 0;
     for (let i = 0; i < BODY; i++) {
       const p = this.at[i];
       const go = push.clone().add(new THREE.Vector3().crossVectors(spin, p.clone().sub(mid)));

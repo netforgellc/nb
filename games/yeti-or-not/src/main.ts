@@ -252,8 +252,11 @@ function react(e: Event): void {
     case 'near':
       return nudge('Close! +25');
     case 'twirl':
-      collide(e.hit, sim.going, sim.speed * 0.5);
-      return say(e.turn > 0 ? '◀ Steer left!' : 'Steer right! ▶', T.twirl);
+      collide(e.hit, sim.going, sim.speed * (0.6 + 0.8 * e.hard));
+      sound.thump(0.4 + 0.5 * e.hard, 90);
+      view.hit(0.3 + 0.5 * e.hard);
+      if (e.hard > 0.3) freeze = 0.05;
+      return say(e.turn > 0 ? '◀ Steer left!' : 'Steer right! ▶', e.time);
     case 'saved':
       sound.chime([12, 19]);
       return say('Saved it!', 1.1);
@@ -269,7 +272,7 @@ function react(e: Event): void {
       snow(45, 6);
       sound.thump(1, 90);
       view.hit(0.7);
-      if (e.knock) {
+      if (e.knock && !e.knock.late) {
         collide(e.knock.into, e.knock.from, e.knock.power);
         if (e.knock.power > 12) {
           freeze = 0.075;
@@ -530,7 +533,7 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('pointerdown', () => sound.start());
 
-view.onPlay = (clip, loud, pitch) => (clip === 'thump' ? sound.thump(loud ?? 1, 70) : sound.play(clip, loud, pitch));
+view.onPlay = (clip, loud, pitch, wait) => (clip === 'thump' ? sound.thump(loud ?? 1, 70) : sound.play(clip, loud, pitch, wait));
 view.wear(save.wear);
 apply();
 signs(); // before the first reset, which puts them in their places

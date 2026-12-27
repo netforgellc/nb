@@ -110,14 +110,17 @@ What happens depends on what you hit and how squarely. Agreed with the maintaine
 | Hit | Result |
 |---|---|
 | Tree, lamp post or other tall thing, dead centre | Stops you dead. Usually a splat: you hug it, slide down, and a tree drops its snow on you. Sometimes you bounce off backwards |
-| The same, off centre | You whip once round it and are flung on down the hill. Houses and cave walls are too wide, so you are thrown off to the side |
-| The same, only the very edge, while skiing | It spins you round. Steer against the spin within 1 second to save it and keep your combo, or go down |
+| Lamp post, off centre | You swing once round it like a flag and are flung on down the hill |
+| Tree, ice column or spire, off centre | It spins you off. Steer against the spin to save it and keep your combo, or be thrown aside in a tumble. The nearer the middle, the faster the spin, the more speed lost, the less time (0.8 down to 0.6 s) and the further you are thrown |
+| Any of these, only the very edge | The same spin, but gentle, with a full second to save it |
+| House or cave wall, off centre | Thrown off to the side |
 | Rock, fence or ice block | Trips you: you fly over the top, further the faster you were going |
 | Small tree | Snaps. You plough through, a little slower |
 | Flag or snowman | A wobble |
 | People, or a bad landing | A tumble |
 
-- **Things react:** trees shake, drop snow and sometimes turn out birds or an angry squirrel; lamp posts sway and flicker.
+- **Things react:** trees shake, drop snow and sometimes turn out birds, or a squirrel that
+  stops to bark at you with its tail flicking before it runs off; lamp posts sway and flicker.
 - **Impact:** hard hits stop the world for a split second, with a jolt of the camera and a thump.
 - A flight of 6 m or more earns a few points for distance and height. The combo is still lost.
 - **Everyone** follows the same rule, in `src/knock.ts`: other skiers, some of whom don't look where they are going, and
