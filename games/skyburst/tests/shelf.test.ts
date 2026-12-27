@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { READY, STANDS, TYPES } from '../src/pieces';
 import { marksOf } from '../src/portrait';
 import { blank, CLASSICS, stars } from '../src/recipe';
@@ -30,6 +30,35 @@ describe('the wall over the bench', () => {
     expect(s.wall).toContain('mine');
     s.remove('mine');
     expect(s.wall).not.toContain('mine');
+  });
+});
+describe('how many you can keep', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const storage = (room = Infinity) => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem(k: string, v: string) {
+        if (v.length > room) throw new Error('full');
+        kept.set(k, v);
+      },
+    });
+  };
+  it('has no limit, and they are all there next time', () => {
+    storage();
+    const s = new Shelf();
+    for (let i = 0; i < 300; i++) expect(s.save({ ...blank(`m${i}`), outer: stars(i % 10) })).toBe(true);
+    const again = new Shelf();
+    expect(again.mine).toHaveLength(300);
+    expect(again.mine[299].id).toBe('m299');
+  });
+  it('says so when the browser is full, and still keeps it until the page closes', () => {
+    storage(5000);
+    const s = new Shelf();
+    const saved = Array.from({ length: 40 }, (_, i) => s.save(blank(`m${i}`)));
+    expect(saved[0]).toBe(true);
+    expect(saved[39]).toBe(false);
+    expect(s.get('m39')).toBeDefined();
   });
 });
 describe('the pictures in the catalog', () => {

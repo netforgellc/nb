@@ -17,7 +17,6 @@ export const write = (key: string, value: unknown): boolean => {
     return false; // private browsing or full storage: it still works until the page closes
   }
 };
-export const MOST = 40;
 /** Places on the wall over the bench. */
 export const WALL = 10;
 const FIRST_WALL = ['c-peony', 'c-willow', 'c-rocket', 'c-nine', 'c-silver', 'c-five'];
@@ -33,7 +32,7 @@ export class Shelf {
   firsts: Partial<Record<Known, { name: string; colors: number[] }>> = {};
   constructor() {
     const list = read('skyburst-shells');
-    this.mine = (Array.isArray(list) ? list : []).slice(0, MOST).flatMap((r) => cleanPiece(r) ?? []);
+    this.mine = (Array.isArray(list) ? list : []).flatMap((r) => cleanPiece(r) ?? []);
     const wall = read('skyburst-wall');
     const ids = Array.isArray(wall) ? wall : FIRST_WALL;
     this.wall = Array.from({ length: WALL }, (_, i) => (typeof ids[i] === 'string' && ids.indexOf(ids[i]) === i && this.get(ids[i]) ? ids[i] : null));
@@ -46,14 +45,12 @@ export class Shelf {
       this.firsts[k as Known] = { name: v.name.slice(0, 32), colors };
     }
   }
-  /** Add a shell, or replace the one with the same id. Returns false when the shelf is full. */
+  /** Add a firework, or replace the one with the same id. False when the browser has no room to store it: it then lasts until the page closes. */
   save(r: Piece): boolean {
     const i = this.mine.findIndex((m) => m.id === r.id);
-    if (i < 0 && this.mine.length >= MOST) return false;
     if (i < 0) this.mine.push(structuredClone(r));
     else this.mine[i] = structuredClone(r);
-    write('skyburst-shells', this.mine);
-    return true;
+    return write('skyburst-shells', this.mine);
   }
   /** Every firework there is, by id. */
   get(id: string): Piece | undefined {

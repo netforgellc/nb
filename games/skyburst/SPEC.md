@@ -1,7 +1,7 @@
 # Skyburst: game concept and spec
 
 **Status:** approved by the maintainer. Steps 1 (proof), 2 (bench) and 3 (outside) of the build order are
-playable, and so are step 4 (all five types) and step 5 (the world). Of step 6, the request notes, the discovery book and sharing are in. Star placement and the drone are next.
+playable, and so are step 4 (all five types) and step 5 (the world). Of step 6, the request notes, the discovery book, sharing and star placement are in. The drone is next.
 Measured on the maintainer's iPhone after step 1: 60 frames per second, 55 during a Gold Willow.
 **Tagline:** "Build it, light it, and run!"
 **Cartridge:** NB-006 · **Folder and address:** `games/skyburst/`, `/skyburst/`
@@ -45,7 +45,14 @@ One continuous first-person space, with no loading between the shed and the shor
 ## 4. Building
 
 Step up to the bench and the camera moves into building mode, showing the piece cut in half. Drop parts
-into its layers, and tap a part to tune it. A **star placement mode** lets you position stars one by one.
+into its layers, and tap a part to tune it.
+
+**Placing stars by hand:** choose the pattern "Picture" and a round tray covers the picture on the bench. Pick a jar, then
+tap to place a star, tap a star to take it away, or drag to draw a line. Every star has its own color, up to 120 in a layer.
+Mirror copies the left side to the right. Arrow keys and `E` work too, with `F` and `R` for the jars. The picture always
+opens flat, upright and facing the shore, so it can be read. It works in shells, small shells and rockets, and in shells
+inside cakes. The rules are in `src/spots.ts` and the tray is in `src/tray.ts`.
+
 Undo and redo are always available.
 
 ### Shared parts
@@ -82,6 +89,8 @@ The first version was hard to read, so these rules came out of the maintainer's 
   empty.
 - **Pick a place, then fill it.** Tap a part, then tap a jar. A jar can also be dragged onto a layer. Each
   setting appears in one place only.
+- **Outside first.** Whatever lands on the bench shows its finished, wrapped and labelled side, then turns round to the cut
+  side in about two seconds. Any touch or key skips it, and it is skipped when the player asks for less motion.
 - **A small preview bursts out of the shell after every change.** Tapping a layer shows only what that
   layer adds, with the rest as a faint ghost. The full-size burst, its sound and the lake are still saved
   for outside.
@@ -91,7 +100,7 @@ The first version was hard to read, so these rules came out of the maintainer's 
 - Loading a firework at the bench saves it to the catalog. The ready-made ones can be taken apart as a copy.
 - **The catalog** is a blue book on the bench with everything in it: a tab for each type, and for each firework a
   picture of its burst, its name and colors. You press what is printed on the pages: Load, Take apart, the star, or
-  the bin for your own. It holds 40 of yours. The pictures come from the flight sums (`src/portrait.ts`).
+  the bin for your own. There is no limit: newest first, and a switch on every tab shows all, yours, ready-made or starred. The pictures come from the flight sums (`src/portrait.ts`).
 - **The wall over the bench** has ten places for favourites, chosen with the star. One press loads a copy and the
   one on the wall stays. Each keeps its place.
 
@@ -160,6 +169,7 @@ sharing work.
 | Crackle | Mostly crackling stars |
 | Color-change | Stars with a second color |
 | Multi-break | One or more inserts |
+| Picture | Stars placed by hand |
 
 A design can match several names at once ("Purple Strobe Willow"). Builds that match nothing get a
 generated silly name, and the player can always rename them. Discoveries go into the **discovery book**.
@@ -175,7 +185,7 @@ It shows what you have found and how many remain, but does not list goals.
   the one that has been empty longest. Something still waiting to be fired is never replaced.
 - **Swapping:** holding a cake, fountain, candle or rocket in front of an empty puts it in exactly that place,
   with the same direction and number. A shell in front of a burnt-out case gets a tube there, already loaded.
-- **Tubes and shells are separate**, as with real ones. Empty tubes are stacked by the shore, and the stack never runs out. Take one,
+- **Tubes and shells are separate**, as with real ones. Empty tubes are stacked by the shore, and the stack never runs out. A painted sign with a lantern says so: "Spare tubes. Take one. Take lots." Take one,
   set it down where the outline shows, and choose its lean. Then bring it a shell. A tube can be moved, aimed
   again, given a different shell, or put back on the stack at any time, and it keeps its number.
 - **Choosing a shell:** the one you look at in the wheelbarrow is outlined and named, and that is the one you
@@ -248,7 +258,7 @@ first build is offered and can be skipped.
 - **Sharing** starts from the arrow on a picture in the catalog, or from "Share it" (`P`), which shows for a few seconds
   after a launch. The sheet offers a link, a picture and a video.
 - **Link:** the whole design is packed into the address after `#f=`, one byte for each setting (`src/sharecode.ts`). No
-  server, no accounts. A shell is about 60 characters, the biggest cake a few hundred. Opening one offers "Light it",
+  server, no accounts. A shell is about 60 characters. Pictures add two bytes for each star, so a full one adds about 330. Opening one offers "Light it",
   "Take it apart" and "Play without it". The first two save it in the catalog, once. Link contents are untrusted: a
   checksum catches damage, every value is checked like saved data, and names are shown as plain text.
 - **Picture:** a postcard made of the firework's own wrapping paper. The game takes a photo by itself when you watch a

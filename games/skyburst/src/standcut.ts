@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { onFace, type Model } from './cutaway';
 import { MOST_SHOTS, STAGES, type Candle, type Fountain, type Shot, type Stage, type Stand } from './pieces';
 import { COLORS, WRAPS } from './recipe';
+import { labelled, roundTube } from './label';
 import { wrapping } from './wraps';
 import { random } from './sim';
 
@@ -82,6 +83,7 @@ abstract class Stacked<P extends Stand> implements Model<P> {
     const half = (rad: number, h: number) => new THREE.CylinderGeometry(rad, rad, h, 36, 1, true, -Math.PI / 2, Math.PI);
     this.put(half(r, long), lambert(0xb48a58, { side: THREE.DoubleSide }), 0, mid);
     this.put(half(r + 0.006, long + 0.004), wrapping(piece.wrap, piece.type, { side: THREE.DoubleSide }), 0, mid);
+    this.put(roundTube(r + 0.009, 0.12), labelled(piece), 0, mid + long * 0.08);
     for (const s of [-1, 1]) {
       this.put(new THREE.BoxGeometry(0.018, long, 0.012), lambert(WRAPS[piece.wrap]), s * (r + 0.003), mid, -0.002);
       this.put(new THREE.BoxGeometry(0.01, long, 0.014), lambert(0xe3c28e), s * (r - 0.01), mid, -0.004);

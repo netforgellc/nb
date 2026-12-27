@@ -1655,6 +1655,7 @@ function boot(): void {
       staged: () => staged,
       photos,
       openShare,
+      openBench,
       stageIt: (p: Piece) => stage(p, false),
       bench,
       status: () => ({ hands: typeof hands === 'string' ? hands : `${hands.kind}:${hands.shell?.name ?? ''}`, remoteOpen, eyed, down, act: now.act?.label, alt: now.alt?.label, playing, quality, speed, live: fx.busy, atBench: bench.active, locked: controls.locked }),

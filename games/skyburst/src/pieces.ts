@@ -7,6 +7,7 @@ import {
   COLORS,
   describe,
   EFFECTS,
+  inksOf,
   LAYOUTS,
   PLAIN,
   recognise,
@@ -306,9 +307,9 @@ export function lasts(p: Stand): number {
 // ---------- names ----------
 /** The colors you will see first, main one first. */
 export function colorsOf(p: Piece): number[] {
-  if (p.type === 'shell') return SLOTS.flatMap((s) => (p[s] ? [p[s].color] : []));
+  if (p.type === 'shell') return SLOTS.flatMap((s) => inksOf(p[s]));
   if (p.type === 'fountain') return STAGES.flatMap((s) => (p[s] ? [p[s].color] : []));
-  if (p.type === 'rocket') return [p.outer, p.core].flatMap((f) => (f ? [f.color] : []));
+  if (p.type === 'rocket') return [p.outer, p.core].flatMap(inksOf);
   if (p.type === 'cake') return p.rows.flatMap((w) => (w ? (w.kind === 'shell' ? colorsOf(w.shell ?? CLASSICS[0]).slice(0, 1) : [w.color]) : []));
   return p.shots.flatMap((s) => (s ? [s.color] : []));
 }

@@ -23,6 +23,8 @@ export abstract class OpenBook extends Held {
   /** The line at the bottom, when there is something to say. */
   protected message = '';
   private zones: Zone[] = [];
+  /** The tab that is part of the page showing. */
+  private front: Box = { x: 0, y: 0, w: 0, h: 0 };
   /** The button chosen with keys or the mouse. */
   protected picked = '';
   private open = false;
@@ -40,10 +42,14 @@ export abstract class OpenBook extends Held {
   abstract get words(): string;
   /** Changes whenever the page has to be drawn again. */
   protected abstract look(): string;
-  /** The tabs along the top, in this much width. Returns the color of the line under them. */
+  /** The tabs along the top, in this much width. Returns the color of the line along the top of the page. */
   protected abstract tabs(g: Pen, w: number): string;
   /** What is on the pages, in the space between the tabs and the corners. Returns how many times you can turn, plus one. */
   protected abstract print(g: Pen, w: number, h: number, both: boolean, px: number): number;
+  /** Room for a book's own buttons between the corners. Returns what is left for the words. */
+  protected strip(_g: Pen, room: Box): Box {
+    return room;
+  }
   protected foot(pages: number): string {
     return `Page ${this.page + 1} of ${pages}`;
   }
@@ -110,9 +116,6 @@ export abstract class OpenBook extends Held {
     const g = this.canvas.getContext('2d')!;
     g.scale(px, px);
     this.zones = [];
-    const line = this.tabs(g, w - SHUT - 16);
-    const x = { x: w - SHUT - 6, y: 0, w: SHUT, h: TAB };
-    this.tab(g, '✕', x, '#3a2413', false, 20);
     // Cover, then paper
     g.fillStyle = this.cover;
     g.beginPath();
@@ -120,8 +123,14 @@ export abstract class OpenBook extends Held {
     g.fill();
     g.fillStyle = '#f0dfba';
     g.fillRect(6, TAB + 3, w - 12, h - TAB - 9);
+    const line = this.tabs(g, w - SHUT - 16);
+    const x = { x: w - SHUT - 6, y: 0, w: SHUT, h: TAB };
+    this.tab(g, '✕', x, '#3a2413', false, 20);
+    // The line stops at the front tab, so that the tab and the page are one piece of paper
+    const { front } = this;
     g.fillStyle = line;
-    g.fillRect(6, TAB + 3, w - 12, 4);
+    g.fillRect(6, TAB + 3, front.x - 6, 4);
+    g.fillRect(front.x + front.w, TAB + 3, w - 6 - front.x - front.w, 4);
     if (both) {
       const fold = g.createLinearGradient(w / 2 - 34, 0, w / 2 + 34, 0);
       fold.addColorStop(0, '#3a241300');
@@ -151,21 +160,24 @@ export abstract class OpenBook extends Held {
     };
     if (this.page > 0) corner('prev', '‹ Back', false, this.page - 1);
     if (this.page < pages - 1) corner('next', 'Next ›', true, this.page + 1);
-    this.text(g, this.message || this.foot(pages), w / 2, y + 30, 14, w - 210, this.message ? '#a3211b' : '#6b4a28', 'center');
+    const room = this.strip(g, { x: 105, y: y - 2, w: w - 210, h: FOOT - 4 });
+    this.text(g, this.message || this.foot(pages), room.x + room.w / 2, y + 30, 14, room.w, this.message ? '#a3211b' : '#6b4a28', 'center');
     this.zone(g, 'close', `Close the ${this.name}`, x, () => this.hooks.close());
     this.printed();
   }
-  /** One tab sticking out of the top. */
+  /** One tab sticking out of the top. The one that is `on` is the same paper as the page and runs into it. */
   protected tab(g: Pen, text: string, at: Box, color: string, on: boolean, size: number): void {
-    g.fillStyle = color;
+    const top = on ? 0 : 10;
     g.beginPath();
-    g.roundRect(at.x, on ? 0 : 7, at.w, TAB + 10, 8);
+    g.roundRect(at.x, top, at.w, (on ? TAB + 8 : TAB - 2) - top, [9, 9, 0, 0]);
+    g.fillStyle = on ? '#f0dfba' : color;
     g.fill();
-    if (!on) {
-      g.fillStyle = '#0005';
+    if (on) this.front = at;
+    else {
+      g.fillStyle = '#0006';
       g.fill();
     }
-    this.text(g, text, at.x + at.w / 2, on ? 29 : 32, size, at.w - 8, '#fff6e0', 'center');
+    this.text(g, text, at.x + at.w / 2, on ? 31 : 33, on ? size * 1.06 : size, at.w - 8, on ? '#3a2413' : '#fff6e0c8', 'center', on ? '800' : '600');
   }
   protected text(g: Pen, text: string, x: number, y: number, size: number, room: number, ink: string, align: CanvasTextAlign, style = '700'): void {
     g.font = `${style} ${size}px ${style === 'italic' ? 'Georgia, serif' : 'system-ui, sans-serif'}`;

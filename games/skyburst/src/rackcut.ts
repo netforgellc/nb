@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { onFace, type Model } from './cutaway';
 import { ROWS, stickNeeded, toShots, type Cake, type Piece, type Rocket } from './pieces';
-import { COLORS, SLOTS, WRAPS, type Filling } from './recipe';
+import { COLORS, inksOf, SLOTS, WRAPS, type Filling } from './recipe';
+import { labelled, roundTube } from './label';
 import { wrapping } from './wraps';
 import { random } from './sim';
 
@@ -102,6 +103,10 @@ export class CakeCut extends Bench3D<Cake> {
       this.put(new THREE.BoxGeometry(wide, 0.03, 0.2), paper(), 0, mid + s * (high / 2 + 0.015), 0.02);
       this.put(new THREE.BoxGeometry(0.032, high + 0.062, 0.012), lambert(0xa07a2c), s * (wide / 2 + 0.012), mid, -0.084);
     }
+    // The closed side: a wrapped board with a big label
+    this.put(new THREE.BoxGeometry(wide + 0.05, high + 0.06, 0.012), paper(), 0, mid, 0.124);
+    for (const s of [-1, 1]) this.put(new THREE.BoxGeometry(wide + 0.056, 0.022, 0.014), lambert(0xd9a83a), 0, mid + s * (high / 2 - 0.05), 0.125);
+    this.put(new THREE.PlaneGeometry(0.44, 0.22), labelled(p), 0, mid + 0.04, 0.133);
     const kraft = lambert(0x9a784e, { side: THREE.DoubleSide });
     const hole = lambert(0x191210);
     const gap = 0.52 / p.across;
@@ -208,6 +213,7 @@ export class RocketCut extends Bench3D<Rocket> {
     // Payload case, split into the outer stars and a core
     this.half(0.115, 0.26, 0.15, lambert(kraft, dbl));
     this.half(0.12, 0.262, 0.15, wrapping(p.wrap, 'rocket', dbl));
+    this.put(roundTube(0.123, 0.12), labelled(p), 0, 0.15);
     this.put(new THREE.PlaneGeometry(0.22, 0.26), lambert(0x7a5a3a, dbl), 0, 0.15, 0.03);
     this.put(new THREE.PlaneGeometry(0.095, 0.13), lambert(0x57402a, dbl), 0, 0.165, 0.014);
     for (const s of [-1, 1]) {
@@ -218,14 +224,15 @@ export class RocketCut extends Bench3D<Rocket> {
     const inks = (f: Filling) => {
       const a = new THREE.Color(hex(f.color)).multiplyScalar(0.85);
       const b = new THREE.Color(hex(f.to >= 0 ? f.to : f.color)).multiplyScalar(0.85);
+      const own = f.layout === 'hand' ? inksOf(f).map((c) => new THREE.Color(hex(c)).multiplyScalar(0.85)) : null;
       const spice = new THREE.Color(f.effect === 'strobe' ? 0xffffff : 0xffe6a8);
-      return (i: number) => (f.effect !== 'plain' && i % 4 === 0 ? spice : i % 2 ? b : a);
+      return (i: number) => (f.effect !== 'plain' && i % 4 === 0 ? spice : own ? own[i % own.length] : i % 2 ? b : a);
     };
     for (const slot of ['outer', 'core'] as const) {
       const room = (this.rooms[slot] = new THREE.Group());
       this.body.add(room);
       const f = p[slot];
-      if (!f) continue;
+      if (!f || !inksOf(f).length) continue;
       const size = [0.0085, 0.0115, 0.017][f.size];
       this.grains(room, slot === 'outer' ? this.pack(0.108, 0.075, 0.275, size, 0.052) : this.pack(0.042, 0.102, 0.228, size), size, inks(f));
     }

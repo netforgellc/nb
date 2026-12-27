@@ -11,6 +11,17 @@ attribute vec4 aRnd;   // x is shared by a star and all its sparks
 attribute float aEmit; // -1 for the star itself, otherwise when along its life the spark fell off
 uniform float uT, uBurn, uDrag, uTrail, uSize, uPx, uStrobe, uCrackle, uJitter, uGain, uScale;
 uniform vec3 uOrigin, uA, uB;
+#ifdef INKS // each star has its own color
+attribute vec3 aInk;
+#define A aInk
+#else
+#define A uA
+#endif
+#if defined(INKS) && !defined(TURNS)
+#define B aInk
+#else
+#define B uB
+#endif
 varying vec3 vCol;
 varying float vCore;
 vec3 path(float t) {
@@ -31,7 +42,7 @@ void main() {
     a = 1. - smoothstep(burn * .78, burn, uT);
     float blink = step(.62, fract(uT * (5. + 3. * aRnd.y) + aRnd.z));
     a *= mix(1., mix(.12, 2.2, blink), uStrobe * smoothstep(.25, .6, uT));
-    vCol = mix(uA, uB, smoothstep(.4, .6, uT / burn + (aRnd.y - .5) * .12));
+    vCol = mix(A, B, smoothstep(.4, .6, uT / burn + (aRnd.y - .5) * .12));
     vCol = mix(vCol, vec3(1.6, 1.35, 1.), exp(-uT * 8.));
   } else {
     float s = aEmit * burn, age = uT - s, life = uTrail * (.45 + aRnd.y);
@@ -39,7 +50,7 @@ void main() {
     float k = age < 0. ? 0. : max(0., 1. - age / life);
     float ember = smoothstep(.3, 1.2, uTrail); // long trails cool to orange, short ones keep their color
     a = k * k * mix(1.1, 2.6, ember) * (1. - ember * (.45 - .45 * sin(uT * (22. + 30. * aRnd.z) + aRnd.w * 6.3)));
-    vCol = mix(mix(uA, uB, smoothstep(.4, .6, aEmit)), vec3(1., .42, .1), ember * (.35 + .5 * (1. - k)));
+    vCol = mix(mix(A, B, smoothstep(.4, .6, aEmit)), vec3(1., .42, .1), ember * (.35 + .5 * (1. - k)));
     size *= .6;
     vCore = .5;
   }
@@ -198,8 +209,19 @@ function starPoints(origin: Vec, velocities: Vec[], l: StarLayer, sparks: number
   g.setAttribute('position', new THREE.BufferAttribute(vel, 3));
   g.setAttribute('aRnd', new THREE.BufferAttribute(rnd, 4));
   g.setAttribute('aEmit', new THREE.BufferAttribute(emit, 1));
+  const inks = !crackle && l.spots;
+  if (inks) {
+    const ink = new Float32Array(n * 3);
+    const c = new THREE.Color();
+    inks.forEach(([, , hex], i) => {
+      c.set(hex);
+      for (let j = 0; j < per; j++) ink.set([c.r, c.g, c.b], (i * per + j) * 3);
+    });
+    g.setAttribute('aInk', new THREE.BufferAttribute(ink, 3));
+  }
   const material = new THREE.ShaderMaterial({
     vertexShader: VERT,
+    defines: { ...(inks && { INKS: 1 }), ...(l.colorTo !== undefined && { TURNS: 1 }) },
     fragmentShader: FRAG,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
@@ -605,6 +627,8 @@ export class Preview {
 
   constructor() {
     this.dark.renderOrder = 5;
+    // At the bench you look the other way than from the shore. Turned round, so that nothing is back to front.
+    this.stars.rotation.y = Math.PI;
     this.group.add(this.dark, this.stars);
   }
 

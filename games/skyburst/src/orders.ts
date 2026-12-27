@@ -1,6 +1,6 @@
 // The notes on the corkboard, and the papers you earn. No drawing in here, so it can all be tested.
 import { toShots, type Piece } from './pieces';
-import { CLASSICS, KNOWN, PLAIN, SLOTS, type Filling, type Known, type Recipe } from './recipe';
+import { CLASSICS, inksOf, PLAIN, SLOTS, type Filling, type Known, type Recipe } from './recipe';
 import { read, write } from './shelf';
 
 /** What just happened outside. */
@@ -34,7 +34,7 @@ const shells = (p?: Piece): Recipe[] => (p?.type === 'shell' ? [p] : p?.type ===
 const fillings = (p?: Piece): Filling[] => (p?.type === 'rocket' ? [p.outer, p.core] : shells(p).flatMap((r) => SLOTS.map((s) => r[s]))).flatMap((f) => f ?? []);
 /** Every color you would see, second colors included. */
 export function allColors(p?: Piece): Set<number> {
-  const parts: { color: number; to: number; stars?: number }[] = [...fillings(p)];
+  const parts: { color: number; to: number; stars?: number }[] = fillings(p).flatMap((f) => inksOf(f).map((color) => ({ color, to: f.to })));
   if (p?.type === 'fountain') parts.push(...[p.top, p.middle, p.bottom].flatMap((s) => s ?? []));
   if (p?.type === 'candle') parts.push(...p.shots.flatMap((s) => s ?? []));
   if (p?.type === 'cake') parts.push(...p.rows.flatMap((w) => (w && w.kind !== 'shell' ? [w] : [])));
@@ -62,8 +62,8 @@ export const NOTES: Note[] = [
   { id: 'nadia', paper: '#f3e3a2', wrap: 18, text: 'My class is learning the planets. Could you do Saturn? A gold ball with a ring round it.', from: 'Nadia, the school', thanks: 'Twenty-six children now want to be Saturn.', met: (s) => fillings(s.piece).some((f) => f.layout === 'ring') && fillings(s.piece).some((f) => f.layout === 'sphere' && f.kind === 'stars' && f.color === GOLD) },
   { id: 'twins', paper: '#dcebcb', wrap: 19, text: 'There are eight of us and we all want one AT THE SAME TIME or it is not fair.', from: 'The Okafor cousins', thanks: 'It was fair. We checked.', met: (s) => (s.volley ?? 0) >= 8 },
 ];
-/** Papers for filling the book: at this many effects, this wrapper. */
-export const BOOK_GIFTS = [7, 14, Object.keys(KNOWN).length].map((at, i) => ({ at, wrap: 20 + i }));
+/** Papers for filling the book: at this many effects, this wrapper. Fixed, so that adding effects never takes one back. */
+export const BOOK_GIFTS = [7, 14, 21].map((at, i) => ({ at, wrap: 20 + i }));
 /** How many notes hang on the board. */
 export const UP = 4;
 
