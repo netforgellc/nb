@@ -1,0 +1,372 @@
+:root {
+  --sand: #f3e3c3;
+  --ink: #1d140c;
+  --gold: #ffd062;
+  --red: #ff5a36;
+  --teal: #8fe3dc;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background: #2a1e13;
+  color: var(--sand);
+  font: 500 15px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+[hidden] {
+  display: none !important;
+}
+#view,
+#over,
+#pad,
+#hud,
+#storm,
+#sting,
+#card,
+#rotate {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#view canvas {
+  display: block;
+}
+#over,
+#storm,
+#sting,
+#hud {
+  pointer-events: none;
+}
+#pad {
+  touch-action: none;
+}
+.flying #pad.mouse {
+  cursor: none;
+}
+#storm {
+  background: radial-gradient(ellipse at center, rgba(190, 145, 90, 0.55), #b98d58 75%);
+  opacity: 0;
+}
+#sting {
+  background: radial-gradient(ellipse at center, transparent 62%, rgba(190, 30, 10, 0.6));
+  opacity: 0;
+}
+.soft #sting {
+  display: none;
+}
+#hud {
+  --in: max(14px, env(safe-area-inset-left));
+  text-shadow: 0 1px 3px rgba(20, 12, 4, 0.85);
+}
+#state {
+  position: absolute;
+  left: var(--in);
+  top: 14px;
+  width: 250px;
+}
+.bar {
+  height: 13px;
+  padding: 2px;
+  background: rgba(20, 13, 6, 0.6);
+  border-radius: 3px;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--sand);
+  border-radius: 2px;
+}
+.bar i.low {
+  background: var(--red);
+}
+.load {
+  display: flex;
+  gap: 14px;
+  margin-top: 6px;
+  font-size: 14px;
+}
+.load b {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.load .low b {
+  color: var(--red);
+}
+#lives {
+  margin-left: auto;
+  color: var(--teal);
+  letter-spacing: 3px;
+}
+#right {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right));
+  top: 14px;
+  width: 260px;
+}
+#map {
+  display: block;
+  width: 150px;
+  height: 150px;
+  margin-left: auto;
+  border: 2px solid rgba(20, 13, 6, 0.65);
+  border-radius: 6px;
+}
+#menu {
+  position: absolute;
+  right: 160px;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  pointer-events: auto;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(20, 13, 6, 0.55);
+  color: var(--sand);
+  font: 700 15px system-ui;
+  letter-spacing: 2px;
+}
+#goals {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0 auto;
+  width: fit-content;
+  padding: 6px 10px 3px;
+  background: rgba(20, 13, 6, 0.42);
+  border-radius: 6px;
+  text-align: right;
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+#goals li {
+  margin-bottom: 5px;
+  font-weight: 650;
+}
+#goals .extra {
+  font-weight: 500;
+  opacity: 0.85;
+}
+#goals .done {
+  color: var(--teal);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+#goals .lost {
+  color: var(--red);
+}
+#say {
+  position: absolute;
+  left: 50%;
+  bottom: 7%;
+  transform: translateX(-50%);
+  max-width: min(620px, 56vw);
+  padding: 7px 15px;
+  background: rgba(20, 13, 6, 0.66);
+  border-radius: 6px;
+  font-size: 17px;
+  text-align: center;
+}
+#say:empty {
+  display: none;
+}
+#fps {
+  position: absolute;
+  left: var(--in);
+  top: 74px;
+  font: 600 13px ui-monospace, monospace;
+  white-space: pre;
+}
+#sticks {
+  display: none;
+}
+.touch #sticks {
+  display: block;
+}
+#fly,
+#aim {
+  position: absolute;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  width: 116px;
+  height: 116px;
+  border: 2px solid rgba(243, 227, 195, 0.4);
+  border-radius: 50%;
+  background: rgba(20, 13, 6, 0.2);
+}
+#fly {
+  left: calc(var(--in) + 14px);
+}
+#aim {
+  right: max(34px, calc(env(safe-area-inset-right) + 14px));
+}
+#sticks i {
+  position: absolute;
+  inset: 33px;
+  border-radius: 50%;
+  background: rgba(243, 227, 195, 0.55);
+}
+#aim i {
+  background: rgba(255, 208, 98, 0.65);
+}
+#rocket {
+  position: absolute;
+  right: max(168px, calc(env(safe-area-inset-right) + 148px));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--red);
+  border-radius: 50%;
+  background: rgba(70, 20, 8, 0.5);
+  font-size: 13px;
+  font-weight: 700;
+}
+#rocket.on {
+  background: var(--red);
+}
+#card {
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 12px;
+  background: rgba(24, 15, 7, 0.5);
+}
+.paper {
+  width: min(470px, 100%);
+  padding: 22px 26px;
+  background: rgba(35, 24, 14, 0.93);
+  border-radius: 10px;
+}
+h1 {
+  font-size: 31px;
+  font-weight: 850;
+  font-stretch: condensed;
+  letter-spacing: -0.5px;
+  line-height: 1.1;
+}
+#tag {
+  color: var(--gold);
+  margin-bottom: 12px;
+}
+.paper p {
+  margin-bottom: 10px;
+}
+dl {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 3px 10px;
+  margin-bottom: 10px;
+}
+dt {
+  color: var(--gold);
+}
+dl.thumbs,
+.touch dl.keys {
+  display: none;
+}
+.touch dl.thumbs {
+  display: grid;
+}
+.paper button {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin: 8px 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--gold);
+  color: var(--ink);
+  font: 750 17px system-ui;
+  cursor: pointer;
+}
+.paper button#again {
+  background: rgba(243, 227, 195, 0.16);
+  color: var(--sand);
+}
+.paper button:disabled {
+  opacity: 0.55;
+}
+.paper button:focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 2px;
+}
+.paper label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+.vol input {
+  flex: 1;
+  accent-color: var(--gold);
+}
+#result {
+  margin-bottom: 8px;
+}
+#rotate {
+  display: none;
+  place-items: center;
+  background: #2a1e13;
+  font-size: 21px;
+}
+@media (orientation: portrait) and (pointer: coarse) {
+  #rotate {
+    display: grid;
+  }
+}
+@media (max-height: 500px) {
+  #state {
+    width: 190px;
+  }
+  #map {
+    width: 104px;
+    height: 104px;
+  }
+  #menu {
+    right: 112px;
+  }
+  #goals {
+    font-size: 11.5px;
+  }
+  #right {
+    width: 220px;
+  }
+  #say {
+    font-size: 14px;
+    max-width: 40vw;
+    bottom: 5%;
+  }
+  .paper {
+    width: min(720px, 100%);
+    padding: 12px 20px;
+    font-size: 13.5px;
+  }
+  .paper p {
+    margin-bottom: 5px;
+  }
+  .paper button {
+    min-height: 40px;
+    margin: 5px 0;
+  }
+  .paper label {
+    display: inline-flex;
+    margin-right: 14px;
+  }
+  h1 {
+    font-size: 23px;
+  }
+  dl {
+    grid-template-columns: 92px 1fr 92px 1fr;
+    margin-bottom: 5px;
+  }
+}

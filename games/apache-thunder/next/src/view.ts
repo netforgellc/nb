@@ -1,0 +1,416 @@
+// Puts the simulation on the screen.
+import * as THREE from 'three';
+import { Effects } from './fx';
+import { dress, loadPictures, makeGround, makeWater } from './ground';
+import { loadModels, model } from './models';
+import { type Airman, type Foe, type Happening, type Kind, type Sim } from './sim';
+import { clamp, ease, flat, mix, type Point } from './util';
+
+/** Where the sunlight comes from: low, from the upper left. */
+const SUN = new THREE.Vector3(-0.62, 0.68, -0.3).normalize();
+const PITCH = (51 * Math.PI) / 180;
+const UP = new THREE.Vector3(0, 1, 0);
+
+interface Body {
+  root: THREE.Group;
+  top?: THREE.Object3D;
+  tip?: THREE.Object3D;
+  legs?: THREE.Object3D[];
+  load?: THREE.Object3D[];
+  dead?: boolean;
+  shake: number;
+}
+const WRECKS: Partial<Record<Kind, [string, number]>> = {
+  tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9],
+};
+const RUBBLE: Partial<Record<Kind, [number, number, number]>> = { radar: [0.85, 1.2, 1], command: [1.5, 1.5, 1.35], barracks: [1.25, 1, 0.85] };
+
+export class View {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(36, 1, 4, 420);
+  fx!: Effects;
+  private sun = new THREE.DirectionalLight(0xffdcae, 4.3);
+  private time = { value: 0 };
+  private bodies: Body[] = [];
+  private men: Body[] = [];
+  private heli = new THREE.Group();
+  private ghost = new THREE.Group();
+  private rotors: THREE.Object3D[] = [];
+  private gun!: THREE.Object3D;
+  private disc!: THREE.Mesh;
+  private cable!: THREE.Mesh;
+  private hook!: THREE.Object3D;
+  private darts: THREE.Object3D[] = [];
+  private look = new THREE.Vector3();
+  private far = 104;
+  private jolt = 0;
+  /** Turns shaking down. */
+  calm = false;
+  private spin = 0;
+  private was = { x: 0, y: 0, z: 0, yaw: 0 };
+  private now = { x: 0, y: 0, z: 0, yaw: 0 };
+  private trailing = 0;
+  scale = 1;
+
+  constructor(private box: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.82;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    box.appendChild(this.renderer.domElement);
+    this.size();
+  }
+
+  async load(sim: Sim, phone: boolean): Promise<void> {
+    const pic = await loadPictures();
+    await loadModels(pic.detail);
+    const s = this.scene;
+    s.background = new THREE.Color(0xb99f7d);
+    s.fog = new THREE.Fog(0xc9ad88, 110, 420);
+    // A simple sky, only for reflections in glass, metal and water
+    const sky = new THREE.Scene();
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(10, 24, 16),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide, uniforms: { s: { value: SUN } }, vertexShader: 'varying vec3 d; void main() { d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+        fragmentShader: 'varying vec3 d; uniform vec3 s; void main() { vec3 n = normalize(d); vec3 c = mix(vec3(.95, .74, .5), vec3(.22, .42, .72), smoothstep(-.02, .5, n.y)); c = mix(c, vec3(.34, .24, .15), smoothstep(.02, -.1, n.y)); c += vec3(9., 7., 4.5) * smoothstep(.985, .998, dot(n, s)); gl_FragColor = vec4(c, 1.); }',
+      }),
+    );
+    sky.add(dome);
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    s.environment = pm.fromScene(sky, 0.01).texture;
+    s.environmentIntensity = 0.55;
+    pm.dispose();
+    s.add(new THREE.HemisphereLight(0x9db8dd, 0x8a6238, 0.75));
+    const sun = this.sun;
+    sun.castShadow = true;
+    sun.shadow.mapSize.setScalar(phone ? 1536 : 2560);
+    Object.assign(sun.shadow.camera, { left: -88, right: 88, top: 88, bottom: -88, near: 20, far: 330 });
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.35;
+    s.add(sun, sun.target);
+    s.add(makeGround(sim.land, pic), makeWater(sim.land, pic, this.time), dress(sim.land));
+    this.fx = new Effects(sim.land, SUN);
+    this.fx.much = phone ? 0.65 : 1;
+    s.add(this.fx.group);
+    this.makeHeli();
+    this.reset(sim);
+  }
+
+  private makeHeli(): void {
+    const behind = new THREE.MeshBasicMaterial({ color: 0x9fe0dc, depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false, toneMapped: false });
+    // Only shows where a cliff or building is in the way, as a light pattern
+    behind.onBeforeCompile = (q) => {
+      q.fragmentShader = q.fragmentShader.replace('void main() {', 'void main() { if (mod(floor(gl_FragCoord.x / 2.) + floor(gl_FragCoord.y / 2.), 2.) > .5) discard;');
+    };
+    for (const [g, only] of [[this.heli, undefined], [this.ghost, behind]] as const) {
+      const body = model('heli', only);
+      const rotor = model('rotor', only);
+      rotor.position.set(0, 2.5, 0);
+      const tail = model('tail_rotor', only);
+      tail.position.set(0.45, 2.3, -8.5);
+      const gun = model('chin_gun', only);
+      gun.position.set(0, -1, 3.9);
+      g.add(body, rotor, tail, gun);
+      this.rotors.push(rotor, tail);
+      if (!only) this.gun = gun;
+      g.traverse((o) => (o.renderOrder = only ? 5 : 6));
+      this.scene.add(g);
+    }
+    const blur = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: { value: 0 } },
+      vertexShader: 'varying vec2 u; void main() { u = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: 'varying vec2 u; uniform float t; void main() { float r = length(u) / 7.25; float a = atan(u.y, u.x); float s = pow(.5 + .5 * cos(a * 4. + t), 3.); float g = pow(.5 + .5 * cos(a * 2. - .9), 14.); float k = smoothstep(1., .97, r) * smoothstep(.05, .2, r); gl_FragColor = vec4(mix(vec3(.05), vec3(.8, .72, .55), g * .55), k * (.13 + s * .17 + g * .16 + smoothstep(.93, .97, r) * .1)); }',
+    });
+    this.disc = new THREE.Mesh(new THREE.CircleGeometry(7.25, 48).rotateX(-Math.PI / 2), blur);
+    this.disc.position.set(0, 2.58, 0);
+    this.disc.renderOrder = 8;
+    this.heli.add(this.disc);
+    this.cable = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 5).translate(0, -0.5, 0), new THREE.MeshBasicMaterial({ color: 0x1c1a18 }));
+    this.hook = model('hook');
+    this.hook.scale.setScalar(1.6);
+    this.scene.add(this.cable, this.hook);
+    for (let i = 0; i < 14; i++) {
+      const d = model(i < 11 ? 'rocket' : 'sam_missile');
+      d.visible = false;
+      this.darts.push(d);
+      this.scene.add(d);
+    }
+  }
+
+  /** Throws away the old enemies and sets out new ones. */
+  reset(sim: Sim): void {
+    for (const b of [...this.bodies, ...this.men]) this.scene.remove(b.root);
+    this.bodies = sim.foes.map((f) => this.build(f));
+    this.men = sim.crew.map(() => this.person('aircrew'));
+    for (const b of [...this.bodies, ...this.men]) this.scene.add(b.root);
+    const me = sim.me;
+    this.was = { x: me.x, y: me.y, z: me.z, yaw: me.yaw };
+    this.now = { ...this.was };
+    this.look.set(me.x, me.y, me.z);
+  }
+  private person(name: 'trooper' | 'aircrew'): Body {
+    const root = new THREE.Group();
+    const top = model(name);
+    top.position.y = 0.9;
+    const legs = [-0.1, 0.1].map((x) => {
+      const l = model(`${name}_leg`);
+      l.position.set(x, 0.9, 0);
+      return l;
+    });
+    const all = new THREE.Group();
+    all.add(top, ...legs);
+    all.scale.setScalar(1.35);
+    root.add(all);
+    return { root, top: all, legs, shake: 0 };
+  }
+  private build(f: Foe): Body {
+    if (f.kind === 'trooper') return this.person('trooper');
+    const names: Partial<Record<Kind, string>> = { fuel: 'fuel_tank', flak: 'flak', radar: 'radar' };
+    const root = new THREE.Group();
+    root.add(model(names[f.kind] ?? f.kind));
+    const b: Body = { root, shake: 0 };
+    const joint = (name: string, x: number, y: number, z: number, on: THREE.Object3D = root) => {
+      const j = model(name);
+      j.position.set(x, y, z);
+      on.add(j);
+      return j;
+    };
+    if (f.kind === 'tank') b.top = joint('tank_top', 0, 1.42, 0.1);
+    if (f.kind === 'pickup') {
+      b.top = joint('pickup_gun', 0, 1.95, -1.5);
+      const man = model('trooper');
+      man.position.set(0, -0.75, -0.75);
+      b.top.add(man);
+    }
+    if (f.kind === 'radar') b.top = joint('radar_dish', 0, 6.1, 0);
+    if (f.kind === 'flak') {
+      b.top = joint('flak_top', 0, 0.3, 0);
+      b.tip = joint('flak_barrels', 0, 0.85, 0, b.top);
+    }
+    if (f.kind === 'sam') {
+      b.top = joint('sam_top', 0, 1.25, 0);
+      b.tip = joint('sam_rail', 0, 1.2, 0, b.top);
+      b.load = [-0.6, 0.6].map((x) => joint('sam_missile', x, 0.42, 0.8, b.tip));
+    }
+    if (f.kind === 'tower') {
+      const man = model('trooper');
+      man.position.y = 6.1;
+      root.add(man);
+    }
+    return b;
+  }
+
+  size(): void {
+    const [w, h] = [this.box.clientWidth || 2, this.box.clientHeight || 2];
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * this.scale);
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Reacts to what happened in the simulation. */
+  react(e: Happening, sim: Sim): void {
+    const fx = this.fx;
+    if (e.k === 'boom') {
+      const high = e.y - sim.land.floor(e.x, e.z) > 6;
+      fx.boom(e.x, e.y, e.z, e.size, !high);
+      this.jolt = Math.min(1.6, this.jolt + e.size * clamp(1.15 - flat(e, sim.me) / 95) * 0.8);
+      const w = e.what && e.what in WRECKS ? WRECKS[e.what as Kind]! : null;
+      if (w) fx.burn(e.x, sim.land.floor(e.x, e.z), e.z, w[1]);
+      if (e.what === 'me') fx.burn(e.x, sim.land.floor(e.x, e.z), e.z, 1.6);
+    } else if (e.k === 'spark') fx.spark(e.x, e.y, e.z, e.hard);
+    else if (e.k === 'puff') fx.puff(e.x, e.y, e.z, e.wet);
+    else if (e.k === 'fire') fx.muzzle(e.x, e.y, e.z, e.yaw, { gun: 0.8, mg: 0.9, shell: 2.4, rocket: 1.2, sam: 2.6 }[e.what]);
+    else if (e.k === 'ouch') this.jolt = Math.min(1.6, this.jolt + e.harm * 0.035);
+    else if (e.k === 'landed' || e.k === 'lift') for (let i = 0; i < 16; i++) fx.dust(sim.me.x + Math.sin(i * 0.4) * 5, sim.me.z + Math.cos(i * 0.4) * 5, Math.sin(i * 0.4) * 9, Math.cos(i * 0.4) * 9, 2.4, 0.4);
+    else if (e.k === 'fresh') {
+      const m = sim.me;
+      this.was = { x: m.x, y: m.y, z: m.z, yaw: m.yaw };
+      this.now = { ...this.was };
+    }
+  }
+
+  /** Call after every simulation step, so that drawing can fill in between steps. */
+  stepped(sim: Sim): void {
+    this.was = this.now;
+    const m = sim.me;
+    this.now = { x: m.x, y: m.y, z: m.z, yaw: m.yaw };
+  }
+
+  draw(sim: Sim, dt: number, part: number, aim: Point | null): void {
+    const { me, land } = sim;
+    const fx = this.fx;
+    this.time.value += dt;
+    const [a, b] = [this.was, this.now];
+    const at = new THREE.Vector3(mix(a.x, b.x, part), mix(a.y, b.y, part), mix(a.z, b.z, part));
+    const yaw = b.yaw + (Math.abs(b.yaw - a.yaw) < 1 ? (a.yaw - b.yaw) * (1 - part) : 0);
+
+    // ---------- the helicopter ----------
+    const gone = me.state === 'gone';
+    this.heli.visible = this.ghost.visible = !gone;
+    const lean = clamp(Math.hypot(me.ax, me.az) * 0.0165, 0, 0.42);
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(me.az, 0, -me.ax).normalize(), me.state === 'parked' ? 0 : lean);
+    if (me.state === 'falling') q.setFromAxisAngle(new THREE.Vector3(1, 0, 0.6).normalize(), Math.min(0.7, me.clock * 0.6));
+    q.multiply(new THREE.Quaternion().setFromAxisAngle(UP, yaw));
+    for (const g of [this.heli, this.ghost]) {
+      g.position.copy(at);
+      if (me.state === 'flying') g.position.y += Math.sin(this.time.value * 1.7) * 0.12;
+      g.quaternion.copy(q);
+    }
+    const idle = me.state === 'parked';
+    this.spin += dt * (idle ? 9 : 31);
+    this.rotors.forEach((r, i) => (i % 2 ? (r.rotation.x = this.spin * 1.7) : (r.rotation.y = this.spin)));
+    const blur = this.disc.material as THREE.ShaderMaterial;
+    blur.uniforms.t.value = this.spin * 1.31;
+    this.disc.visible = !idle;
+    this.gun.rotation.y = clamp(Math.atan2(Math.sin(Math.atan2(sim.aimAt.x - me.x, sim.aimAt.z - me.z) - me.yaw), Math.cos(Math.atan2(sim.aimAt.x - me.x, sim.aimAt.z - me.z) - me.yaw)), -1.3, 1.3);
+    this.gun.rotation.x = 0.2;
+    // Rotor wash, and smoke when hurt
+    this.trailing += dt;
+    const speed = Math.hypot(me.vx, me.vz);
+    if (this.trailing > 0.045 && !gone) {
+      this.trailing = 0;
+      const low = clamp(1.25 - (at.y - land.floor(at.x, at.z)) / 17);
+      if (low > 0 && me.state !== 'parked') {
+        const w = Math.random() * 6.3;
+        const r = 4 + Math.random() * 3;
+        fx.dust(at.x + Math.sin(w) * r, at.z + Math.cos(w) * r, Math.sin(w) * 9 + me.vx * 0.2, Math.cos(w) * 9 + me.vz * 0.2, 1.6 + low * 1.5, 0.1 + low * 0.22);
+      }
+      const back = [at.x - Math.sin(yaw) * 2.5, at.z - Math.cos(yaw) * 2.5];
+      if (me.state === 'falling') fx.trail(back[0], at.y + 0.6, back[1], 2.2, 1, 0.75);
+      else if (me.hp < 55 && Math.random() < 1.2 - me.hp / 60) fx.trail(back[0], at.y + 0.6, back[1], 0.7 + (55 - me.hp) / 38, 0.35 + (55 - me.hp) / 80, me.hp < 22 && Math.random() < 0.4 ? 0.7 : 0);
+      for (const f of sim.foes) if (f.alive && f.moving > 0.3 && f.line && flat(f, me) < 160) fx.dust(f.x - Math.sin(f.yaw) * 3, f.z - Math.cos(f.yaw) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 1.7, 0.3 * f.moving);
+    }
+
+    // ---------- the winch ----------
+    const lifted = sim.crew.find((m) => m.state === 'lift');
+    const from = at.y - 0.9;
+    const floor = land.floor(at.x, at.z);
+    const end = lifted ? lifted.y + 2.5 : mix(from - 0.3, floor + 1.7, me.cable);
+    this.cable.visible = this.hook.visible = me.cable > 0.02 && !gone;
+    this.cable.position.set(at.x, from, at.z);
+    this.cable.scale.y = Math.max(0.1, from - end);
+    this.hook.position.set(at.x, end, at.z);
+    this.men.forEach((m, i) => this.stand(m, sim.crew[i], this.time.value + i));
+
+    // ---------- everyone else ----------
+    this.bodies.forEach((g, i) => this.pose(g, sim.foes[i], sim, dt));
+
+    // ---------- rockets and missiles ----------
+    let [r, s] = [0, 11];
+    this.darts.forEach((d) => (d.visible = false));
+    for (const shot of sim.shots) {
+      if (shot.kind !== 'rocket' && shot.kind !== 'sam') continue;
+      const d = shot.kind === 'rocket' ? (r < 11 ? this.darts[r++] : null) : s < 14 ? this.darts[s++] : null;
+      if (d) {
+        d.visible = true;
+        d.position.set(shot.x, shot.y, shot.z);
+        d.lookAt(shot.x + shot.vx, shot.y + shot.vy, shot.z + shot.vz);
+        d.scale.setScalar(shot.kind === 'rocket' ? 1.5 : 1.15);
+      }
+      const v = Math.hypot(shot.vx, shot.vy, shot.vz);
+      const [bx, by, bz] = [shot.vx / v, shot.vy / v, shot.vz / v];
+      const n = shot.kind === 'sam' ? 2 : 1;
+      for (let k = 0; k < n; k++) {
+        const o = 1 + k * 0.6;
+        fx.trail(shot.x - bx * o, shot.y - by * o, shot.z - bz * o, shot.kind === 'sam' ? 1.9 : 1, 0, k ? 0 : 0.55);
+      }
+    }
+    fx.drawShots(sim.shots);
+
+    // ---------- camera and light ----------
+    const fight = sim.foes.some((f) => f.alive && f.mode === 'fight') ? 1 : 0;
+    this.far = mix(this.far, 101 + speed * 0.42 + fight * 9, ease(1.3, dt));
+    const goal = new THREE.Vector3(at.x + me.vx * 0.55, Math.max(at.y - 3, 9), at.z + me.vz * 0.5 - 2);
+    if (aim) goal.add(new THREE.Vector3(clamp((aim.x - at.x) * 0.16, -11, 11), 0, clamp((aim.z - at.z) * 0.16, -9, 9)));
+    if (gone) goal.set(at.x, at.y, at.z);
+    if (this.look.distanceTo(goal) > 150) this.look.copy(goal);
+    this.look.lerp(goal, ease(2.6, dt));
+    this.jolt *= Math.exp(-dt * 5);
+    const j = this.jolt * (this.calm ? 0.12 : 1);
+    const cam = this.camera;
+    cam.position.set(this.look.x + Math.sin(this.time.value * 71) * j, this.look.y + Math.sin(PITCH) * this.far + Math.sin(this.time.value * 83) * j, this.look.z + Math.cos(PITCH) * this.far);
+    cam.rotation.set(-PITCH, 0, 0);
+    cam.updateMatrixWorld();
+    // The shadow picture moves in whole pixels, or its edges crawl
+    const step = 176 / this.sun.shadow.mapSize.x;
+    const right = new THREE.Vector3().crossVectors(UP, SUN).normalize();
+    const over = new THREE.Vector3().crossVectors(SUN, right);
+    const c = new THREE.Vector3(this.look.x, 8, this.look.z - 6);
+    const [u, v] = [Math.round(c.dot(right) / step) * step, Math.round(c.dot(over) / step) * step];
+    c.copy(right).multiplyScalar(u).addScaledVector(over, v).addScaledVector(SUN, new THREE.Vector3(this.look.x, 8, this.look.z - 6).dot(SUN));
+    this.sun.target.position.copy(c);
+    this.sun.position.copy(c).addScaledVector(SUN, 170);
+    fx.update(dt, cam);
+    this.renderer.render(this.scene, cam);
+  }
+
+  private stand(b: Body, m: Airman, t: number): void {
+    b.root.visible = m.state !== 'aboard' && m.state !== 'lost' && !(m.state === 'home' && m.t > 14);
+    b.root.position.set(m.x, m.y, m.z);
+    b.root.rotation.y = m.yaw;
+    this.stride(b, m.moving, t);
+    // Waving for attention
+    if (m.state === 'wait') b.top!.position.y = Math.max(0, Math.sin(t * 7)) * 0.35;
+    else b.top!.position.y = 0;
+  }
+  private stride(b: Body, moving: number, t: number): void {
+    b.legs!.forEach((l, i) => (l.rotation.x = moving ? Math.sin(t * 13 + i * Math.PI) * 0.75 : 0));
+  }
+
+  private pose(b: Body, f: Foe, sim: Sim, dt: number): void {
+    const away = flat(f, sim.me) > 190;
+    b.root.visible = !away;
+    if (!f.alive && !b.dead) this.wreck(b, f);
+    if (away) return;
+    if (b.dead) {
+      if (f.kind === 'trooper') {
+        const t = Math.min(1, f.gone * 2.6);
+        b.top!.rotation.x = -t * 1.5;
+        b.root.position.y = f.y + Math.sin(t * Math.PI) * 0.9 - Math.max(0, f.gone - 6) * 0.5;
+        if (f.gone > 9) b.root.visible = false;
+      }
+      return;
+    }
+    b.shake = f.hurt < 0.12 ? 1 : 0;
+    b.root.position.set(f.x + b.shake * Math.sin(f.hurt * 200) * 0.06, f.y, f.z);
+    b.root.rotation.y = f.yaw;
+    if (f.kind === 'trooper') return this.stride(b, f.moving || +(f.mode === 'search'), this.time.value + f.id);
+    if (f.kind === 'radar') b.top!.rotation.y += dt * 1.1;
+    else if (b.top) b.top.rotation.y = f.aim - f.yaw;
+    if (b.tip) b.tip.rotation.x = -f.tilt;
+    if (b.load) b.load.forEach((m, i) => (m.visible = f.wait < 3.5 - i * 1.5));
+  }
+
+  private wreck(b: Body, f: Foe): void {
+    b.dead = true;
+    if (f.kind === 'trooper') return;
+    const [x, y, z] = [f.x, f.y, f.z];
+    b.root.clear();
+    b.top = b.tip = b.load = undefined;
+    const w = WRECKS[f.kind];
+    if (w) {
+      const m = model(w[0]);
+      const s = RUBBLE[f.kind];
+      if (s) m.scale.set(...s);
+      b.root.add(m);
+    }
+    b.root.position.set(x, y, z);
+  }
+
+  /** Where a point in the world is on the screen, in pixels, and whether it is in front of the camera. */
+  toScreen(p: Point): { x: number; y: number; on: boolean } {
+    const v = new THREE.Vector3(p.x, p.y, p.z).project(this.camera);
+    const [w, h] = [this.box.clientWidth, this.box.clientHeight];
+    return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, on: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 };
+  }
+  /** The line into the world under a point on the screen. */
+  ray(x: number, y: number): { from: Point; way: Point } {
+    const v = new THREE.Vector3((x / this.box.clientWidth) * 2 - 1, 1 - (y / this.box.clientHeight) * 2, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
+    const c = this.camera.position;
+    return { from: { x: c.x, y: c.y, z: c.z }, way: { x: v.x, y: v.y, z: v.z } };
+  }
+}

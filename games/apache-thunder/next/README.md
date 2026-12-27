@@ -1,0 +1,13 @@
+# Apache Thunder, rebuilt in 3D
+
+The new version from [`../REDESIGN.md`](../REDESIGN.md). It is not on the site yet; the site still builds the 2D game in the
+folder above.
+
+- `npm install`, then `npm run dev` (live reload), `npm run build`, `npm test`
+- `npm run flights`: a scripted pilot flies the mission many times and prints wins, deaths and what caused the damage
+- `src/land.ts` is the ground, `src/sim.ts` the rules (no drawing), `src/view.ts`, `src/ground.ts` and `src/fx.ts` the picture
+- `tools/models.py` builds `public/models.glb` in Blender
+- Add `?test` to the address to drive the game step by step from a script (`window.game`)
+
+Ground textures are from [Poly Haven](https://polyhaven.com) (CC0): Aerial Sand, Coast Sand 01, Dry Ground Rocks and
+Marble Cliff 04, recolored and resized.

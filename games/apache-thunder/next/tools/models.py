@@ -1,0 +1,916 @@
+"""Builds every Apache Thunder model in Blender and exports them as one file.
+
+    blender -b --factory-startup --python models.py -- <output folder> [--preview]
+
+Writes models.glb. Run it in a background Blender, never in an open session: it starts by emptying the scene.
+
+Coordinates are the game's: x right, y up, z forwards, in meters. Each part's origin is the joint it turns around.
+Colors are baked into the corners of each shape with soft shadows. The Model class and pack() come from
+Yeti or Not's tools/models.py.
+"""
+import json
+import math
+import os
+import random
+import struct
+import sys
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Euler, Matrix, Vector, noise
+from mathutils.bvhtree import BVHTree
+
+ARGS = sys.argv[sys.argv.index("--") + 1:]
+OUT = ARGS[0]
+PREVIEW = "--preview" in ARGS
+os.makedirs(OUT, exist_ok=True)
+if not bpy.app.background:
+    raise SystemExit("Run this with blender -b. It empties the scene.")
+for ob in list(bpy.data.objects):
+    bpy.data.objects.remove(ob, do_unlink=True)
+rnd = random.Random(7)
+TAU = math.tau
+
+
+def lin(c):
+    """'#rrggbb' or 0xrrggbb to linear light."""
+    v = [((c >> s) & 255) / 255 for s in (16, 8, 0)]
+    return [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
+
+
+def vary(c, much=0.12):
+    k = 1 + (rnd.random() * 2 - 1) * much
+    return [min(4, x * k * (1 + (rnd.random() - 0.5) * much * 0.4)) for x in (lin(c) if isinstance(c, int) else c)]
+
+
+class Model:
+    """Collects shapes, then becomes one Blender object."""
+
+    all = {}
+
+    def __init__(self, name, shade=0.75, reach=1.0, ground=False):
+        self.name, self.shade, self.reach, self.ground = name, shade, reach, ground
+        self.v, self.f, self.c, self.uv, self.m, self.s = [], [], [], [], [], []
+        self.at = Matrix()
+        Model.all[name] = self
+
+    def move(self, x=0, y=0, z=0, rx=0, ry=0, rz=0, s=1):
+        """Everything added next is placed relative to this."""
+        self.at = Matrix.Translation((x, y, z)) @ Euler((rx, ry, rz), "YXZ").to_matrix().to_4x4() @ Matrix.Scale(s, 4)
+        return self
+
+    def add(self, verts, faces, col, mat="plain", smooth=False, uvs=None, at=(0, 0, 0), rot=(0, 0, 0), solid=False):
+        if solid:
+            # A solid's faces must point outwards. If its volume comes out negative, they point in.
+            p = [Vector(q) for q in verts]
+            if sum(p[f[0]].dot(p[f[i]].cross(p[f[i + 1]])) for f in faces for i in range(1, len(f) - 1)) < 0:
+                faces = [f[::-1] for f in faces]
+                uvs = uvs and [t[::-1] for t in uvs]
+        m = self.at @ Matrix.Translation(at) @ Euler(rot, "YXZ").to_matrix().to_4x4()
+        n = len(self.v)
+        self.v += [m @ Vector(p) for p in verts]
+        self.c += col if isinstance(col[0], (list, tuple)) else [col] * len(verts)
+        for i, f in enumerate(faces):
+            self.f.append([n + k for k in f])
+            self.uv.append(uvs[i] if uvs else [(0, 0)] * len(f))
+            self.m.append(mat)
+            self.s.append(smooth)
+
+    # ---------- shapes ----------
+    def box(self, w, h, d, at=(0, 0, 0), rot=(0, 0, 0), col=0x808080, mat="wood", edge=0.006, much=0.12):
+        """A plank or block with trimmed long edges. The wood grain runs along its longest side."""
+        dims = [w, h, d]
+        a = dims.index(max(dims))
+        b, c = [i for i in range(3) if i != a]
+        L, B, C = dims[a] / 2, dims[b] / 2, dims[c] / 2
+        e = min(edge, B * 0.45, C * 0.45)
+        # Trimming costs corners, so thin and far-off boards go without
+        ring = [(-B + e, -C), (B - e, -C), (B, -C + e), (B, C - e), (B - e, C), (-B + e, C), (-B, C - e), (-B, -C + e)] if e > 0.0045 else [(-B, -C), (B, -C), (B, C), (-B, C)]
+        R = len(ring)
+        verts = []
+        for s in (-L, L):
+            for p, q in ring:
+                v = [0, 0, 0]
+                v[a], v[b], v[c] = s, p, q
+                verts.append(v)
+        faces, uvs = [], []
+        u0, v0 = rnd.random() * 9, rnd.random() * 9
+        run = 0
+        for i in range(R):
+            j = (i + 1) % R
+            step = math.dist(ring[i], ring[j])
+            faces.append([i, j, R + j, R + i])
+            uvs.append([(x * 0.7, y * 1.6) for x, y in [(u0, v0 + run), (u0, v0 + run + step), (u0 + 2 * L, v0 + run + step), (u0 + 2 * L, v0 + run)]])
+            run += step
+        t = [(u0 + p * 0.2, v0 + q) for p, q in ring]
+        faces += [list(range(R))[::-1], [R + i for i in range(R)]]
+        uvs += [t[::-1], t]
+        self.add(verts, faces, vary(col, much), mat, False, uvs, at, rot, True)
+
+    def lathe(self, profile, n=16, at=(0, 0, 0), rot=(0, 0, 0), col=0x808080, mat="plain", cols=None, sx=1, sz=1, smooth=True):
+        """Spin a list of (radius, height) round the y axis."""
+        verts, faces, cc, uvs = [], [], [], []
+        base = vary(col, 0.06)
+        for k, (r, y) in enumerate(profile):
+            for i in range(n):
+                a = i / n * TAU
+                verts.append((math.cos(a) * r * sx, y, math.sin(a) * r * sz))
+                cc.append(lin(cols[k]) if cols else base)
+        for k in range(len(profile) - 1):
+            for i in range(n):
+                j = (i + 1) % n
+                faces.append([k * n + i, (k + 1) * n + i, (k + 1) * n + j, k * n + j])
+                uvs.append([(profile[k][1], i / n), (profile[k + 1][1], i / n), (profile[k + 1][1], (i + 1) / n), (profile[k][1], (i + 1) / n)])
+        if sum((a[0] + b[0]) ** 2 * (b[1] - a[1]) for a, b in zip(profile, profile[1:])) < 0:
+            faces, uvs = [f[::-1] for f in faces], [t[::-1] for t in uvs]
+        self.add(verts, faces, cc, mat, smooth, uvs, at, rot)
+
+    def cyl(self, r0, r1, h, at=(0, 0, 0), rot=(0, 0, 0), col=0x808080, mat="plain", n=12):
+        """A capped cylinder standing on `at`."""
+        self.lathe([(r0, 0), (r1, h)], n, at, rot, col, mat)
+        for r, y, up in ((r0, 0, False), (r1, h, True)):
+            ring = [(math.cos(i / n * TAU) * r, y, math.sin(i / n * TAU) * r) for i in range(n)]
+            f = list(range(n))
+            self.add(ring, [f[::-1] if up else f], vary(col, 0.05), mat, False, None, at, rot)
+
+    def ball(self, r, at=(0, 0, 0), col=0x808080, mat="plain", n=12, sy=1, sx=1, sz=1, rot=(0, 0, 0)):
+        m = max(5, n // 2 + 1)
+        self.lathe([(max(1e-4, math.sin(k / m * math.pi) * r), -math.cos(k / m * math.pi) * r * sy) for k in range(m + 1)], n, at, rot, col, mat, sx=sx, sz=sz)
+
+    def pipe(self, pts, r, col, mat="plain", n=7, ends=None):
+        """A round bar along a line of points. `ends` = radius at the last point."""
+        pts = [Vector(p) for p in pts]
+        verts, faces = [], []
+        up = Vector((0.31, 0.9, 0.17)).normalized()
+        t0 = (pts[1] - pts[0]).normalized()
+        side = t0.cross(up).normalized()
+        for k, p in enumerate(pts):
+            t = (pts[min(k + 1, len(pts) - 1)] - pts[max(k - 1, 0)]).normalized()
+            side = (side - t * side.dot(t)).normalized()
+            other = t.cross(side)
+            rr = r + ((ends if ends is not None else r) - r) * k / (len(pts) - 1)
+            verts += [p + (side * math.cos(i / n * TAU) + other * math.sin(i / n * TAU)) * rr for i in range(n)]
+        for k in range(len(pts) - 1):
+            for i in range(n):
+                j = (i + 1) % n
+                faces.append([k * n + i, k * n + j, (k + 1) * n + j, (k + 1) * n + i])
+        faces += [list(range(n))[::-1], [(len(pts) - 1) * n + i for i in range(n)]]
+        self.add(verts, faces, vary(col, 0.06), mat, True)
+
+    def rock(self, r, seed, at=(0, 0, 0), flat=0.65, col=0x77736d, sub=2, rough=0.4, moss=None):
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1)
+        verts, cols = [], []
+        for v in bm.verts:
+            p = v.co.copy()
+            k = 1 + rough * noise.noise(p * 1.1 + Vector((seed * 3.1, seed, 0))) + rough * 0.35 * noise.noise(p * 3.2 + Vector((0, seed, 4)))
+            verts.append((p.x * k * r, p.y * k * r * flat, p.z * k * r))
+            c = lin(col)
+            shade = 0.85 + 0.35 * noise.noise(p * 2.4 + Vector((seed, 1, 1)))
+            c = [x * shade for x in c]
+            if moss and p.y > 0.35 + 0.4 * noise.noise(p * 2 + Vector((9, seed, 1))):
+                c = [a * 0.35 + b * 0.65 for a, b in zip(c, lin(moss))]
+            cols.append(c)
+        bm.verts.ensure_lookup_table()
+        faces = [[v.index for v in f.verts] for f in bm.faces]
+        bm.free()
+        self.add(verts, faces, cols, "plain", False, None, at)
+
+    def text(self, words, size, at, rot=(0, 0, 0), col=0xffe0a0, mat="plain", deep=0.008):
+        cu = bpy.data.curves.new("t", "FONT")
+        cu.body, cu.size, cu.extrude, cu.align_x, cu.align_y, cu.resolution_u = words, size, deep, "CENTER", "CENTER", 2
+        ob = bpy.data.objects.new("t", cu)
+        bpy.context.collection.objects.link(ob)
+        me = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+        self.add([tuple(v.co) for v in me.vertices], [list(p.vertices) for p in me.polygons], lin(col), mat, False, None, at, rot)
+        bpy.data.objects.remove(ob)
+
+    def cast(self, outline, w, at=(0, 0, 0), rot=(0, 0, 0), col=0x808080, edge=0.004):
+        """A casting: a side view as (z, y) points, made `w` wide, with rounded edges."""
+        bm = bmesh.new()
+        f = bm.faces.new([bm.verts.new((-w / 2, y, z)) for z, y in outline])
+        up = [v for v in bmesh.ops.extrude_face_region(bm, geom=[f])["geom"] if isinstance(v, bmesh.types.BMVert)]
+        bmesh.ops.translate(bm, verts=up, vec=(w, 0, 0))
+        bmesh.ops.bevel(bm, geom=bm.edges[:], offset=edge, segments=2, profile=0.5, affect="EDGES")
+        bmesh.ops.triangulate(bm, faces=bm.faces[:])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        bm.verts.index_update()
+        verts, faces = [tuple(v.co) for v in bm.verts], [[v.index for v in q.verts] for q in bm.faces]
+        bm.free()
+        self.add(verts, faces, vary(col, 0.05), "plain", False, None, at, rot, True)
+
+    # ---------- into Blender ----------
+    def tree(self):
+        return BVHTree.FromPolygons(self.v, self.f)
+
+    def darken(self, trees):
+        """Soft shadows in corners: how much of the space around each point is blocked."""
+        n = [Vector() for _ in self.v]
+        for f in self.f:
+            a = (self.v[f[1]] - self.v[f[0]]).cross(self.v[f[-1]] - self.v[f[0]])
+            for i in f:
+                n[i] += a
+        r = random.Random(3)
+        dirs = []
+        for i in range(20):
+            z = math.sqrt((i + 0.5) / 20)
+            a = i * 2.39996
+            s = math.sqrt(1 - z * z)
+            dirs.append(Vector((math.cos(a) * s, math.sin(a) * s, z)))
+        glow = {i for f, m in zip(self.f, self.m) if m == "glow" for i in f}
+        for i, p in enumerate(self.v):
+            if i in glow or n[i].length < 1e-9:
+                continue
+            q = n[i].to_track_quat("Z", "Y")
+            o = p + n[i].normalized() * 0.012
+            hit = 0.0
+            for d in dirs:
+                w = q @ d
+                near = self.reach
+                for t in trees:
+                    h = t.ray_cast(o, w, near)
+                    if h[3] is not None:
+                        near = min(near, h[3])
+                if self.ground and w.y < 0 and o.y >= 0:
+                    near = min(near, -o.y / w.y)
+                hit += 1 - near / self.reach
+            k = 1 - self.shade * hit / len(dirs)
+            self.c[i] = [x * k for x in self.c[i]]
+
+    def make(self):
+        me = bpy.data.meshes.new(self.name)
+        me.from_pydata([(p.x, -p.z, p.y) for p in self.v], [], self.f)
+        names = sorted(set(self.m))
+        for x in names:
+            me.materials.append(MATS[x])
+        uv = me.uv_layers.new(name="UVMap")
+        for p, m, s, t in zip(me.polygons, self.m, self.s, self.uv):
+            p.material_index = names.index(m)
+            p.use_smooth = s
+            for k, li in enumerate(p.loop_indices):
+                uv.data[li].uv = t[k]
+        ca = me.color_attributes.new("Color", "FLOAT_COLOR", "POINT")
+        for i, c in enumerate(self.c):
+            ca.data[i].color = (*c, 1)
+        me.color_attributes.active_color = ca
+        me.color_attributes.render_color_index = 0
+        ob = bpy.data.objects.new(self.name, me)
+        bpy.context.scene.collection.objects.link(ob)
+        return ob
+
+
+
+
+def mixc(a, b, k):
+    k = max(0, min(1, k))
+    return [x + (y - x) * k for x, y in zip(a, b)]
+
+
+MATS = {}
+for name in ("plain", "metal", "glass", "glow"):
+    MATS[name] = bpy.data.materials.new(name)
+    MATS[name].use_nodes = True
+    nt = MATS[name].node_tree
+    at_ = nt.nodes.new("ShaderNodeVertexColor")
+    at_.layer_name = "Color"
+    nt.links.new(at_.outputs[0], nt.nodes["Principled BSDF"].inputs["Base Color"])
+    nt.nodes["Principled BSDF"].inputs["Roughness"].default_value = {"plain": 0.75, "metal": 0.4, "glass": 0.12, "glow": 1}[name]
+    nt.nodes["Principled BSDF"].inputs["Metallic"].default_value = {"plain": 0, "metal": 0.7, "glass": 0.3, "glow": 0}[name]
+
+OLIVE, OLIVE2, TAN, TAN2 = 0x6B7050, 0x555B40, 0xA58A5E, 0x8A7048
+DARK, STEEL, GLASS, RUBBER = 0x24262A, 0x70757A, 0x1C2C34, 0x1E1D1C
+CONC, CONC2, ROOF, WOOD = 0xA39784, 0x8A7F6E, 0x7C5A44, 0x7A5C3E
+RED, WHITE, RUST, CHAR = 0xA8382A, 0xD8D2C2, 0x7A4A30, 0x1D1A18
+P2 = math.pi / 2
+
+
+def block(m, w, h, d, at, col, rot=(0, 0, 0), edge=0.05, mat="plain", much=0.05):
+    m.box(w, h, d, at, rot, col, mat, edge, much)
+
+
+def hull(m, rings, col, mat="plain", smooth=False, much=0.03):
+    """A body skinned over cross-sections: (z, half width, bottom, top, corner). Eight corners each, front to back."""
+    v, f = [], []
+    for z, w, b, t, c in rings:
+        c = min(c, w * 0.95, (t - b) * 0.48)
+        v += [(-w + c, b, z), (w - c, b, z), (w, b + c, z), (w, t - c, z), (w - c, t, z), (-w + c, t, z), (-w, t - c, z), (-w, b + c, z)]
+    n = len(rings)
+    for k in range(n - 1):
+        for i in range(8):
+            j = (i + 1) % 8
+            f.append([k * 8 + i, k * 8 + j, (k + 1) * 8 + j, (k + 1) * 8 + i])
+    f += [list(range(8))[::-1], [(n - 1) * 8 + i for i in range(8)]]
+    m.add(v, f, vary(col, much), mat, smooth, None, (0, 0, 0), (0, 0, 0), True)
+
+
+def wheel(m, x, y, z, r, w):
+    s = 1 if x > 0 else -1
+    m.cyl(r, r, w, (x - s * w / 2, y, z), (0, 0, -s * P2), RUBBER, n=14)
+    m.cyl(r * 0.55, r * 0.5, 0.05, (x + s * w / 2, y, z), (0, 0, -s * P2), STEEL, "metal", n=10)
+
+
+# ---------- the helicopter, origin at the middle of the body, 1.6 m above its wheels' contact ----------
+m = Model("heli", 0.6, 1.2)
+hull(m, [(5.9, 0.28, -0.75, -0.2, 0.12), (5.3, 0.5, -0.95, 0.12, 0.2), (4.2, 0.62, -1.0, 0.4, 0.22), (2.6, 0.72, -1.05, 0.75, 0.22), (1.0, 0.8, -1.0, 1.2, 0.25), (-1.4, 0.8, -0.95, 1.25, 0.28), (-2.8, 0.55, -0.6, 1.0, 0.25), (-4.2, 0.36, -0.2, 0.75, 0.18), (-7.6, 0.2, 0.2, 0.75, 0.1), (-8.3, 0.14, 0.3, 0.8, 0.07)], OLIVE)
+hull(m, [(4.75, 0.3, 0.1, 0.42, 0.06), (4.1, 0.5, 0.2, 1.0, 0.1), (3.1, 0.52, 0.4, 1.12, 0.1), (3.0, 0.5, 0.4, 1.1, 0.1)], GLASS, "glass")
+hull(m, [(3.0, 0.5, 0.5, 1.15, 0.08), (2.5, 0.56, 0.6, 1.68, 0.12), (1.4, 0.58, 0.8, 1.75, 0.12), (1.2, 0.55, 0.8, 1.72, 0.1)], GLASS, "glass")
+for z, w, b, t in ((4.1, 0.53, 0.2, 1.03), (3.05, 0.55, 0.4, 1.2), (2.5, 0.59, 0.6, 1.72), (1.85, 0.6, 0.7, 1.76), (1.25, 0.6, 0.8, 1.78)):
+    hull(m, [(z + 0.045, w, b, t, 0.12), (z - 0.045, w, b, t, 0.12)], OLIVE2)
+m.ball(0.3, (0, -0.42, 5.9), DARK, n=12, sx=1.2)
+m.ball(0.19, (0.0, 0.0, 5.75), GLASS, "glass", 10)
+hull(m, [(1.2, 0.5, 1.0, 1.8, 0.15), (0.2, 0.62, 1.1, 1.95, 0.2), (-1.6, 0.55, 1.1, 1.75, 0.2), (-2.8, 0.25, 0.9, 1.2, 0.1)], OLIVE2)
+for s in (-1, 1):
+    m.move(s * 0.98, 0.62, 0)
+    hull(m, [(1.15, 0.24, -0.26, 0.3, 0.14), (0.8, 0.4, -0.4, 0.44, 0.18), (-1.3, 0.4, -0.38, 0.42, 0.18), (-2.0, 0.3, -0.26, 0.32, 0.14)], OLIVE2)
+    m.cyl(0.21, 0.24, 0.1, (0, 0.02, 1.12), (P2, 0, 0), DARK, n=12)
+    m.cyl(0.24, 0.3, 0.75, (0, 0.03, -1.95), (-P2 + 0.1, s * -0.25, 0), 0x3A3632, "metal", 12)
+    m.move()
+    m.add([(s * 0.7, -0.12, 0.95), (s * 2.65, -0.2, 0.7), (s * 2.65, -0.2, -0.1), (s * 0.7, -0.12, -0.35), (s * 0.7, 0.06, 0.9), (s * 2.65, -0.1, 0.66), (s * 2.65, -0.1, -0.06), (s * 0.7, 0.06, -0.3)],
+          [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], vary(OLIVE, 0.03), "plain", False, solid=True)
+    block(m, 0.14, 0.3, 0.8, (s * 1.55, -0.32, 0.3), DARK)
+    block(m, 0.14, 0.3, 0.8, (s * 2.4, -0.36, 0.3), DARK)
+    # rocket pod
+    m.cyl(0.27, 0.27, 1.75, (s * 1.55, -0.72, -0.55), (P2, 0, 0), OLIVE2, n=14)
+    m.cyl(0.25, 0.25, 0.02, (s * 1.55, -0.72, 1.2), (P2, 0, 0), DARK, n=14)
+    for k in range(7):
+        a, r = k * TAU / 6, 0.0 if k == 6 else 0.155
+        m.cyl(0.05, 0.05, 0.03, (s * 1.55 + math.cos(a) * r, -0.72 + math.sin(a) * r, 1.21), (P2, 0, 0), WHITE, n=6)
+    # missiles
+    for dx in (-0.17, 0.17):
+        for dy in (-0.62, -0.92):
+            m.cyl(0.09, 0.09, 1.35, (s * 2.4 + dx, dy, -0.35), (P2, 0, 0), OLIVE, n=8)
+            m.ball(0.09, (s * 2.4 + dx, dy, 1.0), GLASS, "glass", 8)
+    # wheels
+    m.pipe([(s * 0.65, -0.8, 1.7), (s * 1.02, -1.22, 1.35)], 0.08, OLIVE2, n=6)
+    wheel(m, s * 1.1, -1.27, 1.3, 0.33, 0.24)
+    m.add([(s * 0.15, 0.5, -7.3), (s * 1.75, 0.5, -7.65), (s * 1.75, 0.5, -8.25), (s * 0.15, 0.5, -8.2), (s * 0.15, 0.58, -7.3), (s * 1.75, 0.55, -7.65), (s * 1.75, 0.55, -8.25), (s * 0.15, 0.58, -8.2)],
+          [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], vary(OLIVE2, 0.03), "plain", False, solid=True)
+m.add([(-0.1, 0.6, -7.0), (0.1, 0.6, -7.0), (0.1, 0.6, -8.35), (-0.1, 0.6, -8.35), (-0.06, 2.7, -8.35), (0.06, 2.7, -8.35), (0.06, 2.75, -8.95), (-0.06, 2.75, -8.95)],
+      [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], vary(OLIVE, 0.03), "plain", False, solid=True)
+m.pipe([(0, 0.1, -7.6), (0, -0.75, -8.0)], 0.06, OLIVE2, n=6)
+wheel(m, 0.08, -0.85, -8.05, 0.2, 0.14)
+hull(m, [(-5.55, 0.31, 0.02, 0.8, 0.14), (-5.95, 0.29, 0.05, 0.8, 0.13)], 0xB89A3C)
+m.cyl(0.2, 0.16, 0.6, (0, 1.85, 0), (0, 0, 0), DARK, "metal", 10)
+m.pipe([(0.16, 2.3, -8.5), (0.42, 2.3, -8.5)], 0.08, DARK, "metal", 6)
+
+m = Model("rotor", 0.2, 0.5)  # at (0, 2.5, 0)
+m.cyl(0.42, 0.34, 0.2, (0, -0.12, 0), (0, 0, 0), DARK, "metal", 12)
+for k in range(4):
+    m.move(ry=k * P2)
+    m.pipe([(0, 0, 0.3), (0, 0.02, 1.3)], 0.09, DARK, "metal", 6)
+    m.box(0.48, 0.05, 6.0, (0, 0.03, 4.2), (0, 0, 0), 0x2B2C2C, "plain", 0.0, 0.02)
+    m.box(0.48, 0.055, 0.35, (0, 0.03, 7.0), (0, 0, 0), 0xB89A3C, "plain", 0.0, 0.02)
+m.move()
+m = Model("tail_rotor", 0.1, 0.3)  # at (0.45, 2.3, -8.5), spins round x
+m.cyl(0.12, 0.12, 0.1, (-0.05, 0, 0), (0, 0, -P2), DARK, "metal", 8)
+for k in range(4):
+    m.box(0.03, 2.4 if k < 2 else 0.01, 0.2, (0, 0, 0), (k * 1.0, 0, 0), 0x2B2C2C, "plain", 0.0, 0.02)
+m = Model("chin_gun", 0.4, 0.5)  # at (0, -1.0, 3.9)
+m.ball(0.27, (0, -0.02, 0), OLIVE2, n=12, sy=0.8)
+m.pipe([(0, -0.18, 0.1), (0, -0.2, 1.9)], 0.055, DARK, "metal", 7)
+m.box(0.2, 0.2, 0.6, (0, -0.18, 0.2), (0, 0, 0), DARK, "metal", 0.02, 0.03)
+
+# ---------- vehicles, forwards is +z, origin on the ground ----------
+def treads(m, col, L=6.4, w=0.62, x=1.42):
+    for s in (-1, 1):
+        prof = [(-L / 2, 0.55), (-L / 2 + 0.35, 1.0), (L / 2 - 0.3, 1.0), (L / 2, 0.6), (L / 2 - 0.75, 0.04), (-L / 2 + 0.7, 0.04)]
+        v = [(s * x + dx, y, z) for dx in (-w / 2, w / 2) for z, y in prof]
+        k = len(prof)
+        m.add(v, [list(range(k)), [k + i for i in range(k)][::-1]] + [[i, k + i, k + (i + 1) % k, (i + 1) % k] for i in range(k)], vary(RUBBER, 0.05), "plain", False, solid=True)
+        for i in range(6):
+            m.cyl(0.36, 0.36, 0.06, (s * (x + w / 2), 0.42, -L / 2 + 1.05 + i * (L - 2.05) / 5), (0, 0, -s * P2), mixc(lin(col), lin(DARK), 0.35), n=10)
+        for i in range(5):
+            block(m, 0.05, 0.52, L / 5 - 0.1, (s * (x + w / 2 + 0.06), 0.92, -L / 2 + 0.72 + i * (L - 0.4) / 5), col, much=0.08)
+
+
+def tank_hull(m, col):
+    treads(m, col)
+    hull(m, [(3.25, 1.35, 0.75, 0.95, 0.08), (2.3, 1.55, 0.45, 1.38, 0.12), (-2.6, 1.55, 0.45, 1.42, 0.12), (-3.2, 1.5, 0.6, 1.3, 0.1)], col)
+    block(m, 2.6, 0.1, 1.3, (0, 1.44, -2.3), mixc(lin(col), lin(DARK), 0.3))
+    for i in range(5):
+        block(m, 2.2, 0.06, 0.08, (0, 1.5, -2.75 + i * 0.22), DARK, edge=0.01)
+    for s in (-1, 1):
+        m.cyl(0.13, 0.13, 0.08, (s * 1.15, 1.1, 2.75), (P2, 0, 0), WHITE, "metal", 8)
+        m.cyl(0.22, 0.22, 1.0, (s * 0.65, 1.15, -3.45), (0, 0, P2) if s < 0 else (0, 0, P2), OLIVE2, n=10)
+
+
+def tank_top(m, col):  # at (0, 1.42, 0.1)
+    hull(m, [(1.55, 0.6, 0.06, 0.52, 0.12), (1.0, 1.1, 0.02, 0.72, 0.18), (-0.7, 1.3, 0.02, 0.78, 0.2), (-1.7, 1.05, 0.08, 0.7, 0.16)], col)
+    m.pipe([(0, 0.4, 1.3), (0, 0.44, 4.6)], 0.115, mixc(lin(col), lin(DARK), 0.25), n=10, ends=0.095)
+    m.cyl(0.16, 0.16, 0.6, (0, 0.415, 2.9), (P2, 0, 0), col, n=10)
+    m.cyl(0.14, 0.14, 0.3, (0, 0.44, 4.45), (P2, 0, 0), DARK, n=10)
+    m.cyl(0.4, 0.38, 0.2, (0.5, 0.74, -0.35), (0, 0, 0), col, n=12)
+    m.cyl(0.32, 0.3, 0.05, (-0.45, 0.76, -0.2), (0, 0, 0), RED, n=12)
+    m.pipe([(0.5, 1.05, -0.2), (0.5, 1.1, 1.0)], 0.04, DARK, "metal", 6)
+    block(m, 2.0, 0.42, 0.5, (0, 0.38, -1.95), DARK)
+    for s in (-1, 1):
+        block(m, 0.35, 0.3, 0.7, (s * 1.25, 0.45, 0.35), mixc(lin(col), lin(DARK), 0.2), (0, s * 0.35, 0))
+    m.pipe([(-0.9, 0.7, -1.4), (-0.95, 3.1, -1.7)], 0.02, DARK, n=4)
+
+
+def burnt(name, fn, tilt=(0, 0, 0)):
+    m = Model(name, 0.75, 1.2)
+    m.move(rx=tilt[0], ry=tilt[1], rz=tilt[2])
+    fn(m)
+    r = random.Random(name)
+    for i, c in enumerate(m.c):
+        g = (c[0] + c[1] + c[2]) / 3
+        n = noise.noise(m.v[i] * 0.8)
+        base = lin(RUST) if n > 0.22 else lin(CHAR)
+        m.c[i] = [base[k] * 0.75 + g * 0.18 for k in range(3)]
+    m.m = ["plain"] * len(m.m)
+    m.move()
+
+
+m = Model("tank", 0.65, 1.0)
+tank_hull(m, TAN)
+m = Model("tank_top", 0.55, 0.8)
+tank_top(m, TAN)
+def tank_wreck(m):
+    tank_hull(m, TAN)
+    m.move(0.5, 1.25, -0.4, 0.16, 0.9, 0.14)
+    tank_top(m, TAN)
+burnt("tank_wreck", tank_wreck)
+
+
+def pickup(m, col):
+    hull(m, [(2.6, 0.85, 0.55, 0.95, 0.1), (2.45, 0.92, 0.5, 1.12, 0.12), (1.2, 0.95, 0.5, 1.22, 0.1), (-2.5, 0.95, 0.5, 1.15, 0.08)], col)
+    hull(m, [(1.35, 0.8, 1.1, 1.25, 0.05), (0.75, 0.82, 1.1, 1.85, 0.12), (-0.5, 0.82, 1.1, 1.88, 0.12), (-0.62, 0.8, 1.1, 1.82, 0.1)], GLASS, "glass")
+    block(m, 1.6, 0.08, 1.3, (0, 1.88, 0.1), col)
+    for s in (-1, 1):
+        for z in (0.72, 0.05, -0.55):
+            block(m, 0.07, 0.75, 0.09, (s * 0.82, 1.5, z), col, edge=0.01)
+        block(m, 0.08, 0.4, 1.85, (s * 0.92, 1.3, -1.6), col)
+        for z in (1.65, -1.55):
+            wheel(m, s * 0.92, 0.42, z, 0.42, 0.28)
+    block(m, 1.8, 0.4, 0.08, (0, 1.3, -2.5), col)
+    block(m, 1.7, 0.06, 1.8, (0, 1.14, -1.6), DARK)
+    block(m, 1.9, 0.18, 0.12, (0, 0.65, 2.65), DARK)
+    for s in (-1, 1):
+        m.cyl(0.11, 0.11, 0.05, (s * 0.65, 0.95, 2.5), (P2, 0, 0), WHITE, "metal", 8)
+    m.cyl(0.09, 0.07, 0.75, (0, 1.17, -1.5), (0, 0, 0), DARK, n=8)
+m = Model("pickup", 0.65, 0.9)
+pickup(m, 0xB3A587)
+m = Model("pickup_gun", 0.4, 0.5)  # at (0, 1.95, -1.5)
+m.pipe([(0, 0, -0.5), (0, 0.04, 1.6)], 0.05, DARK, "metal", 7)
+m.box(0.2, 0.22, 0.8, (0, 0, -0.1), (0, 0, 0), DARK, "metal", 0.02, 0.03)
+m.box(0.28, 0.24, 0.3, (0.22, -0.02, 0.05), (0, 0, 0), OLIVE2, "plain", 0.02, 0.03)
+block(m, 0.9, 0.6, 0.05, (0, 0.05, 0.45), 0xB3A587, (-0.15, 0, 0), 0.01)
+burnt("pickup_wreck", lambda m: pickup(m, TAN), (0.03, 0, 0.1))
+
+
+def lorry(m, col):
+    block(m, 2.1, 0.3, 7.2, (0, 0.95, -0.2), DARK)
+    hull(m, [(3.55, 1.05, 0.75, 1.5, 0.1), (3.4, 1.1, 0.7, 1.75, 0.14), (2.5, 1.12, 0.8, 1.85, 0.1), (2.3, 1.1, 0.8, 1.85, 0.1)], col)
+    hull(m, [(2.6, 1.0, 1.8, 1.9, 0.05), (2.25, 1.05, 1.8, 2.65, 0.12), (1.1, 1.08, 1.0, 2.75, 0.12), (0.95, 1.05, 1.0, 2.7, 0.12)], col)
+    block(m, 1.8, 0.6, 0.05, (0, 2.24, 2.44), GLASS, (-0.4, 0, 0), 0.01, "glass")
+    for s in (-1, 1):
+        block(m, 0.04, 0.55, 0.75, (s * 1.08, 2.25, 1.6), GLASS, edge=0.01, mat="glass")
+        for z in (2.5, -1.6, -2.85):
+            wheel(m, s * 1.05, 0.55, z, 0.55, 0.36)
+        block(m, 0.07, 0.8, 4.6, (s * 1.12, 1.5, -1.55), col)
+    n = 9
+    v, f = [], []
+    for z in [0.7 - k * 0.75 for k in range(7)]:
+        sag = 0.05 * math.sin((0.7 - z) / 0.75 * math.pi + 1.5)
+        v += [(math.cos(math.pi * i / (n - 1)) * 1.17, 1.7 + (max(0, math.sin(math.pi * i / (n - 1))) ** 0.6) * (1.42 + sag), z) for i in range(n)]
+    for k in range(6):
+        for i in range(n - 1):
+            f.append([k * n + i, (k + 1) * n + i, (k + 1) * n + i + 1, k * n + i + 1])
+    f += [list(range(n)), [6 * n + i for i in range(n)][::-1]]
+    m.add(v, f, vary(OLIVE, 0.04), "plain", False, solid=True)
+m = Model("lorry", 0.65, 1.0)
+lorry(m, TAN2)
+burnt("lorry_wreck", lambda m: lorry(m, TAN), (0, 0, 0.07))
+
+# ---------- air defense ----------
+m = Model("sam", 0.6, 1.2)
+block(m, 5.4, 0.35, 5.4, (0, 0.17, 0), CONC, edge=0.1)
+m.cyl(1.1, 0.9, 0.9, (0, 0.35, 0), (0, 0, 0), OLIVE2, n=14)
+for k in range(4):
+    block(m, 0.4, 0.22, 2.0, (math.sin(k * P2 + 0.78) * 1.6, 0.5, math.cos(k * P2 + 0.78) * 1.6), OLIVE2, (0, k * P2 + 0.78, 0))
+m = Model("sam_top", 0.5, 1.0)  # at (0, 1.25, 0), turns
+block(m, 1.9, 0.35, 1.9, (0, 0.17, 0), OLIVE)
+for s in (-1, 1):
+    block(m, 0.22, 1.2, 1.1, (s * 0.9, 0.85, -0.2), OLIVE)
+block(m, 0.9, 0.8, 0.7, (0, 0.6, -0.8), OLIVE2)
+m = Model("sam_rail", 0.4, 0.6)  # at (0, 1.2 + 1.25, 0), tips up
+for x in (-0.6, 0.6):
+    block(m, 0.16, 0.2, 5.0, (x, 0.12, 0.6), DARK)
+block(m, 1.6, 0.16, 0.3, (0, 0.1, -0.6), OLIVE)
+block(m, 1.6, 0.16, 0.3, (0, 0.1, 1.4), OLIVE)
+def missile(m, r=0.17, L=4.2, col=WHITE):
+    m.lathe([(0.001, L / 2), (r * 0.5, L / 2 - 0.3), (r, L / 2 - 0.8), (r, -L / 2), (r * 0.7, -L / 2 - 0.05), (0.001, -L / 2 - 0.05)][::-1], 10, (0, 0, 0), (P2, 0, 0), col)
+    m.lathe([(r * 1.02, L / 2 - 1.05), (r * 1.02, L / 2 - 0.85)], 10, (0, 0, 0), (P2, 0, 0), RED)
+    for k in range(4):
+        a = k * P2 + 0.78
+        for z, w in ((-L / 2 + 0.08 * L, 2 * r), (0.12 * L, 1.2 * r)):
+            m.box(w, 0.03, 0.13 * L, (math.cos(a) * (r + w / 2), math.sin(a) * (r + w / 2), z), (0, 0, a), OLIVE2, "plain", 0, 0.03)
+m = Model("sam_missile", 0.3, 0.4)
+missile(m)
+m = Model("rocket", 0.2, 0.2)
+missile(m, 0.075, 1.5, 0x8A8F7A)
+def sam_wreck(m):
+    block(m, 5.4, 0.35, 5.4, (0, 0.17, 0), CONC2, edge=0.1)
+    m.cyl(1.1, 0.9, 0.9, (0, 0.35, 0), (0.1, 0, 0.12), OLIVE2, n=12)
+    for i, (x, z, a) in enumerate(((0.8, 1.0, 0.7), (-1.2, 0.2, 2.1), (0.4, -1.5, 3.4))):
+        block(m, 0.25, 0.25, 3.4, (x, 0.75 + 0.2 * i, z), DARK, (0.22, a, 0.2))
+    block(m, 1.8, 0.4, 1.7, (0.3, 1.2, 0.2), OLIVE, (0.3, 0.5, 0.35))
+burnt("sam_wreck", sam_wreck)
+
+m = Model("flak", 0.55, 0.8)  # twin gun on a ring
+m.cyl(1.0, 0.95, 0.25, (0, 0, 0), (0, 0, 0), OLIVE2, n=14)
+for k in range(3):
+    a = k * TAU / 3 + 0.5
+    block(m, 0.25, 0.16, 1.9, (math.sin(a) * 1.3, 0.1, math.cos(a) * 1.3), OLIVE2, (0, a, 0))
+m = Model("flak_top", 0.5, 0.7)  # at (0, 0.3, 0)
+for s in (-1, 1):
+    block(m, 0.14, 1.0, 0.9, (s * 0.62, 0.5, -0.1), OLIVE)
+    block(m, 0.45, 0.6, 0.55, (s * 1.0, 0.75, -0.15), OLIVE2)
+block(m, 0.6, 0.12, 0.6, (0, 0.35, -0.9), DARK)
+m.cyl(0.16, 0.2, 0.5, (0.0, 0.42, -0.95), (0, 0, 0), TAN2, n=8)
+m.ball(0.17, (0, 1.12, -0.95), 0x5C4632, n=8)
+m.ball(0.2, (0, 1.2, -0.95), OLIVE2, n=8, sy=0.7)
+m = Model("flak_barrels", 0.3, 0.5)  # at (0, 1.15, 0)
+for s in (-1, 1):
+    m.pipe([(s * 0.3, 0, -0.5), (s * 0.3, 0, 2.6)], 0.055, DARK, "metal", 7)
+    m.cyl(0.1, 0.13, 0.25, (s * 0.3, 0, 2.5), (P2, 0, 0), DARK, "metal", 8)
+    block(m, 0.24, 0.26, 1.1, (s * 0.3, 0, -0.2), OLIVE2)
+def flak_wreck(m):
+    m.cyl(1.0, 0.95, 0.25, (0, 0, 0), (0, 0, 0), OLIVE2, n=12)
+    for s in (-1, 1):
+        m.pipe([(s * 0.3, 0.6, -0.5), (s * 0.6, 0.25, 2.4)], 0.07, DARK, n=6)
+        block(m, 0.4, 0.5, 0.6, (s * 0.7, 0.5, -0.3), OLIVE2, (0.4, s, 0.5))
+burnt("flak_wreck", flak_wreck)
+
+# ---------- buildings ----------
+def windows(m, w, d, y, n, s=1):
+    for k in range(n):
+        x = (k - (n - 1) / 2) * w / n
+        for z in (d / 2 + 0.02, -d / 2 - 0.02):
+            block(m, 0.95, 0.8, 0.08, (x, y, z), DARK, edge=0.02)
+            block(m, 1.15, 0.12, 0.16, (x, y - 0.46, z), CONC2, edge=0.02)
+
+m = Model("radar", 0.65, 1.6)
+block(m, 7.0, 3.2, 6.0, (0, 1.6, 0), CONC, edge=0.12)
+block(m, 7.4, 0.35, 6.4, (0, 3.3, 0), CONC2, edge=0.08)
+windows(m, 6.0, 6.0, 2.0, 3)
+block(m, 1.2, 2.2, 0.15, (3.55, 1.1, 0.8), OLIVE2, (0, P2, 0))
+for x, z in ((-2.5, -2), (2.6, 2.1)):
+    block(m, 1.2, 0.7, 1.0, (x, 3.8, z), STEEL)
+m.cyl(1.3, 0.75, 2.6, (0, 3.45, 0), (0, 0, 0), OLIVE2, n=12)
+m.pipe([(-3.0, 3.4, 2.4), (-3.0, 8.4, 2.4)], 0.06, DARK, n=5)
+m = Model("radar_dish", 0.5, 1.2)  # at (0, 6.1, 0), turns
+block(m, 1.1, 0.7, 1.1, (0, 0.3, 0), OLIVE)
+v, f, NX, NY = [], [], 14, 6
+for i in range(NX + 1):
+    for j in range(NY + 1):
+        x, y = (i / NX - 0.5) * 8.4, (j / NY - 0.5) * 3.8
+        k = 1 - 0.25 * (abs(x) / 4.2) ** 3
+        v.append((x, 2.1 + y * k, 0.4 + x * x * 0.075 + y * y * 0.09))
+for i in range(NX):
+    for j in range(NY):
+        q = [i * (NY + 1) + j, (i + 1) * (NY + 1) + j, (i + 1) * (NY + 1) + j + 1, i * (NY + 1) + j + 1]
+        f += [q]
+m.add(v, f, vary(0xC9C1AE, 0.02), "plain", True)
+m.add([(x, y, z - 0.09) for x, y, z in v], [q[::-1] for q in f], vary(0x8C8878, 0.02), "plain", True)
+for x in (-2.6, 0, 2.6):
+    m.pipe([(x, 0.5, 0.35 + x * x * 0.075), (x, 3.8, 0.4 + x * x * 0.075)], 0.07, OLIVE2, n=5)
+m.pipe([(-4.0, 2.1, 1.5), (4.0, 2.1, 1.5)], 0.07, OLIVE2, n=5)
+m.pipe([(0, 0.4, 0.4), (0, 1.6, 3.3)], 0.08, OLIVE2, n=6)
+block(m, 1.3, 0.5, 0.35, (0, 1.75, 3.35), DARK)
+
+m = Model("command", 0.65, 2.0)
+block(m, 14, 4.2, 9, (0, 2.1, 0), CONC, edge=0.15)
+block(m, 14.6, 0.5, 9.6, (0, 4.3, 0), CONC2, edge=0.1)
+block(m, 6.5, 3.0, 6, (-2.6, 5.9, -0.5), CONC, edge=0.12)
+block(m, 7.0, 0.4, 6.5, (-2.6, 7.5, -0.5), CONC2, edge=0.1)
+windows(m, 12, 9, 2.6, 6)
+m.move(-2.6, 3.4, -0.5)
+windows(m, 5.4, 6, 2.6, 3)
+m.move()
+block(m, 2.2, 2.8, 0.2, (1.0, 1.4, 4.55), OLIVE2)
+block(m, 3.4, 0.25, 1.8, (1.0, 3.1, 5.2), CONC2)
+for x, z in ((3.5, -2), (5, 1.5), (2.2, 2.2)):
+    block(m, 1.3, 0.8, 1.1, (x, 4.95, z), STEEL)
+m.pipe([(5.8, 4.5, -3.4), (5.8, 13, -3.4)], 0.1, RED, n=6)
+for y in (8, 10, 12):
+    m.pipe([(5.0, y, -3.4), (6.6, y, -3.4)], 0.05, WHITE, n=4)
+for z in (-1.2, 0.6):
+    m.lathe([(0.001, 0), (0.6, 0.12), (1.0, 0.4)], 14, (-2.6 + z * 1.4, 8.2, z), (0.9, 0.7, 0), WHITE)
+    m.pipe([(-2.6 + z * 1.4, 7.6, z), (-2.6 + z * 1.4, 8.3, z)], 0.07, DARK, n=5)
+
+m = Model("barracks", 0.65, 1.5)
+block(m, 12, 2.7, 5.4, (0, 1.35, 0), CONC, edge=0.08)
+windows(m, 10.5, 5.4, 1.7, 5)
+for s in (-1, 1):
+    for k in range(12):
+        block(m, 1.04, 0.1, 3.5, (-5.98 + k * 1.087, 3.42, s * 1.5), mixc(lin(ROOF), lin(CONC2), rnd.random() * 0.4), (s * 0.44, 0, 0), 0.02, much=0.12)
+for x in (-6, 6):
+    m.add([(x, 2.6, -2.7), (x, 2.6, 2.7), (x, 4.0, 0), (x - math.copysign(0.2, x), 2.6, -2.7), (x - math.copysign(0.2, x), 2.6, 2.7), (x - math.copysign(0.2, x), 4.0, 0)], [[0, 1, 2], [3, 4, 5], [0, 1, 4, 3], [1, 2, 5, 4], [2, 0, 3, 5]], vary(CONC, 0.03), "plain", False, solid=True)
+block(m, 1.2, 2.1, 0.15, (0, 1.05, 2.75), RED)
+
+m = Model("rubble", 0.7, 1.2)  # 10 x 7, scaled in the game
+r = random.Random(4)
+for i in range(70):
+    a, q = r.random() * TAU, r.random() ** 0.7
+    s = r.uniform(0.4, 1.7) * (1.1 - 0.5 * q)
+    block(m, s * r.uniform(0.8, 2), s * 0.35, s, (math.cos(a) * q * 4.7, (1 - q) * 1.6 + 0.12, math.sin(a) * q * 3.3), [CONC2, 0x5C544A, CHAR, CONC][r.randrange(4)], (r.uniform(-0.5, 0.5), r.random() * 6, r.uniform(-0.5, 0.5)), 0.03, much=0.2)
+for i in range(4):
+    x = r.uniform(-3.5, 3.5)
+    m.pipe([(x, 0, r.uniform(-2, 2)), (x + r.uniform(-1, 1), r.uniform(1.5, 3), r.uniform(-2, 2))], 0.05, RUST, n=4)
+for x, z, w, h, ry in ((-4.6, 0.5, 3.6, 2.4, P2), (2.0, -3.2, 4.0, 1.7, 0)):
+    v = [(-w / 2, 0, 0), (w / 2, 0, 0), (w / 2, h * 0.4, 0), (w * 0.2, h * 0.55, 0), (0, h, 0), (-w * 0.25, h * 0.8, 0), (-w / 2, h * 0.9, 0)]
+    n = len(v)
+    m.add(v + [(p[0], p[1], 0.35) for p in v], [list(range(n)), [n + i for i in range(n)][::-1]] + [[i, n + i, n + (i + 1) % n, (i + 1) % n] for i in range(n)], vary(0x6E655A, 0.05), "plain", False, None, (x, 0, z), (0, ry, 0), True)
+
+def tank_store(m, col, stripe):
+    m.cyl(3.3, 3.3, 0.3, (0, 0, 0), (0, 0, 0), CONC2, n=28)
+    m.lathe([(2.7, 0.3), (2.7, 4.0), (2.62, 4.1), (0.4, 4.75), (0.001, 4.75)], 28, (0, 0, 0), (0, 0, 0), col, smooth=False)
+    m.lathe([(2.74, 1.9), (2.74, 2.5)], 28, (0, 0, 0), (0, 0, 0), stripe, smooth=False)
+    for k in range(9):
+        m.pipe([(2.72, 0.5 + k * 0.42, -0.25), (2.95, 0.5 + k * 0.42, 0), (2.72, 0.5 + k * 0.42, 0.25)], 0.03, DARK, n=4)
+    m.pipe([(-2.6, 0.8, 0), (-4.0, 0.8, 0), (-4.0, 0.0, 0)], 0.14, STEEL, "metal", 8)
+m = Model("fuel_tank", 0.55, 1.2)
+tank_store(m, 0xC2B79F, RED)
+def tank_burst(m):
+    n = 20
+    v, f = [], []
+    r = random.Random(3)
+    hs = [r.uniform(1.0, 3.3) for _ in range(n)]
+    v = [(math.cos(i / n * TAU) * 2.7, 0.1, math.sin(i / n * TAU) * 2.7) for i in range(n)] + [(math.cos(i / n * TAU) * (2.7 + hs[i] * 0.18), hs[i], math.sin(i / n * TAU) * (2.7 + hs[i] * 0.18)) for i in range(n)]
+    f = [[i, n + i, n + (i + 1) % n, (i + 1) % n] for i in range(n)]
+    m.add(v, f + [q[::-1] for q in f], lin(CONC), "plain")
+    m.cyl(3.3, 3.3, 0.3, (0, 0, 0), (0, 0, 0), CONC2, n=24)
+burnt("fuel_wreck", tank_burst)
+
+m = Model("tower", 0.55, 1.0)
+for sx in (-1, 1):
+    for sz in (-1, 1):
+        m.pipe([(sx * 1.4, 0, sz * 1.4), (sx * 1.0, 5.2, sz * 1.0)], 0.1, WOOD, n=6)
+    for a, b in ((0.4, 2.4), (2.6, 4.6)):
+        m.pipe([(sx * 1.36, a, -1.36), (sx * 1.14, b, 1.14)], 0.06, WOOD, n=5)
+        m.pipe([(-1.36, a, sx * 1.36), (1.14, b, sx * 1.14)], 0.06, WOOD, n=5)
+    block(m, 0.1, 0.9, 2.7, (sx * 1.35, 5.75, 0), TAN2)
+    block(m, 2.7, 0.9, 0.1, (0, 5.75, sx * 1.35), TAN2)
+block(m, 2.9, 0.15, 2.9, (0, 5.25, 0), WOOD)
+for sx in (-1, 1):
+    m.pipe([(sx * 1.2, 5.3, sx * 1.2), (sx * 1.2, 7.7, sx * 1.2)], 0.06, WOOD, n=5)
+block(m, 3.4, 0.12, 3.4, (0, 7.75, 0), ROOF, (0.1, 0, 0))
+
+m = Model("tent", 0.6, 1.2)
+n = 7
+for z0, z1 in ((-3.2, 3.2),):
+    prof = [(-2.6, 0), (-2.4, 1.3), (-0.0, 2.7), (2.4, 1.3), (2.6, 0)]
+    for (x0, y0), (x1, y1) in zip(prof, prof[1:]):
+        rows = 6
+        v = [(x, y - 0.07 * math.sin(k / rows * math.pi * 3) ** 2, z0 + (z1 - z0) * k / rows) for k in range(rows + 1) for x, y in ((x0, y0), (x1, y1))]
+        m.add(v, [[2 * k, 2 * k + 2, 2 * k + 3, 2 * k + 1] for k in range(rows)], vary(0x7D7552, 0.05), "plain")
+    for z in (z0, z1):
+        m.add([(x, y, z) for x, y in prof], [[0, 1, 2, 3, 4]] if z > 0 else [[4, 3, 2, 1, 0]], vary(0x6A6346, 0.04), "plain")
+block(m, 1.1, 1.7, 0.05, (0, 0.85, 3.23), CHAR)
+
+m = Model("crates", 0.6, 0.8)
+for x, y, z, s, c in ((0, 0, 0, 1.3, OLIVE), (1.4, 0, 0.2, 1.2, WOOD), (0.4, 1.3, 0.1, 1.1, OLIVE2), (-0.2, 0, 1.5, 1.2, WOOD), (1.3, 0, 1.6, 1.0, OLIVE)):
+    block(m, s * 1.15, s, s, (x, y + s / 2, z), c, (0, 0.1 * x, 0), 0.03)
+    for q in (-0.3, 0.3):
+        block(m, 0.1, s + 0.03, s + 0.04, (x + q * s, y + s / 2, z), DARK, (0, 0.1 * x, 0), 0.01)
+m = Model("barrels", 0.6, 0.7)
+for x, z, c in ((0, 0, RED), (0.75, 0.1, RED), (0.35, 0.68, OLIVE), (-0.6, 0.6, RUST), (1.1, 0.8, OLIVE)):
+    m.lathe([(0.3, 0), (0.3, 0.3), (0.325, 0.32), (0.3, 0.34), (0.3, 0.62), (0.325, 0.64), (0.3, 0.66), (0.3, 0.95), (0.27, 0.95), (0.001, 0.93)], 12, (x, 0, z), (0, 0, 0), c)
+m = Model("sandbags", 0.6, 0.6)  # a curved wall 5 m wide, open side towards -z
+for k in range(3):
+    for i in range(9 - k % 2):
+        a = (i + 0.5 * (k % 2) - 4) * 0.3
+        m.ball(0.42, (math.sin(a) * 2.6, 0.17 + k * 0.29, math.cos(a) * 2.6 - 0.2), [0xB49C72, 0xA58D66, 0xBBA57E][(i + k) % 3], n=8, sy=0.42, sz=0.62, rot=(0, a, 0))
+m = Model("wall", 0.6, 1.0)  # 6 m of base wall along x
+block(m, 6.02, 2.6, 0.45, (0, 1.3, 0), CONC, edge=0.05, much=0.06)
+block(m, 6.02, 0.25, 0.8, (0, 0.12, 0), CONC2, edge=0.05)
+for x in (-3, 0):
+    block(m, 0.5, 2.9, 0.7, (x, 1.45, 0), CONC2)
+m.pipe([(-3, 2.95, 0), (0, 2.85, 0), (3, 2.95, 0)], 0.035, DARK, n=4)
+m = Model("gate", 0.6, 1.0)
+for s in (-1, 1):
+    block(m, 1.2, 3.6, 1.2, (s * 5.2, 1.8, 0), CONC2, edge=0.08)
+    block(m, 1.4, 0.3, 1.4, (s * 5.2, 3.7, 0), CONC)
+    for k in range(4):
+        block(m, 1.23, 0.3, 1.23, (s * 5.2, 0.5 + k * 0.62, 0), RED if k % 2 else WHITE, edge=0.02)
+m.pipe([(-4.6, 1.0, 0.3), (-4.9, 6.5, 0.3)], 0.09, WHITE, n=6)
+m = Model("pole", 0.4, 0.6)
+m.pipe([(0, 0, 0), (0.05, 8.2, 0)], 0.13, WOOD, n=6)
+block(m, 2.4, 0.16, 0.16, (0, 7.6, 0), WOOD)
+for x in (-1.0, 0, 1.0):
+    m.cyl(0.07, 0.05, 0.22, (x, 7.7, 0), (0, 0, 0), WHITE, n=6)
+m = Model("bridge", 0.65, 2.0)  # 44 m along x, deck top at y = 0
+block(m, 46, 0.7, 8.4, (0, -0.35, 0), CONC, edge=0.08)
+for s in (-1, 1):
+    block(m, 46, 0.3, 0.6, (0, 0.15, s * 3.9), CONC2)
+    for k in range(16):
+        block(m, 0.25, 1.0, 0.25, (-22.5 + k * 3, 0.7, s * 3.95), CONC2)
+    m.pipe([(-23, 1.15, s * 3.95), (23, 1.15, s * 3.95)], 0.09, STEEL, "metal", 6)
+    m.pipe([(-23, 0.75, s * 3.95), (23, 0.75, s * 3.95)], 0.06, STEEL, "metal", 5)
+    block(m, 46, 1.0, 0.7, (0, -1.1, s * 2.8), CONC2)
+for x in (-8, 8):
+    block(m, 1.8, 11, 6.6, (x, -6.4, 0), CONC2, edge=0.25)
+    block(m, 2.6, 0.8, 8.0, (x, -1.7, 0), CONC, edge=0.1)
+
+# ---------- people: legs swing, so they are their own part ----------
+def trooper(m, coat, hat, gun=True):  # hips at y = 0
+    hull(m, [(0.13, 0.2, 0.0, 0.52, 0.08), (-0.16, 0.22, -0.02, 0.56, 0.08)], coat)
+    block(m, 0.36, 0.38, 0.14, (0, 0.32, -0.22), OLIVE2)
+    m.ball(0.12, (0, 0.72, 0.02), 0x8A6446, n=8, sy=1.15)
+    m.ball(0.155, (0, 0.78, 0.0), hat, n=10, sy=0.8)
+    for s in (-1, 1):
+        m.pipe([(s * 0.25, 0.48, -0.02), (s * 0.28, 0.22, 0.12), (s * 0.06, 0.24, 0.38)], 0.065, coat, n=6)
+    if gun:
+        m.pipe([(0.08, 0.26, 0.1), (0.02, 0.32, 0.95)], 0.035, DARK, n=5)
+m = Model("trooper", 0.4, 0.4)
+trooper(m, 0x9A7B4E, 0x6A5A3A)
+m = Model("aircrew", 0.4, 0.4)
+trooper(m, 0x4E6350, 0xD8D2C2, False)
+for col, k in ((0x6E5836, "trooper_leg"), (0x3E5042, "aircrew_leg")):
+    m = Model(k, 0.3, 0.3)
+    m.pipe([(0, 0.02, 0), (0, -0.42, 0.03), (0, -0.8, 0)], 0.09, col, n=6, ends=0.07)
+    block(m, 0.13, 0.1, 0.28, (0, -0.85, 0.05), DARK, edge=0.02)
+
+def downed(m):  # the crashed helicopter the crew came from
+    m.move(0, 0.75, 0, 0.0, 0, 0.35)
+    hull(m, [(4.2, 0.5, -0.7, 0.1, 0.2), (2.9, 0.95, -0.95, 0.9, 0.3), (0.5, 1.1, -0.95, 1.2, 0.3), (-1.8, 1.0, -0.8, 1.15, 0.3), (-3.2, 0.5, 0.1, 0.95, 0.2)], OLIVE2)
+    hull(m, [(3.6, 0.45, 0.0, 0.3, 0.05), (2.8, 0.8, 0.2, 1.0, 0.1), (2.7, 0.8, 0.2, 1.0, 0.1)], GLASS, "glass")
+    block(m, 0.1, 1.1, 1.8, (-1.1, 0.1, 0.4), CHAR)
+    m.move(0.9, 0.35, -6.2, 0.06, 0.45, 0.1)
+    hull(m, [(2.4, 0.4, 0.1, 0.8, 0.15), (-3, 0.2, 0.3, 0.7, 0.1)], OLIVE2)
+    block(m, 0.14, 1.9, 0.9, (0, 1.3, -3.0), OLIVE2, (-0.4, 0, 0))
+    m.move()
+    for a, x, z in ((0.4, 2.8, 1.5), (2.2, -3.4, 2.0), (4.0, 3.0, -4)):
+        block(m, 0.4, 0.06, 4.6, (x, 0.25, z), DARK, (0.05, a, 0.1), 0.01)
+m = Model("downed", 0.6, 1.0)
+downed(m)
+
+# ---------- land ----------
+for v in range(3):
+    m = Model("palm_%d" % v, 0.35, 0.8)
+    r = random.Random(20 + v)
+    h, lean = (6.5, 8.0, 5.2)[v], (0.9, 1.6, 0.5)[v]
+    pts = [(lean * (k / 7) ** 1.8, h * k / 7, 0) for k in range(8)]
+    m.pipe(pts, 0.24, 0x6B5038, n=7, ends=0.15)
+    top = Vector(pts[-1])
+    n = 13
+    for i in range(n):
+        a = i / n * TAU + r.random() * 0.4
+        d, side = Vector((math.cos(a), 0, math.sin(a))), Vector((-math.sin(a), 0, math.cos(a)))
+        L, up, col = r.uniform(2.6, 3.5), r.uniform(0.3, 1.5), mixc(lin(0x5A6230), lin(0x7F7A3E), r.random())
+        if i % 5 == 4:
+            up, col = -0.9, lin(0x8A6E42)
+        S_ = 6
+        spine = [top + d * L * (k / S_) + Vector((0, up * (k / S_) - 2.5 * (k / S_) ** 2, 0)) for k in range(S_ + 1)]
+        w = [0.08, 0.5, 0.62, 0.6, 0.5, 0.32, 0.04]
+        for s in (-1, 1):
+            v_, f_ = [], []
+            for k in range(S_ + 1):
+                v_ += [spine[k], spine[k] + side * s * w[k] - Vector((0, w[k] * 0.55, 0)) + d * 0.18]
+            for k in range(S_):
+                q = [2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2]
+                f_ += [q, q[::-1]]
+            m.add([tuple(p) for p in v_], f_, [x * r.uniform(0.85, 1.15) for x in col], "plain")
+for v, (rr, fl) in enumerate(((1.0, 0.7), (1.0, 0.95), (1.0, 0.5), (1.0, 0.8))):
+    m = Model("rock_%d" % v, 0.55, 0.9, ground=True)
+    m.rock(rr, 11 + v * 7, (0, 0.15, 0), fl, [0xA87B54, 0x96694A, 0xB58A62, 0x8E6448][v], 3, 0.55)
+    if v % 2:
+        m.rock(rr * 0.5, 31 + v, (0.95, 0.05, 0.4), 0.7, 0xA0744E, 2, 0.5)
+for v, col in enumerate((0x7D7546, 0x6A6A3A)):
+    m = Model("bush_%d" % v, 0.3, 0.4)
+    r = random.Random(50 + v)
+    for i in range(34):
+        a, L = r.random() * TAU, r.uniform(0.5, 1.0)
+        d = Vector((math.cos(a), r.uniform(0.3, 1.4), math.sin(a))).normalized() * L
+        s = Vector((-math.sin(a), 0, math.cos(a))) * 0.13
+        c = [x * r.uniform(0.7, 1.25) for x in lin(col)]
+        q = [tuple(-s * 0.4), tuple(s * 0.4), tuple(d * 0.7 + s), tuple(d), tuple(d * 0.7 - s)]
+        m.add(q, [[0, 1, 2, 3, 4], [4, 3, 2, 1, 0]], c, "plain")
+m = Model("hook", 0.2, 0.2)
+m.cyl(0.09, 0.13, 0.3, (0, 0, 0), (0, 0, 0), 0xB89A3C, n=8)
+m.lathe([(0.3, -0.12), (0.36, -0.06), (0.3, 0.0), (0.24, -0.06), (0.3, -0.12)], 12, (0, 0, 0), (0, 0, 0), 0xC8742A)
+
+# ---------- shadows, export ----------
+total = 0
+for k, m in Model.all.items():
+    m.darken([m.tree()])
+obs = {k: m.make() for k, m in Model.all.items()}
+for k, ob in obs.items():
+    ob.data.calc_loop_triangles()
+    n = len(ob.data.loop_triangles)
+    total += n
+    print("MODEL %-14s %6d triangles" % (k, n))
+print("TOTAL %d" % total)
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "models.glb"), export_format="GLB", export_image_format="NONE", export_vertex_color="ACTIVE", export_yup=True, export_animations=False)
+
+
+def pack(path):
+    """Store corners as small whole numbers (KHR_mesh_quantization) instead of floats. About a third of the size."""
+    raw = open(path, "rb").read()
+    n = struct.unpack_from("<I", raw, 12)[0]
+    doc, blob = json.loads(raw[20:20 + n]), raw[28 + n:]
+    parts, views, accs = [], [], []
+    size = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+    kind = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
+
+    def read(i):
+        a = doc["accessors"][i]
+        v = doc["bufferViews"][a["bufferView"]]
+        k = size[a["type"]]
+        d = np.frombuffer(blob, kind[a["componentType"]], a["count"] * k, v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, k)
+        return d / np.iinfo(d.dtype).max if a.get("normalized") else d
+
+    def write(d, code, shape, norm, target, **more):
+        b = d.tobytes()
+        views.append({"buffer": 0, "byteOffset": sum(map(len, parts)), "byteLength": len(b), "target": target})
+        if target == 34962:
+            views[-1]["byteStride"] = d.shape[1] * d.itemsize
+        parts.append(b + bytes(-len(b) % 4))
+        accs.append({"bufferView": len(views) - 1, "componentType": code, "count": len(d), "type": shape, **({"normalized": True} if norm else {}), **more})
+        return len(accs) - 1
+
+    def wide(d, dtype):
+        return np.hstack([d, np.zeros((len(d), 1))]).astype(dtype)
+
+    for node in doc["nodes"]:
+        prims = doc["meshes"][node["mesh"]]["primitives"]
+        pos = [read(p["attributes"]["POSITION"]) for p in prims]
+        low, high = np.min([p.min(0) for p in pos], 0), np.max([p.max(0) for p in pos], 0)
+        mid, half = (low + high) / 2, float(max((high - low) / 2)) or 1.0
+        node["translation"], node["scale"] = [float(x) for x in mid], [half] * 3
+        for p, xyz in zip(prims, pos):
+            a = p["attributes"]
+            q = np.round((xyz - mid) / half * 32767)
+            new = {"POSITION": write(wide(q, "<i2"), 5122, "VEC3", True, 34962, min=q.min(0).tolist(), max=q.max(0).tolist())}
+            new["NORMAL"] = write(wide(np.round(read(a["NORMAL"]) * 127), "i1"), 5120, "VEC3", True, 34962)
+            col = [k for k in a if k.startswith("COLOR")][0]
+            # Square root keeps dark colors apart. The game squares them again.
+            c = np.round(np.sqrt(np.clip(read(a[col])[:, :3], 0, 1)) * 255)
+            new["COLOR_0"] = write(wide(c, "u1"), 5121, "VEC4", True, 34962)
+            if doc["materials"][p["material"]]["name"] == "wood":
+                uv = read(a["TEXCOORD_0"])
+                new["TEXCOORD_0"] = write(np.round((uv - np.floor(uv.min(0))) / 32 * 65535).astype("<u2"), 5123, "VEC2", True, 34962)
+            idx = read(p["indices"]).ravel()
+            p["indices"] = write(idx.astype("<u2" if len(xyz) < 65536 else "<u4"), 5123 if len(xyz) < 65536 else 5125, "SCALAR", False, 34963)
+            p["attributes"] = new
+    body = b"".join(parts)
+    doc["accessors"], doc["bufferViews"], doc["buffers"] = accs, views, [{"byteLength": len(body)}]
+    doc["materials"] = [{"name": m["name"], "doubleSided": m["name"] == "leaf"} for m in doc["materials"]]
+    for k in ("images", "textures", "samplers"):
+        doc.pop(k, None)
+    doc["extensionsUsed"] = doc["extensionsRequired"] = ["KHR_mesh_quantization"]
+    head = json.dumps(doc, separators=(",", ":")).encode()
+    head += b" " * (-len(head) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<III", 0x46546C67, 2, 28 + len(head) + len(body)) + struct.pack("<II", len(head), 0x4E4F534A) + head + struct.pack("<II", len(body), 0x004E4942) + body)
+    print("PACKED %d KB" % (os.path.getsize(path) // 1024))
+
+
+
+pack(os.path.join(OUT, "models.glb"))
+
+if PREVIEW:
+    sc = bpy.context.scene
+    sc.render.engine = "BLENDER_EEVEE"
+    sc.render.resolution_x, sc.render.resolution_y = 1500, 900
+    sc.view_settings.view_transform = "AgX"
+    sc.world = bpy.data.worlds.new("w")
+    sc.world.use_nodes = True
+    bg = sc.world.node_tree.nodes.get("Background") or sc.world.node_tree.nodes.new("ShaderNodeBackground")
+    bg.inputs[0].default_value, bg.inputs[1].default_value = (0.55, 0.66, 0.85, 1), 0.7
+    sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+    sun.data.energy, sun.data.color = 4.5, (1, 0.85, 0.65)
+    sun.rotation_euler = (0.8, 0, -0.8)
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    fl = bpy.data.objects.new("floor", bpy.data.meshes.new("floor"))
+    fl.data.from_pydata([(-90, -90, 0), (90, -90, 0), (90, 90, 0), (-90, 90, 0)], [], [(0, 1, 2, 3)])
+    for ob in (sun, cam, fl):
+        sc.collection.objects.link(ob)
+    sc.camera = cam
+
+    def shoot(name, show, eye, look, fov=30):
+        copies = []
+        for ob in obs.values():
+            ob.hide_render = True
+        for k, x, y, z in show:
+            c = obs[k].copy()
+            c.hide_render = False
+            c.location = (x, -z, y)
+            sc.collection.objects.link(c)
+            copies.append(c)
+        cam.location = (eye[0], -eye[2], eye[1])
+        cam.rotation_euler = (Vector((look[0], -look[2], look[1])) - cam.location).to_track_quat("-Z", "Y").to_euler()
+        cam.data.angle = math.radians(fov)
+        sc.render.filepath = os.path.join(OUT, "view_%s.png" % name)
+        bpy.ops.render.render(write_still=True)
+        for c in copies:
+            bpy.data.objects.remove(c)
+
+    shoot("heli", [("heli", 0, 1.6, 0), ("rotor", 0, 4.1, 0), ("tail_rotor", 0.45, 3.9, -8.5), ("chin_gun", 0, 0.6, 3.9)], (13, 11, 15), (0, 1.6, -1), 42)
+    shoot("vehicles", [("tank", -9, 0, 0), ("tank_top", -9, 1.42, 0.1), ("pickup", -3, 0, 0), ("pickup_gun", -3, 1.95, -1.5), ("lorry", 2, 0, 0), ("sam", 9, 0, 0), ("sam_top", 9, 1.25, 0), ("sam_rail", 9, 2.45, 0), ("sam_missile", 9.6, 2.85, 0.8), ("sam_missile", 8.4, 2.85, 0.8), ("tank_wreck", -9, 0, -9), ("pickup_wreck", -3, 0, -9), ("lorry_wreck", 2, 0, -9), ("sam_wreck", 9, 0, -9), ("flak", 15, 0, 0), ("flak_top", 15, 0.3, 0), ("flak_barrels", 15, 1.45, 0), ("flak_wreck", 15, 0, -9)], (12, 19, 24), (3, 0, -4), 48)
+    shoot("base", [("radar", -20, 0, 0), ("radar_dish", -20, 6.1, 0), ("command", -4, 0, 0), ("barracks", 14, 0, 0), ("fuel_tank", 26, 0, 0), ("fuel_wreck", 26, 0, 10), ("rubble", 12, 0, 12), ("tower", -12, 0, 13), ("tent", -3, 0, 14), ("crates", 4, 0, 14), ("barrels", 4, 0, 9), ("sandbags", -20, 0, 13), ("wall", -27, 0, 12), ("gate", 2, 0, 24), ("pole", -29, 0, 3)], (6, 38, 56), (0, 2, 5), 46)
+    shoot("small", [("trooper", -4, 0.9, 0), ("trooper_leg", -4.1, 0.9, 0), ("trooper_leg", -3.9, 0.9, 0), ("aircrew", -2.5, 0.9, 0), ("aircrew_leg", -2.6, 0.9, 0), ("aircrew_leg", -2.4, 0.9, 0), ("rock_0", 0, 0, 0), ("rock_1", 3, 0, 0), ("rock_2", 6, 0, 0), ("rock_3", 9, 0, 0), ("bush_0", -6, 0, 0), ("bush_1", -8, 0, 0), ("palm_0", -8, 0, -6), ("palm_1", -1, 0, -6), ("palm_2", 5, 0, -6), ("downed", 14, 0, -4), ("hook", -5, 1, 2), ("rocket", -7, 1, 2)], (2, 11, 21), (2, 2, -2), 48)
+print("DONE")

@@ -1,7 +1,7 @@
 # Apache Thunder: redesign plan
 
-**Status:** design agreed with the maintainer, nothing built yet. The live game is still the 2D version described in
-[`SPEC.md`](SPEC.md). This file replaces `SPEC.md`, `IMPLEMENTATION_PLAN.md` and `ART_REQUEST.md` when the new version ships.
+**Status:** design agreed with the maintainer. Step 1, the proof, is playable in [`next/`](next/) and waits for a verdict.
+The live game is still the 2D version described in [`SPEC.md`](SPEC.md); the site build ignores `next/`. This file replaces `SPEC.md`, `IMPLEMENTATION_PLAN.md` and `ART_REQUEST.md` when the new version ships.
 
 **Look:** [`docs/style-A.jpg`](docs/style-A.jpg), a Blender concept render, not a screenshot. Its pink fire is a render flaw;
 fire should be orange with a near-white core.
@@ -282,6 +282,9 @@ Each step is playable, checked on a computer and an iPhone, and waits for a "go"
 | **6. Zones 2 and 3** | Badlands with train, delta with dam | As above |
 | **7. Zones 4 and 5** | Night oil fields, snow fortress, ending | A full campaign plays start to finish |
 | **8. Finish** | Balance, comfort settings, arcade entry, label art, README | `npm run check` passes; both arcade consoles tested |
+
+**Left out of the step 1 proof on purpose:** fuel, loadout, guided missiles, flares, upgrades, saving, the campaign map, the
+co-pilot's portrait, music, and recorded sound. Sounds are made in code for now.
 
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.
