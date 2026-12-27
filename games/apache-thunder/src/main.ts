@@ -1,654 +1,426 @@
-/**
- * Bootstrap: Pixi app, asset load, world generation, combat, economy, missions,
- * HUD/radar, and the game loop.
- *
- * Simulation runs at a fixed 60 Hz (gameplay); rendering interpolates and owns
- * presentation-only smoothing such as camera follow.
- */
+import { CREW, hire } from './lines';
+import { again, EXPLORE, fresh, gear, PLAIN, readAll, write, type Save } from './campaign';
+import { drawMap } from './ground';
+import { hangar } from './hangar';
+import { bigMap, Hud, jobList, partList } from './hud';
+import { Controls } from './input';
+import { IDLE, Sim, STEP, type Command, type Happening } from './sim';
+import { Sound } from './sound';
+import './style.css';
+import { clamp, flat, seedFrom, type Point } from './util';
+import { View } from './view';
+import type { Zone } from './zone';
 
-import { Application, Container, Graphics, Text } from 'pixi.js';
-// Pixi compiles shader/uniform/UBO/particle sync functions with `new Function`,
-// which a Content-Security-Policy without `unsafe-eval` blocks. This
-// side-effect import swaps in eval-free polyfills and must be evaluated before
-// any renderer is created (module scope guarantees that).
-import 'pixi.js/unsafe-eval';
-import { GameAudio } from '@/audio/audio';
-import { Assets } from '@/core/assets';
-import { Camera } from '@/core/camera';
-import { Input } from '@/core/input';
-import { GameLoop } from '@/core/loop';
-import { angleOf, vec2 } from '@/core/math';
-import { makeRng } from '@/core/rng';
-import { Save, createSave } from '@/core/save';
-import type { Damageable } from '@/entities/combatTypes';
-import { EnemyUnit } from '@/entities/enemy';
-import { FriendlyVehicle } from '@/entities/friendlyVehicle';
-import { Helicopter, type HeliCommand } from '@/entities/helicopter';
-import { PickupField, type PickupSink } from '@/entities/pickups';
-import { PowMarkers } from '@/entities/powMarkers';
-import { ProjectilePool } from '@/entities/projectiles';
-import { Structure } from '@/entities/structure';
-import { BaseHq, PAD_OFFSET } from '@/entities/structures/baseHq';
-import { AlarmNetwork } from '@/systems/alarm';
-import { CollisionSystem } from '@/systems/collisions';
-import { CombatSystem } from '@/systems/combat';
-import { DecalField } from '@/systems/decals';
-import { Economy } from '@/systems/economy';
-import { EffectPool } from '@/systems/effects';
-import { MissionSystem, missionKindFor } from '@/systems/missions';
-import { applyBorderNudge } from '@/systems/physics';
-import { SpatialHash } from '@/systems/spatialHash';
-import { Spawner } from '@/systems/spawner';
-import { Hud } from '@/ui/hud';
-import { DebriefScreen } from '@/ui/menus';
-import { Minimap } from '@/ui/minimap';
-import { Shop } from '@/ui/shop';
-import { TouchControls } from '@/ui/touchControls';
-import { TitleScreen } from '@/ui/title';
-import { WorldLayers } from '@/render/layers';
-import { REPUTATION } from '@/data/prices';
-import { WORLD_SIZE } from '@/data/tuning';
-import { biomeAt, findLandNear } from '@/world/biomes';
-import { ChunkManager } from '@/world/chunks';
-import { WorldNoise } from '@/world/noise';
-import { poisInWindow, type Poi } from '@/world/pois';
-import { RoadNetwork } from '@/world/roads';
-import { TerrainRenderer } from '@/world/terrain';
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+const KEY = 'apache-thunder.next';
+const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { soft?: boolean; rate?: boolean; vol?: number; music?: number; quiet?: boolean; free?: boolean; seed?: string };
+const query = new URLSearchParams(location.search);
+/** With ?test the page can be driven step by step, for pictures and checks on machines without a graphics card. */
+const test = query.has('test');
+const phone = matchMedia('(pointer: coarse)').matches;
 
-const BACKGROUND = 0x0d0f0e;
-const TEAL = 0x2dbcbc;
-const SAND_DARK = 0x967146;
+const view = new View($('view'));
+const sound = new Sound();
+const input = new Controls($('pad'), { fly: $('fly'), aim: $('aim'), rocket: $('rocket'), missile: $('missile') }, { flare: $('flare'), drop: $('drop') });
+let sim: Sim;
+/** The campaign being played, if any. */
+let save: Save | null = null;
+let settled = false;
+let full = false;
+let hud: Hud;
+/** The picture of the whole map. */
+let chart: HTMLCanvasElement;
+let playing = false;
+let started = false;
+let bank = 0;
+let last = 0;
+let command: Command = IDLE;
+let under: Point | null = null;
+let slow = 1;
+const rates: number[] = [];
 
-/** Seed override for reproducibility checks: ?seed=12345 */
-function resolveSeed(): number {
-  const fromQuery = new URLSearchParams(window.location.search).get('seed');
-  if (fromQuery !== null) {
-    const parsed = Number.parseInt(fromQuery, 10);
-    if (Number.isFinite(parsed)) return parsed;
+document.body.classList.toggle('touch', phone);
+input.touch = phone;
+
+function react(e: Happening): void {
+  view.react(e, sim);
+  const at = 'x' in e ? { far: flat({ x: e.x, z: e.z }, sim.me), pan: (e.x - sim.me.x) / 90 } : { far: 0, pan: 0 };
+  if (e.k === 'boom') sound.boom(e.size, at.far, at.pan);
+  else if (e.k === 'fire') {
+    if (e.what === 'gun' || e.what === 'mg') sound.gun(e.mine, at.far, at.pan);
+    else if (e.what === 'shell') sound.cannon(at.far, at.pan);
+    else if (e.what === 'rocket') sound.rocket(at.far, at.pan);
+    else sound.missile(at.far, at.pan);
+  } else if (e.k === 'ouch') {
+    hud.ouch(e.harm, e.x, e.z);
+    sound.hit(e.harm);
+  } else if (e.k === 'say') hud.say(e.words, e.keep, e.now);
+  else if (e.k === 'aboard' || e.k === 'home' || e.k === 'hooked' || e.k === 'locked') sound.ping(true);
+  else if (e.k === 'dropped' || e.k === 'saved') sound.ping(false);
+  else if (e.k === 'cash') hud.cash(e.n, e.why);
+  else if (e.k === 'horn') sound.horn(at.far, at.pan);
+  else if (e.k === 'creak') sound.creak(at.far, at.pan);
+  else if (e.k === 'flare' || e.k === 'boost') sound.puff();
+  else if (e.k === 'cut') hud.cut(e.title, e.words);
+  else if (e.k === 'empty') sound.click();
+  else if (e.k === 'fall') slow = 0.35;
+  else if (e.k === 'end') setTimeout(finish, sim.over === 'won' ? 2600 : 1800);
+}
+
+function tick(dt: number): void {
+  if (playing) {
+    bank = Math.min(bank + dt * slow, 0.1);
+    slow = Math.min(1, slow + dt * 0.7);
+    if (input.mouse.on && !input.touch) {
+      const r = view.ray(input.mouse.x, input.mouse.y);
+      under = sim.land.hit(r.from, r.way);
+    } else under = null;
+    while (bank >= STEP) {
+      // Back to the gun when the rest is spent
+      const { me } = sim;
+      if (input.weapon !== 'gun' && (input.weapon === 'rocket' ? me.rockets < 1 : me.missiles < 1 && me.air < 1)) {
+        hud.say(`No ${input.weapon}s left. Back to the gun.`, 2.5, false);
+        input.arm('gun');
+        sound.click();
+      }
+      command = sim.over ? IDLE : input.read(under);
+      sim.step(command);
+      view.stepped(sim);
+      bank -= STEP;
+      for (const e of sim.events.splice(0)) react(e);
+    }
+    record();
   }
-
-  const existing = Save.load();
-  if (existing) return existing.seed;
-
-  const fresh = createSave(Math.floor(Math.random() * 0x7fffffff));
-  Save.write(fresh);
-  return fresh.seed;
-}
-
-async function boot(): Promise<void> {
-  const mount = document.querySelector<HTMLDivElement>('#app');
-  if (!mount) throw new Error('#app mount point missing from index.html');
-
-  const app = new Application();
-  await app.init({
-    resizeTo: window,
-    antialias: false,
-    background: BACKGROUND,
-    resolution: window.devicePixelRatio || 1,
-    autoDensity: true,
-  });
-  mount.appendChild(app.canvas);
-  // Touch must not scroll or pinch-zoom the page while flying.
-  app.canvas.style.touchAction = 'none';
-
-  await loadWithProgress(app);
-
-  const seed = resolveSeed();
-  const noise = new WorldNoise(seed);
-  const roads = new RoadNetwork(noise);
-  const economy = new Economy(seed);
-  const audio = new GameAudio();
-
-  const layers = new WorldLayers(app.stage);
-  const camera = new Camera();
-  camera.resize(app.screen.width, app.screen.height);
-
-  const terrain = new TerrainRenderer(layers, noise, roads);
-  terrain.resize(app.screen.width, app.screen.height);
-  const chunks = new ChunkManager(layers, noise, roads);
-
-  const effects = new EffectPool(layers);
-  const decals = new DecalField(layers);
-  const projectiles = new ProjectilePool(layers);
-  const pickups = new PickupField(layers);
-  const powMarkers = new PowMarkers(layers);
-  const hash = new SpatialHash();
-  const dropRng = makeRng(seed ^ 0x10ce);
-  const combat = new CombatSystem(projectiles, effects, hash, makeRng(seed ^ 0x51ce), economy.stats);
-
-  let missions: MissionSystem | null = null;
-  let powsRescued = 0;
-  let killCount = 0;
-  let civilianLosses = 0;
-
-  const alarms = new AlarmNetwork();
-  const collisions = new CollisionSystem(effects);
-
-  // The world centre may be ocean; the seed decides where dry land is.
-  const spawn = findLandNear(noise, WORLD_SIZE / 2, WORLD_SIZE / 2);
-  let gameOver: string | null = null;
-  // Spawn on the painted pad, not the base origin: the pad art sits south of
-  // the structure's centre (see `PAD_OFFSET`).
-  const heli = new Helicopter(vec2(spawn.x + PAD_OFFSET.x, spawn.y + PAD_OFFSET.y), economy.stats, {
-    layers,
-    effects,
-    rng: makeRng(seed ^ 0xc4a6),
-    // Control lost: kill the engine loop and siren immediately, but leave the
-    // run alive so the death spiral can play out on screen.
-    onCrash: () => {
-      audio.setRotor(false);
-      audio.setWarning(false);
-    },
-    /** Ground contact: this is the blast the player hears. */
-    onImpact: () => audio.play('explosion'),
-    // Fired only after the wreck has burned on the ground, which is what makes
-    // the debrief wait for the crash instead of cutting over it.
-    onDestroyed: (cause) => {
-      gameOver = cause === 'fuel' ? 'OUT OF FUEL' : 'SHOT DOWN';
-      missions?.abortActive('airframe lost');
-    },
-  });
-
-  const base = new BaseHq(spawn.x, spawn.y, layers, projectiles, effects);
-
-  /** Reused target registry; rebuilt each step without allocating. */
-  const targets: Damageable[] = [];
-  /** Small player-centred POI window reused by missions and the radar. */
-  const missionPois: Poi[] = [];
-
-  /** Area damage from a fuel-depot detonation, applied to whatever is nearby. */
-  const applyBlast = (x: number, y: number, radius: number, damage: number): void => {
-    for (const target of targets) {
-      if (!target.alive) continue;
-      const distance = Math.hypot(target.position.x - x, target.position.y - y);
-      if (distance > radius) continue;
-      target.applyDamage(damage * (1 - distance / radius));
-    }
-    audio.play('explosion');
-  };
-
-  let spawner: Spawner;
-  spawner = new Spawner(
-    noise,
-    vec2(spawn.x, spawn.y),
-    {
-      layers,
-      projectiles,
-      effects,
-      decals,
-      alarms,
-      noise,
-      onDestroyed: (_unit, cash, x, y) => {
-        killCount++;
-        economy.addKill(cash);
-        pickups.rollDrop(x, y, dropRng);
-        audio.play('explosion');
-      },
-      onDeploy: (unit, x, y) => {
-        spawner.spawnLoose(unit, x, y);
-      },
-    },
-    {
-      layers,
-      projectiles,
-      effects,
-      decals,
-      alarms,
-      onDestroyed: (id, cash, x, y) => {
-        killCount++;
-        economy.addKill(cash);
-        pickups.rollDrop(x, y, dropRng);
-        missions?.notifyStructureDestroyed(id, x, y);
-        audio.play('explosion');
-      },
-      onProduce: (unit, x, y, onGone) => {
-        spawner.spawnLoose(unit, x, y, onGone);
-      },
-      onLoot: (x, y, drops) => {
-        for (let i = 0; i < drops; i++) {
-          pickups.spawn('cash', x + dropRng.spread(90), y + dropRng.spread(90));
-        }
-      },
-      onCivilianLoss: () => {
-        civilianLosses++;
-        economy.adjustReputation(REPUTATION.civilianKilled);
-      },
-      onBlast: applyBlast,
-    },
-  );
-
-  missions = new MissionSystem(heli, vec2(spawn.x, spawn.y), {
-    onReward: (kind, cash, reputation, progress) => {
-      economy.addMissionReward(cash);
-      economy.adjustReputation(reputation);
-      if (kind === 'rescue') powsRescued += Math.round(progress);
-      audio.play('pickup');
-    },
-    requestUnit: (unit, x, y, destination) => spawner.spawnMissionUnit(unit, x, y, destination),
-    requestEscort: (x, y, destination) =>
-      new FriendlyVehicle(x, y, destination.x, destination.y, { layers, effects, decals, noise }),
-    onDiscovered: (poiId) => economy.discover(poiId),
-    showPows: (x, y, count) => powMarkers.show(x, y, count),
-    boardPowMarker: () => {
-      powMarkers.boardOne();
-      audio.play('pickup');
-    },
-    clearPows: () => powMarkers.clear(),
-  });
-  const missionSystem = missions;
-
-  combat.onGunFire = () => audio.play('gun');
-  combat.onRocketFire = () => audio.play('rocket');
-  combat.onMissileFire = () => audio.play('missile');
-  combat.onFlare = () => {
-    const spoofed = projectiles.spoofEnemyHoming();
-    effects.spawn('smokePuff', heli.position.x, heli.position.y, { scale: 0.8 });
-    audio.play('lock');
-    void spoofed;
-  };
-  combat.rearm();
-
-  const hud = new Hud(layers);
-  const minimap = new Minimap(layers);
-  const shop = new Shop(layers, economy);
-  const debrief = new DebriefScreen(layers);
-  const title = new TitleScreen(layers);
-  const touch = new TouchControls(layers);
-
-  const relayout = (): void => {
-    camera.resize(app.screen.width, app.screen.height);
-    terrain.resize(app.screen.width, app.screen.height);
-    shop.layout(app.screen.width, app.screen.height);
-    debrief.layout(app.screen.width, app.screen.height);
-    minimap.layout(app.screen.width);
-    title.layout(app.screen.width, app.screen.height);
-    touch.layout(app.screen.width, app.screen.height);
-  };
-  relayout();
-
-  camera.snapTo(heli.position);
-  terrain.update(camera);
-  chunks.update(camera);
-
-  Input.attach(app.canvas);
-
-  /** Optional engineering readout, off by default; F3 toggles. */
-  const debug = new Text({
-    text: '',
-    style: { fill: 0xf2eedb, fontFamily: 'monospace', fontSize: 12 },
-  });
-  debug.position.set(12, app.screen.height - 92);
-  debug.visible = false;
-  layers.hud.addChild(debug);
-
-  const command: HeliCommand = { move: vec2(), aim: null };
-
-  const sink: PickupSink = {
-    addFuel: (amount) => heli.addFuel(amount),
-    addArmor: (amount) => heli.addArmor(amount),
-    addAmmoFraction: (fraction) => combat.addAmmoFraction(fraction),
-    addLoot: (base_) => {
-      economy.addLoot(base_);
-      audio.play('pickup');
-    },
-  };
-
-  /**
-   * Ram damage for a collision target. Units carry it in their spec; structures
-   * are immovable masonry, so hitting one always hurts the same.
-   */
-  const STRUCTURE_RAM_DAMAGE = 16;
-  const ramDamageOf = (obstacle: Damageable): number => {
-    if (obstacle instanceof EnemyUnit) return obstacle.spec.ramDamage;
-    if (obstacle instanceof Structure) return STRUCTURE_RAM_DAMAGE;
-    return 0;
-  };
-
-  let nudging = false;
-  let landed = false;
-  let started = false;
-  let paused = false;
-  let warningAngle: number | null = null;
-
-  /** Single place that flips pause, shared by ESC and the touch button. */
-  const setPaused = (next: boolean): void => {
-    if (gameOver) return;
-    paused = next;
-    if (paused) {
-      title.showPause();
-      audio.setRotor(false);
-    } else {
-      title.hidePause();
-      audio.setRotor(true);
-    }
-  };
-
-  title.showTitle();
-  hud.setVisible(false);
-  minimap.setVisible(false);
-  touch.setVisible(false);
-
-  touch.onShop = () => {
-    if (landed && !paused && !gameOver) shop.toggle();
-  };
-  touch.onPause = () => setPaused(!paused);
-  debrief.onRestart = () => window.location.reload();
-
-  title.onStart = (chosen) => {
-    if (chosen !== null && chosen !== seed) {
-      // A different world needs a fresh generation pass; reload with the seed.
-      window.location.search = `?seed=${chosen}`;
-      return;
-    }
-    started = true;
-    paused = false;
-    title.hideTitle();
-    hud.setVisible(true);
-    minimap.setVisible(true);
-    audio.setRotor(true);
-  };
-  title.onResume = () => setPaused(false);
-  title.onQuit = () => window.location.reload();
-
-  window.addEventListener('keydown', (event) => {
-    if (!started) {
-      title.typeSeed(event.code === 'Backspace' ? 'Backspace' : event.key);
-      if (event.code === 'Enter') title.onStart?.(null);
-      return;
-    }
-
-    if (event.code === 'F3') {
-      debug.visible = !debug.visible;
-      event.preventDefault();
-      return;
-    }
-
-    if (event.code === 'KeyB' && landed && !paused) {
-      shop.toggle();
-      event.preventDefault();
-      return;
-    }
-
-    if (event.code === 'Escape') {
-      if (shop.isOpen) shop.hide();
-      else setPaused(!paused);
-      event.preventDefault();
-    }
-  });
-
-  const loop = new GameLoop(
-    (dt) => {
-      const active = started && !paused && !gameOver;
-
-      if (active) {
-        // The shop is a modal pause: no flight input while it is open.
-        if (!shop.isOpen) {
-          const move = Input.axis();
-          command.move.x = move.x;
-          command.move.y = move.y;
-          command.aim = Input.hasMouseAim ? Input.aimWorld(camera) : null;
-        } else {
-          command.move.x = 0;
-          command.move.y = 0;
-          command.aim = null;
-        }
-
-        heli.grounded = landed;
-        heli.update(command, dt);
-        nudging = applyBorderNudge(heli, dt);
-
-        alarms.update(dt);
-        spawner.update(heli.alive ? heli.position : null, dt);
-        missionSystem.updateOwnedEntities(dt);
-      }
-
-      targets.length = 0;
-      if (heli.alive) targets.push(heli);
-      spawner.collectTargets(targets);
-      missionSystem.collectTargets(targets);
-
-      if (active) {
-        poisInWindow(noise, base.position, heli.position.x, heli.position.y, 2400, missionPois);
-        missionSystem.update(missionPois, targets, dt);
-
-        spawner.updateEntities(
-          heli.alive ? heli.position : null,
-          heli.velocity,
-          heli.alive ? heli : null,
-          targets,
-          dt,
-        );
-
-        collisions.update(
-          heli.alive ? heli : null,
-          targets,
-          ramDamageOf,
-          economy.stats.collisionResist,
-          dt,
-        );
-
-        const wasLanded = landed;
-        landed = base.update(
-          heli.alive ? heli : null,
-          targets,
-          (fraction) => combat.addAmmoFraction(fraction),
-          dt,
-        );
-
-        // Undock: push purchased upgrades to the airframe (SPEC §7.2).
-        if (!landed && wasLanded) {
-          combat.applyStats(economy.stats);
-          heli.applyStats(economy.stats);
-          shop.hide();
-        }
-
-        pickups.update(heli.alive ? heli.position : null, heli.radius, sink, dt);
-
-        // Missile-warning receiver: only fitted once purchased (SPEC §7.2).
-        const warnRange = economy.stats.warningRange;
-        if (warnRange > 0 && heli.alive) {
-          const inbound = projectiles.nearestIncoming(heli, warnRange);
-          if (inbound) {
-            warningAngle = angleOf({
-              x: inbound.position.x - heli.position.x,
-              y: inbound.position.y - heli.position.y,
-            });
-            audio.setWarning(true);
-          } else {
-            warningAngle = null;
-            audio.setWarning(false);
-          }
-        } else {
-          warningAngle = null;
-          audio.setWarning(false);
-        }
-      }
-
-      // Runs even once dead, with no shooter: rounds already in the air still
-      // fly out and expire, and the stale missile lock is released.
-      combat.update(active && heli.alive && !shop.isOpen ? heli : null, targets, dt);
-      effects.update(dt);
-
-      Input.endFrame();
-    },
-    (alpha, frameDt) => {
-      heli.render(alpha);
-      // Camera smoothing is presentation, so it runs per frame, not per sim step.
-      camera.follow(heli.position, heli.velocity, frameDt);
-      layers.applyCamera(camera);
-
-      terrain.update(camera);
-      chunks.update(camera);
-
-      if (started) {
-        hud.update(
-          heli,
-          combat,
-          economy,
-          missionSystem,
-          Input.pointerX,
-          Input.pointerY,
-          app.screen.width,
-          app.screen.height,
-          warningAngle,
-          landed,
-          nudging,
-        );
-
-        minimap.update(
-          heli,
-          economy.stats.radarRange,
-          targets,
-          economy.discovered,
-          missionPois,
-          missionSystem,
-          base.position.x,
-          base.position.y,
-        );
-
-        // On-screen controls appear only once a touch is seen, and stand down
-        // whenever a modal owns the screen (it supplies its own buttons).
-        const wantTouch = Input.touchDetected && !paused && !gameOver && !shop.isOpen;
-        if (wantTouch !== touch.isVisible) touch.setVisible(wantTouch);
-        touch.setLanded(landed);
-      } else if (touch.isVisible) {
-        touch.setVisible(false);
-      }
-
-      if (debug.visible) {
-        const biome = biomeAt(noise, heli.position.x, heli.position.y);
-        debug.position.set(12, app.screen.height - 92);
-        debug.text =
-          `fps ${loop.stats.fps.toFixed(0)}  spd ${heli.speed.toFixed(0)}  seed ${seed}\n` +
-          `pos ${heli.position.x.toFixed(0)},${heli.position.y.toFixed(0)}  biome ${biome}\n` +
-          `units ${spawner.unitCount}  structs ${spawner.structureCount}  pois ${spawner.activePoiCount}  ` +
-          `alarms ${alarms.activeCount}  proj ${projectiles.activeCount}  fx ${effects.activeCount}\n` +
-          `kills ${killCount}  drops ${pickups.activeCount}  flares ${Math.floor(combat.flares)}`;
-      }
-
-      if (gameOver && !debrief.isOpen) {
-        hud.setVisible(false);
-        minimap.setVisible(false);
-        debrief.show({
-          cause: gameOver,
-          kills: killCount,
-          cashEarned: economy.cash,
-          reputation: economy.reputation,
-          powsRescued,
-          civilianLosses,
-          missions: missionSystem.log,
-        });
-      }
-    },
-  );
-
-  app.ticker.add((ticker) => loop.frame(ticker.deltaMS / 1000));
-  // Renderer resize fires AFTER `app.screen` updates; the raw window event does
-  // not, which left panels centred for the previous viewport size.
-  app.renderer.on('resize', relayout);
-
-  // Read-only state for automated verification.
-  Reflect.set(window, '__thunder', {
-    seed,
-    heli,
-    camera,
-    combat,
-    economy,
-    spawner,
-    missions: missionSystem,
-    debrief,
-    title,
-    hud,
-    minimap,
-    audio,
-    alarms,
-    projectiles,
-    pickups,
-    effects,
-    base,
-    shop,
-    start: () => title.onStart?.(null),
-    isPaused: () => paused,
-    isStarted: () => started,
-    isLanded: () => landed,
-    warningAngle: () => warningAngle,
-    biomeAt: (x: number, y: number) => biomeAt(noise, x, y),
-    isRoad: (tx: number, ty: number) => roads.isRoad(tx, ty),
-    counts: () => ({ chunks: chunks.residentCount, tiles: terrain.cellCount }),
-    poisNear: (reach: number) =>
-      poisInWindow(noise, base.position, heli.position.x, heli.position.y, reach, []).map((poi) => ({
-        id: poi.id,
-        kind: poi.kind,
-        x: Math.round(poi.x),
-        y: Math.round(poi.y),
-        threat: Number(poi.threat.toFixed(2)),
-        placements: poi.placements.length,
-      })),
-    missionOffers: (reach: number) =>
-      poisInWindow(noise, base.position, heli.position.x, heli.position.y, reach, []).map((poi) => ({
-        id: poi.id,
-        kind: poi.kind,
-        mission: missionKindFor(poi),
-        x: Math.round(poi.x),
-        y: Math.round(poi.y),
-      })),
-    stats: () => ({
-      units: spawner.unitCount,
-      structures: spawner.structureCount,
-      pois: spawner.activePoiCount,
-      alarms: alarms.activeCount,
-      kills: killCount,
-      civilianLosses,
-      powsRescued,
-      reputation: economy.reputation,
-      cash: economy.cash,
-      armor: heli.armor,
-      fuel: heli.fuel,
-      maxArmor: heli.maxArmor,
-      maxFuel: heli.maxFuel,
-      flares: combat.flares,
-      projectiles: projectiles.activeCount,
-      drops: pickups.activeCount,
-      landed,
-      gameOver,
-    }),
+  view.draw(sim, playing ? dt * slow : 0, bank / STEP, playing ? under : null);
+  if (playing) hud.draw(sim, dt, input.touch, input.mouse);
+  const m = sim.me;
+  const lock = sim.foes.reduce((a, f) => (f.kind === 'sam' && f.alive ? Math.max(a, f.lock) : a), 0);
+  sound.fireRate(sim.gear.ups.gun ? 4 / 60 : 5 / 60);
+  sound.steady({
+    on: playing && m.state !== 'gone' ? (m.state === 'parked' ? 0.5 : 1) : 0, speed: Math.hypot(m.vx, m.vz), push: m.state === 'flying' ? Math.hypot(m.ax - m.vx * 0.22, m.az - m.vz * 0.22, m.vy) : 0, lock: playing ? lock : 0,
+    chased: playing && m.state === 'flying' && sim.shots.some((s) => s.kind === 'sam'), winch: playing && m.cable > 0.02 && (m.cable < 0.97 || sim.crew.some((a) => a.state === 'lift')), hp: m.hp, siren: playing && sim.net ? sim.net.siren() : 9999,
+    playing, fight: playing && !sim.over && (sim.foes.some((f) => f.alive && f.mode === 'fight') || (sim.ship?.stage ?? 0) > 1 || !!sim.jobs?.jobs.some((j) => j.on && j.kind === 'protect' && j.foes.length)),
   });
 }
 
-/** Minimal Pixi-drawn progress bar shown before the art-based UI is available. */
-async function loadWithProgress(app: Application): Promise<void> {
-  const width = 420;
-  const height = 10;
-  const overlay = new Container();
-  const track = new Graphics()
-    .rect(0, 0, width, height)
-    .fill({ color: 0x000000, alpha: 0.55 })
-    .stroke({ color: SAND_DARK, width: 2 });
-  const fill = new Graphics();
-
-  overlay.addChild(track, fill);
-  overlay.x = Math.round((app.screen.width - width) / 2);
-  overlay.y = Math.round(app.screen.height / 2);
-  app.stage.addChild(overlay);
-
-  const draw = (fraction: number): void => {
-    fill.clear();
-    if (fraction > 0) {
-      fill.rect(2, 2, (width - 4) * fraction, height - 4).fill(TEAL);
-    }
-  };
-  draw(0);
-
-  await Assets.load(draw);
-
-  app.stage.removeChild(overlay);
-  overlay.destroy({ children: true });
+/** Saves on every landing, and whenever something happens at base. */
+function record(): void {
+  const m = sim.jobs;
+  if (!m || sim.over) return;
+  const now = m.settled;
+  if (now && (!settled || m.dirty)) {
+    m.dirty = false;
+    keepGame(m.store());
+  }
+  settled = now;
+}
+function keepGame(s: Save): void {
+  if (write(localStorage, s) || full) return;
+  full = true;
+  hud.say('This browser will not let me save. Leave the page open.', 6, true);
 }
 
-boot().catch((error: unknown) => {
-  console.error('[apache-thunder] boot failed', error);
-  const message = error instanceof Error ? error.message : String(error);
-  document.body.innerHTML =
-    `<pre style="color:#cc4334;font:14px monospace;padding:24px;white-space:pre-wrap">` +
-    `boot failed: ${message}</pre>`;
+function frame(now: number): void {
+  requestAnimationFrame(frame);
+  const gap = now - last;
+  last = now;
+  if (!sim) return;
+  tick(Math.min(gap / 1000, 0.1));
+  if (gap < 400) rates.push(gap);
+  if (rates.length < 60) return;
+  const mean = rates.reduce((a, b) => a + b) / rates.length;
+  const worst = [...rates].sort((a, b) => b - a)[2];
+  rates.length = 0;
+  if (!$('fps').hidden) $('fps').textContent = `${Math.round(1000 / mean)} fps, dips ${Math.round(1000 / worst)}\n${view.renderer.domElement.width}x${view.renderer.domElement.height}, ${Math.round(view.renderer.info.render.triangles / 1000)}k, ${view.renderer.info.render.calls} draws`;
+  // Lowers the sharpness if the device can't keep up, rather than letting it stutter
+  if (playing && !test && mean > 21 && view.scale > 0.6) {
+    view.scale = Math.max(0.6, view.scale - 0.12);
+    view.size();
+  }
+}
+
+function show(kind: 'pause' | 'end'): void {
+  playing = false;
+  input.live = false;
+  input.clear();
+  document.body.classList.remove('flying');
+  $('card').hidden = false;
+  $('hud').hidden = kind === 'end';
+  $('again').hidden = kind === 'end';
+  $('again').textContent = save ? 'Start this zone over' : 'Start again from base';
+  $('how').hidden = kind === 'end';
+  $('seeds').hidden = kind === 'end' && sim.zone.mission;
+  if (kind === 'pause' && sim.jobs) tab('jobs');
+  saves();
+  showMap();
+  $('result').hidden = kind !== 'end';
+  $('go').textContent = kind === 'end' ? 'Play again' : 'Resume';
+  $('go').focus({ preventScroll: true });
+  $('side').scrollTop = 0;
+}
+function finish(): void {
+  const s = sim.score;
+  if (sim.jobs && save) return ended(sim.jobs.store());
+  const won = sim.over === 'won';
+  $('tag').textContent = won ? (sim.goals.crew === 'done' ? 'Mission complete' : 'Command post destroyed, but the airmen were lost') : 'All three helicopters lost';
+  const t = Math.round(sim.t);
+  $('result').innerHTML = `<dl style="display:grid"><dt>Time</dt><dd>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</dd><dt>Destroyed</dt><dd>${s.kills}</dd><dt>Accuracy</dt><dd>${Math.round((100 * s.hits) / Math.max(1, s.shots))}%</dd><dt>Radar</dt><dd>${sim.goals.radar === 'done' ? 'Down' : 'Still turning'}</dd><dt>Lost</dt><dd>${s.deaths.length} helicopter${s.deaths.length === 1 ? '' : 's'}</dd></dl>`;
+  show('end');
+}
+/** The end of a zone: won, or out of helicopters. */
+function ended(s: Save): void {
+  const won = sim.over === 'won';
+  const l = sim.jobs!.jobs;
+  $('tag').textContent = won ? `${sim.zone.name} is ours` : 'All helicopters lost';
+  const t = Math.round(s.time);
+  const rows = [['Time', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`], ['Jobs done', `${l.filter((j) => j.state === 'done').length} of ${l.length}`], ['Destroyed', s.kills], ['People home', l.reduce((a, j) => a + j.people.filter((p) => p.state === 'home').length, 0)], ['Helicopters lost', s.crashes], ['Civilians hit', s.civilians]];
+  const dl = document.createElement('dl');
+  for (const [k, v] of rows) for (const [tag, words] of [['dt', k], ['dd', v]] as const) dl.append(Object.assign(document.createElement(tag), { textContent: String(words) }));
+  dl.style.display = 'grid';
+  const p = document.createElement('p');
+  p.textContent = won ? `The next war zone is still being built. Fly this one again with your $${s.cash} and every upgrade, or start fresh on another map.` : 'The zone starts over on the same map. You keep your upgrades, but not the money earned here.';
+  $('result').replaceChildren(dl, p);
+  // Won or lost, what waits here now is a new start with the same helicopter
+  save = won ? { ...again(s), cash: s.cash, cash0: s.cash } : again(s);
+  keepGame(save);
+  show('end');
+}
+/** Somebody new for every campaign and every new try, the same one when you come back to a saved game. */
+let pal = '';
+function crewed(s: Sim): Sim {
+  const known = save?.pal && save.pal in CREW ? save.pal : '';
+  s.greet = !known || !save?.time;
+  pal = known || hire(pal || readAll(localStorage).find((q) => q.pal)?.pal);
+  if (save) save.pal = pal;
+  s.pal = $('pal').textContent = pal;
+  return s;
+}
+function begin(zone: Zone): Sim {
+  settled = false;
+  if (zone.mission) return crewed(new Sim(zone, PLAIN));
+  if (!save) return crewed(new Sim(zone, EXPLORE));
+  return crewed(new Sim(zone, gear(save.slots, save.ups), save));
+}
+function restart(): void {
+  sim = begin(sim.zone);
+  view.reset(sim);
+  hud.reset();
+  options();
+  title();
+}
+function title(): void {
+  const { zone } = sim;
+  const towns = zone.sites.filter((s) => s.kind === 'town').length;
+  $('tag').textContent = zone.mission ? 'The step 1 mission' : `${zone.name}, ${towns} towns, ${zone.sites.filter((s) => s.kind === 'checkpoint').length} checkpoints`;
+  $('job').textContent = save && !zone.mission ? (save.time ? `Welcome back. ${save.lives} helicopters, $${save.cash}.` : 'Finish four main jobs in any order and the last target opens. You have three helicopters.') : zone.mission ? 'Destroy the command post and winch up two downed airmen. Take out the radar first and the missiles go half blind.' : 'Their targets lean on each other: break one and another gets weaker. Pick a spot on the map to jump there.';
+}
+const showMap = () => {
+  bigMap($<HTMLCanvasElement>('big'), chart, sim);
+  partList($('parts'), sim);
+  jobList($('jobs'), sim, showMap);
+  if (sim.jobs && save) hangar($('hangar'), sim, save, refitted);
+};
+function refitted(): void {
+  view.dress(sim);
+  if (sim.jobs!.settled) keepGame(sim.jobs!.store());
+  hangar($('hangar'), sim, save!, refitted);
+}
+const TABS = { jobs: 'tabJobs', hangar: 'tabHangar', parts: 'tabParts', keys: 'tabKeys' } as const;
+function tab(to: keyof typeof TABS): void {
+  for (const [panel, id] of Object.entries(TABS)) {
+    $(panel).hidden = panel !== to;
+    $(id).ariaSelected = String(panel === to);
+  }
+}
+/** Other maps with a campaign under way. */
+function saves(): void {
+  const l = readAll(localStorage).filter((q) => q.seed !== save?.seed);
+  const s = $<HTMLSelectElement>('saves');
+  s.replaceChildren(new Option('Choose a map', ''), ...l.map((q) => new Option(`${q.seed}: ${q.jobs.filter((j) => j.state === 'done').length} done, $${q.cash}`, q.seed)));
+  $('old').hidden = l.length < 1 || sim.zone.mission || $<HTMLInputElement>('free').checked;
+}
+
+/** Asks for a map. A second request replaces the first. */
+let worker: Worker | null = null;
+function makeZone(seed: number): Promise<Zone> {
+  worker?.terminate();
+  const here = async () => (await import('./coast')).makeCoast(seed);
+  return new Promise((done, fail) => {
+    try {
+      worker = new Worker(new URL('./maker.ts', import.meta.url), { type: 'module' });
+    } catch {
+      here().then(done, fail);
+      return;
+    }
+    worker.onmessage = (e: MessageEvent<Zone | string>) => {
+      worker?.terminate();
+      worker = null;
+      if (typeof e.data === 'string') fail(new Error(e.data));
+      else done(e.data);
+    };
+    // Where workers are not allowed, the page waits instead
+    worker.onerror = () => here().then(done, fail);
+    worker.postMessage(seed);
+  });
+}
+async function enter(words: string): Promise<void> {
+  const b = $<HTMLButtonElement>('go');
+  $('wait').hidden = false;
+  $('wait').textContent = 'Making the map';
+  b.disabled = true;
+  try {
+    const t = performance.now();
+    const mission = query.has('proof');
+    const zone = mission ? (await import('./proof')).proof() : await makeZone(seedFrom(words));
+    took = performance.now() - t;
+    save = mission || $<HTMLInputElement>('free').checked ? null : (readAll(localStorage).find((q) => q.seed === words) ?? fresh(words));
+    sim = begin(zone);
+    if (!view.fx) await view.load(sim, phone);
+    else view.enter(sim);
+    chart = drawMap(sim.land, zone.mission ? 1 : 2);
+    hud ??= new Hud(view, () => sound.crackle());
+    hud.reset(chart);
+    started = false;
+    $('again').hidden = true;
+    options();
+    title();
+    if (!mission) {
+      $<HTMLInputElement>('seed').value = words;
+      query.set('seed', words);
+      history.replaceState(null, '', `?${query}`);
+      keep();
+    }
+    modes();
+    $('wait').hidden = true;
+    showMap();
+    b.disabled = false;
+    b.textContent = 'Fly';
+    b.focus({ preventScroll: true });
+    $('side').scrollTop = 0;
+    tick(0.001);
+  } catch (e) {
+    $('wait').textContent = 'That map could not be made. Try another.';
+    console.error(e);
+  }
+}
+let took = 0;
+const anySeed = () => String(1 + Math.floor(Math.random() * 99999));
+function go(): void {
+  sound.start();
+  if (sim.over) restart();
+  playing = started = true;
+  input.live = true;
+  slow = 1;
+  $('card').hidden = true;
+  $('hud').hidden = false;
+  document.body.classList.add('flying');
+  ($('go') as HTMLButtonElement).blur();
+}
+
+$('go').onclick = go;
+for (const [panel, id] of Object.entries(TABS)) $(id).onclick = () => tab(panel as keyof typeof TABS);
+/** Campaign, free flight and the old mission show different things on the card. */
+function modes(): void {
+  const { mission } = sim.zone;
+  $('seeds').hidden = $('tabs').hidden = $('free').parentElement!.hidden = mission;
+  $('quiet').parentElement!.hidden = mission || !!save;
+  $('tabJobs').hidden = $('tabHangar').hidden = !save;
+  tab(mission ? 'keys' : save ? 'jobs' : 'parts');
+  saves();
+}
+$('free').onchange = () => {
+  keep();
+  void enter($<HTMLInputElement>('seed').value.trim() || anySeed());
+};
+$('saves').onchange = () => {
+  const s = $<HTMLSelectElement>('saves').value;
+  if (s) void enter(s);
+};
+$('refit').onclick = () => {
+  show('pause');
+  tab('hangar');
+};
+let sure = 0;
+$('again').onclick = () => {
+  // Throwing away a campaign takes two presses
+  if (save && performance.now() - sure > 4000) {
+    sure = performance.now();
+    $('again').textContent = 'Sure? This zone starts over';
+    return;
+  }
+  sure = 0;
+  if (save) {
+    save = again(sim.jobs!.store());
+    keepGame(save);
+  }
+  restart();
+  go();
+};
+$('menu').onclick = $('map').onclick = () => show('pause');
+$('seeds').onsubmit = (e) => {
+  e.preventDefault();
+  void enter($<HTMLInputElement>('seed').value.trim() || anySeed());
+};
+$('dice').onclick = () => void enter(anySeed());
+$('big').onclick = (e) => {
+  if (!sim || $<HTMLButtonElement>('go').disabled || sim.zone.mission || sim.over) return;
+  const r = $('big').getBoundingClientRect();
+  const at = (v: number) => (v * 2 - 1) * sim.land.half;
+  if (sim.jobs) {
+    // The nearest job becomes the one the arrow points to
+    const p = { x: at((e.clientX - r.x) / r.width), z: at((e.clientY - r.y) / r.height) };
+    const j = sim.jobs.jobs.filter((q) => q.state === 'open').sort((a, b) => flat(a.spot, p) - flat(b.spot, p))[0];
+    if (j) sim.jobs.track(j.id);
+    tab('jobs');
+    showMap();
+    return;
+  }
+  sim.jump({ x: at((e.clientX - r.x) / r.width), z: at((e.clientY - r.y) / r.height) });
+  view.moved(sim);
+  go();
+};
+// Inside the arcade the game fills the window and has to offer the way out itself
+$('exit').hidden = parent === window;
+$('exit').onclick = () => parent.postMessage('nb:exit', location.origin);
+addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
+  if (e.code === 'Escape' || e.code === 'KeyP' || e.code === 'KeyM') playing ? show('pause') : started && !sim.over && go();
+  else if (e.code === 'KeyR' && playing && !$('refit').hidden) $('refit').click();
+  // The arcade's made-up presses don't click a focused button by themselves
+  else if (!playing && !e.isTrusted && (e.code === 'Enter' || e.code === 'Space')) (document.activeElement as HTMLElement)?.click?.();
+});
+addEventListener('pointermove', (e) => $('pad').classList.toggle('mouse', e.pointerType === 'mouse'));
+addEventListener('pointerdown', (e) => {
+  document.body.classList.toggle('touch', e.pointerType !== 'mouse');
+}, true);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && playing) show('pause');
+  sound.hush(document.hidden);
+});
+addEventListener('resize', () => {
+  view.size();
+  if (sim && !$('card').hidden) showMap();
+});
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+
+const keep = () => localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, vol: +$<HTMLInputElement>('vol').value, music: +$<HTMLInputElement>('music').value, quiet: $<HTMLInputElement>('quiet').checked, free: $<HTMLInputElement>('free').checked, seed: $<HTMLInputElement>('seed').value }));
+function options(): void {
+  if (sim) sim.peace = !sim.zone.mission && !save && $<HTMLInputElement>('quiet').checked;
+  view.calm = $<HTMLInputElement>('soft').checked;
+  document.body.classList.toggle('soft', view.calm);
+  $('fps').hidden = !$<HTMLInputElement>('rate').checked;
+  sound.setVolume(+$<HTMLInputElement>('vol').value, +$<HTMLInputElement>('music').value);
+}
+$<HTMLInputElement>('soft').checked = saved.soft ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
+$<HTMLInputElement>('rate').checked = saved.rate ?? false;
+$<HTMLInputElement>('quiet').checked = saved.quiet ?? false;
+$<HTMLInputElement>('free').checked = saved.free ?? false;
+$<HTMLInputElement>('vol').value = String(clamp(saved.vol ?? 0.8));
+$<HTMLInputElement>('music').value = String(clamp(saved.music ?? 0.5));
+for (const id of ['soft', 'rate', 'vol', 'music', 'quiet']) $(id).oninput = () => (options(), keep());
+
+options();
+void enter(query.get('seed') || saved.seed || anySeed()).then(() => {
+  if (test) Object.assign(window, { game: { get sim() { return sim; }, get took() { return took; }, get save() { return save; }, view, input, tick, go, react, sound, enter } });
+  else requestAnimationFrame(frame);
 });
