@@ -715,6 +715,222 @@ for x in (-8, 8):
     block(m, 1.8, 11, 6.6, (x, -6.4, 0), CONC2, edge=0.25)
     block(m, 2.6, 0.8, 8.0, (x, -1.7, 0), CONC, edge=0.1)
 
+# ---------- towns, the harbor and landmarks ----------
+ADOBE, ADOBE2, ADOBE3, LIME = 0xB99368, 0xA67F56, 0xC7A67C, 0xD6C8AC
+BLUE, GREEN = 0x3F6E80, 0x4D6B4A
+
+
+def adobe(m, w, h, d, at, col):
+    """One flat-roofed box with a parapet, beam ends and a door or windows."""
+    x, y, z = at
+    block(m, w, h, d, (x, y + h / 2, z), col, edge=0.14, much=0.05)
+    for s in (-1, 1):
+        block(m, w + 0.1, 0.5, 0.35, (x, y + h + 0.2, z + s * (d / 2 - 0.13)), col, edge=0.1)
+        block(m, 0.35, 0.5, d + 0.1, (x + s * (w / 2 - 0.13), y + h + 0.2, z), col, edge=0.1)
+    block(m, w - 0.6, 0.06, d - 0.6, (x, y + h + 0.03, z), mixc(lin(col), lin(CONC2), 0.6), edge=0.01)
+    n = max(2, int(w / 1.6))
+    for k in range(n):
+        for s in (-1, 1):
+            m.cyl(0.09, 0.09, 0.35, (x + (k - (n - 1) / 2) * w / n, y + h - 0.35, z + s * d / 2 - (0.35 if s < 0 else 0)), (P2, 0, 0), WOOD, n=5)
+    for k in range(max(1, int(w / 3))):
+        q = x + (k - (max(1, int(w / 3)) - 1) / 2) * 2.6
+        for s in (-1, 1):
+            block(m, 0.75, 0.9, 0.1, (q, y + 1.65, z + s * (d / 2 + 0.01)), DARK, edge=0.02)
+
+
+def door(m, x, y, z, col, ry=0):
+    block(m, 1.1, 2.0, 0.14, (x, y + 1.0, z), col, (0, ry, 0), 0.02)
+
+
+m = Model("house_0", 0.65, 1.5)
+adobe(m, 8, 3.1, 6.2, (0, 0, 0), ADOBE)
+door(m, 2.2, 0, 3.14, BLUE)
+block(m, 1.0, 0.7, 0.9, (-2.4, 3.5, -1.4), STEEL)
+m = Model("house_1", 0.65, 1.8)
+adobe(m, 9.5, 3.2, 7, (0, 0, 0), ADOBE3)
+adobe(m, 5, 2.8, 5.2, (-1.9, 3.2, -0.6), ADOBE3)
+door(m, 0, 0, 3.54, GREEN)
+m.lathe([(0.7, 0), (0.7, 1.2), (0.001, 1.35)], 12, (3.2, 3.3, -1.5), (0, 0, 0), 0x2F3338)
+m = Model("house_2", 0.65, 1.5)
+adobe(m, 6.5, 3.0, 9, (-2.2, 0, 0), ADOBE2)
+adobe(m, 5.5, 2.7, 5, (3.4, 0, -2), ADOBE2)
+door(m, 3.4, 0, 0.55, WOOD)
+for x in (1.4, 5.6):
+    m.pipe([(x, 0, 3.6), (x, 2.4, 3.6)], 0.08, WOOD, n=5)
+for k in range(9):
+    block(m, 0.35, 0.06, 3.4, (1.3 + k * 0.54, 2.45, 2.0), WOOD, (0.05, 0, 0), 0.01, much=0.25)
+m = Model("house_3", 0.65, 1.5)
+adobe(m, 6, 3.0, 5.4, (0, 0, 0), LIME)
+door(m, -1.3, 0, 2.74, BLUE)
+for k in range(8):
+    block(m, 0.62, 0.05, 2.0, (-2.2 + k * 0.63, 2.55, 3.6), RED if k % 2 else WHITE, (0.22, 0, 0), 0.01)
+for x in (-2.4, 2.4):
+    m.pipe([(x, 0, 4.5), (x, 2.35, 4.5)], 0.05, WOOD, n=5)
+m = Model("stall", 0.6, 1.0)
+for x in (-1.5, 1.5):
+    for z in (-1.1, 1.1):
+        m.pipe([(x, 0, z), (x, 2.3 + z * 0.15, z)], 0.05, WOOD, n=5)
+for k in range(6):
+    block(m, 0.6, 0.05, 2.9, (-1.5 + k * 0.6, 2.4, 0), (0x9A5B34 if k % 2 else LIME), (-0.14, 0, 0), 0.01)
+block(m, 2.8, 0.8, 1.0, (0, 0.4, 0.4), WOOD)
+for k in range(9):
+    m.ball(0.17, (-1.1 + k * 0.28, 0.9, 0.4 + (k % 3 - 1) * 0.22), [0xB5652A, 0x6E7F33, 0xA8382A][k % 3], n=6)
+m = Model("yard_wall", 0.6, 1.0)  # 5 m along x
+block(m, 5.05, 1.5, 0.4, (0, 0.75, 0), ADOBE, edge=0.1, much=0.08)
+m = Model("water_tower", 0.55, 1.5)
+for a in range(4):
+    c, s = math.cos(a * P2 + 0.785), math.sin(a * P2 + 0.785)
+    m.pipe([(c * 2.5, 0, s * 2.5), (c * 1.7, 7.2, s * 1.7)], 0.14, STEEL, n=6)
+    c2, s2 = math.cos(a * P2 + 2.356), math.sin(a * P2 + 2.356)
+    m.pipe([(c * 2.4, 0.8, s * 2.4), (c2 * 1.95, 5.5, s2 * 1.95)], 0.05, STEEL, n=4)
+    m.pipe([(c * 2.1, 3.6, s * 2.1), (c2 * 2.1, 3.6, s2 * 2.1)], 0.07, STEEL, n=4)
+m.lathe([(0.001, 6.9), (1.6, 7.1), (2.5, 7.7), (2.5, 10.4), (2.6, 10.5), (0.3, 11.5), (0.001, 11.5)], 20, (0, 0, 0), (0, 0, 0), LIME, smooth=False)
+m.lathe([(2.53, 8.6), (2.53, 9.3)], 20, (0, 0, 0), (0, 0, 0), BLUE, smooth=False)
+m.pipe([(0, 0, 0), (0, 7, 0)], 0.2, STEEL, n=6)
+m = Model("car", 0.55, 0.8)
+hull(m, [(2.1, 0.7, 0.35, 0.85, 0.12), (1.9, 0.82, 0.3, 0.95, 0.12), (-1.9, 0.82, 0.3, 0.98, 0.12), (-2.1, 0.75, 0.4, 0.92, 0.12)], LIME)
+hull(m, [(0.95, 0.7, 0.9, 0.98, 0.04), (0.4, 0.66, 0.9, 1.45, 0.1), (-1.0, 0.66, 0.9, 1.45, 0.1), (-1.5, 0.7, 0.9, 0.98, 0.04)], GLASS, "glass")
+block(m, 1.2, 0.06, 1.3, (0, 1.46, -0.3), LIME)
+for x in (-0.82, 0.82):
+    for z in (-1.25, 1.3):
+        wheel(m, x, 0.34, z, 0.34, 0.24)
+m = Model("boat", 0.55, 1.0)  # a wooden fishing boat, water at y = 0
+hull(m, [(4.6, 0.12, 0.5, 1.5, 0.05), (3.4, 0.8, -0.1, 1.25, 0.3), (0.5, 1.35, -0.4, 0.95, 0.5), (-2.8, 1.25, -0.35, 1.0, 0.5), (-3.8, 0.95, 0.0, 1.15, 0.3)], BLUE)
+hull(m, [(3.0, 0.65, 0.96, 1.02, 0.02), (0.5, 1.15, 0.8, 0.99, 0.05), (-3.4, 0.95, 0.9, 1.04, 0.02)], WOOD)
+block(m, 1.5, 1.4, 1.6, (0, 1.65, -1.9), LIME)
+block(m, 1.8, 0.1, 1.9, (0, 2.4, -1.9), BLUE)
+for z in (-1.08,):
+    block(m, 1.2, 0.5, 0.06, (0, 1.95, z), GLASS, mat="glass", edge=0.01)
+m.pipe([(0, 0.9, 1.2), (0, 4.6, 1.0)], 0.07, WOOD, n=5)
+m.pipe([(0, 1.6, 1.2), (0, 3.2, 3.6)], 0.05, WOOD, n=5)
+m = Model("pier", 0.6, 1.2)  # 12 m along z, deck at y = 0
+for k in range(20):
+    block(m, 3.3, 0.14, 0.52, (rnd.uniform(-0.06, 0.06), -0.07, -5.7 + k * 0.6), WOOD, (0, rnd.uniform(-0.02, 0.02), 0), 0.02, much=0.25)
+for z in (-4.5, 0, 4.5):
+    for x in (-1.4, 1.4):
+        m.cyl(0.17, 0.15, 6.0, (x, -5.4, z), (0, 0, 0), 0x55432F, n=7)
+    block(m, 3.4, 0.25, 0.25, (0, -0.3, z), 0x55432F)
+m = Model("quay", 0.6, 1.5)  # 12 m of concrete harbor edge along x, top at y = 0, water side towards +z
+block(m, 12.04, 6, 9, (0, -3, 0), CONC, edge=0.1, much=0.05)
+block(m, 12.04, 0.3, 0.6, (0, 0.1, 4.2), CONC2)
+for x in (-4, 0, 4):
+    m.cyl(0.55, 0.55, 0.35, (x, -0.9, 4.5), (P2, 0, 0), RUBBER, n=10)
+    m.cyl(0.18, 0.24, 0.5, (x + 1.6, 0.2, 3.7), (0, 0, 0), DARK, n=8)
+m = Model("warehouse", 0.6, 2.0)  # 18 x 11
+block(m, 18, 4.6, 11, (0, 2.3, 0), 0x8F8672, edge=0.08)
+for s in (-1, 1):
+    for k in range(18):
+        block(m, 1.04, 0.1, 6.0, (-8.5 + k, 5.5, s * 2.75), mixc(lin(0x77705F), lin(RUST), rnd.random() ** 3 * 0.8), (s * 0.3, 0, 0), 0.02, much=0.08)
+for x in (-9, 9):
+    v = [(x, 4.5, -5.4), (x, 4.5, 5.4), (x, 6.2, 0)]
+    m.add(v, [[0, 1, 2], [2, 1, 0]], vary(0x8F8672, 0.03), "plain")
+for x in (-5, 1):
+    block(m, 3.6, 3.6, 0.15, (x, 1.8, 5.55), OLIVE2)
+    for k in range(5):
+        block(m, 3.6, 0.08, 0.2, (x, 0.5 + k * 0.7, 5.56), DARK, edge=0.01)
+m = Model("containers", 0.6, 1.2)
+for x, y, z, ry, c in ((0, 0, 0, 0, RUST), (0.2, 0, 2.7, 0, BLUE), (0.4, 2.45, 1.2, 0.04, OLIVE), (7.0, 0, 0.8, 0.3, 0x8A7048)):
+    m.move(x, y, z, 0, ry, 0)
+    block(m, 6.1, 2.4, 2.4, (0, 1.2, 0), c, edge=0.05)
+    for k in range(11):
+        for s in (-1, 1):
+            block(m, 0.14, 2.0, 0.06, (-2.75 + k * 0.55, 1.2, s * 1.21), c, edge=0.01)
+m.move()
+m = Model("crane", 0.55, 1.5)
+for x in (-2.6, 2.6):
+    for z in (-2.6, 2.6):
+        m.pipe([(x, 0, z), (x * 0.6, 7, z * 0.6)], 0.22, 0xB07A2C, n=6)
+block(m, 4.0, 2.2, 4.4, (0, 8.0, 0), 0xB07A2C)
+block(m, 1.4, 1.3, 1.2, (1.9, 8.2, 2.0), GLASS, mat="glass")
+block(m, 2.6, 1.6, 2.2, (0, 8.4, -3.0), CONC2)
+for s in (-0.7, 0.7):
+    m.pipe([(s, 8.8, 1.8), (s * 0.3, 17.5, 14)], 0.12, 0xB07A2C, n=5)
+for k in range(9):
+    t0, t1 = k / 9, (k + 1) / 9
+    q = lambda t, s: (s * 0.7 * (1 - 0.7 * t), 8.8 + 8.7 * t, 1.8 + 12.2 * t)
+    m.pipe([q(t0, -1), q(t1, 1)], 0.05, 0xB07A2C, n=4)
+m.pipe([(0, 9.2, -1.5), (0, 13.5, -1.2), (0, 17.5, 14)], 0.05, DARK, n=4)
+m.pipe([(0, 17.4, 14), (0, 6, 14)], 0.05, DARK, n=4)
+m = Model("mast", 0.5, 1.0)
+block(m, 4.2, 2.6, 3.2, (3.4, 1.3, 0), CONC, edge=0.08)
+block(m, 4.5, 0.25, 3.5, (3.4, 2.7, 0), CONC2)
+block(m, 1.0, 1.9, 0.1, (3.0, 0.95, 1.63), OLIVE2)
+block(m, 2.2, 0.5, 2.2, (0, 0.25, 0), CONC2)
+for a in range(3):
+    c, s = math.cos(a * TAU / 3), math.sin(a * TAU / 3)
+    c2, s2 = math.cos((a + 1) * TAU / 3), math.sin((a + 1) * TAU / 3)
+    for k in range(8):
+        col = RED if k % 2 else WHITE
+        r0, r1 = 0.75 - k * 0.07, 0.75 - (k + 1) * 0.07
+        m.pipe([(c * r0, 0.4 + k * 2.6, s * r0), (c * r1, 0.4 + (k + 1) * 2.6, s * r1)], 0.09, col, n=5)
+        m.pipe([(c * r0, 0.4 + k * 2.6, s * r0), (c2 * r1, 0.4 + (k + 1) * 2.6, s2 * r1)], 0.05, col, n=4)
+    m.pipe([(c * 0.3, 16, s * 0.3), (c * 8.5, 0, s * 8.5)], 0.03, DARK, n=4)
+for y, a in ((15, 0.4), (17.5, 2.6), (12.5, 4.4)):
+    m.lathe([(0.001, 0), (0.6, 0.15), (0.95, 0.45)], 12, (math.sin(a) * 0.5, y, math.cos(a) * 0.5), (P2, a, 0), WHITE)
+m = Model("power", 0.6, 1.8)  # generator hall with chimneys and transformers, 13 x 8
+block(m, 8, 5, 8, (-2.5, 2.5, 0), CONC, edge=0.12)
+block(m, 8.4, 0.4, 8.4, (-2.5, 5.1, 0), CONC2)
+for z in (-2, 2):
+    m.lathe([(0.75, 0), (0.6, 8.2), (0.66, 8.3), (0.5, 8.3), (0.5, 7.6)], 14, (-4.4, 5.2, z), (0, 0, 0), CONC2)
+    m.lathe([(0.67, 6.6), (0.64, 7.6)], 14, (-4.4, 5.2, z), (0, 0, 0), RED)
+for k in range(5):
+    block(m, 0.9, 1.5, 0.1, (-5.3 + k * 1.4, 3.2, 4.02), DARK, edge=0.02)
+for z in (-2.6, 0, 2.6):
+    block(m, 2.0, 2.0, 1.5, (4.6, 1.2, z), OLIVE2)
+    for k in range(5):
+        block(m, 2.1, 1.5, 0.07, (4.6, 1.2, z - 0.5 + k * 0.25), DARK, edge=0.01)
+    for x in (4.0, 4.6, 5.2):
+        m.lathe([(0.11, 0), (0.17, 0.1), (0.1, 0.2), (0.17, 0.3), (0.1, 0.4), (0.15, 0.5), (0.04, 0.8)], 8, (x, 2.2, z), (0, 0, 0), 0x8A4B34)
+for x in (3.0, 6.4):
+    for z in (-3.7, 3.7):
+        m.pipe([(x, 0, z), (x, 5.6, z)], 0.12, STEEL, n=5)
+    m.pipe([(x, 5.4, -3.7), (x, 5.4, 3.7)], 0.1, STEEL, n=5)
+m = Model("barrier", 0.55, 1.0)  # checkpoint booth and striped bar across a road along z
+block(m, 2.2, 2.5, 2.2, (6.2, 1.25, 0), CONC, edge=0.06)
+block(m, 2.7, 0.2, 2.7, (6.2, 2.6, 0), RED)
+for z in (1.12, -1.12):
+    block(m, 1.3, 0.8, 0.05, (6.2, 1.65, z), GLASS, mat="glass", edge=0.01)
+block(m, 0.5, 1.2, 0.5, (4.5, 0.6, 0), CONC2)
+for k in range(8):
+    block(m, 1.0, 0.16, 0.14, (4.0 - k * 1.0, 1.1, 0), RED if k % 2 else WHITE, edge=0.01)
+for x in (-6, -7.6):
+    block(m, 1.4, 0.9, 1.0, (x, 0.45, 0.3 * x + 1.8), CONC2, (0, 0.2, 0), 0.12)
+m = Model("ruin", 0.65, 1.8)  # an old mud fort, 22 x 18
+r = random.Random(9)
+for x0, z0, x1, z1 in ((-11, -9, 11, -9), (11, -9, 11, 9), (11, 9, 3, 9), (-3, 9, -11, 9), (-11, 9, -11, -9)):
+    L = math.hypot(x1 - x0, z1 - z0)
+    n = int(L / 2)
+    for k in range(n):
+        t = (k + 0.5) / n
+        h = 3.2 * r.uniform(0.35, 1.15)
+        block(m, L / n + 0.1, h, 1.2, (x0 + (x1 - x0) * t, h / 2, z0 + (z1 - z0) * t), ADOBE2, (0, P2 if x0 == x1 else 0, 0), 0.16, much=0.08)
+for x, z, h in ((-11, -9, 6.2), (11, -9, 4.6), (11, 9, 5.6), (-11, 9, 3.4)):
+    m.lathe([(2.6, 0), (2.1, h), (1.5, h + 0.1), (1.5, h - 0.8), (0.001, h - 0.8)], 12, (x, 0, z), (0, 0, 0), ADOBE2, smooth=False)
+adobe(m, 6, 3, 5, (-4, 0, -4.5), ADOBE2)
+m = Model("lighthouse", 0.6, 1.5)
+m.lathe([(4.2, 0), (4.2, 1.0), (3.0, 1.1), (1.8, 15), (2.5, 15.2), (2.5, 15.6), (1.4, 15.6)], 20, (0, 0, 0), (0, 0, 0), LIME, smooth=False)
+for y in (3.5, 8.5):
+    m.lathe([(3.02 - (y - 1.1) * 0.0863, y), (3.02 - (y + 1.4) * 0.0863, y + 2.5)], 20, (0, 0, 0), (0, 0, 0), RED, smooth=False)
+m.lathe([(1.3, 15.6), (1.3, 17.6)], 12, (0, 0, 0), (0, 0, 0), GLASS, "glass")
+m.lathe([(1.7, 17.6), (0.2, 18.8), (0.001, 19.6)], 14, (0, 0, 0), (0, 0, 0), RED)
+adobe(m, 7, 3, 5, (7, 0, 0), LIME)
+m = Model("shipwreck", 0.65, 2.0)  # a rusted freighter lying on the beach, 46 m along z
+m.move(0, -0.6, 0, 0, 0, 0.3)
+hull(m, [(23, 0.3, 2.5, 8.6, 0.1), (17, 3.4, 0.2, 7.4, 1.2), (6, 4.8, 0, 6.4, 1.6), (4.2, 4.8, 0, 6.3, 1.6)], RUST)
+hull(m, [(1.5, 4.8, 0, 6.2, 1.6), (-14, 4.7, 0, 6.6, 1.6), (-21, 3.4, 1.4, 7.4, 1.4)], RUST)
+for z, w, h, y in ((-14, 6.4, 3, 6.6), (-14.4, 5.4, 2.6, 9.6)):
+    block(m, w, h, 6 - (y - 6.6) * 0.5, (0, y + h / 2, z), 0x9C8D78, edge=0.1, much=0.12)
+    for k in range(4):
+        block(m, 0.8, 0.8, 0.08, (-2 + k * 1.33, y + h * 0.6, z + 3.05 - (y - 6.6) * 0.25), CHAR, edge=0.02)
+m.lathe([(1.2, 0), (1.05, 4)], 14, (0, 12.0, -16), (-0.1, 0, 0), 0x6A3A28)
+m.lathe([(0.9, 0), (0.9, 4.02), (1.05, 4.0)], 14, (0, 12.0, -16), (-0.1, 0, 0), CHAR)
+m.pipe([(0, 6, 10), (0.6, 15, 10.5)], 0.22, RUST, n=6)
+for x, z in ((2, 11), (-1.8, 14), (0, -4), (1.6, -8)):
+    block(m, 2.6, 0.7, 2.4, (x, 6.6, z), 0x5E3826, (0, 0.1 * z, 0), 0.05, much=0.15)
+m.move()
+for k in range(7):
+    block(m, r.uniform(1, 3), 0.15, r.uniform(0.8, 2), (r.uniform(-8, 8), 0.3, r.uniform(-4, 8)), RUST, (r.uniform(-0.3, 0.3), r.random() * 6, r.uniform(-0.3, 0.3)), 0.02, much=0.25)
+
 # ---------- people: legs swing, so they are their own part ----------
 def trooper(m, coat, hat, gun=True):  # hips at y = 0
     hull(m, [(0.13, 0.2, 0.0, 0.52, 0.08), (-0.16, 0.22, -0.02, 0.56, 0.08)], coat)
@@ -913,4 +1129,6 @@ if PREVIEW:
     shoot("vehicles", [("tank", -9, 0, 0), ("tank_top", -9, 1.42, 0.1), ("pickup", -3, 0, 0), ("pickup_gun", -3, 1.95, -1.5), ("lorry", 2, 0, 0), ("sam", 9, 0, 0), ("sam_top", 9, 1.25, 0), ("sam_rail", 9, 2.45, 0), ("sam_missile", 9.6, 2.85, 0.8), ("sam_missile", 8.4, 2.85, 0.8), ("tank_wreck", -9, 0, -9), ("pickup_wreck", -3, 0, -9), ("lorry_wreck", 2, 0, -9), ("sam_wreck", 9, 0, -9), ("flak", 15, 0, 0), ("flak_top", 15, 0.3, 0), ("flak_barrels", 15, 1.45, 0), ("flak_wreck", 15, 0, -9)], (12, 19, 24), (3, 0, -4), 48)
     shoot("base", [("radar", -20, 0, 0), ("radar_dish", -20, 6.1, 0), ("command", -4, 0, 0), ("barracks", 14, 0, 0), ("fuel_tank", 26, 0, 0), ("fuel_wreck", 26, 0, 10), ("rubble", 12, 0, 12), ("tower", -12, 0, 13), ("tent", -3, 0, 14), ("crates", 4, 0, 14), ("barrels", 4, 0, 9), ("sandbags", -20, 0, 13), ("wall", -27, 0, 12), ("gate", 2, 0, 24), ("pole", -29, 0, 3)], (6, 38, 56), (0, 2, 5), 46)
     shoot("small", [("trooper", -4, 0.9, 0), ("trooper_leg", -4.1, 0.9, 0), ("trooper_leg", -3.9, 0.9, 0), ("aircrew", -2.5, 0.9, 0), ("aircrew_leg", -2.6, 0.9, 0), ("aircrew_leg", -2.4, 0.9, 0), ("rock_0", 0, 0, 0), ("rock_1", 3, 0, 0), ("rock_2", 6, 0, 0), ("rock_3", 9, 0, 0), ("bush_0", -6, 0, 0), ("bush_1", -8, 0, 0), ("palm_0", -8, 0, -6), ("palm_1", -1, 0, -6), ("palm_2", 5, 0, -6), ("downed", 14, 0, -4), ("hook", -5, 1, 2), ("rocket", -7, 1, 2)], (2, 11, 21), (2, 2, -2), 48)
+    shoot("town", [("house_0", -22, 0, 0), ("house_1", -9, 0, 0), ("house_2", 5, 0, 0), ("house_3", 18, 0, 0), ("stall", -20, 0, 10), ("yard_wall", -13, 0, 10), ("water_tower", -6, 0, 12), ("car", 1, 0, 10), ("ruin", 20, 0, 22), ("barrier", 6, 0, 12)], (4, 26, 50), (0, 0, 6), 50)
+    shoot("coast", [("warehouse", -24, 0, 0), ("containers", -10, 0, 2), ("crane", 4, 0, 0), ("mast", 16, 0, 0), ("power", 30, 0, 0), ("lighthouse", 44, 0, 0), ("shipwreck", -26, 0, 26), ("boat", -8, 0, 14), ("pier", 0, 1, 18), ("quay", 14, 0.5, 18)], (10, 38, 72), (8, 0, 6), 54)
 print("DONE")

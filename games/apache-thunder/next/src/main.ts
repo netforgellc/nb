@@ -1,22 +1,28 @@
 import { drawMap } from './ground';
-import { Hud } from './hud';
+import { bigMap, Hud } from './hud';
 import { Controls } from './input';
 import { IDLE, Sim, STEP, type Command, type Happening } from './sim';
 import { Sound } from './sound';
 import './style.css';
-import { clamp, flat, type Point } from './util';
+import { clamp, flat, seedFrom, type Point } from './util';
 import { View } from './view';
+import type { Zone } from './zone';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const KEY = 'apache-thunder.next';
-const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { soft?: boolean; rate?: boolean; vol?: number };
+const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { soft?: boolean; rate?: boolean; vol?: number; guards?: boolean; seed?: string };
+const query = new URLSearchParams(location.search);
+/** With ?test the page can be driven step by step, for pictures and checks on machines without a graphics card. */
+const test = query.has('test');
 const phone = matchMedia('(pointer: coarse)').matches;
 
 const view = new View($('view'));
 const sound = new Sound();
 const input = new Controls($('pad'), { fly: $('fly'), aim: $('aim'), rocket: $('rocket') });
-let sim = new Sim();
+let sim: Sim;
 let hud: Hud;
+/** The picture of the whole map. */
+let chart: HTMLCanvasElement;
 let playing = false;
 let started = false;
 let bank = 0;
@@ -66,9 +72,9 @@ function tick(dt: number): void {
   view.draw(sim, playing ? dt * slow : 0, bank / STEP, playing ? under : null);
   if (playing) hud.draw(sim, dt, input.touch, input.mouse);
   const m = sim.me;
-  const sam = sim.foes.find((f) => f.kind === 'sam')!;
+  const lock = sim.foes.reduce((a, f) => (f.kind === 'sam' && f.alive ? Math.max(a, f.lock) : a), 0);
   sound.steady({
-    on: playing && m.state !== 'gone' ? (m.state === 'parked' ? 0.5 : 1) : 0, speed: Math.hypot(m.vx, m.vz), push: Math.hypot(command.x, command.z), lock: playing && sam.alive ? sam.lock : 0,
+    on: playing && m.state !== 'gone' ? (m.state === 'parked' ? 0.5 : 1) : 0, speed: Math.hypot(m.vx, m.vz), push: Math.hypot(command.x, command.z), lock: playing ? lock : 0,
     chased: playing && m.state === 'flying' && sim.shots.some((s) => s.kind === 'sam'), winch: playing && m.cable > 0.02 && (m.cable < 0.97 || sim.crew.some((a) => a.state === 'lift')), hp: m.hp,
   });
 }
@@ -77,6 +83,7 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   const gap = now - last;
   last = now;
+  if (!sim) return;
   tick(Math.min(gap / 1000, 0.1));
   if (gap < 400) rates.push(gap);
   if (rates.length < 60) return;
@@ -99,7 +106,8 @@ function show(kind: 'pause' | 'end'): void {
   $('card').hidden = false;
   $('hud').hidden = kind === 'end';
   $('again').hidden = kind === 'end';
-  $('how').hidden = kind === 'end';
+  $('how').hidden = $('seeds').hidden = kind === 'end';
+  showMap();
   $('result').hidden = kind !== 'end';
   $('go').textContent = kind === 'end' ? 'Play again' : 'Resume';
   $('go').focus();
@@ -113,11 +121,83 @@ function finish(): void {
   show('end');
 }
 function restart(): void {
-  sim = new Sim();
+  sim = new Sim(sim.zone);
   view.reset(sim);
   hud.reset();
-  $('tag').textContent = 'Step 1: one small piece of desert';
+  options();
+  title();
 }
+function title(): void {
+  const { zone } = sim;
+  const towns = zone.sites.filter((s) => s.kind === 'town').length;
+  $('tag').textContent = zone.mission ? 'The step 1 mission' : `${zone.name}, ${towns} towns, ${zone.sites.filter((s) => s.kind === 'checkpoint').length} checkpoints`;
+  $('job').textContent = zone.mission ? 'Destroy the command post and winch up two downed airmen. Take out the radar first and the missiles go half blind.' : 'Free flight: look round and try things. Pick a spot on the map to jump there.';
+}
+const showMap = () => bigMap($<HTMLCanvasElement>('big'), chart, sim);
+
+/** Asks for a map. A second request replaces the first. */
+let worker: Worker | null = null;
+function makeZone(seed: number): Promise<Zone> {
+  worker?.terminate();
+  const here = async () => (await import('./coast')).makeCoast(seed);
+  return new Promise((done, fail) => {
+    try {
+      worker = new Worker(new URL('./maker.ts', import.meta.url), { type: 'module' });
+    } catch {
+      here().then(done, fail);
+      return;
+    }
+    worker.onmessage = (e: MessageEvent<Zone | string>) => {
+      worker?.terminate();
+      worker = null;
+      if (typeof e.data === 'string') fail(new Error(e.data));
+      else done(e.data);
+    };
+    // Where workers are not allowed, the page waits instead
+    worker.onerror = () => here().then(done, fail);
+    worker.postMessage(seed);
+  });
+}
+async function enter(words: string): Promise<void> {
+  const b = $<HTMLButtonElement>('go');
+  $('wait').hidden = false;
+  $('wait').textContent = 'Making the map';
+  b.disabled = true;
+  try {
+    const t = performance.now();
+    const mission = query.has('proof');
+    const zone = mission ? (await import('./proof')).proof() : await makeZone(seedFrom(words));
+    took = performance.now() - t;
+    sim = new Sim(zone);
+    if (!view.fx) await view.load(sim, phone);
+    else view.enter(sim);
+    chart = drawMap(sim.land, zone.mission ? 1 : 2);
+    hud ??= new Hud(view);
+    hud.reset(chart);
+    started = false;
+    $('again').hidden = true;
+    options();
+    title();
+    if (!mission) {
+      $<HTMLInputElement>('seed').value = words;
+      query.set('seed', words);
+      history.replaceState(null, '', `?${query}`);
+      keep();
+    }
+    $('seeds').hidden = $('guards').parentElement!.hidden = mission;
+    $('wait').hidden = true;
+    showMap();
+    b.disabled = false;
+    b.textContent = 'Fly';
+    b.focus();
+    tick(0.001);
+  } catch (e) {
+    $('wait').textContent = 'That map could not be made. Try another.';
+    console.error(e);
+  }
+}
+let took = 0;
+const anySeed = () => String(1 + Math.floor(Math.random() * 99999));
 function go(): void {
   sound.start();
   if (sim.over) restart();
@@ -135,9 +215,23 @@ $('again').onclick = () => {
   restart();
   go();
 };
-$('menu').onclick = () => show('pause');
+$('menu').onclick = $('map').onclick = () => show('pause');
+$('seeds').onsubmit = (e) => {
+  e.preventDefault();
+  void enter($<HTMLInputElement>('seed').value.trim() || anySeed());
+};
+$('dice').onclick = () => void enter(anySeed());
+$('big').onclick = (e) => {
+  if (!sim || $<HTMLButtonElement>('go').disabled || sim.zone.mission || sim.over) return;
+  const r = $('big').getBoundingClientRect();
+  const at = (v: number) => (v * 2 - 1) * sim.land.half;
+  sim.jump({ x: at((e.clientX - r.x) / r.width), z: at((e.clientY - r.y) / r.height) });
+  view.moved(sim);
+  go();
+};
 addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' || e.code === 'KeyP') playing ? show('pause') : started && !sim.over && go();
+  if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
+  if (e.code === 'Escape' || e.code === 'KeyP' || e.code === 'KeyM') playing ? show('pause') : started && !sim.over && go();
   // The arcade's made-up presses don't click a focused button by themselves
   else if (!playing && !e.isTrusted && (e.code === 'Enter' || e.code === 'Space')) (document.activeElement as HTMLElement)?.click?.();
 });
@@ -146,11 +240,15 @@ addEventListener('pointerdown', (e) => {
   document.body.classList.toggle('touch', e.pointerType !== 'mouse');
 }, true);
 document.addEventListener('visibilitychange', () => document.hidden && playing && show('pause'));
-addEventListener('resize', () => view.size());
+addEventListener('resize', () => {
+  view.size();
+  if (sim && !$('card').hidden) showMap();
+});
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-const keep = () => localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, vol: +$<HTMLInputElement>('vol').value }));
+const keep = () => localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, vol: +$<HTMLInputElement>('vol').value, guards: $<HTMLInputElement>('guards').checked, seed: $<HTMLInputElement>('seed').value }));
 function options(): void {
+  if (sim) sim.peace = !sim.zone.mission && !$<HTMLInputElement>('guards').checked;
   view.calm = $<HTMLInputElement>('soft').checked;
   document.body.classList.toggle('soft', view.calm);
   $('fps').hidden = !$<HTMLInputElement>('rate').checked;
@@ -158,25 +256,12 @@ function options(): void {
 }
 $<HTMLInputElement>('soft').checked = saved.soft ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
 $<HTMLInputElement>('rate').checked = saved.rate ?? false;
+$<HTMLInputElement>('guards').checked = saved.guards ?? false;
 $<HTMLInputElement>('vol').value = String(clamp(saved.vol ?? 0.8));
-for (const id of ['soft', 'rate', 'vol']) $(id).oninput = () => (options(), keep());
+for (const id of ['soft', 'rate', 'vol', 'guards']) $(id).oninput = () => (options(), keep());
 
-/** With ?test the page can be driven step by step, for pictures and checks on machines without a graphics card. */
-const test = new URLSearchParams(location.search).has('test');
-view.load(sim, phone).then(
-  () => {
-    hud = new Hud(view, drawMap(sim.land, 300));
-    options();
-    const b = $<HTMLButtonElement>('go');
-    b.disabled = false;
-    b.textContent = 'Start';
-    b.focus();
-    if (test) Object.assign(window, { game: { get sim() { return sim; }, view, input, tick, go, react, sound } });
-    if (!test) requestAnimationFrame(frame);
-    else tick(0.016);
-  },
-  (e: unknown) => {
-    $('go').textContent = 'Could not load. Reload the page.';
-    console.error(e);
-  },
-);
+options();
+void enter(query.get('seed') || saved.seed || anySeed()).then(() => {
+  if (test) Object.assign(window, { game: { get sim() { return sim; }, get took() { return took; }, view, input, tick, go, react, sound, enter } });
+  else requestAnimationFrame(frame);
+});

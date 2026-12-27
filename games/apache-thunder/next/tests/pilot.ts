@@ -1,5 +1,6 @@
 // A scripted player with a slow hand: it sees the world 0.25 s late and aims a few meters off.
-import { CRASH, FORT, HOME, IDLE, RADAR, Sim, SPECS, STEP, type Command, type Foe } from '../src/sim';
+import { CRASH, FORT, HOME, proof, RADAR } from '../src/proof';
+import { IDLE, Sim, SPECS, STEP, type Command, type Foe } from '../src/sim';
 import { flat, rng, type Spot } from '../src/util';
 
 const ROUTE: Record<'radar' | 'crew' | 'command', Spot[]> = {
@@ -8,7 +9,7 @@ const ROUTE: Record<'radar' | 'crew' | 'command', Spot[]> = {
   command: [{ x: -190, z: 60 }, { x: -120, z: -60 }, { x: 60, z: -70 }, { x: 112, z: -60 }],
 };
 export function fly(seed: number, order: ('radar' | 'crew' | 'command')[], limit = 900) {
-  const sim = new Sim();
+  const sim = new Sim(proof());
   const r = rng(seed);
   let step = 0;
   let want: Command = IDLE;

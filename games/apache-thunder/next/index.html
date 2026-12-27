@@ -33,11 +33,22 @@
     </div>
     <div id="card">
       <div class="paper">
+        <div id="chart">
+          <canvas id="big" width="400" height="400" aria-label="Map. Pick a place to start flying there."></canvas>
+          <p id="wait" role="status">Making the map</p>
+        </div>
+        <div id="side">
         <h1>Apache Thunder</h1>
-        <p id="tag">Step 1: one small piece of desert</p>
+        <p id="tag"></p>
+        <form id="seeds">
+          <label for="seed">Map</label>
+          <input id="seed" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" enterkeyhint="go" />
+          <button type="submit">Make</button>
+          <button type="button" id="dice">Random</button>
+        </form>
         <div id="result" hidden></div>
         <div id="how">
-          <p><b>Your job:</b> destroy the command post and winch up two downed airmen. Take out the radar first and the missiles go half blind.</p>
+          <p id="job"></p>
           <dl class="keys">
             <dt>Fly</dt><dd>W A S D or arrows</dd>
             <dt>Aim</dt><dd>Mouse</dd>
@@ -45,21 +56,24 @@
             <dt>Rockets</dt><dd>Right button or E</dd>
             <dt>Winch</dt><dd>Hover over someone</dd>
             <dt>Repair</dt><dd>Hover over your pad</dd>
+            <dt>Map</dt><dd>M</dd>
           </dl>
           <dl class="thumbs">
-            <dt>Left thumb</dt><dd>Fly</dd>
-            <dt>Right thumb</dt><dd>Aim and fire the gun</dd>
+            <dt>Left side</dt><dd>Fly</dd>
+            <dt>Right side</dt><dd>Aim and fire the gun</dd>
             <dt>Rockets</dt><dd>Hold the button, drag to aim</dd>
             <dt>Winch</dt><dd>Let go over someone</dd>
             <dt>Repair</dt><dd>Let go over your pad</dd>
+            <dt>Map</dt><dd>Tap the small map</dd>
           </dl>
-          <p>Height looks after itself. Hills hide you.</p>
         </div>
         <button id="go" disabled>Loading</button>
-        <button id="again" hidden>Restart the mission</button>
+        <button id="again" hidden>Start again from base</button>
+        <label><input type="checkbox" id="guards" /> Guards see you and shoot</label>
         <label><input type="checkbox" id="soft" /> Less screen shake and flashing</label>
         <label><input type="checkbox" id="rate" /> Show frame rate</label>
         <label class="vol">Sound <input type="range" id="vol" min="0" max="1" step="0.05" value="0.8" /></label>
+        </div>
       </div>
     </div>
     <div id="rotate"><p>Turn your phone sideways</p></div>

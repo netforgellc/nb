@@ -42,3 +42,12 @@ export function noise(x: number, y: number, s = 0): number {
   return mix(mix(hash(i, j, s), hash(i + 1, j, s), a), mix(hash(i, j + 1, s), hash(i + 1, j + 1, s), a), b) * 2 - 1;
 }
 export const rough = (x: number, y: number, s = 0): number => noise(x, y, s) * 0.6 + noise(x * 2.1, y * 2.1, s + 1) * 0.28 + noise(x * 4.3, y * 4.3, s + 2) * 0.12;
+
+/** Any words or number to a seed. Plain numbers stay what they are. */
+export function seedFrom(text: string): number {
+  const t = text.trim();
+  if (/^\d{1,9}$/.test(t)) return +t;
+  let s = 2166136261;
+  for (const c of t.toLowerCase()) s = Math.imul(s ^ c.charCodeAt(0), 16777619);
+  return (s >>> 0) % 1e9;
+}

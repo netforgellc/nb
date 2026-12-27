@@ -1,13 +1,16 @@
 // Everything written or drawn over the picture.
-import { CRASH, FORT, HOME, RADAR, SPECS, type Sim } from './sim';
+import { SPECS, type Sim } from './sim';
 import type { View } from './view';
-import { clamp, flat, type Point } from './util';
+import { clamp, flat, type Point, type Spot } from './util';
+import type { Site, SiteKind } from './zone';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const RED = '#ff5a36';
 const TEAL = '#8fe3dc';
 const GOLD = '#ffd062';
-const MAP = 660;
+/** The small map shows this many meters. */
+const MAP = 700;
+const COLORS: Record<SiteKind, string> = { home: TEAL, town: '#fff', crash: TEAL, landmark: '#d9cdb4', checkpoint: '#ffb27a', base: RED, port: RED, prison: '#ff9a7a', depot: '#ff9a3a', power: '#ffe04a', sam: '#ff5f9a', radar: '#cfa4ff', mast: '#9fc0ff' };
 
 export class Hud {
   private pen: CanvasRenderingContext2D;
@@ -18,11 +21,14 @@ export class Hud {
   private from = { x: 0, z: 0 };
   private shown = '';
 
-  constructor(private view: View, private base: HTMLCanvasElement) {
+  constructor(private view: View) {
     this.pen = $<HTMLCanvasElement>('over').getContext('2d')!;
     this.small = $<HTMLCanvasElement>('map').getContext('2d')!;
   }
-  reset(): void {
+  private base!: HTMLCanvasElement;
+  reset(base = this.base): void {
+    this.base = base;
+    this.shown = '';
     this.queue = [];
     this.left = this.sting = 0;
     $('say').textContent = '';
@@ -52,19 +58,19 @@ export class Hud {
     $('storm').style.opacity = String(me.storm * 0.8);
     $('hp').style.width = `${me.hp}%`;
     $('hp').className = me.hp < 35 ? 'low' : '';
-    const text = [Math.floor(me.gun), Math.floor(me.rockets), me.lives, sim.goals.radar, sim.goals.command, sim.goals.crew, sim.crew.filter((a) => a.state === 'aboard').length].join();
+    const text = [Math.floor(me.gun), Math.floor(me.rockets), me.lives, sim.goals.radar, sim.goals.command, sim.goals.crew, sim.crew.filter((a) => a.state === 'aboard').length, sim.zone.mission ? '' : where(sim)].join();
     if (text !== this.shown) {
       this.shown = text;
       $('gun').textContent = String(Math.floor(me.gun));
       $('rockets').textContent = String(Math.floor(me.rockets));
       $('gun').parentElement!.classList.toggle('low', me.gun < 90);
       $('rockets').parentElement!.classList.toggle('low', me.rockets < 6);
-      $('lives').textContent = '\u25C6'.repeat(Math.max(0, me.lives));
+      $('lives').textContent = sim.zone.mission ? '\u25C6'.repeat(Math.max(0, me.lives)) : '';
       const g = sim.goals;
       const row = (state: string, words: string, extra = false) => `<li class="${state}${extra ? ' extra' : ''}">${words}</li>`;
       const got = sim.crew.filter((a) => a.state === 'aboard').length;
       const home = sim.crew.filter((a) => a.state === 'home').length;
-      $('goals').innerHTML =
+      $('goals').innerHTML = !sim.zone.mission ? row('', where(sim)) + (got ? row('', `${got} aboard. Take them home`) : '') :
         row(g.command, 'Destroy the command post') +
         row(g.crew, g.crew === 'lost' ? 'The airmen were lost' : got ? `Fly them home (${got} aboard)` : `Winch up the airmen${home ? ` (${home}/2 home)` : ''}`) +
         row(g.radar, g.radar === 'done' ? 'Radar down: missiles half blind' : 'Destroy the radar to blind the missiles', true);
@@ -180,8 +186,10 @@ export class Hud {
   private goal(sim: Sim): Point | null {
     const at = (s: { x: number; z: number }) => ({ x: s.x, z: s.z, y: sim.land.floor(s.x, s.z) + 3 });
     const me = sim.me;
-    if (sim.crew.some((a) => a.state === 'aboard') || me.hp < 30 || me.rockets < 1) return at(HOME);
-    const open = [sim.goals.command === 'open' && { x: FORT.x + 22, z: FORT.z - 21 }, sim.goals.crew === 'open' && CRASH, sim.goals.radar === 'open' && RADAR].filter((q) => !!q);
+    if (sim.crew.some((a) => a.state === 'aboard') || me.hp < 30 || me.rockets < 1) return at(sim.home);
+    if (!sim.zone.mission) return null;
+    const [crash, radar, command] = [sim.zone.sites.find((s) => s.kind === 'crash')!, sim.zone.sites.find((s) => s.kind === 'radar')!, sim.foes.find((f) => f.kind === 'command')!];
+    const open = [sim.goals.command === 'open' && command, sim.goals.crew === 'open' && crash, sim.goals.radar === 'open' && radar].filter((q) => !!q);
     open.sort((a, b) => flat(a, me) - flat(b, me));
     return open[0] ? at(open[0]) : null;
   }
@@ -246,8 +254,14 @@ export class Hud {
   private map(sim: Sim): void {
     const p = this.small;
     const S = p.canvas.width;
-    p.drawImage(this.base, 0, 0, S, S);
-    const at = (s: { x: number; z: number }): [number, number] => [(s.x / MAP + 0.5) * S, (s.z / MAP + 0.5) * S];
+    const { base } = this;
+    const [me, half] = [sim.me, sim.land.half];
+    const k = base.width / (half * 2);
+    // Beyond the edge: more sea, or more sand
+    p.fillStyle = sim.land.height(me.x * 1.4, me.z * 1.4) < 0 ? '#1e4a5e' : '#8d7350';
+    p.fillRect(0, 0, S, S);
+    p.drawImage(base, (me.x - MAP / 2 + half) * k, (me.z - MAP / 2 + half) * k, MAP * k, MAP * k, 0, 0, S, S);
+    const at = (s: Spot): [number, number] => [((s.x - me.x) / MAP + 0.5) * S, ((s.z - me.z) / MAP + 0.5) * S];
     const dot = (s: { x: number; z: number }, r: number, color: string) => {
       const [x, y] = at(s);
       p.fillStyle = 'rgba(15,10,6,.75)';
@@ -259,8 +273,8 @@ export class Hud {
       p.arc(x, y, r, 0, 7);
       p.fill();
     };
-    const sam = sim.foes.find((f) => f.kind === 'sam');
-    if (sam?.alive) {
+    for (const sam of sim.foes) {
+      if (sam.kind !== 'sam' || !sam.alive || flat(sam, me) > MAP) continue;
       const [x, y] = at(sam);
       p.strokeStyle = 'rgba(255,80,45,.85)';
       p.lineWidth = 2;
@@ -270,11 +284,8 @@ export class Hud {
       p.stroke();
       p.setLineDash([]);
     }
-    for (const f of sim.foes) if (f.alive && SPECS[f.kind].range && (f.mode !== 'calm' || flat(f, sim.me) < 120)) dot(f, f.kind === 'trooper' ? 1.6 : 3.4, RED);
-    dot(HOME, 5, TEAL);
-    if (sim.goals.radar === 'open') dot(RADAR, 5, '#e8dcc0');
-    if (sim.goals.command === 'open') dot({ x: FORT.x + 22, z: FORT.z - 21 }, 6, GOLD);
-    if (sim.goals.crew === 'open' && !sim.crew.every((a) => a.state === 'aboard')) dot(CRASH, 6, GOLD);
+    for (const f of sim.foes) if (f.alive && SPECS[f.kind].range && (f.mode !== 'calm' || flat(f, me) < 120)) dot(f, f.kind === 'trooper' ? 1.6 : 3.4, RED);
+    for (const s of sim.zone.sites) if (s.kind !== 'landmark' && flat(s, me) < MAP) dot(s, s.kind === 'home' ? 6 : 4.5, COLORS[s.kind]);
     const [x, y] = at(sim.me);
     p.save();
     p.translate(x, y);
@@ -292,4 +303,71 @@ export class Hud {
     p.fill();
     p.restore();
   }
+}
+
+/** Where you are, in words. */
+function where(sim: Sim): string {
+  const me = sim.me;
+  const s = [...sim.zone.sites].sort((a, b) => flat(a, me) - Math.max(a.w, a.d) - flat(b, me) + Math.max(b.w, b.d))[0];
+  const d = flat(s, me);
+  if (d < Math.max(s.w, s.d) + 20) return s.name;
+  const [x, z] = [me.x - s.x, me.z - s.z];
+  const way = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round((Math.atan2(x, -z) / 6.2832 + 1) * 8) % 8];
+  return `${Math.round(d / 50) * 50} m ${way} of ${s.name}`;
+}
+
+/** The whole map with its names, for the start and pause card. */
+export function bigMap(c: HTMLCanvasElement, base: HTMLCanvasElement, sim: Sim): void {
+  const css = c.clientWidth || 320;
+  const S = (c.width = c.height = Math.round(css * Math.min(devicePixelRatio, 2)));
+  const u = S / css;
+  const p = c.getContext('2d')!;
+  p.drawImage(base, 0, 0, S, S);
+  const half = sim.land.half;
+  const at = (v: number) => ((v + half) / (half * 2)) * S;
+  p.font = `600 ${Math.round(11 * u)}px system-ui, sans-serif`;
+  p.lineWidth = 3 * u;
+  p.lineJoin = 'round';
+  // Names that would run into each other are left out, the most useful ones first
+  const rank: SiteKind[] = ['home', 'town', 'base', 'port', 'radar', 'depot', 'power', 'prison', 'mast', 'sam', 'crash', 'landmark', 'checkpoint'];
+  const used: [number, number, number][] = [];
+  const list = [...sim.zone.sites].sort((a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind));
+  const mark = (s: Site) => {
+    const [x, y] = [at(s.x), at(s.z)];
+    p.fillStyle = COLORS[s.kind];
+    p.strokeStyle = 'rgba(20,13,6,.8)';
+    p.beginPath();
+    p.arc(x, y, (s.kind === 'checkpoint' || s.kind === 'landmark' ? 2.5 : 4) * u, 0, 7);
+    p.stroke();
+    p.fill();
+  };
+  list.forEach(mark);
+  for (const s of list) {
+    const w = p.measureText(s.name).width;
+    const [x0, y] = [at(s.x), at(s.z)];
+    const right = x0 + 8 * u + w < S;
+    const x = right ? x0 + 7 * u : x0 - 7 * u - w;
+    if (used.some(([a, b, l]) => Math.abs(b - y) < 13 * u && x < a + l + 4 * u && a < x + w + 4 * u)) continue;
+    used.push([x, y, w]);
+    p.fillStyle = COLORS[s.kind];
+    p.strokeText(s.name, x, y + 4 * u);
+    p.fillText(s.name, x, y + 4 * u);
+  }
+  const me = sim.me;
+  p.save();
+  p.translate(at(me.x), at(me.z));
+  p.rotate(Math.PI - me.yaw);
+  p.scale(u, u);
+  p.fillStyle = '#fff';
+  p.strokeStyle = '#1a120b';
+  p.lineWidth = 2;
+  p.beginPath();
+  p.moveTo(0, -10);
+  p.lineTo(7, 8);
+  p.lineTo(0, 4);
+  p.lineTo(-7, 8);
+  p.closePath();
+  p.stroke();
+  p.fill();
+  p.restore();
 }

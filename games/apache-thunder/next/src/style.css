@@ -242,8 +242,11 @@ body {
   background: rgba(24, 15, 7, 0.5);
 }
 .paper {
-  width: min(470px, 100%);
-  padding: 22px 26px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 24px;
+  width: min(960px, 100%);
+  padding: 20px;
   background: rgba(35, 24, 14, 0.93);
   border-radius: 10px;
 }
@@ -347,9 +350,11 @@ dl.thumbs,
     bottom: 5%;
   }
   .paper {
-    width: min(720px, 100%);
-    padding: 12px 20px;
-    font-size: 13.5px;
+    width: 100%;
+    gap: 14px;
+    padding: 8px 12px;
+    font-size: 13px;
+    grid-template-columns: calc(100vh - 42px) minmax(0, 1fr);
   }
   .paper p {
     margin-bottom: 5px;
@@ -366,7 +371,77 @@ dl.thumbs,
     font-size: 23px;
   }
   dl {
-    grid-template-columns: 92px 1fr 92px 1fr;
-    margin-bottom: 5px;
+    grid-template-columns: 84px 1fr;
+    gap: 1px 8px;
+    margin-bottom: 4px;
+  }
+  #side {
+    max-height: calc(100vh - 42px);
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+}
+#chart {
+  position: relative;
+  align-self: start;
+}
+#big {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 6px;
+  background: #6d5638;
+  cursor: pointer;
+}
+#wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  border-radius: 6px;
+  background: rgba(35, 24, 14, 0.72);
+  font-size: 17px;
+}
+#seeds {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+#seeds input {
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid rgba(243, 227, 195, 0.35);
+  border-radius: 6px;
+  background: rgba(10, 6, 2, 0.45);
+  color: var(--sand);
+  /* Smaller than 16px and an iPhone zooms in */
+  font: 600 16px system-ui;
+  -webkit-user-select: text;
+  user-select: text;
+}
+#seeds input:focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 1px;
+}
+.paper #seeds button {
+  width: auto;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 12px;
+  background: rgba(243, 227, 195, 0.16);
+  color: var(--sand);
+  font-size: 15px;
+}
+#map {
+  pointer-events: auto;
+  cursor: pointer;
+}
+@media (max-width: 760px) and (min-height: 501px) {
+  .paper {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -1,6 +1,7 @@
 # Apache Thunder: redesign plan
 
-**Status:** design agreed with the maintainer. Step 1, the proof, is playable in [`next/`](next/) and waits for a verdict.
+**Status:** design agreed with the maintainer. Step 1, the proof, passed: flying feels good, threats are easy to spot,
+and it ran at 60 fps on the maintainer's iPhone. Step 2, the map maker, is playable in [`next/`](next/) and waits for a verdict.
 The live game is still the 2D version described in [`SPEC.md`](SPEC.md); the site build ignores `next/`. This file replaces `SPEC.md`, `IMPLEMENTATION_PLAN.md` and `ART_REQUEST.md` when the new version ships.
 
 **Look:** [`docs/style-A.jpg`](docs/style-A.jpg), a Blender concept render, not a screenshot. Its pink fire is a render flaw;
@@ -252,6 +253,9 @@ Rotor that follows speed and strain, gun, rockets, missiles, layered explosions 
 wind, radio crackle, and synth music that builds with danger. Free recordings with clear licenses, or sounds made in code;
 sources listed in the repo. Missile warnings must be clear with the sound off as well.
 
+**Sound pass, agreed after step 1:** many of the sounds made in code are not good enough. Replace them in step 5 with free
+recordings, gun, explosions and rotor first, and let the maintainer pick between samples by ear.
+
 ## 13. Technical approach
 
 - **Three.js, TypeScript and Vite**, the versions Skyburst already uses. PixiJS and Howler are dropped. A new dependency for this
@@ -285,6 +289,13 @@ Each step is playable, checked on a computer and an iPhone, and waits for a "go"
 
 **Left out of the step 1 proof on purpose:** fuel, loadout, guided missiles, flares, upgrades, saving, the campaign map, the
 co-pilot's portrait, music, and recorded sound. Sounds are made in code for now.
+
+**Step 2 as built:** maps come from `src/coast.ts` in the order of section 6 and are checked by `src/check.ts`. Differences
+from section 6: all water lies at one level, so rivers cut gorges through the high country instead of falling; hilltop
+posts have a track only to the foot of their hill; every base has a rock table or two placed for cover when the land alone
+does not hide you. Maps have places, buildings and guards, but no moving traffic, missions or enemy network yet. The five
+objectives are chosen and checked, but not shown. The same seed should give the same map on every device; that has only been
+tested on one kind of browser.
 
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.

@@ -1,7 +1,7 @@
 // Puts the simulation on the screen.
 import * as THREE from 'three';
 import { Effects } from './fx';
-import { dress, loadPictures, makeGround, makeWater } from './ground';
+import { Ground, loadPictures, type Pictures } from './ground';
 import { loadModels, model } from './models';
 import { type Airman, type Foe, type Happening, type Kind, type Sim } from './sim';
 import { clamp, ease, flat, mix, type Point } from './util';
@@ -21,18 +21,21 @@ interface Body {
   shake: number;
 }
 const WRECKS: Partial<Record<Kind, [string, number]>> = {
-  tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9],
+  tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9], power: ['rubble', 2.6], warehouse: ['rubble', 2.4], mast: ['rubble', 1.2],
 };
-const RUBBLE: Partial<Record<Kind, [number, number, number]>> = { radar: [0.85, 1.2, 1], command: [1.5, 1.5, 1.35], barracks: [1.25, 1, 0.85] };
+const RUBBLE: Partial<Record<Kind, [number, number, number]>> = { radar: [0.85, 1.2, 1], command: [1.5, 1.5, 1.35], barracks: [1.25, 1, 0.85], power: [1.35, 1.3, 1.15], warehouse: [1.85, 1.1, 1.5], mast: [0.6, 0.8, 0.6] };
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(36, 1, 4, 420);
   fx!: Effects;
+  private pic!: Pictures;
+  private ground: Ground | null = null;
   private sun = new THREE.DirectionalLight(0xffdcae, 4.3);
   private time = { value: 0 };
-  private bodies: Body[] = [];
+  /** Made when you first come near. */
+  private bodies: (Body | null)[] = [];
   private men: Body[] = [];
   private heli = new THREE.Group();
   private ghost = new THREE.Group();
@@ -64,8 +67,8 @@ export class View {
   }
 
   async load(sim: Sim, phone: boolean): Promise<void> {
-    const pic = await loadPictures();
-    await loadModels(pic.detail);
+    this.pic = await loadPictures();
+    await loadModels(this.pic.detail);
     const s = this.scene;
     s.background = new THREE.Color(0xb99f7d);
     s.fog = new THREE.Fog(0xc9ad88, 110, 420);
@@ -91,11 +94,17 @@ export class View {
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.35;
     s.add(sun, sun.target);
-    s.add(makeGround(sim.land, pic), makeWater(sim.land, pic, this.time), dress(sim.land));
     this.fx = new Effects(sim.land, SUN);
     this.fx.much = phone ? 0.65 : 1;
     s.add(this.fx.group);
     this.makeHeli();
+    this.enter(sim);
+  }
+  /** Shows another map. */
+  enter(sim: Sim): void {
+    this.ground?.dispose();
+    this.ground = new Ground(sim.land, this.pic, this.time);
+    this.scene.add(this.ground.group);
     this.reset(sim);
   }
 
@@ -142,14 +151,20 @@ export class View {
 
   /** Throws away the old enemies and sets out new ones. */
   reset(sim: Sim): void {
-    for (const b of [...this.bodies, ...this.men]) this.scene.remove(b.root);
-    this.bodies = sim.foes.map((f) => this.build(f));
+    for (const b of [...this.bodies, ...this.men]) if (b) this.scene.remove(b.root);
+    this.bodies = sim.foes.map(() => null);
+    this.fx.reset(sim.land);
     this.men = sim.crew.map(() => this.person('aircrew'));
-    for (const b of [...this.bodies, ...this.men]) this.scene.add(b.root);
+    for (const b of this.men) this.scene.add(b.root);
+    this.moved(sim);
+  }
+  /** The helicopter is suddenly somewhere else. */
+  moved(sim: Sim): void {
     const me = sim.me;
     this.was = { x: me.x, y: me.y, z: me.z, yaw: me.yaw };
     this.now = { ...this.was };
     this.look.set(me.x, me.y, me.z);
+    this.ground?.update(me.x, me.z - 25, true);
   }
   private person(name: 'trooper' | 'aircrew'): Body {
     const root = new THREE.Group();
@@ -297,7 +312,14 @@ export class View {
     this.men.forEach((m, i) => this.stand(m, sim.crew[i], this.time.value + i));
 
     // ---------- everyone else ----------
-    this.bodies.forEach((g, i) => this.pose(g, sim.foes[i], sim, dt));
+    sim.foes.forEach((f, i) => {
+      if (!this.bodies[i]) {
+        if (flat(f, me) > 180) return;
+        this.bodies[i] = this.build(f);
+        this.scene.add(this.bodies[i]!.root);
+      }
+      this.pose(this.bodies[i]!, f, sim, dt);
+    });
 
     // ---------- rockets and missiles ----------
     let [r, s] = [0, 11];
@@ -331,6 +353,7 @@ export class View {
     this.look.lerp(goal, ease(2.6, dt));
     this.jolt *= Math.exp(-dt * 5);
     const j = this.jolt * (this.calm ? 0.12 : 1);
+    this.ground?.update(this.look.x + me.vx * 1.2, this.look.z - 25 + me.vz * 1.2);
     const cam = this.camera;
     cam.position.set(this.look.x + Math.sin(this.time.value * 71) * j, this.look.y + Math.sin(PITCH) * this.far + Math.sin(this.time.value * 83) * j, this.look.z + Math.cos(PITCH) * this.far);
     cam.rotation.set(-PITCH, 0, 0);
@@ -365,7 +388,14 @@ export class View {
     const away = flat(f, sim.me) > 190;
     b.root.visible = !away;
     if (!f.alive && !b.dead) this.wreck(b, f);
-    if (away) return;
+    if (away) {
+      // Far behind you: thrown away, and made again if you come back
+      if (flat(f, sim.me) > 260 && f.alive) {
+        this.scene.remove(b.root);
+        this.bodies[f.id] = null;
+      }
+      return;
+    }
     if (b.dead) {
       if (f.kind === 'trooper') {
         const t = Math.min(1, f.gone * 2.6);

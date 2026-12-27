@@ -143,6 +143,13 @@ export class Effects {
     this.group.add(cloud, this.flash);
   }
 
+  /** Clears everything away for another map. */
+  reset(land: Land): void {
+    this.land = land;
+    [this.bits, this.fires, this.loose, this.marked] = [[], [], [], 0];
+    this.marks.count = 0;
+  }
+
   private add(b: Partial<Bit> & { x: number; y: number; z: number }): void {
     if (this.bits.length >= MOST) this.bits.shift();
     this.bits.push({ vx: 0, vy: 0, vz: 0, age: 0, life: 1, size: 1, grow: 0, turn: this.r() * 6.3, spin: (this.r() - 0.5) * 0.8, tile: 0, heat: 0, cool: 1, r: 0.1, g: 0.09, b: 0.08, a: 0.8, drag: 1.2, fall: 0, thin: 1, ...b });

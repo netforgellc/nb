@@ -5,6 +5,10 @@ folder above.
 
 - `npm install`, then `npm run dev` (live reload), `npm run build`, `npm test`
 - `npm run flights`: a scripted pilot flies the mission many times and prints wins, deaths and what caused the damage
+- `npm run maps -- 100 1`: makes maps from seeds 1 to 100 and counts what fails. Add a folder to save the first 12, and draw
+  them with `tools/sheet.py`
+- Add `?seed=anything` to the address for a certain map, or `?proof` for the step 1 mission
+- `src/coast.ts` makes the maps, from the bases in `src/sites.ts`; `src/check.ts` says what a good map is
 - `src/land.ts` is the ground, `src/sim.ts` the rules (no drawing), `src/view.ts`, `src/ground.ts` and `src/fx.ts` the picture
 - `tools/models.py` builds `public/models.glb` in Blender
 - Add `?test` to the address to drive the game step by step from a script (`window.game`)

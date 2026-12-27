@@ -1,7 +1,8 @@
 // The rules. Runs without a screen, in steps of 1/60 second, and always the same way for the same inputs.
 // It never touches the drawing: it lists what happened in `events`, and the picture and sound react to that.
-import { BRIDGE, CRASH, EDGE, FORT, HOME, Land, RADAR, road, track, type Block } from './land';
+import { Land, Line } from './land';
 import { clamp, ease, flat, mix, rng, towards, turn, type Point, type Spot } from './util';
+import type { Block, Zone } from './zone';
 
 export const STEP = 1 / 60;
 export const TOP_SPEED = 40;
@@ -25,7 +26,7 @@ export interface Command {
 }
 export const IDLE: Command = { x: 0, z: 0, at: null, way: null, auto: false, gun: false, rocket: false };
 
-export type Kind = 'tank' | 'pickup' | 'trooper' | 'flak' | 'sam' | 'radar' | 'command' | 'barracks' | 'fuel' | 'tower' | 'tent' | 'lorry';
+export type Kind = 'tank' | 'pickup' | 'trooper' | 'flak' | 'sam' | 'radar' | 'command' | 'barracks' | 'fuel' | 'tower' | 'tent' | 'lorry' | 'power' | 'mast' | 'warehouse';
 export type Mode = 'calm' | 'fight' | 'search';
 
 interface Spec {
@@ -53,6 +54,9 @@ export const SPECS: Record<Kind, Spec> = {
   command: thing(420, 8, 7.5, 0.35, 2.8),
   barracks: thing(130, 6.5, 4, 0.5, 1.8),
   fuel: thing(45, 3.2, 5, 0.9, 2.6),
+  power: thing(220, 7.5, 6, 0.4, 2.6),
+  mast: thing(60, 2.6, 14, 0.7, 1.6),
+  warehouse: thing(150, 9, 5.6, 0.6, 2.2),
   tower: thing(26, 1.8, 7.5, 1, 0.7),
   tent: thing(16, 3, 2.7, 1, 0.5),
   lorry: thing(40, 3.2, 3, 1, 1.2),
@@ -113,44 +117,12 @@ export type Happening =
   | { k: 'say'; words: string; keep: number; now: boolean }
   | { k: 'lock' | 'launch' | 'aboard' | 'home' | 'landed' | 'lift' | 'fall' | 'fresh' | 'empty' | 'end' };
 
-/** A road as a length you can drive along. */
-export class Line {
-  private at: number[] = [0];
-  constructor(readonly points: Spot[]) {
-    for (let i = 1; i < points.length; i++) this.at.push(this.at[i - 1] + flat(points[i - 1], points[i]));
-  }
-  get length(): number {
-    return this.at[this.at.length - 1];
-  }
-  place(s: number): Spot & { yaw: number } {
-    const d = clamp(s, 0, this.length - 0.01);
-    let [lo, hi] = [0, this.at.length - 1];
-    while (hi - lo > 1) {
-      const m = (lo + hi) >> 1;
-      if (this.at[m] <= d) lo = m;
-      else hi = m;
-    }
-    const [a, b] = [this.points[lo], this.points[hi]];
-    const t = (d - this.at[lo]) / (this.at[hi] - this.at[lo]);
-    return { x: mix(a.x, b.x, t), z: mix(a.z, b.z, t), yaw: Math.atan2(b.x - a.x, b.z - a.z) };
-  }
-  /** The place on the road closest to a spot. */
-  near(p: Spot): number {
-    let [best, s] = [1e9, 0];
-    for (let d = 0; d < this.length; d += 6) {
-      const f = flat(this.place(d), p);
-      if (f < best) [best, s] = [f, d];
-    }
-    return s;
-  }
-}
-
 export class Sim {
-  readonly land = new Land();
+  readonly land: Land;
   private r = rng(7);
   t = 0;
   me = {
-    x: HOME.x, y: 7.2, z: HOME.z, vx: 0, vy: 0, vz: 0, yaw: 0.9, hp: 100,
+    x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0.9, hp: 100,
     /** How it leans, from the way it speeds up. */
     ax: 0, az: 0,
     state: 'parked' as 'parked' | 'flying' | 'falling' | 'gone',
@@ -167,17 +139,22 @@ export class Sim {
   goals = { radar: 'open', command: 'open', crew: 'open' } as Record<'radar' | 'command' | 'crew', 'open' | 'done' | 'lost'>;
   over: '' | 'won' | 'lost' = '';
   score = { kills: 0, hits: 0, shots: 0, harm: {} as Record<string, number>, deaths: [] as string[] };
-  private roadLine = new Line(road);
-  private trackLine = new Line(track);
   private said = new Set<string>();
   private lastHarm: string = '';
   private dry = -99;
 
-  constructor() {
+  readonly home: Spot;
+  /** Nobody looks for you or shoots. */
+  peace = false;
+
+  constructor(readonly zone: Zone) {
+    this.land = new Land(zone);
+    this.home = zone.home;
+    Object.assign(this.me, { ...zone.home, y: this.land.floor(zone.home.x, zone.home.z) + 1.6 });
     this.place();
   }
 
-  // ---------- the hand-made layout ----------
+  // ---------- who is where ----------
   private foe(kind: Kind, x: number, z: number, yaw = 0, more: Partial<Foe> = {}): Foe {
     const f: Foe = {
       id: this.foes.length, kind, x, z, y: this.land.floor(x, z), yaw, aim: yaw, tilt: 0, hp: SPECS[kind].hp, alive: true, gone: 0, mode: 'calm', sure: 0, sees: false, last: { x, z }, forget: 0,
@@ -186,44 +163,21 @@ export class Sim {
     this.foes.push(f);
     return f;
   }
-  private solid(f: Foe, w: number, d: number, tall: number): void {
-    f.block = { x: f.x, z: f.z, w, d, yaw: f.yaw, top: f.y + tall };
-    this.land.blocks.push(f.block);
-  }
   private place(): void {
-    const Q = Math.PI / 2;
-    this.solid(this.foe('radar', RADAR.x, RADAR.z), 3.6, 3.1, 6.5);
-    this.foe('flak', RADAR.x + 13, RADAR.z + 8, 0.6);
-    this.solid(this.foe('command', FORT.x + 22, FORT.z - 21), 7.1, 4.6, 7.4);
-    this.solid(this.foe('barracks', FORT.x - 12, FORT.z - 24), 6.1, 2.9, 3.6);
-    this.solid(this.foe('barracks', FORT.x - 30, FORT.z - 22, Q), 6.1, 2.9, 3.6);
-    this.foe('sam', FORT.x + 8, FORT.z + 24, -2);
-    this.foe('flak', FORT.x - 26, FORT.z + 15, -1.2);
-    for (const [x, z] of [[33, 14], [33, 23], [25, 27]]) this.solid(this.foe('fuel', FORT.x + x, FORT.z + z), 2.7, 2.7, 4.6);
-    this.foe('tower', FORT.x - 40, FORT.z - 30);
-    this.foe('tower', FORT.x + 40, FORT.z + 31);
-    for (const [x, z] of [[-10, 22], [-18, 27]]) this.foe('tent', FORT.x + x, FORT.z + z, 0.2);
-    this.foe('lorry', FORT.x - 4, FORT.z + 13, 1.2);
-    this.foe('lorry', FORT.x + 12, FORT.z + 11, 1.5);
-    const east = this.roadLine.near({ x: 100, z: 6 });
-    const drive = (kind: Kind, line: Line, from: number, to: number, s: number) => this.foe(kind, 0, 0, 0, { line, beat: [from, to], s });
-    drive('tank', this.roadLine, this.roadLine.near({ x: 20, z: 60 }), east, east - 20);
-    drive('tank', this.roadLine, this.roadLine.near({ x: 150, z: 0 }), this.roadLine.near({ x: 250, z: -10 }), this.roadLine.near({ x: 160, z: 0 }));
-    drive('pickup', this.roadLine, this.roadLine.near({ x: -110, z: 88 }), this.roadLine.near({ x: 60, z: 30 }), this.roadLine.near({ x: -20, z: 68 }));
-    drive('pickup', this.trackLine, 4, this.trackLine.length - 4, 90);
-    const squad = (x: number, z: number, n: number, wide: number) => {
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * 6.28 + this.r();
-        this.foe('trooper', x + Math.sin(a) * wide * (0.5 + this.r() * 0.6), z + Math.cos(a) * wide * (0.5 + this.r() * 0.6), a);
+    const lines = this.zone.roads.map((q) => new Line(q.points));
+    for (const u of this.zone.units) {
+      const f = this.foe(u.kind, u.x, u.z, u.yaw);
+      if (u.solid) {
+        const [w, d, tall] = u.solid;
+        f.block = { x: f.x, z: f.z, w, d, yaw: f.yaw, top: f.y + tall };
+        this.land.add(f.block);
       }
-    };
-    squad(FORT.x - 6, FORT.z + 6, 5, 12);
-    squad(RADAR.x + 5, RADAR.z + 9, 3, 5);
-    squad(CRASH.x - 22, CRASH.z + 14, 3, 6);
-    squad(CRASH.x + 20, CRASH.z + 22, 3, 6);
-    this.foe('pickup', CRASH.x - 6, CRASH.z + 34, 2.6);
-    this.foes.forEach((f) => f.line && this.seat(f));
-    for (const [x, z] of [[-7, 4], [-9, 1]]) this.crew.push({ x: CRASH.x + x, z: CRASH.z + z, y: this.land.floor(CRASH.x + x, CRASH.z + z), state: 'wait', t: 0, yaw: 0.6, moving: 0 });
+      if (u.patrol) {
+        Object.assign(f, { line: lines[u.patrol.road], beat: [u.patrol.from, u.patrol.to], s: u.patrol.s });
+        this.seat(f);
+      }
+    }
+    for (const c of this.zone.crew) this.crew.push({ ...c, y: this.land.floor(c.x, c.z), state: 'wait', t: 0, yaw: 0.6, moving: 0 });
   }
   /** Puts a vehicle on its road, on the right-hand side. */
   private seat(f: Foe): void {
@@ -277,7 +231,7 @@ export class Sim {
       }
       return;
     }
-    const home = flat(me, HOME) < 10;
+    const home = flat(me, this.home) < 10;
     if (me.state === 'parked') {
       me.vx = me.vz = 0;
       me.y = mix(me.y, land.floor(me.x, me.z) + 1.6, ease(5, dt));
@@ -300,18 +254,18 @@ export class Sim {
     const k = push > 1 ? 1 / push : 1;
     let [wx, wz] = [c.x * k * TOP_SPEED, c.z * k * TOP_SPEED];
     // The storm at the edge
-    const out = Math.max(Math.abs(me.x), Math.abs(me.z)) - EDGE;
+    const out = Math.max(Math.abs(me.x), Math.abs(me.z)) - this.land.edge;
     me.storm = clamp((out + 25) / 45);
     if (out > 0) {
       const s = clamp(out / 30) * 60;
-      if (Math.abs(me.x) > EDGE) wx -= Math.sign(me.x) * s;
-      if (Math.abs(me.z) > EDGE) wz -= Math.sign(me.z) * s;
-      this.say("Nothing but sand out there. Turning us round.", 3);
+      if (Math.abs(me.x) > this.land.edge) wx -= Math.sign(me.x) * s;
+      if (Math.abs(me.z) > this.land.edge) wz -= Math.sign(me.z) * s;
+      this.say(land.floor(me.x, me.z) > 0 ? 'Nothing but sand out there. Turning us round.' : 'Nothing but water out there. Turning us round.', 3);
     }
     const lifting = this.crew.find((a) => a.state === 'run' || a.state === 'lift');
     if (push < 0.1) {
       // Hands off: it settles into a hover, over the person it is winching if there is one
-      const pull = lifting ?? (home ? HOME : null);
+      const pull = lifting ?? (home ? this.home : null);
       if (pull && flat(me, pull) < 13) {
         wx = clamp((pull.x - me.x) * 1.2, -5, 5);
         wz = clamp((pull.z - me.z) * 1.2, -5, 5);
@@ -337,12 +291,12 @@ export class Sim {
       want = Math.max(want, land.top(me.x + me.vx * s, me.z + me.vz * s) + clear - Math.max(0, s - 0.35) * 17);
     }
     for (let i = 0; i < 4; i++) want = Math.max(want, land.top(me.x + [6, -6, 0, 0][i], me.z + [0, 0, 6, -6][i]) + 7);
-    const landing = home && push < 0.1 && speed < 7 && flat(me, HOME) < 8;
+    const landing = home && push < 0.1 && speed < 7 && flat(me, this.home) < 8;
     if (landing) want = land.floor(me.x, me.z) + 1.5;
     const rise = clamp((want - me.y) * 2.6, landing ? -5 : -11, 24);
     me.vy = mix(me.vy, rise, ease(7, dt));
     me.y = Math.max(me.y + me.vy * dt, land.top(me.x, me.z) + 1.5);
-    if (landing && me.y < land.floor(me.x, me.z) + 1.9 && flat(me, HOME) < 3) {
+    if (landing && me.y < land.floor(me.x, me.z) + 1.9 && flat(me, this.home) < 3) {
       me.state = 'parked';
       me.vy = 0;
       this.events.push({ k: 'landed' });
@@ -358,7 +312,7 @@ export class Sim {
 
   private fresh(): void {
     const me = this.me;
-    Object.assign(me, { x: HOME.x, y: this.land.floor(HOME.x, HOME.z) + 1.6, z: HOME.z, vx: 0, vy: 0, vz: 0, ax: 0, az: 0, hp: 100, yaw: 0.9, state: 'parked', clock: 0, gun: GUN_ROUNDS, rockets: ROCKETS, cable: 0, calm: 9 });
+    Object.assign(me, { x: this.home.x, y: this.land.floor(this.home.x, this.home.z) + 1.6, z: this.home.z, vx: 0, vy: 0, vz: 0, ax: 0, az: 0, hp: 100, yaw: 0.9, state: 'parked', clock: 0, gun: GUN_ROUNDS, rockets: ROCKETS, cable: 0, calm: 9 });
     for (const f of this.foes) [f.mode, f.sure, f.lock] = ['calm', 0, 0];
     this.events.push({ k: 'fresh' });
     this.say(me.lives === 2 ? 'New helicopter. Try to bring this one back.' : 'Last one. The army is asking about the other two.', 4);
@@ -455,7 +409,7 @@ export class Sim {
       a.t += dt;
       const ground = this.land.floor(a.x, a.z);
       if (a.state === 'home') {
-        const to = { x: HOME.x + 18, z: HOME.z - 14 };
+        const to = { x: this.home.x + 18, z: this.home.z - 14 };
         if (flat(a, to) > 2) this.walk(a, to, 3.5, dt);
         a.y = this.land.floor(a.x, a.z);
         continue;
@@ -525,7 +479,7 @@ export class Sim {
     const far = flat(f, me);
     if (((this.t * 60) | 0) % 9 === f.id % 9) {
       const sight = blind ? 70 : spec.sees;
-      f.sees = me.state === 'flying' && far < sight && this.land.clear({ x: f.x, y: f.y + spec.eye, z: f.z }, me);
+      f.sees = !this.peace && me.state === 'flying' && far < sight && this.land.clear({ x: f.x, y: f.y + spec.eye, z: f.z }, me);
       if (f.sees) {
         f.last = { x: me.x, z: me.z };
         f.forget = 9;
@@ -717,7 +671,7 @@ export class Sim {
     if (f.kind === 'fuel') this.splash(f.x, f.y, f.z, 17, 75);
     else if (spec.boom > 1) this.splash(f.x, f.y, f.z, 6, 18);
     if (f.kind === 'radar') {
-      this.goals.radar = 'done';
+      if (!this.foes.some((q) => q.kind === 'radar' && q.alive)) this.goals.radar = 'done';
       this.say("Radar's down. Their missiles just went half blind.", 4.5);
     }
     if (f.kind === 'command') {
@@ -741,7 +695,7 @@ export class Sim {
     if (me.hp < 35) this.say('We are more hole than helicopter. Get us home.', 4, true, true);
     if (me.hp > 0) return;
     me.hp = 0;
-    me.lives--;
+    if (this.zone.mission) me.lives--;
     me.state = 'falling';
     me.clock = 0;
     me.spin = (this.r() < 0.5 ? -1 : 1) * (4 + this.r() * 2);
@@ -752,10 +706,20 @@ export class Sim {
 
   private judge(): void {
     const g = this.goals;
+    for (const a of this.crew) if (a.state === 'wait' && flat(this.me, a) < 60 && this.me.state === 'flying') this.say('I see them. Hover over them and I will drop the winch.', 4);
+    if (!this.zone.mission) {
+      if (this.t > 1.5) this.say('Free flight. Have a look round, I will keep the coffee level.', 5);
+      return;
+    }
     if (g.crew === 'open' && this.crew.every((a) => a.state === 'home' || a.state === 'lost')) g.crew = this.crew.some((a) => a.state === 'home') ? 'done' : 'lost';
     if (!this.over && g.command === 'done' && g.crew !== 'open' && this.me.state !== 'falling') this.finish('won');
     if (this.t > 1.5) this.say('Two of ours went down north-east. The base in the middle has to go too. Your call.', 6);
-    if (flat(this.me, CRASH) < 60 && this.me.state === 'flying') this.say('I see them. Hover over them and I will drop the winch.', 4);
+  }
+  /** Puts the helicopter in the air above a spot. */
+  jump(p: Spot): void {
+    const m = this.land.edge - 5;
+    const [x, z] = [clamp(p.x, -m, m), clamp(p.z, -m, m)];
+    Object.assign(this.me, { x, z, y: this.land.top(x, z) + CRUISE, vx: 0, vy: 0, vz: 0, ax: 0, az: 0, state: 'flying', cable: 0, clock: 0 });
   }
   private finish(how: 'won' | 'lost'): void {
     if (this.over) return;
@@ -763,4 +727,3 @@ export class Sim {
     this.events.push({ k: 'end' });
   }
 }
-export { BRIDGE, CRASH, FORT, HOME, RADAR };

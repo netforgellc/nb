@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BRIDGE, CELL, HALF, Land, river, road, SIDE, track } from '../src/land';
-import { CRASH, HOME, IDLE, Line, Sim, SPECS, type Command } from '../src/sim';
+import { Land, Line } from '../src/land';
+import { BRIDGE, CELL, CRASH, HALF, HOME, proof, river, road, SIDE, track } from '../src/proof';
+import { IDLE, Sim, SPECS, type Command } from '../src/sim';
 import { flat } from '../src/util';
 import { fly } from './pilot';
 
-const land = new Land();
+const land = new Land(proof());
 const go = (x: number, z: number, more: Partial<Command> = {}): Command => ({ ...IDLE, x, z, ...more });
 const run = (s: Sim, c: Command, seconds: number) => {
   for (let i = 0; i < seconds * 60; i++) s.step(c);
@@ -37,7 +38,7 @@ describe('the land', () => {
 describe('flying', () => {
   it('never flies into the ground, even across cliffs at full speed', () => {
     for (let k = 0; k < 24; k++) {
-      const s = new Sim();
+      const s = new Sim(proof());
       s.foes.forEach((f) => (f.alive = false));
       air(s, 0, 0);
       const a = (k / 24) * 6.283;
@@ -50,7 +51,7 @@ describe('flying', () => {
     }
   });
   it('drifts, then stops, when you let go', () => {
-    const s = new Sim();
+    const s = new Sim(proof());
     s.foes.forEach((f) => (f.alive = false));
     air(s, -200, 100);
     run(s, go(0, -1), 3);
@@ -60,7 +61,7 @@ describe('flying', () => {
     expect(Math.hypot(s.me.vx, s.me.vz)).toBeLessThan(0.5);
   });
   it('is turned back by the storm', () => {
-    const s = new Sim();
+    const s = new Sim(proof());
     s.foes.forEach((f) => (f.alive = false));
     air(s, -200, 0);
     run(s, go(-1, 0), 20);
@@ -70,7 +71,7 @@ describe('flying', () => {
 
 describe('the winch and the base', () => {
   it('lifts both airmen, brings them home, repairs and reloads', () => {
-    const s = new Sim();
+    const s = new Sim(proof());
     s.foes.forEach((f) => (f.alive = false));
     air(s, CRASH.x, CRASH.z);
     run(s, IDLE, 14);
@@ -85,7 +86,7 @@ describe('the winch and the base', () => {
     expect(s.me.rockets).toBe(38);
   });
   it('lifts one airman at a time', () => {
-    const s = new Sim();
+    const s = new Sim(proof());
     s.foes.forEach((f) => (f.alive = false));
     air(s, CRASH.x - 8, CRASH.z + 3);
     for (let i = 0; i < 600; i++) {
@@ -95,7 +96,7 @@ describe('the winch and the base', () => {
     expect(s.crew.every((a) => a.state === 'aboard')).toBe(true);
   });
   it('lets go when you move off, and picks up again', () => {
-    const s = new Sim();
+    const s = new Sim(proof());
     s.foes.forEach((f) => (f.alive = false));
     air(s, CRASH.x - 7, CRASH.z + 4);
     run(s, IDLE, 1.6);
@@ -106,7 +107,7 @@ describe('the winch and the base', () => {
     expect(s.crew.every((a) => a.state === 'aboard')).toBe(true);
   });
   it('counts airmen lost in a crash and still lets the mission end', () => {
-    const s = new Sim();
+    const s = new Sim(proof());
     s.crew.forEach((a) => (a.state = 'aboard'));
     s.me.state = 'gone';
     s.step(IDLE);
@@ -119,18 +120,18 @@ describe('the winch and the base', () => {
 
 describe('the enemy', () => {
   it('sees you in the open but not behind a hill', () => {
-    const s = new Sim();
+    const s = new Sim(proof());
     air(s, 78, 45);
     run(s, IDLE, 2);
     expect(s.foes.some((f) => f.mode === 'fight')).toBe(true);
-    const t = new Sim();
+    const t = new Sim(proof());
     air(t, 78, 172);
     run(t, IDLE, 2);
     expect(t.foes.some((f) => f.mode === 'fight')).toBe(false);
   });
   it('cannot reach far with missiles once the radar is gone', () => {
     const launches = (radar: boolean) => {
-      const s = new Sim();
+      const s = new Sim(proof());
       const sam = s.foes.find((f) => f.kind === 'sam')!;
       s.foes.forEach((f) => f !== sam && f.kind !== 'radar' && (f.alive = false));
       if (!radar) s.strike(s.foes.find((f) => f.kind === 'radar')!, 1e6);
@@ -149,7 +150,7 @@ describe('the enemy', () => {
     expect(launches(false)).toBe(0);
   });
   it('keeps its vehicles on the road', () => {
-    const s = new Sim();
+    const s = new Sim(proof());
     run(s, IDLE, 60);
     for (const f of s.foes) if (f.line) expect(flat(f, f.line.place(f.s))).toBeLessThan(3);
     expect(s.foes.every((f) => SPECS[f.kind])).toBe(true);
