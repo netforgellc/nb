@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <link rel="icon" href="data:," />
+    <title>Glitch Harvest</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="hud">
+      <div id="clock"><b>60</b><i></i></div>
+      <div id="score">0</div>
+      <button id="pause" aria-label="Pause">II</button>
+      <output id="fps" hidden></output>
+      <p id="say" aria-live="polite"></p>
+      <div id="marks"></div>
+      <div id="stick"><i></i></div>
+      <button id="throw">Throw</button>
+    </div>
+    <div id="card">
+      <div>
+        <h1 id="title">Glitch Harvest</h1>
+        <p id="info"></p>
+        <div id="rows"></div>
+        <button id="go">Start</button>
+        <button id="again">Restart</button>
+        <label><input id="mute" type="checkbox" /> No sound</label>
+        <label><input id="showfps" type="checkbox" /> Show frame rate</label>
+        <button id="exit" hidden>Back to the console</button>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
