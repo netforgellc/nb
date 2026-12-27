@@ -10,6 +10,8 @@ folder above.
 - Add `?seed=anything` to the address for a certain map, or `?proof` for the step 1 mission
 - `npm run roads -- 8 1`: watches traffic on maps 1 to 8 for ten minutes each and reports anything stuck or off the road
 - `npm run campaigns -- 6 1 clumsy`: a scripted player plays maps 1 to 6 from start to finish; leave out `clumsy` for a good one
+- `npm run ships -- 60 1`: checks the warship's way out to sea on maps 1 to 60
+- `src/ship.ts` is the last target; `tools/portrait.py` renders the co-pilot
 - `npm run hunters`: how often hunters are beaten, with the gear of three stages
 - `src/missions.ts` has the jobs, `src/campaign.ts` loadout, upgrades and saves, `src/hangar.ts` the refit page
 - `src/network.ts` is the enemy network: traffic, what depends on what, alarms, alert levels and hunters

@@ -4,6 +4,7 @@ import { Effects } from './fx';
 import { Ground, loadPictures, type Pictures } from './ground';
 import { loadModels, model } from './models';
 import { type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim } from './sim';
+import type { Ship } from './ship';
 import { clamp, ease, flat, mix, type Point } from './util';
 
 /** Where the sunlight comes from: low, from the upper left. */
@@ -25,6 +26,7 @@ const WRECKS: Partial<Record<Kind, [string, number]>> = {
   tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9], power: ['rubble', 2.6], warehouse: ['rubble', 2.4], mast: ['rubble', 1.2], tanker: ['lorry_wreck', 2], car: ['pickup_wreck', 0.8], hind: ['hind_wreck', 1.6], staff: ['pickup_wreck', 1.2], cage: ['cage_wreck', 0],
 };
 const LOADS: Record<Cargo['kind'], string> = { codes: 'crate_codes', cache: 'crate_cache', fuel: 'crate_fuel', ammo: 'crate_ammo', truck: 'lorry' };
+const SHIP = { gun: 'ship_gun', aa: 'ship_aa', sam: 'ship_sam', radar: 'ship_radar', stack: 'ship_stack', hatch: 'ship_hatch' };
 const WINGS = [-2.55, -1.55, 1.55, 2.55];
 const RUBBLE: Partial<Record<Kind, [number, number, number]>> = { radar: [0.85, 1.2, 1], command: [1.5, 1.5, 1.35], barracks: [1.25, 1, 0.85], power: [1.35, 1.3, 1.15], warehouse: [1.85, 1.1, 1.5], mast: [0.6, 0.8, 0.6] };
 
@@ -40,6 +42,8 @@ export class View {
   /** Made when you first come near. */
   private bodies: (Body | null)[] = [];
   private men: Body[] = [];
+  /** The warship's hull. Its guns and funnels are bodies of their own, held in place by it. */
+  private hull: THREE.Object3D | null = null;
   private loads = new Map<Cargo, THREE.Object3D>();
   /** What hangs on the helicopter: loadout and upgrades. */
   private worn = new THREE.Group();
@@ -176,6 +180,9 @@ export class View {
     this.bodies = sim.foes.map(() => null);
     for (const o of this.loads.values()) this.scene.remove(o);
     this.loads.clear();
+    if (this.hull) this.scene.remove(this.hull);
+    this.hull = sim.ship ? model('warship') : null;
+    if (this.hull) this.scene.add(this.hull);
     this.dress(sim);
     this.fx.reset(sim.land);
     this.men = sim.crew.map(() => this.person('aircrew'));
@@ -207,6 +214,7 @@ export class View {
   }
   private build(f: Foe): Body {
     if (f.kind === 'trooper') return this.person('trooper');
+    if (f.mount) return this.fit(f);
     const names: Partial<Record<Kind, string>> = { fuel: 'fuel_tank', flak: 'flak', radar: 'radar' };
     const root = new THREE.Group();
     root.add(model(names[f.kind] ?? f.kind));
@@ -250,6 +258,69 @@ export class View {
     return b;
   }
 
+  /** Something that is bolted to the ship. */
+  private fit(f: Foe): Body {
+    const root = new THREE.Group();
+    const b: Body = { root, shake: 0 };
+    const joint = (name: string, y: number, on: THREE.Object3D = root) => {
+      const j = model(name);
+      j.position.y = y;
+      on.add(j);
+      return j;
+    };
+    const base = joint(SHIP[f.mount!], 0);
+    if (f.mount === 'radar') b.top = base;
+    if (f.mount === 'hatch') b.load = [base, joint('ship_hatch_open', 0)];
+    if (f.mount === 'gun' || f.mount === 'aa') {
+      b.top = joint(`ship_${f.mount}_top`, 0);
+      b.tip = joint(f.mount === 'gun' ? 'ship_gun_barrel' : 'ship_aa_barrels', f.mount === 'gun' ? 1.7 : 1.4, b.top);
+    }
+    if (f.mount === 'sam') {
+      b.top = joint('ship_sam_top', 2);
+      b.tip = b.top;
+    }
+    return b;
+  }
+  private poseShip(ship: Ship, dt: number): void {
+    const o = this.hull!;
+    o.visible = flat(ship, this.now) < 250;
+    if (!o.visible) return;
+    o.position.set(ship.x, ship.y, ship.z);
+    o.rotation.set(ship.pitch, ship.yaw, ship.roll, 'YXZ');
+    o.updateMatrixWorld();
+    // Its wake
+    if (ship.v > 0.4 && dt && Math.random() < 0.55) {
+      const [s, c] = [Math.sin(ship.yaw), Math.cos(ship.yaw)];
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const [z, x] = Math.random() < 0.5 ? [-41, Math.random() * 5 * side] : [36 - Math.random() * 14, 4.6 * side];
+      this.fx.puff(ship.x + x * c + z * s, 0.1, ship.z - x * s + z * c, true);
+    }
+  }
+  private poseMount(b: Body, f: Foe, ship: Ship, dt: number): void {
+    const o = this.hull!;
+    b.root.visible = o.visible && ship.y > -10.5;
+    if (!b.root.visible) return;
+    const [dx, dz] = [f.x - ship.x, f.z - ship.z];
+    const [s, c] = [Math.sin(ship.yaw), Math.cos(ship.yaw)];
+    b.root.position.set(dx * c - dz * s, f.y - ship.y, dx * s + dz * c).applyMatrix4(o.matrixWorld);
+    b.root.quaternion.copy(o.quaternion);
+    if (!f.alive) {
+      if (!b.dead) {
+        b.dead = true;
+        b.root.clear();
+        if (f.mount !== 'radar') b.root.add(model(f.mount === 'stack' ? 'ship_stack_wreck' : 'ship_wreck'));
+      }
+      // Smoke that goes where the ship goes
+      if (dt && Math.random() < (f.mount === 'stack' ? 0.5 : 0.22)) this.fx.trail(b.root.position.x, b.root.position.y + 1.6, b.root.position.z, f.mount === 'stack' ? 3 : 1.8, 1, Math.random() < 0.35 ? 0.8 : 0);
+      return;
+    }
+    if (f.mount === 'radar') b.top!.rotation.y += dt * 1.4;
+    else if (b.top) b.top.rotation.y = f.asleep ? 0 : f.aim - f.yaw;
+    if (b.tip) b.tip.rotation.x = f.mount === 'sam' ? -Math.max(0.25, f.tilt) : -f.tilt;
+    if (b.load) b.load.forEach((q, i) => (q.visible = !!i === ship.stage > 2));
+    if (f.mount === 'stack' && ship.stage === 2 && dt && Math.random() < 0.2) this.fx.trail(b.root.position.x, b.root.position.y + 5, b.root.position.z, 1.7, 0.45, 0);
+  }
+
   size(): void {
     const [w, h] = [this.box.clientWidth || 2, this.box.clientHeight || 2];
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * this.scale);
@@ -267,7 +338,8 @@ export class View {
       this.jolt = Math.min(1.6, this.jolt + e.size * clamp(1.15 - flat(e, sim.me) / 95) * 0.8);
       if (e.what === 'bridge') for (let i = -1; i <= 1; i += 2) fx.boom(e.x + i * 9, e.y - 2, e.z + i * 4, 1.4, false);
       const w = e.what && e.what in WRECKS ? WRECKS[e.what as Kind]! : null;
-      if (w?.[1]) fx.burn(e.x, sim.land.floor(e.x, e.z), e.z, w[1]);
+      const aboard = !!sim.ship && e.y > 3 && flat(e, sim.ship) < 48 && sim.land.height(e.x, e.z) < 0;
+      if (w?.[1] && !aboard) fx.burn(e.x, sim.land.floor(e.x, e.z), e.z, w[1]);
       if (e.what === 'me') fx.burn(e.x, sim.land.floor(e.x, e.z), e.z, 1.6);
     } else if (e.k === 'flare') fx.flares(e.x, e.y, e.z);
     else if (e.k === 'spark') fx.spark(e.x, e.y, e.z, e.hard);
@@ -365,6 +437,7 @@ export class View {
 
     // ---------- everyone else ----------
     this.ground?.sync(land);
+    if (sim.ship) this.poseShip(sim.ship, dt);
     sim.foes.forEach((f, i) => {
       if (f.away) {
         if (this.bodies[i]) this.scene.remove(this.bodies[i]!.root);
@@ -372,7 +445,7 @@ export class View {
         return;
       }
       if (!this.bodies[i]) {
-        if (flat(f, me) > 180) return;
+        if (flat(f, me) > (f.mount ? 250 : 180)) return;
         this.bodies[i] = this.build(f);
         this.scene.add(this.bodies[i]!.root);
       }
@@ -443,6 +516,7 @@ export class View {
   }
 
   private pose(b: Body, f: Foe, sim: Sim, dt: number): void {
+    if (f.mount) return this.poseMount(b, f, sim.ship!, dt);
     const away = flat(f, sim.me) > 190;
     b.root.visible = !away;
     const falling = f.kind === 'hind' && !f.alive && !f.down;

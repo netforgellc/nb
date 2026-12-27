@@ -74,6 +74,8 @@ export class Land {
   /** Bridges can be brought down. */
   readonly bridges: (Bridge & { down: boolean })[];
   /** Solid things, by the squares they touch, so that looking one up stays quick on a big map. */
+  /** Solid things that move: the parts of a ship. */
+  moving: Block[] = [];
   private squares = new Map<number, Block[]>();
   private tallest = 60;
 
@@ -140,6 +142,12 @@ export class Land {
       const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];
       if (Math.abs(dx * c - dz * s) < b.w && Math.abs(dx * s + dz * c) < b.d) y = Math.max(y, b.top);
     }
+    if (this.moving.length && Math.abs(x - this.moving[0].x) < 50 && Math.abs(z - this.moving[0].z) < 50)
+      for (const b of this.moving) {
+        const [dx, dz] = [x - b.x, z - b.z];
+        const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];
+        if (Math.abs(dx * c - dz * s) < b.w && Math.abs(dx * s + dz * c) < b.d) y = Math.max(y, b.top);
+      }
     return y;
   }
 

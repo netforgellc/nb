@@ -1134,6 +1134,112 @@ for x in (-0.95, 0.95):
     m.pipe([(x * 0.9, 1.0, 2.2), (x * 0.9, 1.75, 2.2)], 0.025, STEEL, n=4)
     block(m, 0.02, 0.28, 0.46, (x * 0.9, 1.6, 1.96), RED, edge=0.004)
 
+# ---------- the warship: nose towards +z, water at y = 0, deck at 4.6 ----------
+NAVY, NAVY2, DECK = 0x7E8688, 0x656D70, 0x565B58
+m = Model("warship", 0.6, 3.0)
+hull(m, [(47, 0.25, 3.6, 7.0, 0.05), (41, 2.0, -0.6, 6.4, 0.2), (32, 4.3, -2.0, 5.5, 0.4), (20, 5.9, -2.2, 4.7, 0.5), (-22, 6.2, -2.2, 4.6, 0.5), (-38, 5.5, -1.8, 4.6, 0.5), (-41, 5.1, -0.4, 4.6, 0.3)], NAVY)
+hull(m, [(41.2, 2.06, -0.62, 0.35, 0.05), (32, 4.38, -2.02, 0.35, 0.1), (20, 5.98, -2.22, 0.35, 0.1), (-22, 6.28, -2.22, 0.35, 0.1), (-38, 5.58, -1.82, 0.35, 0.1), (-41.1, 5.18, -0.42, 0.35, 0.1)], 0x6E2F26)
+hull(m, [(38, 2.2, 5.6, 6.15, 0.02), (31, 4.0, 5.0, 5.5, 0.02), (19.5, 5.5, 4.5, 4.78, 0.02), (-22, 5.8, 4.5, 4.68, 0.02), (-40, 4.8, 4.5, 4.68, 0.02)], DECK, much=0.02)
+# Superstructure: bridge in front, a lower house behind, the hangar aft
+hull(m, [(15.5, 3.4, 4.6, 8.2, 0.2), (13.5, 4.6, 4.6, 8.4, 0.2), (-1, 4.8, 4.6, 8.4, 0.2)], NAVY)
+hull(m, [(13.2, 3.4, 8.3, 11.0, 0.2), (11.6, 4.3, 8.3, 11.4, 0.2), (3.5, 4.3, 8.3, 11.4, 0.2)], NAVY)
+block(m, 6.6, 1.0, 0.12, (0, 10.1, 13.1), GLASS, (-0.12, 0, 0), 0.02, "glass")
+for s in (-1, 1):
+    block(m, 0.12, 0.9, 5.5, (s * 4.32, 10.1, 8.4), GLASS, edge=0.02, mat="glass")
+    block(m, 1.7, 0.2, 2.2, (s * 5.1, 9.0, 10.6), NAVY2)
+    for z in (30, 26, 22, -30, -34, -38):
+        w = 4.35 if z > 28 else 5.0 if z > 24 else 5.6
+        m.pipe([(s * w, 4.7 if z < 25 else 5.2, z), (s * w, 5.9 if z < 25 else 6.4, z)], 0.045, WHITE, n=4)
+    m.pipe([(s * 5.65, 5.75, 20), (s * 5.85, 5.75, 4)], 0.035, WHITE, n=4)
+    # Boats on their davits, and life rafts
+    block(m, 1.3, 1.0, 5.0, (s * 5.5, 7.0, -4.2), 0xB2532E, edge=0.35)
+    m.pipe([(s * 4.9, 4.7, -6), (s * 5.2, 8.3, -6), (s * 5.7, 8.0, -6)], 0.09, NAVY2, n=5)
+    m.pipe([(s * 4.9, 4.7, -2.5), (s * 5.2, 8.3, -2.5), (s * 5.7, 8.0, -2.5)], 0.09, NAVY2, n=5)
+    for z in (6, 7.5, 9):
+        m.cyl(0.42, 0.42, 1.2, (s * 5.35, 5.2, z - 0.6), (P2, 0, 0), WHITE, n=9)
+    m.text("47", 2.2, (s * 5.42, 2.9, 24.5), (0, s * (P2 - 0.14), 0), WHITE)
+hull(m, [(-1, 4.6, 4.6, 7.4, 0.2), (-21, 4.6, 4.6, 7.4, 0.2)], NAVY2)
+hull(m, [(-21, 4.2, 4.6, 8.8, 0.2), (-29, 4.2, 4.6, 8.8, 0.2)], NAVY)
+block(m, 5.6, 3.2, 0.15, (0, 6.4, -29.05), DARK)
+for k in range(6):
+    block(m, 5.6, 0.07, 0.2, (0, 5.1 + k * 0.55, -29.07), NAVY2, edge=0.01)
+# Tripod mast; the radar turns on top of it
+for a in range(3):
+    c, s = math.cos(a * TAU / 3 + P2), math.sin(a * TAU / 3 + P2)
+    m.pipe([(c * 1.9, 11.3, 6 + s * 1.9), (c * 0.4, 18.6, 6 + s * 0.4)], 0.16, NAVY2, n=6)
+for y in (13.4, 15.6, 17.4):
+    block(m, 3.4 - (y - 13) * 0.3, 0.14, 0.5, (0, y, 6), NAVY2, edge=0.02)
+block(m, 1.9, 0.2, 1.9, (0, 18.6, 6), NAVY2)
+m.pipe([(0, 11, 2.5), (0, 20.5, 2.3)], 0.06, DARK, n=4)
+# Helipad markings aft, anchor chains and winches forward
+m.lathe([(3.4, 4.7), (3.4, 4.72), (3.05, 4.72), (3.05, 4.7)], 28, (0, 0, -35), (0, 0, 0), WHITE)
+for x in (-0.8, 0.8):
+    block(m, 0.35, 0.03, 2.4, (x, 4.7, -35), WHITE, edge=0.004)
+    m.pipe([(x, 5.75, 34), (x, 6.3, 39.5)], 0.1, DARK, n=5)
+    m.cyl(0.45, 0.45, 0.9, (x, 5.5, 33.4), (0, 0, 0), DARK, n=9)
+block(m, 1.25, 0.03, 0.35, (0, 4.7, -35), WHITE, edge=0.004)
+
+m = Model("ship_aa", 0.5, 0.8)  # rapid gun: base
+m.cyl(1.35, 1.15, 0.7, (0, 0, 0), (0, 0, 0), NAVY2, n=14)
+m = Model("ship_aa_top", 0.5, 0.8)
+block(m, 1.5, 1.5, 1.7, (0, 1.4, -0.1), WHITE, edge=0.2)
+m.lathe([(0.7, 2.0), (0.72, 2.6), (0.5, 3.15), (0.001, 3.35)], 14, (0, 0, -0.2), (0, 0, 0), WHITE)
+m = Model("ship_aa_barrels", 0.4, 0.6)
+for a in range(6):
+    c, s = math.cos(a * TAU / 6) * 0.16, math.sin(a * TAU / 6) * 0.16
+    m.cyl(0.05, 0.05, 2.5, (c, s, 0.4), (P2, 0, 0), DARK, "metal", 6)
+m.cyl(0.26, 0.26, 0.25, (0, 0, 1.9), (P2, 0, 0), STEEL, "metal", 10)
+m = Model("ship_gun", 0.55, 1.0)  # the deck gun: base
+m.cyl(2.3, 2.1, 0.6, (0, 0, 0), (0, 0, 0), NAVY2, n=18)
+m = Model("ship_gun_top", 0.55, 1.0)
+hull(m, [(2.5, 0.9, 0.6, 1.5, 0.15), (1.2, 1.6, 0.55, 2.7, 0.3), (-2.0, 1.6, 0.55, 2.8, 0.3), (-2.5, 1.3, 0.7, 2.4, 0.3)], NAVY)
+block(m, 0.7, 0.35, 0.9, (0.9, 2.9, -0.6), NAVY2)
+m = Model("ship_gun_barrel", 0.45, 0.8)
+m.cyl(0.3, 0.22, 2.0, (0, 0, 1.6), (P2, 0, 0), NAVY2, n=10)
+m.cyl(0.16, 0.14, 4.2, (0, 0, 3.6), (P2, 0, 0), DARK, "metal", 10)
+m = Model("ship_sam", 0.5, 0.9)
+m.cyl(1.3, 1.1, 0.9, (0, 0, 0), (0, 0, 0), NAVY2, n=12)
+m = Model("ship_sam_top", 0.5, 0.9)  # tubes point to +z, turning round x at y = 0
+for x in (-0.9, 0, 0.9):
+    for y in (0.1, 0.9):
+        block(m, 0.8, 0.72, 3.8, (x, y, 0), NAVY, edge=0.05)
+        block(m, 0.62, 0.55, 0.06, (x, y, 1.92), RED, edge=0.02)
+block(m, 3.0, 0.25, 1.4, (0, -0.4, 0), NAVY2)
+m = Model("ship_radar", 0.45, 0.8)  # turns round its middle
+hull(m, [(0.35, 2.5, 0.2, 1.5, 0.1), (-0.1, 2.7, 0.1, 1.6, 0.1)], NAVY2)
+for k in range(9):
+    block(m, 0.06, 1.2, 0.1, (-2.2 + k * 0.55, 0.85, 0.38), WHITE, edge=0.01)
+block(m, 0.5, 0.8, 1.2, (0, 0.5, -0.6), NAVY)
+m.cyl(0.25, 0.25, 0.4, (0, -0.2, 0), (0, 0, 0), DARK, n=8)
+m = Model("ship_stack", 0.6, 1.2)
+hull(m, [(2.2, 1.35, 0, 3.8, 0.3), (-1.6, 1.5, 0, 4.4, 0.3), (-2.2, 1.35, 0.2, 4.4, 0.3)], NAVY)
+hull(m, [(2.24, 1.4, 2.6, 3.3, 0.1), (-2.26, 1.53, 2.6, 3.3, 0.1)], 0x3B3F40)
+for z in (-0.9, 0.7):
+    m.cyl(0.62, 0.55, 0.9, (0, 3.9, z), (0.12, 0, 0), CHAR, n=12)
+m = Model("ship_stack_wreck", 0.7, 1.2)
+r = random.Random(5)
+hull(m, [(2.0, 1.3, 0, 1.3, 0.2), (0.2, 1.5, 0, 2.2, 0.2), (-2.1, 1.35, 0, 0.9, 0.2)], CHAR)
+for k in range(7):
+    a = r.uniform(0, TAU)
+    m.pipe([(math.cos(a) * 1.1, 0.8, math.sin(a) * 1.6), (math.cos(a) * 1.7, r.uniform(1.8, 3.4), math.sin(a) * 2.3)], 0.09, RUST, n=4)
+m = Model("ship_wreck", 0.7, 1.2)  # what is left of any of the mounts
+for k in range(9):
+    a = r.uniform(0, TAU)
+    d = r.uniform(0.1, 1.5)
+    block(m, r.uniform(0.5, 1.5), r.uniform(0.2, 0.7), r.uniform(0.5, 1.3), (math.cos(a) * d, r.uniform(0.15, 0.9), math.sin(a) * d), CHAR if k % 3 else RUST, (r.uniform(-0.6, 0.6), a, r.uniform(-0.6, 0.6)), 0.04)
+m = Model("ship_hatch", 0.55, 0.9)  # 2 x 4 missile cells in the deck, lids shut
+block(m, 4.6, 0.5, 8.4, (0, 0.25, 0), NAVY2)
+for x in (-1.1, 1.1):
+    for z in range(4):
+        block(m, 1.8, 0.16, 1.7, (x, 0.56, -3 + z * 2), NAVY, edge=0.03)
+m = Model("ship_hatch_open", 0.6, 0.9)
+block(m, 4.6, 0.5, 8.4, (0, 0.25, 0), NAVY2)
+for x in (-1.1, 1.1):
+    for z in range(4):
+        block(m, 1.7, 0.1, 1.6, (x, 0.5, -3 + z * 2), RED, edge=0.02)
+        m.lathe([(0.34, 0.52), (0.26, 1.0), (0.001, 1.4)], 10, (x, 0, -3 + z * 2), (0, 0, 0), WHITE)
+        block(m, 0.14, 1.6, 1.6, (x * 1.95, 1.2, -3 + z * 2), NAVY, (0, 0, -0.25 * x), 0.03)
+
 # ---------- people: legs swing, so they are their own part ----------
 def trooper(m, coat, hat, gun=True):  # hips at y = 0
     hull(m, [(0.13, 0.2, 0.0, 0.52, 0.08), (-0.16, 0.22, -0.02, 0.56, 0.08)], coat)
@@ -1338,4 +1444,8 @@ if PREVIEW:
     H = [("heli_bare", -8, 1.6, 0), ("rotor", -8, 4.1, 0)] + [(u, -8, 1.6, 0) for u in ("up_armor_1", "up_armor_2", "up_engine", "up_flares", "up_sensors")]
     H += [(s, -8 + x, 1.35, 0.3) for s, x in (("slot_rockets", -1.55), ("slot_air", -2.55), ("slot_missiles", 1.55), ("slot_fuel", 2.6))]
     shoot("load", H + [("slot_cabin", 0, 1.6, 2), ("slot_rockets", 1.5, 1.6, 2), ("slot_missiles", 3, 1.6, 2), ("slot_air", 4.5, 1.6, 2), ("slot_fuel", 6, 1.6, 2), ("crate_codes", 0, 0, -3), ("crate_cache", 3, 0, -3), ("crate_fuel", 6, 0, -3), ("crate_ammo", 9, 0, -3), ("cage", 4, 0, -11), ("staff", 11, 0, 1), ("cage_wreck", 15, 0, -11)], (3, 13, 17), (1.5, 0.5, -3), 58)
+    S = [("warship", 0, 0.1, 0), ("ship_gun", 0, 5.2, 27), ("ship_gun_top", 0, 5.2, 27), ("ship_gun_barrel", 0, 6.9, 27), ("ship_radar", 0, 18.9, 6), ("ship_stack", 0, 7.5, -5.5), ("ship_stack", 0, 7.5, -15), ("ship_hatch_open", 0, 4.7, 19.5)]
+    S += [(q, 0, 11.4 + (1.4 if "barrels" in q else 0), 10) for q in ()] + [("ship_aa", 0, 8.9, -24), ("ship_aa_top", 0, 8.9, -24), ("ship_aa_barrels", 0, 10.3, -24), ("ship_sam", 0, 8.4, 1), ("ship_sam_top", 0, 10.4, 1)]
+    S += [("ship_aa", -14, 0, 20), ("ship_aa_top", -14, 0, 20), ("ship_aa_barrels", -14, 1.4, 20), ("ship_wreck", -14, 0, 12), ("ship_stack_wreck", -14, 0, 4), ("ship_hatch", -14, 0, -8), ("heli", 20, 14, 20), ("rotor", 20, 16.5, 20)]
+    shoot("ship", S, (52, 46, 50), (0, 4, 2), 58)
 print("DONE")

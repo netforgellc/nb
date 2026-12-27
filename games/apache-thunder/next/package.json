@@ -16,6 +16,7 @@
     "roads": "esbuild tools/roads.ts --bundle --platform=node --outfile=node_modules/.cache/roads.cjs --log-level=error && node node_modules/.cache/roads.cjs",
     "campaigns": "esbuild tools/campaigns.ts --bundle --platform=node --outfile=node_modules/.cache/campaigns.cjs --log-level=error && node node_modules/.cache/campaigns.cjs",
     "hunters": "esbuild tools/hunters.ts --bundle --platform=node --outfile=node_modules/.cache/hunters.cjs --log-level=error && node node_modules/.cache/hunters.cjs",
+    "ships": "esbuild tools/ships.ts --bundle --platform=node --outfile=node_modules/.cache/ships.cjs --log-level=error && node node_modules/.cache/ships.cjs",
     "flights": "esbuild tests/report.ts --bundle --platform=node --outfile=node_modules/.cache/flights.cjs --log-level=error && node node_modules/.cache/flights.cjs"
   },
   "dependencies": {

@@ -27,7 +27,8 @@ export class Hud {
   private from = { x: 0, z: 0 };
   private shown = '';
 
-  constructor(private view: View) {
+  /** `onair` is called whenever the co-pilot starts to talk. */
+  constructor(private view: View, private onair: () => void) {
     this.pen = $<HTMLCanvasElement>('over').getContext('2d')!;
     this.small = $<HTMLCanvasElement>('map').getContext('2d')!;
   }
@@ -42,6 +43,7 @@ export class Hud {
     this.left = this.sting = this.paid = 0;
     $('cash').lastElementChild!.textContent = '';
     $('say').textContent = '';
+    $('radio').hidden = true;
   }
   /** Urgent lines cut in. The others wait a moment, and are dropped when they are no longer news. */
   say(words: string, keep: number, now: boolean): void {
@@ -75,7 +77,11 @@ export class Hud {
     if (this.left <= 0) {
       const next = this.queue.shift();
       $('say').textContent = next?.words ?? '';
-      if (next) this.left = next.keep;
+      $('radio').hidden = !next;
+      if (next) {
+        this.left = next.keep;
+        this.onair();
+      }
     }
     this.fresh -= dt;
     if (this.fresh <= 0) {
@@ -158,7 +164,7 @@ export class Hud {
     // A thin marker, only on what is aiming at you or under your crosshair
     for (const f of sim.foes) {
       if (!f.alive) continue;
-      const danger = SPECS[f.kind].range > 0 && f.sees && f.kind !== 'bridge' && (f.kind !== 'trooper' || flat(f, me) < 60);
+      const danger = (SPECS[f.kind].range > 0 || (f.kind === 'hatch' && f.lock > 0)) && (f.sees || f.kind === 'hatch') && f.kind !== 'bridge' && (f.kind !== 'trooper' || flat(f, me) < 60);
       const mine = f === sim.target;
       if (!danger && !mine) continue;
       const s = this.view.toScreen({ x: f.x, y: f.y + SPECS[f.kind].tall * 0.5, z: f.z });
@@ -172,9 +178,9 @@ export class Hud {
         p.fillStyle = 'rgba(20,14,8,.65)';
         p.fillRect(s.x - wide / 2 - 1, s.y - 34 * k, wide + 2, 5);
         p.fillStyle = GOLD;
-        p.fillRect(s.x - wide / 2, s.y - 34 * k + 1, (wide * f.hp) / SPECS[f.kind].hp, 3);
+        p.fillRect(s.x - wide / 2, s.y - 34 * k + 1, (wide * f.hp) / (f.full ?? SPECS[f.kind].hp), 3);
       }
-      if (f.kind === 'sam' && f.lock > 0) {
+      if ((f.kind === 'sam' || f.kind === 'hatch') && f.lock > 0) {
         p.strokeStyle = RED;
         p.lineWidth = 3;
         p.beginPath();
@@ -363,7 +369,7 @@ export class Hud {
       p.fill();
     };
     for (const sam of sim.foes) {
-      if (sam.kind !== 'sam' || !sam.alive || flat(sam, me) > MAP) continue;
+      if (sam.kind !== 'sam' || !sam.alive || sam.asleep || flat(sam, me) > MAP) continue;
       const [x, y] = at(sam);
       p.strokeStyle = 'rgba(255,80,45,.85)';
       p.lineWidth = 2;
@@ -373,7 +379,27 @@ export class Hud {
       p.stroke();
       p.setLineDash([]);
     }
-    for (const f of sim.foes) if (f.alive && SPECS[f.kind].range && (f.mode !== 'calm' || flat(f, me) < (sim.gear.ups.sensors ? 260 : 120))) {
+    if (sim.ship) {
+      const [x, y] = at(sim.ship);
+      p.save();
+      p.translate(x, y);
+      p.rotate(Math.PI - sim.ship.yaw);
+      p.fillStyle = sim.ship.stage ? RED : '#8a9296';
+      p.strokeStyle = 'rgba(15,10,6,.75)';
+      p.lineWidth = 2;
+      const l = (44 / MAP) * S;
+      p.beginPath();
+      p.moveTo(0, -l);
+      p.lineTo(4, -l * 0.5);
+      p.lineTo(4, l);
+      p.lineTo(-4, l);
+      p.lineTo(-4, -l * 0.5);
+      p.closePath();
+      p.stroke();
+      p.fill();
+      p.restore();
+    }
+    for (const f of sim.foes) if (f.alive && !f.asleep && SPECS[f.kind].range && (f.mode !== 'calm' || flat(f, me) < (sim.gear.ups.sensors ? 260 : 120))) {
       if (sim.gear.ups.sensors > 1 && f.kind !== 'trooper' && f.kind !== 'sam') {
         const [x, y] = at(f);
         p.fillStyle = 'rgba(255,80,45,.13)';
@@ -519,7 +545,7 @@ export function bigMap(c: HTMLCanvasElement, base: HTMLCanvasElement, sim: Sim):
 function links(p: CanvasRenderingContext2D, at: (v: number) => number, u: number, sim: Sim, net: Network): void {
   const m = at(1) - at(0);
   for (const f of sim.foes) {
-    if (f.kind !== 'sam' || !f.alive) continue;
+    if (f.kind !== 'sam' || !f.alive || f.asleep) continue;
     const blind = sim.blind(f);
     p.fillStyle = blind ? 'rgba(255,95,154,.10)' : 'rgba(255,70,60,.20)';
     p.strokeStyle = 'rgba(255,90,70,.75)';

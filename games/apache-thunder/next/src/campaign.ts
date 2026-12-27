@@ -61,6 +61,9 @@ export interface JobSave {
   lost: number;
   /** The way in is already open. */
   freed: boolean;
+  /** The ship: which mounts are gone, and how far along its course it is. */
+  gone?: number[];
+  at?: number;
 }
 export interface Save {
   rules: number;

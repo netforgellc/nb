@@ -39,7 +39,7 @@ export interface Job {
 /** Main objectives before the last one opens. */
 export const NEED = 4;
 const PAY: Record<JobKind, number> = { destroy: 700, rescue: 1000, hunt: 900, protect: 1000, capture: 900, final: 2000 };
-export const BOUNTY: Partial<Record<Kind, number>> = { tank: 80, pickup: 25, trooper: 5, flak: 50, sam: 120, radar: 100, command: 150, barracks: 80, fuel: 20, power: 100, mast: 80, warehouse: 40, bridge: 50, lorry: 15, tanker: 35, hind: 400, tower: 10, staff: 50 };
+export const BOUNTY: Partial<Record<Kind, number>> = { tank: 80, pickup: 25, trooper: 5, flak: 50, sam: 120, radar: 100, command: 150, barracks: 80, fuel: 20, power: 100, mast: 80, warehouse: 40, bridge: 50, lorry: 15, tanker: 35, hind: 400, tower: 10, staff: 50, naval: 150, stack: 100, hatch: 200 };
 export const FINE = 400;
 const WAVES: Kind[][] = [['pickup', 'pickup'], ['pickup', 'pickup', 'lorry'], ['pickup', 'tank', 'pickup']];
 
@@ -148,6 +148,7 @@ export class Missions {
     if (!j && q.id === 'final') j = this.open();
     if (!j) return;
     j.state = q.state;
+    if (j.kind === 'final' && q.gone) this.sim.ship!.restore(q.gone, q.at ?? 0);
     j.freed ||= q.freed;
     if (j.freed && j.pen?.alive) this.sim.quiet(j.pen);
     // Whoever is not home or lost waits where they were
@@ -158,7 +159,7 @@ export class Missions {
   /** Safe to save: standing at base with everybody out, and no clock running that a reload would turn back. */
   get settled(): boolean {
     const { sim } = this;
-    return sim.me.state === 'parked' && !sim.over && !sim.crew.some((a) => ['aboard', 'run', 'lift', 'riding'].includes(a.state)) && !this.jobs.some((j) => j.on && j.state === 'open');
+    return sim.me.state === 'parked' && !sim.over && sim.ship?.stage !== 4 && !sim.crew.some((a) => ['aboard', 'run', 'lift', 'riding'].includes(a.state)) && !this.jobs.some((j) => j.on && j.state === 'open');
   }
   /** Everything needed to carry on later. */
   store(): Save {
@@ -169,7 +170,7 @@ export class Missions {
       time: base.time + sim.t, kills: base.kills + score.kills, civilians: base.civilians + score.civilians, crashes: base.crashes + score.deaths.length, won: sim.over === 'won',
       cash: this.cash, lives: sim.me.lives, dead: sim.net!.fallen(), level: sim.net!.level, tracked: this.tracked, when: Date.now(),
       used: [...new Set([...save.used, ...sim.cargo.filter((c) => c.state === 'gone' && c.id[0] === 's').map((c) => c.id)])],
-      jobs: this.jobs.map((j) => ({ id: j.id, state: j.state, freed: j.freed, home: j.people.filter((a) => a.state === 'home').length, lost: j.people.filter((a) => a.state === 'lost').length })),
+      jobs: this.jobs.map((j) => ({ ...(j.kind === 'final' ? { gone: sim.ship!.parts.flatMap((f, i) => (f.alive ? [] : [i])), at: sim.ship!.s } : {}), id: j.id, state: j.state, freed: j.freed, home: j.people.filter((a) => a.state === 'home').length, lost: j.people.filter((a) => a.state === 'lost').length })),
     });
   }
 
@@ -184,6 +185,10 @@ export class Missions {
   }
   /** On to the next one: the last target first, then the nearest that doesn't start a clock. */
   private follow(): void {
+    if (this.sim.ship?.stage === 4) {
+      this.tracked = '';
+      return;
+    }
     const me = this.sim.me;
     const l = this.jobs.filter((j) => j.state === 'open').sort((a, b) => this.rank(a) - this.rank(b) || flat(a.spot, me) - flat(b.spot, me));
     this.tracked = l[0]?.id ?? '';
@@ -218,9 +223,23 @@ export class Missions {
       else if (j.kind === 'capture') this.capture(j);
       else if (j.kind === 'hunt') this.hunt(j);
       else if (j.kind === 'protect') this.protect(j);
-      else if (j.kind === 'final' && !j.foes.some((f) => f.alive)) this.end(j, true);
+      else if (j.kind === 'final') {
+        const ship = this.sim.ship!;
+        j.spot = { x: ship.x, z: ship.z };
+        // No saving while a clock runs
+        const on = ship.stage === 2 || ship.stage === 4;
+        if (j.on !== on) [j.on, this.dirty] = [on, true];
+        if (this.sim.over === 'won' || ship.stage === 4) this.paid(j);
+      }
     }
     if (!this.current) this.follow();
+  }
+
+  /** The ship is lost to them: pay up, while it still burns. */
+  private paid(j: Job): void {
+    const ship = this.sim.ship!;
+    if (ship.escaped) j.pay = PAY.final / 2;
+    this.end(j, true);
   }
 
   private tell(j: Job, words: string, keep = 4, now = false): void {
@@ -400,15 +419,12 @@ export class Missions {
       sim.events.push({ k: 'cut', title: j.main ? 'Objective failed' : 'Side job failed', words: j.name });
       if (j.main && j.kind !== 'final') this.replace();
     }
-    if (j.kind === 'final') {
-      sim.finish('won');
-      return;
-    }
+    if (j.kind === 'final') return;
     const open = this.jobs.some((q) => q.main && q.state === 'open');
     if (!this.get('final') && (this.done >= NEED || !open)) {
       this.open();
       this.tracked = 'final';
-      sim.say('That is enough of their network gone. The port is the last thing holding this coast.', 6, false);
+      sim.say('That is enough of their network gone. The warship at the port is the last thing holding this coast.', 6, false);
     } else if (j.id === this.tracked) this.follow();
   }
   /** A lost objective gives way to another way of hurting them. */
@@ -429,11 +445,14 @@ export class Missions {
   private open(): Job {
     const { sim } = this;
     const s = this.site('port')!;
-    const at = sim.zone.sites.indexOf(s);
-    const j = this.make('final', 'final', 'Break the naval port', true, s, 'Command post, warehouses, fuel and guns');
-    j.foes = sim.foes.filter((f) => f.site === at && ['command', 'warehouse', 'fuel', 'flak'].includes(f.kind));
-    const next = j.foes.find((f) => f.alive);
-    if (next) j.spot = { x: next.x, z: next.z };
+    const j = this.make('final', 'final', 'Sink the warship', true, s, 'At the naval port. Guns first, then the engines, then the ammunition');
+    const ship = sim.ship!;
+    j.foes = ship.parts;
+    ship.wake();
+    // The codes you stole tell where the hatches are weak
+    const codes = this.jobs.find((q) => q.kind === 'capture' && q.main);
+    if (codes?.state === 'done') for (const f of ship.left('hatch')) f.hp = f.full = Math.min(f.hp, 400);
+    j.spot = { x: ship.x, z: ship.z };
     return j;
   }
 
@@ -460,19 +479,24 @@ export class Missions {
       case 'hunt': {
         if (!j.on) return 'Take off to start the hunt';
         const t = this.eta(j);
-        return t === Infinity ? 'Destroy the commander\u2019s car. It is going nowhere' : `Destroy the commander\u2019s car: ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')} left`;
+        return t === Infinity ? 'Destroy the commander\u2019s car. It is going nowhere' : `Destroy the commander\u2019s car: ${clock(t)} left`;
       }
       case 'protect':
         return !j.on ? 'Fly to the town' : `Town ${Math.ceil(j.hp)}%, group ${Math.max(1, j.wave)} of 3${j.from ? ` from the ${j.from}` : ''}`;
-      case 'final':
-        return `${j.foes.filter((f) => f.alive).length} targets left at the port`;
+      case 'final': {
+        const ship = sim.ship!;
+        const n = ship.targets.length;
+        if (ship.stage < 2) return `Strip its guns, launcher and radar: ${n} left`;
+        if (ship.stage === 2) return `Hit the engine stacks: ${n} left${ship.eta === Infinity ? '' : `, ${clock(ship.eta)} to open sea`}`;
+        return 'Hit the open missile hatches';
+      }
     }
   }
   /** Where the arrow points. */
   aim(j: Job): Point {
     const { sim } = this;
     let p = j.spot;
-    if (j.kind === 'final') p = j.foes.filter((f) => f.alive).sort((a, b) => flat(a, sim.me) - flat(b, sim.me))[0] ?? p;
+    if (j.kind === 'final') p = [...sim.ship!.targets].sort((a, b) => flat(a, sim.me) - flat(b, sim.me))[0] ?? p;
     else if (j.kind === 'destroy') p = j.part!.foes.filter((f) => f.alive).sort((a, b) => flat(a, sim.me) - flat(b, sim.me))[0] ?? p;
     else if (j.kind === 'protect') p = j.foes.filter((f) => f.alive).sort((a, b) => flat(a, j.spot) - flat(b, j.spot))[0] ?? p;
     else if (j.kind === 'rescue' && !j.people.some((a) => ['wait', 'held', 'riding', 'run', 'lift'].includes(a.state))) p = sim.home;
@@ -494,4 +518,5 @@ export class Missions {
     return '';
   }
 }
+const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 export { SPECS };

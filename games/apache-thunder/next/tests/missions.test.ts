@@ -143,8 +143,11 @@ describe('missions', () => {
     for (const j of m.jobs.filter((q) => q.main).slice(0, NEED)) (m as unknown as { end: (j: Job, w: boolean) => void }).end(j, true);
     const last = m.get('final')!;
     expect(last.state).toBe('open');
-    last.foes.forEach((f) => s.strike(f, 1e6));
-    run(s, 1);
+    for (let i = 0; i < 4; i++) {
+      s.ship!.targets.forEach((f) => s.strike(f, 1e6));
+      run(s, 1);
+    }
+    run(s, 12);
     expect(s.over).toBe('won');
   });
   it('fines you for civilians, never below zero', () => {

@@ -344,6 +344,18 @@ eight upgrades with three levels each, money, fuel, three helicopters and saving
 crosshair trails behind moving targets, set so that the first hunter fight is as hard as the first real player found it.
 Without that they won every fight and said nothing about people.
 
+**Step 5, the warship as built** (`src/ship.ts`): it lies at the naval port from the start with its guns covered, and wakes
+when four main jobs are done.
+
+- Three stages: strip two rapid guns, the deck gun, the launcher and the radar; hit both engine stacks while it runs along
+  the coast; hit the open missile hatches while it fires salvos.
+- If it reaches open sea, your own navy turns it back and half the pay is gone. So the clock matters, but the zone can always
+  be finished.
+- Shooting its radar half blinds its launcher, as on land. Codes taken from the radio mast make the hatches a third weaker.
+- What was shot off it stays off after a crash and in the saved game. Nothing is saved while it runs.
+- `npm run ships -- 60 1` checks its way out to sea on many maps.
+- The co-pilot has a portrait and the name Mags, both proposals.
+
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.
 

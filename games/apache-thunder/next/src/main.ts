@@ -56,6 +56,7 @@ function react(e: Happening): void {
   else if (e.k === 'aboard' || e.k === 'home' || e.k === 'hooked' || e.k === 'locked') sound.ping(true);
   else if (e.k === 'dropped' || e.k === 'saved') sound.ping(false);
   else if (e.k === 'cash') hud.cash(e.n, e.why);
+  else if (e.k === 'horn') sound.horn();
   else if (e.k === 'flare' || e.k === 'boost') sound.rocket(0, 0);
   else if (e.k === 'cut') hud.cut(e.title, e.words);
   else if (e.k === 'empty') sound.click();
@@ -263,7 +264,7 @@ async function enter(words: string): Promise<void> {
     if (!view.fx) await view.load(sim, phone);
     else view.enter(sim);
     chart = drawMap(sim.land, zone.mission ? 1 : 2);
-    hud ??= new Hud(view);
+    hud ??= new Hud(view, () => sound.crackle());
     hud.reset(chart);
     started = false;
     $('again').hidden = true;

@@ -159,6 +159,15 @@ export class Sound {
     this.tone('sine', up ? 660 : 880, up ? 990 : 560, 0.16, 0.18);
     this.tone('sine', up ? 990 : 560, up ? 1320 : 440, 0.14, 0.25, 0.14);
   }
+  /** The radio opens: two short bits of static. */
+  crackle(): void {
+    this.burst('bandpass', 1900, 1500, 0.09, 0.05);
+    this.burst('bandpass', 2600, 2000, 0.05, 0.03, 0, 0.002, 0.07);
+  }
+  /** The ship's horn. */
+  horn(): void {
+    for (const f of [98, 147, 196]) this.tone('sawtooth', f, f * 0.985, 0.07, 2.6);
+  }
   click(): void {
     this.burst('highpass', 2500, 2500, 0.16, 0.03);
   }
