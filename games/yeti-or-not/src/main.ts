@@ -1,10 +1,13 @@
 import './style.css';
-import { fromHash, toHash, type Challenge } from './challenge';
+import { fromHash, fromJumpHash, toHash, toJumpHash, type Challenge } from './challenge';
 import { ENDINGS, type EndingName } from './endings';
 import { Controls, way } from './input';
 import { ice, level, ZONES, type Obstacle } from './mountain';
 import { Sim, STEP, T, type Event, type Input } from './sim';
 import { load, record, store, tally } from './save';
+import { JUMPS, measure, Round, type Jump, type JumpEvent, type Marks, type Why } from './jump';
+import { SHOW } from './arena';
+import { JumpView } from './jumpview';
 import { Room } from './room';
 import { Sound } from './sound';
 import { loadModels } from './models';
@@ -30,6 +33,17 @@ let count = tally();
 type Mode = 'ready' | 'play' | 'pause' | 'over';
 let mode: Mode = 'ready';
 let sim = new Sim(1);
+/** The ski jump, while that is what is being played. Its scene is made the first time. */
+let jump: Jump | null = null;
+let hall: JumpView | null = null;
+let round = new Round(1);
+/** A friend's round at the ski jump: the same winds, and a score to beat. */
+let dare: Challenge | null = null;
+/** What could already be worn before this round. */
+let had: Item[] = [];
+/** The judges' marks for the last landing, and how many cards are up. */
+let marks: Marks | null = null;
+let turned = 0;
 /** The mountain and score a friend sent, until a new mountain is asked for. */
 let challenge: Challenge | null = null;
 let beaten = false;
@@ -108,6 +122,7 @@ function open(to: Page): void {
     room.leave();
     store(save);
     view.dress(save.wear);
+    if (jump) hall!.wear(save.wear);
   }
   page = to;
   $('#card').hidden = to === 'wardrobe';
@@ -117,7 +132,7 @@ function open(to: Page): void {
   }
   $('#hud').hidden = mode === 'ready';
   for (const el of document.querySelectorAll<HTMLElement>('[data-page]')) el.hidden = el.dataset.page !== to;
-  $('h1').textContent = to === 'main' ? (mode === 'over' && newBest ? 'New best!' : TITLES[mode]) : { map: 'Trail map', settings: 'Settings', help: 'How to play' }[to];
+  $('h1').textContent = to === 'main' ? (mode === 'over' && newBest ? 'New best!' : mode === 'over' && jump ? 'Round over' : TITLES[mode]) : { map: 'Trail map', settings: 'Settings', help: 'How to play' }[to];
   if (to === 'map') {
     const reached = level(save.furthest);
     rows('#records', [
@@ -125,11 +140,12 @@ function open(to: Page): void {
       ['Furthest', `${number(save.furthest)} m, ${ZONES[reached % 4]}${reached > 3 ? `, lap ${Math.floor(reached / 4) + 1}` : ''}`],
       ['Best combo', '×' + save.combo],
       ['Yetis escaped', `${save.escapes} in one run`],
+      ['Ski jump', save.jumpBest ? `${number(save.jumpBest)}, longest ${save.jumpFar} m` : 'Not tried yet'],
       ['Skied in total', `${(save.total / 1000).toFixed(1)} km in ${save.runs} ${save.runs === 1 ? 'run' : 'runs'}`],
     ]);
   }
   if (to === 'help')
-    rows('#how', controls.touch
+    rows('#how', jump ? jumpHelp() : controls.touch
       ? [
           ['Left circle', 'Ski the way you push it. Down is faster, up brakes'],
           ['In the air', 'Push the circle again: sideways to spin, up or down to flip'],
@@ -159,14 +175,23 @@ function show(to: Mode): void {
   if (to === 'play') return;
   $('#go').textContent = { ready: 'Start', pause: 'Resume', over: 'Again', play: '' }[to];
   $('#result').hidden = to !== 'over';
-  $('#lodge').hidden = to !== 'over';
-  $('#share').hidden = to !== 'over' || practice;
+  $('#lodge').hidden = to !== 'over' && !jump;
+  $('#leap').hidden = !!dare || (to !== 'ready' && (to !== 'over' || !!jump));
+  if (dare && to === 'ready') $('#go').textContent = 'To the ski jump';
+  $('#share').hidden = to !== 'over' || (jump ? !round.best : practice);
   $('#link').hidden = true;
-  $('#other').hidden = !challenge || to === 'pause';
-  $('#towardsbar').hidden = $('#towards').hidden = to !== 'over' || !next(save);
+  $('#other').hidden = (!challenge && !dare) || to === 'pause' || (!!jump && !dare);
+  $('#other').textContent = dare ? 'Forget the challenge' : 'New mountain';
+  $('#towardsbar').hidden = $('#towards').hidden = to !== 'over' || !next(save) || !!jump;
   const speed = save.fps && played > 3 ? ` Average ${Math.round(frames / played)} frames per second.` : '';
   let info = '';
-  if (to === 'over') {
+  if (to === 'over' && jump) {
+    const top = round.done.findIndex((d) => d.score === round.best);
+    info = `Best of ${JUMPS}: ${number(round.best)} points. Your record is ${number(save.jumpBest)}.`;
+    if (dare) info = round.best > dare.score ? `You beat the challenge of ${number(dare.score)}!` : round.best === dare.score ? 'You tied the challenge exactly!' : `${number(dare.score - round.best)} short of the challenge.`;
+    if (opened.length) info = `Unlocked: ${opened.map((i) => i.name).join(', ')}! ${info}`;
+    rows('#result', round.done.map((d, i) => [`Jump ${i + 1}${i === top ? ' ★' : ''}`, d.crashed ? `${number(d.score)}. Crashed, bounced ${d.bounced} m` : `${number(d.score)}. ${d.metres} m, ${d.names.join(' + ') || 'no tricks'}`]));
+  } else if (to === 'over') {
     info = challenge ? (sim.score > challenge.score ? `You beat the challenge of ${number(challenge.score)}!` : `${number(challenge.score - sim.score + 1)} more would have beaten the challenge.`) : practice ? 'Practice, so this run isn’t saved.' : '';
     if (opened.length) info = `Unlocked: ${opened.map((i) => i.name).join(', ')}! It’s waiting in the wardrobe. ${info}`;
     rows('#result', [
@@ -185,13 +210,14 @@ function show(to: Mode): void {
       $('#towardsbar i').style.transform = `scaleX(${done(item, save)})`;
     }
   } else if (to === 'ready')
-    info = challenge ? `A friend scored ${number(challenge.score)} on this mountain. Beat it!` : save.runs ? `Best score ${number(save.best)}` : controls.touch ? 'Push the circle where you want to ski.' : 'Ski fast, land tricks, and listen for footsteps.';
+    info = dare ? `A friend scored ${number(dare.score)} at the ski jump. You get the same three winds. Beat it!` : challenge ? `A friend scored ${number(challenge.score)} on this mountain. Beat it!` : save.runs ? `Best score ${number(save.best)}` : controls.touch ? 'Push the circle where you want to ski.' : 'Ski fast, land tricks, and listen for footsteps.';
   $('#info').textContent = info + speed;
   open('main');
 }
 
 function go(): void {
   sound.start();
+  if ((jump && mode === 'over') || (dare && mode === 'ready')) return leap();
   if (mode !== 'pause') {
     if (mode === 'over' || Number(from.value)) fresh();
     signs();
@@ -207,16 +233,241 @@ function go(): void {
   (document.activeElement as HTMLElement | null)?.blur();
 }
 
+// ---------- the ski jump ----------
+const jumpHelp = (): [string, string][] =>
+  controls.touch
+    ? [
+        ['On the ramp', 'Hold the circle down to go faster, and a little to the side to keep your balance'],
+        ['Jump', 'Hold it from the yellow arrows to load your legs. Let go on the green table'],
+        ['In the air', 'Push the circle: sideways to spin, up or down to flip'],
+        ['Grabs', 'Hold Grab and push the circle. Four ways, four grabs'],
+        ['Superman', 'Tap Grab twice and hold. You glide further, but let go in good time'],
+        ['Score', 'Tricks times distance, and the judges like variety. Your best jump of three counts'],
+      ]
+    : [
+        ['On the ramp', '↓ goes faster, ← → keep your balance. Or point below the skier, and to the side'],
+        ['Jump', 'Hold Space or the mouse button from the yellow arrows to load your legs. Let go on the green table'],
+        ['In the air', 'Arrow keys: ← → spin, ↑ ↓ flip. Or hold the mouse button beside, above or below'],
+        ['Grabs', 'Hold Space or the right button and push a way. Four ways, four grabs'],
+        ['Superman', 'Tap Space or the right button twice and hold. You glide further, but let go in good time'],
+        ['Score', 'Tricks times distance, and the judges like variety. Your best jump of three counts'],
+      ];
+
+function leap(): void {
+  sound.start();
+  newBest = false;
+  round = new Round(dare?.seed ?? Math.floor(Math.random() * 2 ** 32));
+  had = ITEMS.filter((i) => isOpen(i, save));
+  if (!hall) {
+    hall = new JumpView(view.renderer);
+    hall.arena.onBang = () => {
+      sound.thump(0.45, 60);
+      sound.thump(0.12, 900);
+    };
+  }
+  hall.steady = view.steady;
+  hall.wear(save.wear);
+  again();
+  show('play');
+  (document.activeElement as HTMLElement | null)?.blur();
+}
+/** To the top of the ramp, for the jump that is next. */
+function again(): void {
+  marks = null;
+  jump = round.jump;
+  hall!.reset(jump);
+  const n = round.done.length + 1;
+  say(`${n === 1 && dare ? `Beat ${number(dare.score)}! ` : ''}${n === JUMPS ? 'Last jump' : `Jump ${n} of ${JUMPS}`}\n${controls.touch ? 'Tap Jump to go' : 'Space or click to go'}`, 60);
+}
+/** Which way the wind blows, seen from the top. */
+const windy = (w: number) => (w ? `Wind ${Math.abs(w)} ${w > 0 ? 'behind you ▲' : 'against you ▼'}` : 'No wind');
+
+/** Counts the jump and hands it to the judges. */
+function score(j: Jump): void {
+  marks = round.mark();
+  turned = 0;
+  const { score: got, metres } = round.done.at(-1)!;
+  save.jumpFar = Math.max(save.jumpFar, metres);
+  save.glide += Math.round(j.glided); // only counts if you land it
+  const best = got > save.jumpBest;
+  if (best) {
+    save.jumpBest = got;
+    newBest = true;
+  }
+  store(save);
+  hall!.mark(marks, best);
+  hall!.arena.buzz = j.rough ? 0.7 : 1;
+  if (j.rough) sound.play('gasp', 0.5);
+  sound.play('cheer', j.rough ? 0.2 : Math.min(0.55, 0.25 + j.tricks.points / 2500), 1, j.rough ? 0.9 : 0.15);
+  sound.play('bells', 0.3, 1, 0.3);
+  say(`${jumpLines(j)}${number(j.base)} points`, 60);
+}
+const jumpLines = (j: Jump) => `${j.rough ? 'Wobble! ' : ''}${j.metres} m\n${j.tricks.names.join(' + ') || 'No tricks'}\n`;
+/** The cards go up one after the other. The yeti takes his time. */
+function turnCards(j: Jump): void {
+  if (!marks || turned > 2 || hall!.judging < SHOW.cards[turned]) return;
+  turned++;
+  sound.thump(0.25, 240);
+  if (turned < 3) return;
+  const { score: got } = round.done.at(-1)!;
+  const best = got === save.jumpBest;
+  sound.play(marks.perfect ? 'far' : 'grumble', 0.5, marks.perfect ? 1.6 : 0.8);
+  if (marks.perfect || best) {
+    hall!.arena.buzz = 1;
+    sound.play('cheer', 0.55, 1.03, 0.2);
+    sound.play('bells', 0.35, 1.05, 0.5);
+  }
+  if (best) sound.chime();
+  say(`${jumpLines(j)}Judges ${marks.cards.join(' + ')}\n${number(got)} points${best ? ', new best!' : ''}`, 60);
+}
+/** On to the next jump, or the results after the last. */
+function onward(): void {
+  const j = jump!;
+  j.finish(); // skipping a crash doesn't cost you the bounces
+  for (const e of j.events.splice(0)) reactJump(e, j);
+  if (round.next()) return again();
+  save.rounds++;
+  store(save);
+  opened = ITEMS.filter((i) => isOpen(i, save) && !had.includes(i));
+  show('over');
+}
+
+/** The first few rounds get told when to do what. */
+const learning = () => save.rounds < 3;
+const TAKEOFF: Record<Why, string> = {
+  perfect: 'Perfect!', good: 'Good jump', none: 'Forgot to jump!', late: 'Too late!', early: 'Too early!', weak: 'Load your legs longer!', tired: 'Held too long: tired legs!', lean: 'Off balance!',
+};
+function reactJump(e: JumpEvent, j: Jump): void {
+  switch (e.type) {
+    case 'go':
+      return say(`${controls.touch ? 'Circle down' : controls.mouse.on ? 'Point down' : 'Hold ↓'}, and stay in the track`, learning() ? 3.5 : 1.8);
+    case 'curve':
+      return learning() ? say(`Hold ${controls.touch ? 'Jump' : controls.mouse.on ? 'the button' : 'Space'}!`, 1.6) : undefined;
+    case 'table':
+      return learning() ? say('Let go!', 0.5) : undefined;
+    case 'off':
+      hall!.burst(j, 14, 3);
+      sound.thump(0.4 + e.how * 0.5, 100);
+      if (e.why === 'perfect') {
+        sound.chime([12, 19]);
+        sound.play('cheer', 0.14);
+      }
+      hall!.arena.buzz = Math.max(hall!.arena.buzz, 0.3 + e.how * 0.35);
+      return say(TAKEOFF[e.why], 1.1);
+    case 'tip':
+      return say(`${TAKEOFF[j.why === 'good' ? 'lean' : j.why]}\n${e.turn > 0 ? '◀ Push left!' : 'Push right! ▶'}`, 20);
+    case 'steady':
+      sayUntil = 0;
+      return sound.chime([16]);
+    case 'did':
+      sound.chime([24]);
+      return say(e.trick + '!', 0.9);
+    case 'land':
+      hall!.burst(j, 40, 5);
+      sound.thump(0.7, 90);
+      hall!.hit(0.4);
+      return score(j);
+    case 'wobble':
+      hall!.burst(j, 40, 6);
+      sound.thump(0.8, 80);
+      hall!.hit(0.6);
+      return score(j);
+    case 'crash':
+      hall!.burst(j, 60, 8);
+      sound.thump(1, 60);
+      hall!.hit(1);
+      hall!.arena.buzz = 0.6;
+      sound.play('gasp', 0.6);
+      save.spills++;
+      return say(`Crash at ${e.metres} m!`, 2);
+    case 'rest': {
+      round.mark();
+      save.jumpBest = Math.max(save.jumpBest, j.base);
+      store(save);
+      hall!.arena.buzz = 0.9;
+      sound.play('cheer', 0.3);
+      return say(`Bounced ${e.bounced} m!\n${j.base} points`, 60);
+    }
+  }
+}
+
+const clampOne = (v: number) => Math.max(-1, Math.min(1, v));
+function steerJump(j: Jump): Partial<Input> {
+  if (controls.touch) return controls.steer();
+  const m = controls.mouse;
+  if (!m.on) return {};
+  const me = hall!.project(j);
+  if (j.state === 'air') return m.held && m.inAir ? { [way(m.x - me.x, m.y - me.y)]: true } : {};
+  // Keep the pointer over the skier to stand straight, and move it to the side to lean that way.
+  const aim = (m.x - me.x) / (innerWidth * 0.14);
+  return { tuck: m.y > me.y, aim: Math.abs(aim) < 0.15 ? 0 : clampOne(aim) };
+}
+function tickJump(seconds: number): void {
+  const j = jump!;
+  controls.fly(j.state === 'air');
+  const push = steerJump(j);
+  for (const q of ['#aim', '#stick']) $(q).classList.toggle('fast', !!push.tuck && j.state === 'run');
+  for (let t = 0; t < seconds; t += STEP) {
+    const i = controls.read();
+    // Once you are down, a press goes straight back to the top.
+    const over = j.state === 'done' || ((j.state === 'land' || j.state === 'down') && j.since > 1.2);
+    if (over && i.jump && !pressing) {
+      pressing = true;
+      return onward();
+    }
+    // The press that started this jump must be let go before it can start the run.
+    if (!i.jump) pressing = false;
+    if (pressing && j.state === 'gate') i.jump = i.tuck = false;
+    j.step((j.state === 'air') === controls.flying ? { ...i, ...push, jump: i.jump, grab: i.grab } : i);
+  }
+  for (const e of j.events.splice(0)) reactJump(e, j);
+  turnCards(j);
+  // Somebody always has a cowbell.
+  if (j.state !== 'done' && Math.random() < seconds * hall!.arena.buzz * 0.5) sound.play('bells', 0.08 + Math.random() * 0.12, 0.85 + Math.random() * 0.3);
+}
+let pressing = false;
+
+function hudJump(j: Jump): void {
+  const flying = j.state === 'air';
+  const past = j.state === 'land' || j.state === 'down' || j.state === 'done';
+  $('#score b').textContent = `${past ? j.metres : flying ? Math.round(measure(j.y)) : 0} m`;
+  $('#score small').textContent = j.state === 'gate' ? windy(j.wind) : flying ? `${Math.round(j.above)} m up` : `${Math.round(j.speed * 3.6)} km/h`;
+  $('#goal').hidden = !round.best && !dare;
+  $('#goal').textContent = dare ? (round.best > dare.score ? 'Challenge beaten!' : `Beat ${number(dare.score)}`) : `Best this round ${number(round.best)}`;
+  const at = past ? j.metres : flying ? Math.round(measure(j.y)) : 0;
+  hall!.words = [
+    `JUMP ${Math.min(JUMPS, round.done.length + (past && j.state !== 'down' ? 0 : 1))} OF ${JUMPS}`,
+    at ? `${at} m` : j.state === 'gate' ? 'READY?' : `${Math.round(j.speed * 3.6)} km/h`,
+    turned > 2 && marks ? `${number(round.done.at(-1)!.score)} POINTS${marks.perfect ? ' ★' : ''}` : j.state === 'down' ? 'OUCH!' : j.tricks.names.at(-1) ?? (round.best ? `BEST ${number(round.best)}` : 'GOOD LUCK'),
+  ];
+  const label = flying ? 'Grab' : j.state === 'gate' ? 'Go' : past ? 'Again' : j.loading ? 'Let go!' : 'Hold';
+  if ($('.jump').textContent !== label) $('.jump').textContent = label;
+  $('#combo').hidden = $('#him').hidden = true;
+  $('#edge').style.opacity = '0';
+  if (performance.now() > sayUntil) $('#say').classList.remove('on');
+  sound.update({
+    playing: mode === 'play',
+    speed: flying ? 17 + Math.abs(j.vz) * 0.4 : j.speed,
+    slide: j.state === 'run' || j.state === 'land' ? 1.5 : 0,
+    ice: j.state === 'run' ? 0.7 : 0,
+    near: 0,
+    tune: 'calm',
+    zone: 3,
+    crowd: 0.05 + hall!.arena.buzz * 0.22,
+  });
+}
+
 /** Back to the top, beside the lodge. */
 function home(): void {
+  jump = null;
   from.value = '0';
   fresh();
   show('ready');
 }
 
 async function share(): Promise<void> {
-  const url = location.origin + location.pathname + toHash({ seed: sim.mountain.seed, score: sim.score });
-  const text = `I scored ${number(sim.score)} in Yeti or Not. Same mountain, your turn:`;
+  const url = location.origin + location.pathname + (jump ? toJumpHash({ seed: round.seed, score: round.best }) : toHash({ seed: sim.mountain.seed, score: sim.score }));
+  const text = jump ? `I scored ${number(round.best)} at the Yeti or Not ski jump. Same three winds, your turn:` : `I scored ${number(sim.score)} in Yeti or Not. Same mountain, your turn:`;
   try {
     if (navigator.share && controls.touch) return await navigator.share({ text, url });
     await navigator.clipboard.writeText(url);
@@ -234,11 +485,13 @@ async function share(): Promise<void> {
 }
 
 function readLink(): void {
-  const c = fromHash(location.hash);
+  const [c, d] = [fromHash(location.hash), fromJumpHash(location.hash)];
   challenge = c === 'old' ? null : c;
+  dare = d === 'old' ? null : d;
   from.disabled = !!challenge;
   home();
   if (c === 'old') $('#info').textContent = 'That challenge was made for an older version of the mountain, so it can’t be played any more.';
+  if (d === 'old') $('#info').textContent = 'That challenge was made for an older version of the ski jump, so it can’t be played any more.';
 }
 
 const LINES = {
@@ -402,6 +655,7 @@ function tick(seconds: number): void {
 }
 
 function hud(): void {
+  if (jump) return hudJump(jump);
   $('#score b').textContent = number(sim.score);
   $('#score small').textContent = `${Math.max(0, Math.floor(sim.y))} m · ${Math.round(sim.speed * 3.6)} km/h`;
   const goal = $('#goal');
@@ -452,7 +706,12 @@ function frame(now: number): void {
   const real = Math.max(0, (now - last) / 1000);
   last = now;
   const dt = Math.min(real, 0.05);
-  if (mode === 'play') {
+  if (jump && mode === 'play') {
+    left += dt;
+    const whole = Math.floor(left / STEP);
+    left -= whole * STEP;
+    tickJump((whole - 0.5) * STEP);
+  } else if (mode === 'play') {
     frames++;
     played += real;
     if (sim.state === 'caught') {
@@ -476,12 +735,13 @@ function frame(now: number): void {
     shownFrames = 0;
   }
   document.body.classList.toggle('touch', controls.touch);
-  document.body.classList.toggle('dark', view.dark);
+  document.body.classList.toggle('dark', !!jump || view.dark);
   const pointing = mode === 'play' && controls.mouse.on && !controls.touch;
   document.body.classList.toggle('mouse', pointing);
   $('#aim').hidden = !pointing;
   $('#aim').style.transform = `translate(${controls.mouse.x}px, ${controls.mouse.y}px)`;
   if (room.active) room.draw(dt);
+  else if (jump) hall!.draw(jump, mode === 'play' ? dt : 0);
   else view.draw(sim, mode === 'pause' || (freeze > 0 && mode === 'play') ? 0 : dt);
   hud();
 }
@@ -490,6 +750,7 @@ function frame(now: number): void {
 function apply(): void {
   sound.volume(save.effects, save.music);
   view.steady = save.steady;
+  if (hall) hall.steady = view.steady;
   controls.lefty = save.lefty;
   document.body.classList.toggle('big', save.big);
   document.body.classList.toggle('lefty', save.lefty);
@@ -519,6 +780,7 @@ from.onchange = () => mode === 'ready' && (fresh(), open('map'));
 $('#go').onclick = () => go();
 $('#menu').onclick = () => show('pause');
 $('#share').onclick = () => void share();
+$('#leap').onclick = () => leap();
 $('#lodge').onclick = () => home();
 $('#other').onclick = () => {
   history.replaceState(null, '', location.pathname + location.search);
@@ -584,5 +846,9 @@ Object.assign(window, {
     room,
     save,
     tick,
+    get jump() { return jump; },
+    get hall() { return hall; },
+    get round() { return round; },
+    tickJump,
   },
 });

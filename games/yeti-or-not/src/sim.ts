@@ -76,8 +76,15 @@ export type Event =
   | { type: 'bump'; who: Person['who'] }
   | { type: 'clip'; hit: Obstacle };
 
-const turnOf = (a: number) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
-const toward = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
+export const turnOf = (a: number) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+export const toward = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
+
+/** Turn while held. Let go close to upright and the skier straightens up by themselves. */
+export function rotate(a: number, rate: number, dt: number): number {
+  if (rate) return a + rate * dt;
+  const up = Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+  return Math.abs(a - up) < 1.2 ? toward(a, up, 2.6 * dt) : a;
+}
 
 export class Sim {
   readonly mountain: Mountain;
@@ -260,21 +267,14 @@ export class Sim {
     this.stale = stale;
     const s = (held.right ? 1 : 0) - (held.left ? 1 : 0);
     const f = (held.tuck ? 1 : 0) - (held.brake ? 1 : 0);
-    this.spin = this.rotate(this.spin, s * T.spin, dt);
-    this.flip = this.rotate(this.flip, f * T.flip, dt);
+    this.spin = rotate(this.spin, s * T.spin, dt);
+    this.flip = rotate(this.flip, f * T.flip, dt);
     // Jump has nothing else to do in the air, so holding it grabs too.
     this.grabbing = held.grab || held.jump ? this.grabbing + dt : 0;
     if (this.grabbing) this.grabbed += dt;
     this.z += this.vz * dt;
     this.vz -= T.gravity * dt;
     if (this.z <= 0 && this.vz < 0) this.land(held.jump);
-  }
-
-  /** Turn while held. Let go close to upright and the skier straightens up by themselves. */
-  private rotate(a: number, rate: number, dt: number): number {
-    if (rate) return a + rate * dt;
-    const up = Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
-    return Math.abs(a - up) < 1.2 ? toward(a, up, 2.6 * dt) : a;
   }
 
   private land(jumpHeld: boolean): void {

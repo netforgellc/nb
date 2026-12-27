@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { apart, CLEAR, ice, KINDS, Mountain, WORLD, ZONE, type Kind } from '../src/mountain';
 import { NONE, Sim, STEP, T, type Input } from '../src/sim';
 import { parse, record, tally } from '../src/save';
-import { fromHash, toHash } from '../src/challenge';
+import { fromHash, fromJumpHash, RAMP, toHash, toJumpHash } from '../src/challenge';
 import { COUNTS, find, ITEMS, isOpen, next, soFar } from '../src/unlocks';
 import { play } from './bot';
 
@@ -182,7 +182,7 @@ test('damaged or edited saves are repaired', () => {
   expect(parse('{"muted":true}')).toMatchObject({ effects: 0, music: 0 });
   expect(parse('{"music":7,"effects":"x"}')).toMatchObject({ music: 1, effects: 0.8 });
   // Only what has been earned can be worn.
-  expect(parse('{"total":3000,"wear":{"who":"imp","coat":"lime","hat":"nonsense"}}').wear).toEqual({ who: 'girl', coat: 'lime', hat: 'own', ski: 'own' });
+  expect(parse('{"total":3000,"wear":{"who":"imp","coat":"lime","hat":"nonsense"}}').wear).toEqual({ who: 'girl', coat: 'lime', hat: 'own', ski: 'own', neck: 'own' });
   const s = parse(null);
   expect(record(s, { score: 10, metres: 7, combo: 2, escapes: 0 })).toBe(true);
   expect(record(s, { score: 9, metres: 7, combo: 1, escapes: 1 })).toBe(false);
@@ -310,21 +310,24 @@ test('challenge links survive the trip, and bad ones are refused', () => {
 
 test('things open by distance and by doing, nearest first', () => {
   const s = parse(null);
-  expect(ITEMS.filter((i) => isOpen(i, s)).map((i) => i.id)).toEqual(['girl', 'boy', 'own', 'own', 'own']);
+  expect(ITEMS.filter((i) => isOpen(i, s)).map((i) => i.id)).toEqual(['girl', 'boy', 'own', 'own', 'own', 'own']);
   expect(next({ ...s, total: 900 })?.id).toBe('lime');
   const viking = find('hat', 'viking')!;
   expect(isOpen(viking, { ...s, trees: 24 })).toBe(false);
   expect(soFar(viking, { ...s, trees: 24 })).toBe('24 of 25');
   expect(isOpen(viking, { ...s, trees: 25 })).toBe(true);
   expect(soFar(find('coat', 'rain')!, { ...s, total: 2550 })).toBe('2.5 of 4 km');
-  const all = { ...s, total: 60000 };
+  const all = { ...s, total: 60000, jumpBest: 3000 };
   for (const k of COUNTS) all[k] = 25;
+  expect(next(all)?.id).toBe('cape');
+  all.glide = 1000;
+  expect(soFar(find('neck', 'medal')!, { ...s, jumpBest: 1234 })).toBe('1,234 of 3,000');
   expect(next(all)).toBeUndefined();
 });
 
 test('what was open under the old rules stays open, and counts as seen', () => {
   const s = parse('{"best":16000,"total":21000,"runs":9,"escapes":3,"wear":{"who":"snowman","coat":"candy","hat":"cone","ski":"gold"}}');
-  expect(s.wear).toEqual({ who: 'snowman', coat: 'candy', hat: 'cone', ski: 'gold' });
+  expect(s.wear).toEqual({ who: 'snowman', coat: 'candy', hat: 'cone', ski: 'gold', neck: 'own' });
   expect(s.shown).toEqual(expect.arrayContaining(['who-snowman', 'hat-cone', 'ski-gold', 'hat-propeller']));
   expect(s.shown).not.toContain('ski-bread'); // new, so it gets unwrapped
   expect(s.out).toBe(3);
@@ -452,4 +455,14 @@ test('other people run into things too', () => {
   run(sim, 0.2);
   expect(sim.crowd.people[0].mood).toBe('down');
   expect(sim.crowd.people[0].knock?.into).toBe(o);
+});
+
+test('ski jump links are their own kind, checked just as carefully', () => {
+  for (const c of [{ seed: 0, score: 0 }, { seed: 4294967295, score: 98765 }]) {
+    expect(fromJumpHash(toJumpHash(c))).toEqual(c);
+    expect(fromHash(toJumpHash(c))).toBeNull();
+    expect(fromJumpHash(toHash(c))).toBeNull();
+  }
+  for (const bad of ['', '#j=', `#j=${RAMP}.zzzzzzz.1`, `#j=${RAMP}.5.3<script>`, `#j=${RAMP}.5`]) expect(fromJumpHash(bad)).toBeNull();
+  expect(fromJumpHash('#j=9999.5.3')).toBe('old');
 });

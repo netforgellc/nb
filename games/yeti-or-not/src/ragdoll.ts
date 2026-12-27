@@ -85,6 +85,8 @@ export class Ragdoll {
     push: THREE.Vector3,
     private world: Ground,
     private knock?: Knock,
+    /** On a steep hill: snow is met at an angle, and the body keeps bounding down it. */
+    private steep = false,
   ) {
     if (knock) push = new THREE.Vector3(Math.sin(knock.going) * knock.speed, knock.up, Math.cos(knock.going) * knock.speed);
     const { root, body, head, arms, legs } = who;
@@ -232,10 +234,12 @@ export class Ragdoll {
       const floor = this.world.height(p.x, p.z) + thick * 0.8;
       if (p.y > floor) return;
       const w = this.was[i];
-      const fall = (w.y - p.y) / TICK;
+      // How much the snow itself drops away under a body moving down a steep hill
+      const drop = this.steep ? this.world.height(w.x, w.z) - this.world.height(p.x, p.z) : 0;
+      const fall = (w.y - p.y - drop) / TICK;
       p.y = floor;
       // Snow: a small bounce, and a long slide.
-      w.y = p.y + Math.min(0, -fall * 0.32 * TICK);
+      w.y = p.y + drop + Math.min(0, -fall * (this.steep ? 0.5 : 0.32) * TICK);
       w.x = p.x - (p.x - w.x) * 0.965;
       w.z = p.z - (p.z - w.z) * 0.965;
       if (fall > 4.5 && i < BODY) this.knocks.push({ x: p.x, y: p.z, power: fall });

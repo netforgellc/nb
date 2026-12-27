@@ -1,9 +1,13 @@
 // What there is to wear and to be, and what each thing needs. Only for looks: everyone skis the same.
 import type { Save } from './save';
 
-export type Slot = 'who' | 'coat' | 'hat' | 'ski';
-/** Things the game counts over all runs. `total` is metres skied, `flight` the longest single flight. */
-export const COUNTS = ['trees', 'lamps', 'snowmen', 'saves', 'crashes', 'caught', 'out', 'flight'] as const;
+export const SLOTS = ['who', 'coat', 'hat', 'ski', 'neck'] as const;
+export type Slot = (typeof SLOTS)[number];
+/**
+ * Things the game counts over all runs. `total` is metres skied, `flight` the longest single flight. From the ski
+ * jump: `spills` are crashes and `glide` metres flown as Superman, `jumpBest` the best score.
+ */
+export const COUNTS = ['trees', 'lamps', 'snowmen', 'saves', 'crashes', 'caught', 'out', 'flight', 'spills', 'glide'] as const;
 export type Count = (typeof COUNTS)[number];
 
 export interface Item {
@@ -11,12 +15,14 @@ export interface Item {
   id: string;
   name: string;
   /** What it takes, how often, and how to say so. `total` is in kilometres. Nothing: there from the start. */
-  need?: [Count | 'total', number, string];
+  need?: [Count | 'total' | 'jumpBest', number, string];
   /** What it took before: kilometres in total or score in one run. Nobody loses what they had. */
   was?: { km?: number; score?: number };
   color?: number;
   /** A jacket of its own shape, or skis of their own shape. */
   shape?: string;
+  /** Won at the ski jump, and kept on the stand by the fire. */
+  prize?: boolean;
   /** What it is called as a scarf, for those whose shape no jacket fits. */
   scarf?: string;
 }
@@ -41,6 +47,10 @@ export const ITEMS: Item[] = [
   { slot: 'hat', id: 'viking', name: 'Viking helmet', need: ['trees', 25, 'Hit 25 trees'] },
   { slot: 'hat', id: 'wizard', name: 'Wizard hat', need: ['saves', 5, 'Save 5 spins'] },
   { slot: 'hat', id: 'crown', name: 'Crown', need: km(60) },
+  { slot: 'hat', id: 'daredevil', name: 'Daredevil helmet', need: ['spills', 5, 'Crash 5 ski jumps'], prize: true },
+  { slot: 'neck', id: 'own', name: 'Nothing extra' },
+  { slot: 'neck', id: 'cape', name: 'Superman cape', need: ['glide', 1000, 'Fly 1,000 m as Superman'], prize: true },
+  { slot: 'neck', id: 'medal', name: 'Gold medal', need: ['jumpBest', 3000, 'Score 3,000 in a ski jump'], prize: true },
   { slot: 'ski', id: 'own', name: 'Usual skis' },
   { slot: 'ski', id: 'banana', name: 'Bananas', need: ['crashes', 20, 'Crash 20 times'], shape: 'banana_ski' },
   { slot: 'ski', id: 'bread', name: 'Baguettes', need: km(12), shape: 'bread_ski' },
@@ -48,7 +58,7 @@ export const ITEMS: Item[] = [
   { slot: 'ski', id: 'gold', name: 'Gold skis', need: km(44), was: { km: 20 }, color: 0xffb400 },
 ];
 
-export type Progress = Pick<Save, 'total' | 'best' | Count>;
+export type Progress = Pick<Save, 'total' | 'best' | 'jumpBest' | Count>;
 const have = (i: Item, s: Progress): number => (!i.need ? 0 : i.need[0] === 'total' ? s.total / 1000 : s[i.need[0]]);
 /** Open because of the rules it used to have. */
 export const kept = (i: Item, s: Progress): boolean => !!i.was && ((!!i.was.km && s.total >= i.was.km * 1000) || (!!i.was.score && s.best >= i.was.score));
@@ -60,8 +70,8 @@ export const needs = (i: Item): string => i.need?.[2] ?? '';
 export const soFar = (i: Item, s: Progress): string => {
   if (!i.need) return '';
   const n = Math.min(i.need[1], have(i, s));
-  const unit = { total: ' km', flight: ' m' }[i.need[0] as 'total'] ?? '';
-  return `${i.need[0] === 'total' && n < 10 ? Math.floor(n * 10) / 10 : Math.floor(n)} of ${i.need[1]}${unit}`;
+  const unit = { total: ' km', flight: ' m', glide: ' m' }[i.need[0] as 'total'] ?? '';
+  return `${i.need[0] === 'total' && n < 10 ? Math.floor(n * 10) / 10 : Math.floor(n).toLocaleString('en')} of ${i.need[1].toLocaleString('en')}${unit}`;
 };
 export const key = (i: Item): string => `${i.slot}-${i.id}`;
 export const find = (slot: Slot, id: string): Item | undefined => ITEMS.find((i) => i.slot === slot && i.id === id);
