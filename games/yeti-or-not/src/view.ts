@@ -502,7 +502,7 @@ export class View {
       });
     } else {
       this.dash = { t: 0, x: o.x, y: o.y, side: Math.random() < 0.5 ? -1 : 1 };
-      this.onPlay('squirrel', 0.8, 1, LANDS);
+      this.onPlay('squirrel', 0.45, 1, LANDS);
     }
   }
   /** The camera jumps the way the blow went. */
