@@ -161,7 +161,9 @@ const cap = (
 };
 const carts = GAMES.map((g) => {
   const a = document.createElement('a');
-  a.className = 'cart' + (isDusty(g) ? ' dusty' : '');
+
+  const longLabel = g.name.join(' ').length > 12 ? ' long-label' : '';
+  a.className = 'cart' + longLabel + (isDusty(g) ? ' dusty' : '');
   a.href = `/${g.slug}/`;
   a.style.cssText = colors(g);
   a.setAttribute('aria-label', `${g.name.join(' ')}. ${g.tag}`);
