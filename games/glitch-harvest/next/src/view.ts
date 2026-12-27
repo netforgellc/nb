@@ -1,6 +1,8 @@
 // Draws a run with simple shapes. Reads the simulation and never changes it.
 import * as THREE from 'three';
-import { HALF_H, HALF_W, PAD_R, rngFrom } from './board';
+import { HALF_H, HALF_W, PAD_R, rngFrom, wrapX, wrapY } from './board';
+import { G, type Rule } from './glitch';
+import { dims, shade } from './shade';
 import { T, type Kind, type Sim } from './sim';
 
 /** Color, size, and height compared to width. Worth more means bigger. */
@@ -25,10 +27,16 @@ const p = new THREE.Vector3();
 const s = new THREE.Vector3();
 const up = new THREE.Vector3(0, 1, 0);
 
+/** What each rule looks like, in a tear and on the whole board. */
+export const TINT: Record<Rule, string> = { ice: '#bfeaff', wrap: '#00e5ff', dark: '#ffe08a', rewind: '#c79bff' };
+const RULE_NO: Record<Rule, number> = { ice: 0, wrap: 1, dark: 2, rewind: 3 };
+
 /** A set of the same shape, refilled every frame. */
 class Swarm {
   mesh: THREE.InstancedMesh;
   private n = 0;
+  /** While the edges are joined, everything is drawn at its copy nearest to this place. */
+  static near: THREE.Vector3 | null = null;
   constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, private most: number) {
     this.mesh = new THREE.InstancedMesh(geo, mat, most);
     this.mesh.frustumCulled = false;
@@ -37,6 +45,10 @@ class Swarm {
   }
   add(x: number, y: number, z: number, w: number, h = w, turn = 0, color?: THREE.Color): void {
     if (this.n >= this.most) return;
+    if (Swarm.near) {
+      x = Swarm.near.x + wrapX(x - Swarm.near.x);
+      z = Swarm.near.z + wrapY(z - Swarm.near.z);
+    }
     m.compose(p.set(x, y, z), q.setFromAxisAngle(up, turn), s.set(w, h, w));
     this.mesh.setMatrixAt(this.n, m);
     if (color) this.mesh.setColorAt(this.n, color);
@@ -52,7 +64,41 @@ class Swarm {
   }
 }
 
-const lit = (color: string, glow = 0) => new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: glow });
+const lit = (color: string, glow = 0) => dims(new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: glow }));
+
+/** A hole in the picture: broken blocks round the rim, and the rule's own pattern inside. */
+const tearMaterial = () =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { uR: { value: 1 }, uOpen: { value: 0 }, uTime: { value: 0 }, uRule: { value: 0 }, uTint: { value: new THREE.Color() } },
+    vertexShader: 'varying vec2 vAt; void main() { vAt = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `
+      varying vec2 vAt;
+      uniform float uR, uOpen, uTime, uRule;
+      uniform vec3 uTint;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      void main() {
+        vec2 cell = floor(vAt * 2.);
+        float d = length((cell + .5) / 2.) / (uR * max(uOpen, .01));
+        float n = hash(cell);
+        // A new pattern of blocks about once a second, a few at a time.
+        float slow = hash(cell + floor(uTime * .8 + n * 7.));
+        float rim = smoothstep(.72, 1., d + (n - .5) * .22);
+        if (d + (n - .5) * .3 > 1.12) discard;
+        vec3 inside;
+        float a;
+        float r = length(vAt);
+        if (uRule < .5) { inside = mix(uTint, vec3(1.), step(.86, fract((vAt.x + vAt.y) * .35 + n * .03))); a = .55; }
+        else if (uRule < 1.5) { inside = mix(vec3(.02, 0., .08), uTint, step(.55, fract(r * 1.1 - uTime * .7))); a = .92; }
+        else if (uRule < 2.5) { inside = vec3(.01, .01, .02); a = .6; }
+        else { inside = uTint * (.35 + .65 * step(.5, fract(vAt.y * 1.2 - uTime * .6))); a = .45; }
+        vec3 block = slow < .3 ? vec3(1., .17, .84) : slow < .55 ? vec3(0., .94, 1.) : slow < .92 ? vec3(.05, .02, .12) : vec3(1.);
+        float edge = step(.5, rim);
+        gl_FragColor = vec4(mix(inside, block, edge), mix(a, .95, edge));
+        #include <colorspace_fragment>
+      }`,
+  });
 
 export class View {
   renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -60,6 +106,16 @@ export class View {
   camera = new THREE.PerspectiveCamera(32, 1, 1, 200);
   private world = new THREE.Group();
   private robot = new THREE.Group();
+  private rim = new THREE.Group();
+  private seam = new THREE.MeshBasicMaterial();
+  /** Copies of the board beyond the edges, for when they are joined. */
+  private copies: THREE.Object3D[] = [];
+  private frost: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private tears: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
+  /** How strongly each whole-board glitch shows, easing in and out. */
+  private much: Record<Rule, number> = { ice: 0, wrap: 0, dark: 0, rewind: 0 };
+  /** Fewer moving blocks and no picture tearing. */
+  calm = false;
   private pads: THREE.Mesh[] = [];
   private hopperMats: THREE.MeshLambertMaterial[] = [];
   private cone: THREE.Mesh;
@@ -86,7 +142,7 @@ export class View {
     this.scene.add(new THREE.HemisphereLight('#eaf6ff', '#406050', 1.5));
     const sun = new THREE.DirectionalLight('#fff2dc', 1.7);
     sun.position.set(-6, 12, 5);
-    this.scene.add(sun, this.world, this.robot);
+    this.scene.add(sun, this.world, this.rim, this.robot);
 
     const box = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) => {
       const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -109,15 +165,27 @@ export class View {
     const at = crown.attributes.position;
     for (let i = 0; i < at.count; i++) if (at.getY(i) > 0 && i % 2) at.setY(i, 0);
     crown.computeVertexNormals();
-    this.crowns = new Swarm(this.scene, crown, new THREE.MeshLambertMaterial({ color: '#ffd23a', emissive: '#ffb000', emissiveIntensity: 0.7, side: THREE.DoubleSide }), 40);
+    this.crowns = new Swarm(this.scene, crown, dims(new THREE.MeshLambertMaterial({ color: '#ffd23a', emissive: '#ffb000', emissiveIntensity: 0.7, side: THREE.DoubleSide })), 40);
     this.shades = new Swarm(this.scene, new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.35, depthWrite: false }), FRUITS + SKULLS + 1);
     this.heads = new Swarm(this.scene, new THREE.SphereGeometry(0.62, 16, 12), white, SKULLS);
     this.jaws = new Swarm(this.scene, new THREE.BoxGeometry(0.6, 0.4, 0.7).translate(0.2, 0, 0), white, SKULLS);
     this.eyes = new Swarm(this.scene, new THREE.SphereGeometry(0.17, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff' }), SKULLS * 2);
-    this.bits = new Swarm(this.scene, new THREE.BoxGeometry(0.22, 0.22, 0.22), white, 200);
+    this.bits = new Swarm(this.scene, new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial(), 420);
     this.cone = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.2, 4).rotateX(Math.PI), lit('#b4ff39', 0.8));
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.2, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff4d5e', transparent: true, depthTest: false }));
     this.scene.add(this.cone, this.ring);
+    // One sheet over everything in view, for ice and rewind.
+    this.frost = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+    this.frost.position.y = 0.015;
+    this.frost.renderOrder = 1;
+    this.scene.add(this.frost);
+    for (let i = 0; i < 4; i++) {
+      const t = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), tearMaterial());
+      t.renderOrder = 2;
+      this.tears.push(t);
+      this.scene.add(t);
+    }
+    this.shades.mesh.renderOrder = 3;
     this.resize();
   }
 
@@ -134,18 +202,23 @@ export class View {
 
   /** Builds the board for a new run. */
   build(sim: Sim): void {
-    this.world.traverse((o) => {
+    const drop = (o: THREE.Object3D) => {
       if (!(o instanceof THREE.Mesh)) return;
       o.geometry.dispose();
       const mat = o.material as THREE.MeshLambertMaterial;
       mat.map?.dispose();
       mat.dispose();
-    });
+    };
+    this.world.traverse(drop);
+    this.rim.traverse(drop);
     this.world.clear();
+    this.rim.clear();
+    this.copies.forEach((c) => c.removeFromParent());
+    this.much = { ice: 0, wrap: 0, dark: 0, rewind: 0 };
     this.pads = [];
     this.hopperMats = [];
     this.flying = [];
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(HALF_W * 2, HALF_H * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.paint(sim) }));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(HALF_W * 2, HALF_H * 2).rotateX(-Math.PI / 2), dims(new THREE.MeshBasicMaterial({ map: this.paint(sim) })));
     this.world.add(ground);
     const solid = (w: number, h: number, d: number, color: string, x: number, z: number, y = h / 2) => {
       const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lit(color));
@@ -154,8 +227,7 @@ export class View {
       return b;
     };
     for (const side of [-1, 1]) {
-      solid(HALF_W * 2 + 2, 0.7, 1, '#b98a3a', 0, side * (HALF_H + 0.5));
-      solid(1, 0.7, HALF_H * 2, '#b98a3a', side * (HALF_W + 0.5), 0);
+      this.rim.add(solid(HALF_W * 2 + 2, 0.7, 1, '#b98a3a', 0, side * (HALF_H + 0.5)), solid(1, 0.7, HALF_H * 2, '#b98a3a', side * (HALF_W + 0.5), 0));
     }
     for (const a of sim.board.parts) {
       if (a.kind === 'capacitor') {
@@ -182,6 +254,16 @@ export class View {
       this.world.add(pad);
       this.pads.push(pad);
     }
+    // Where the edges meet, a glowing seam. Only seen once the walls are down.
+    const seam = (this.seam = new THREE.MeshBasicMaterial({ color: '#00e5ff' }));
+    for (const [w, d, x, z] of [[HALF_W * 2, 0.12, 0, HALF_H], [0.12, HALF_H * 2, HALF_W, 0]]) {
+      const line = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, d), seam);
+      line.position.set(x, 0, z);
+      this.world.add(line);
+    }
+    this.copies = [0, 1, 2].map(() => this.world.clone());
+    for (const c of this.copies) c.visible = false;
+    this.scene.add(...this.copies);
     this.focus.set(sim.robot.x, 0, sim.robot.y);
   }
 
@@ -257,9 +339,18 @@ export class View {
     const seen = (this.away * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect) * 0.8;
     const roomX = Math.max(0, HALF_W + 2 - seen);
     const lead = Math.min(0.35, seen / 30);
-    const fx = Math.max(-roomX, Math.min(roomX, r.x + r.vx * lead));
-    const fz = Math.max(-HALF_H + 4, Math.min(HALF_H - 4, r.y + r.vy * lead));
-    const k = 1 - Math.exp(-4 * dt);
+    let fx = r.x + r.vx * lead;
+    let fz = r.y + r.vy * lead;
+    if (sim.loop) {
+      // The robot came round an edge: bring the camera along, so nothing seems to happen.
+      this.focus.x += HALF_W * 2 * Math.round((r.x - this.focus.x) / (HALF_W * 2));
+      this.focus.z += HALF_H * 2 * Math.round((r.y - this.focus.z) / (HALF_H * 2));
+    } else {
+      fx = Math.max(-roomX, Math.min(roomX, fx));
+      fz = Math.max(-HALF_H + 4, Math.min(HALF_H - 4, fz));
+    }
+    // After a wrap tear the camera has a long way to go, so it hurries.
+    const k = 1 - Math.exp(-(Math.hypot(fx - this.focus.x, fz - this.focus.z) > 12 ? 9 : 4) * dt);
     this.focus.x += (fx - this.focus.x) * k;
     this.focus.z += (fz - this.focus.z) * k;
     this.shake = Math.max(0, this.shake - dt * 1.2);
@@ -268,7 +359,11 @@ export class View {
     this.camera.lookAt(this.focus.x + jx, 0, this.focus.z + jz);
     this.camera.updateMatrixWorld();
 
-    this.robot.position.set(r.x, Math.hypot(r.vx, r.vy) > 1 ? Math.abs(Math.sin(t * 22)) * 0.04 : 0, r.y);
+    Swarm.near = sim.loop ? this.focus : null;
+    this.glitch(sim, dt);
+
+    const me = this.near(r.x, r.y);
+    this.robot.position.set(me.x, Math.hypot(r.vx, r.vy) > 1 ? Math.abs(Math.sin(t * 22)) * 0.04 : 0, me.y);
     this.robot.rotation.y = -r.face;
     this.robot.visible = sim.over === 'skull' ? Math.sin(t * 20) > 0 : r.safe <= 0 || !!sim.feed || Math.sin(t * 19) > -0.3;
     this.shades.add(r.x, 0.035, r.y, 0.95);
@@ -282,22 +377,27 @@ export class View {
     sim.line.forEach((f, i) => this.fruit(f.kind, f.x, f.y, Math.max(0, Math.sin(t * 9 - i * 0.7)) * 0.12, 1, 0));
     for (const f of sim.feed?.items ?? []) {
       const b = sim.board.hoppers[sim.feed!.hopper].body;
-      this.fruit(f.kind, f.x, f.y, 2.6 * Math.max(0, 1 - Math.hypot(f.x - b.x, f.y - b.y) / 3), 1, 0);
+      this.fruit(f.kind, f.x, f.y, 2.6 * Math.max(0, 1 - sim.dist(f, b) / 3), 1, 0);
     }
     for (const b of sim.shots) this.fruit(b.kind, b.x, b.y, 0.5, 1.15, t * 9);
 
     for (const a of sim.skulls) {
       const out = 1 - Math.max(0, a.rise) / T.skullRise;
       if (out < 1) this.shades.add(a.x, 0.045, a.y, 1.1);
-      const face = a.stun > 0 ? t * 8 : a.hunting ? Math.atan2(r.y - a.y, r.x - a.x) : Math.atan2(a.vy, a.vx);
+      const to = sim.delta(a, r);
+      const face = a.stun > 0 ? t * 8 : a.hunting ? Math.atan2(to.y, to.x) : Math.atan2(a.vy, a.vx) + (a.back > 0 ? Math.PI : 0);
       const y = 0.9 * out - 0.6 * (1 - out) + Math.sin(t * 4 + a.id) * 0.08;
       const [cx, cz] = [Math.cos(face), Math.sin(face)];
-      const look = a.stun > 0 ? GRAY : BONE;
+      const unlit = this.much.dark > 0.5 || sim.glitches.at('dark', a);
+      const look = a.stun > 0 ? GRAY : a.back > 0 ? VIOLET : BONE;
       this.shades.add(a.x, 0.04, a.y, 0.6 * out);
       this.heads.add(a.x, y, a.y, 1, 1, -face, look);
       this.jaws.add(a.x, y - 0.45, a.y, 1, 1, -face, look);
-      for (const e of [-1, 1]) this.eyes.add(a.x + cx * 0.5 - cz * 0.24 * e, y + 0.12, a.y + cz * 0.5 + cx * 0.24 * e, a.hunting ? 1.25 : 1, undefined, 0, a.hunting ? RED : BLACK);
+      for (const e of [-1, 1]) this.eyes.add(a.x + cx * 0.5 - cz * 0.24 * e, y + 0.12, a.y + cz * 0.5 + cx * 0.24 * e, a.hunting ? 1.25 : 1, undefined, 0, a.hunting ? RED : unlit ? AMBER : BLACK);
     }
+
+    // During a rewind, dots show where each skull is about to go.
+    for (const a of sim.skulls) if (a.back > 0 || this.much.rewind > 0.5) for (let i = a.past.length - 1, n = 0; i >= 0 && n < 7; i -= 5, n++) this.bits.add(a.past[i].x, 0.15, a.past[i].y, 1 - n * 0.09, 0.4, 0, VIOLET);
 
     this.flying = this.flying.filter((b) => {
       b.vy -= 18 * dt;
@@ -320,16 +420,88 @@ export class View {
       this.hopperMats[i].emissiveIntensity = 1;
     });
     const h = sim.board.hoppers[sim.open].body;
-    this.cone.position.set(h.x, 3.4 + Math.sin(t * 4) * 0.25, h.y);
+    const top = this.near(h.x, h.y);
+    this.cone.position.set(top.x, 3.4 + Math.sin(t * 4) * 0.25, top.y);
     this.cone.rotation.y = t * 2;
     this.ring.visible = !!sim.target && sim.line.length > 0 && !sim.over;
-    if (sim.target) this.ring.position.set(sim.target.x, 0.06, sim.target.y);
+    if (sim.target) {
+      const at = this.near(sim.target.x, sim.target.y);
+      this.ring.position.set(at.x, 0.06, at.y);
+    }
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** The copy of a place that is nearest to the middle of the picture. The place itself, unless the edges are joined. */
+  private near(x: number, y: number): { x: number; y: number } {
+    return Swarm.near ? { x: this.focus.x + wrapX(x - this.focus.x), y: this.focus.z + wrapY(y - this.focus.z) } : { x, y };
+  }
+
+  /** Everything that glitches change about the picture. */
+  private glitch(sim: Sim, dt: number): void {
+    const { much } = this;
+    for (const rule of Object.keys(much) as Rule[]) much[rule] += ((sim.glitches.on(rule) ? 1 : 0) - much[rule]) * (1 - Math.exp(-5 * dt));
+
+    // The walls sink, and the board goes on beyond them.
+    const soon = sim.glitches.board.find((g) => g.rule === 'wrap' && g.warn > 0);
+    this.rim.position.y = -0.8 * Math.max(much.wrap, soon ? 0.7 * (1 - soon.warn / G.boardWarn) : 0);
+    this.rim.visible = !sim.loop;
+    this.seam.visible = sim.loop;
+    (this.scene.background as THREE.Color).set('#04140d').multiplyScalar(1 - much.dark);
+    const sx = Math.sign(this.focus.x || 1) * HALF_W * 2;
+    const sz = Math.sign(this.focus.z || 1) * HALF_H * 2;
+    this.copies.forEach((c, i) => {
+      c.visible = sim.loop;
+      c.position.set(i === 1 ? 0 : sx, 0, i === 0 ? 0 : sz);
+    });
+
+    const cold = much.ice >= much.rewind;
+    this.frost.material.color.set(cold ? '#9fdcff' : '#8a4dff');
+    this.frost.material.opacity = cold ? much.ice * 0.42 : much.rewind * 0.26;
+    // On a dark board a pale sheet of ice would glow.
+    this.frost.material.opacity *= 1 - much.dark * 0.85;
+    this.frost.visible = this.frost.material.opacity > 0.01;
+    this.frost.position.set(this.focus.x, 0.015, this.focus.z);
+
+    shade.uDark.value = much.dark;
+    const h = this.near(sim.board.hoppers[sim.open].x, sim.board.hoppers[sim.open].y);
+    const me = this.near(sim.robot.x, sim.robot.y);
+    shade.uLights.value[0].set(me.x, me.y, 7.5);
+    shade.uLights.value[1].set(h.x, h.y - 1.5, 6);
+    let darks = 0;
+    for (const v of shade.uTears.value) v.set(0, 0, 1, 0);
+
+    this.tears.forEach((mesh, i) => {
+      const t = sim.glitches.tears[i];
+      mesh.visible = !!t;
+      if (!t) return;
+      const open = Math.min(1, t.age / G.tearOpens, t.left / 0.8);
+      const at = this.near(t.x, t.y);
+      mesh.position.set(at.x, 0.02, at.y);
+      const u = mesh.material.uniforms;
+      if (u.uR.value !== t.r || mesh.geometry.parameters.width !== t.r * 2.4) {
+        mesh.geometry.dispose();
+        mesh.geometry = new THREE.PlaneGeometry(t.r * 2.4, t.r * 2.4).rotateX(-Math.PI / 2);
+      }
+      u.uR.value = t.r;
+      u.uOpen.value = open;
+      u.uTime.value = this.calm ? 0 : this.time;
+      u.uRule.value = RULE_NO[t.rule];
+      u.uTint.value.set(TINT[t.rule]);
+      if (t.rule === 'dark' && darks < 3) shade.uTears.value[darks++].set(at.x, at.y, t.r, open);
+      // Blocks of broken picture hang in the air round the rim.
+      for (let n = 0; n < 16; n++) {
+        const a = n * 2.399 + t.id;
+        const d = t.r * open * (0.9 + 0.25 * Math.sin(n * 5.3));
+        const lift = 0.5 + (n % 4) * 0.6 + (this.calm ? 0 : Math.sin(this.time * 1.3 + n) * 0.25);
+        this.bits.add(at.x + Math.cos(a) * d, lift * open, at.y + Math.sin(a) * d, 0.8 + (n % 3) * 0.7, undefined, 0, BLOCKS[n % 3]);
+      }
+    });
   }
 
   /** Where a place on the board is on the screen, in pixels. */
   toScreen(x: number, y: number, up = 0): { x: number; y: number } {
-    p.set(x, up, y).project(this.camera);
+    const at = this.near(x, y);
+    p.set(at.x, up, at.y).project(this.camera);
     return { x: ((p.x + 1) / 2) * this.wide, y: ((1 - p.y) / 2) * this.high };
   }
 
@@ -339,14 +511,18 @@ export class View {
     const behind = p.z > 1;
     const inside = !behind && at.x > pad.side * 0.6 && at.x < this.wide - pad.side * 0.6 && at.y > pad.top * 0.6 && at.y < this.high - pad.bottom * 0.4;
     if (inside) return null;
-    const dx = x - this.focus.x;
-    const dy = (y - this.focus.z) * Math.sin(PITCH);
+    const to = this.near(x, y);
+    const dx = to.x - this.focus.x;
+    const dy = (to.y - this.focus.z) * Math.sin(PITCH);
     const mid = { x: this.wide / 2, y: (pad.top + this.high - pad.bottom) / 2 };
     const k = Math.min((this.wide / 2 - pad.side) / Math.max(1e-3, Math.abs(dx)), (this.high - pad.top - pad.bottom) / 2 / Math.max(1e-3, Math.abs(dy)));
     return { x: mid.x + dx * k, y: mid.y + dy * k, angle: Math.atan2(dy, dx) };
   }
 }
 const BONE = new THREE.Color('#f6f0dc');
+const VIOLET = new THREE.Color('#b98aff');
+const BLOCKS = ['#ff2bd6', '#00f0ff', '#1a0f2e'].map((c) => new THREE.Color(c));
 const GRAY = new THREE.Color('#7d8791');
 const RED = new THREE.Color('#ff2038');
+const AMBER = new THREE.Color('#ffb02e');
 const BLACK = new THREE.Color('#160f1c');

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { HALF_H, HALF_W, makeBoard, rngFrom } from '../src/board';
-import { KINDS, Sim, T, lineBonus, skullSpeed, type Fruit, type Input, type Kind } from '../src/sim';
+import { HALF_H, HALF_W, makeBoard, pushOut, rngFrom } from '../src/board';
+import { G, Glitches, RULES, type Rule, type Tear } from '../src/glitch';
+import { FRUIT, KINDS, Sim, T, lineBonus, skullSpeed, type Fruit, type Input, type Kind } from '../src/sim';
 import { CLUMSY, IDLE, flood, openCells, play } from './bot';
 
 const STILL: Input = { x: 0, y: 0, throw: false };
@@ -19,7 +20,7 @@ function quiet(n: number, seed = 1): Sim {
   return sim;
 }
 const skullAt = (sim: Sim, x: number, y: number) => {
-  const s = { id: 5000, x, y, vx: 0, vy: 0, rise: 0, stun: 0, hunting: false, turn: 0 };
+  const s = { id: 5000, x, y, vx: 0, vy: 0, rise: 0, stun: 0, hunting: false, turn: 0, past: [], tape: 0, back: 0 };
   sim.skulls.push(s);
   return s;
 };
@@ -175,6 +176,157 @@ describe('throwing', () => {
     sim.step({ ...STILL, throw: true });
     expect(sim.shots).toHaveLength(0);
     expect(is(sim, 'empty')).toHaveLength(1);
+  });
+});
+
+/** Puts one rule in force on the whole board, for longer than any test. */
+const force = (sim: Sim, rule: Rule) => sim.glitches.board.push({ rule, warn: 0, left: 1000 });
+const tear = (rule: Rule, x: number, y: number, r = G.tearR): Tear => ({ id: 1, rule, x, y, r, age: 5, left: 1000, mate: null });
+const RIGHT: Input = { x: 1, y: 0, throw: false };
+
+describe('glitches', () => {
+  it('warns first, then lasts as long as it says, and shows all four before one repeats', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const g = new Glitches(rngFrom(seed), null);
+      const board = makeBoard(rngFrom(seed));
+      const seen: [string, Rule, number][] = [];
+      for (let t = 0; t < 330; t += T.step) g.step(T.step, t, board, board.start, (e) => e.is !== 'tear' && seen.push([e.is, e.rule, t]));
+      expect(seen.slice(0, 3).map((e) => e[0])).toEqual(['warn', 'glitch', 'calm']);
+      expect(seen[0][2]).toBeGreaterThanOrEqual(G.boardFrom);
+      expect(seen[1][2] - seen[0][2]).toBeCloseTo(G.boardWarn, 1);
+      expect(seen[2][2] - seen[1][2]).toBeCloseTo(G.boardLife, 1);
+      expect(new Set(seen.filter((e) => e[0] === 'warn').slice(0, 4).map((e) => e[1])).size).toBe(4);
+    }
+  });
+  it('opens tears clear of pads and of the robot, and wrap tears in clear pairs', () => {
+    const met = new Set<Rule>();
+    for (let seed = 1; seed <= 60; seed++) {
+      const g = new Glitches(rngFrom(seed), null);
+      const board = makeBoard(rngFrom(seed));
+      for (let t = 0; t < 115; t += 1 / 30)
+        g.step(1 / 30, t, board, board.start, (e) => {
+          if (e.is !== 'tear') return;
+          const a = e.tear;
+          met.add(a.rule);
+          for (const h of board.hoppers) expect(Math.hypot(h.x - a.x, h.y - a.y)).toBeGreaterThan(a.r + 3);
+          if (a.rule === 'wrap') {
+            expect(a.mate!.mate).toBe(a);
+            expect(pushOut(board, { x: a.x, y: a.y }, a.r - 0.1)).toBe(false);
+          } else expect(Math.hypot(board.start.x - a.x, board.start.y - a.y)).toBeGreaterThan(a.r + 5);
+        });
+    }
+    expect(met.size).toBe(RULES.length);
+  });
+  it('makes the robot slide on ice, in a tear only inside it', () => {
+    const slide = (set: (sim: Sim) => void) => {
+      const sim = quiet(0);
+      sim.board.parts.length = 0;
+      Object.assign(sim.robot, { x: 0, y: 0, vx: T.speed, vy: 0 });
+      set(sim);
+      run(sim, 0.5);
+      return sim.robot.x;
+    };
+    const dry = slide(() => {});
+    expect(slide((s) => force(s, 'ice'))).toBeGreaterThan(dry * 2);
+    expect(slide((s) => s.glitches.tears.push(tear('ice', 0, 0)))).toBeGreaterThan(dry * 2);
+    expect(slide((s) => s.glitches.tears.push(tear('ice', 20, 0)))).toBeCloseTo(dry);
+  });
+  it('joins the edges during wrap, and the line keeps its spacing across them', () => {
+    const sim = quiet(10);
+    sim.board.parts.length = 0;
+    Object.assign(sim.robot, { x: HALF_W - 14, y: 0 });
+    run(sim, 1.4, RIGHT);
+    force(sim, 'wrap');
+    while (sim.robot.x > 0) sim.step(RIGHT);
+    run(sim, 0.4, RIGHT);
+    expect(sim.robot.x).toBeLessThan(-HALF_W + 6);
+    const chain = [sim.robot, ...sim.line];
+    for (let i = 2; i < chain.length; i++) expect(Math.abs(sim.dist(chain[i - 1], chain[i]) - T.spacing), `fruit ${i}`).toBeLessThan(0.12);
+    expect(sim.line.some((f) => f.x > 0)).toBe(true);
+    // The walls come back with the line still across the edge.
+    sim.glitches.board = [];
+    run(sim, 1.5, RIGHT);
+    for (const f of sim.line) expect(Math.abs(f.x)).toBeLessThanOrEqual(HALF_W);
+    expect(sim.line).toHaveLength(10);
+  });
+  it('lets skulls hunt and shots fly across the joined edges', () => {
+    const sim = quiet(3);
+    sim.board.parts.length = 0;
+    Object.assign(sim.robot, { x: HALF_W - 2, y: 0, face: 0 });
+    const s = skullAt(sim, -HALF_W + 4, 0);
+    sim.step(STILL);
+    expect(s.hunting).toBe(false);
+    force(sim, 'wrap');
+    sim.step(STILL);
+    sim.step(STILL);
+    expect(s.hunting).toBe(true);
+    expect(sim.target).toBe(s);
+    sim.step({ ...STILL, throw: true });
+    run(sim, 0.5);
+    expect(sim.smashed).toBe(1);
+  });
+  it('takes the robot and its line through a pair of wrap tears', () => {
+    const sim = quiet(8);
+    sim.board.parts.length = 0;
+    const [a, b] = [tear('wrap', -10, 0, G.doorR), tear('wrap', 15, 10, G.doorR)];
+    [a.mate, b.mate] = [b, a];
+    sim.glitches.tears.push(a, b);
+    Object.assign(sim.robot, { x: -22, y: 0 });
+    run(sim, 1.9, RIGHT);
+    expect(is(sim, 'warp')).toHaveLength(1);
+    expect(sim.robot.x).toBeGreaterThan(15);
+    expect(sim.robot.y).toBeCloseTo(10, 0);
+    // Every fruit is on one side or the other, in order, never in between.
+    const sides = sim.line.map((f) => (Math.abs(f.y - 10) < 0.5 ? 'new' : Math.abs(f.y) < 0.5 ? 'old' : 'lost'));
+    expect(sides).not.toContain('lost');
+    expect(sides.join(' ')).toMatch(/^(new ?)+(old ?)*$/);
+    run(sim, 1, RIGHT);
+    expect(sim.line.every((f) => Math.abs(f.y - 10) < 0.5)).toBe(true);
+  });
+  it('runs skulls back along the path they took', () => {
+    const sim = quiet(0);
+    sim.board.parts.length = 0;
+    Object.assign(sim.robot, { x: -20, y: -20 });
+    const s = skullAt(sim, 10, 5);
+    const path: [number, number][] = [];
+    for (let t = 0; t < 3; t += T.step) {
+      sim.step(STILL);
+      path.push([s.x, s.y]);
+    }
+    force(sim, 'rewind');
+    run(sim, T.tapeTurn - 1);
+    for (let t = 0; t < 0.4; t += T.step) {
+      sim.step(STILL);
+      expect(Math.min(...path.map(([x, y]) => Math.hypot(s.x - x, s.y - y)))).toBeLessThan(0.15);
+    }
+    const [x, y] = path[path.length - 1];
+    expect(Math.hypot(s.x - x, s.y - y)).toBeGreaterThan(1);
+  });
+  it('sends a hunting skull back out of a rewind tear', () => {
+    const sim = quiet(0);
+    sim.board.parts.length = 0;
+    Object.assign(sim.robot, { x: 0, y: 0 });
+    sim.glitches.tears.push(tear('rewind', 0, 0));
+    skullAt(sim, 8.5, 0);
+    run(sim, 20);
+    expect(sim.over).toBeNull();
+  });
+  it('stocks a tear with good fruit and raises no skull near the robot', () => {
+    const sim = new Sim(5);
+    let tears = 0;
+    for (let t = 0; t < 110; t += T.step) {
+      const before = sim.skulls.length;
+      sim.clock = 60;
+      sim.robot.safe = 1;
+      sim.step(STILL);
+      for (const s of sim.skulls.slice(before)) expect(sim.dist(s, sim.robot)).toBeGreaterThan(6.9);
+      for (const e of sim.events.splice(0))
+        if (e.is === 'tear') {
+          tears++;
+          if (!e.tear.mate) expect(sim.fruit.filter((f) => f.age < 0.1 && FRUIT[f.kind].value >= 50).length).toBeGreaterThanOrEqual(T.tearFruit);
+        }
+    }
+    expect(tears).toBeGreaterThan(2);
   });
 });
 

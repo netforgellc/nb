@@ -11,6 +11,7 @@
     <div id="view"></div>
     <div id="hud">
       <div id="clock"><b>60</b><i></i></div>
+      <div id="rules"></div>
       <div id="score">0</div>
       <button id="pause" aria-label="Pause">II</button>
       <output id="fps" hidden></output>
@@ -19,6 +20,7 @@
       <div id="stick"><i></i></div>
       <button id="throw">Throw</button>
     </div>
+    <div id="rip"><i></i><i></i><i></i><i></i></div>
     <div id="card">
       <div>
         <h1 id="title">Glitch Harvest</h1>
@@ -26,8 +28,12 @@
         <div id="rows"></div>
         <button id="go">Start</button>
         <button id="again">Restart</button>
-        <label><input id="mute" type="checkbox" /> No sound</label>
-        <label><input id="showfps" type="checkbox" /> Show frame rate</label>
+        <div id="practice"><span>Practice</span></div>
+        <div id="checks">
+          <label><input id="calm" type="checkbox" /> Calm glitches</label>
+          <label><input id="mute" type="checkbox" /> No sound</label>
+          <label><input id="showfps" type="checkbox" /> Show frame rate</label>
+        </div>
         <button id="exit" hidden>Back to the console</button>
       </div>
     </div>

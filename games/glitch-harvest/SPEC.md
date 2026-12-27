@@ -1,9 +1,10 @@
 # Glitch Harvest: redesign concept and spec
 
-**Status:** design agreed with the maintainer. Step 1 of the build order, the proof with simple shapes, is playable and
-waits for the maintainer's verdict. The source of the first version is lost, so this is a new game under the old name.
+**Status:** design agreed with the maintainer. Steps 1 and 2 of the build order are playable with simple
+shapes: the proof, which the maintainer liked and which held 60 fps on their iPhone, and the glitches. The source of the first version is lost, so this is a new game under the old name.
 It is built in `next/` (`npm install`, `npm run dev`; `npm run balance` prints how scripted players do), and `prebuilt/`
-stays live until the new one is ready. Rules and tuning are in `next/src/sim.ts`, the board in `next/src/board.ts`.
+stays live until the new one is ready. Rules and tuning are in `next/src/sim.ts`, the board in `next/src/board.ts`,
+glitch timing in `next/src/glitch.ts`.
 
 **Tagline:** "Haul the fruit. Mind the bugs." **[assumed]**
 **Cartridge:** NB-005, as before · **Folder and address:** `games/glitch-harvest/`, `/glitch-harvest/`
@@ -128,20 +129,24 @@ One at a time, from about the second minute. **[assumed]** Each has its own soun
 ## 8. Glitches
 
 **Tears, from the start.** Patches of the board break up into magenta, cyan and black blocks. The changed rule applies
-only inside, and the best fruit grows there. One or two are open at once, each for about 25 seconds. **[assumed]**
+only inside, and the best fruit grows there. The first opens after 20 seconds, and
+from 90 seconds on two can be open at once, each for 25 seconds. Ice and dark tears are guarded by two skulls. New ones
+wait while the whole board is glitching. **[assumed]**
 
-**Whole-board glitches, from about minute 3 [assumed].** A three-second warning names the rule, then the whole board
+**Whole-board glitches, from minute 2 [assumed]** (first planned for minute 3, which many runs would hardly have reached)**.** A three-second warning names the rule, then the whole board
 follows it for about 20 seconds.
 
 | Glitch | Effect | In a tear |
 |---|---|---|
 | Ice | Everything slides, robot and enemies | Yes |
-| Wrap | Drive off one edge and come out on the other. The line, shots and enemies do too, and the hopper arrow takes the short way | Edges of the tear **[assumed]** |
-| Low battery | Dark except for a circle round you, the open hopper and glowing eyes | Yes |
-| Rewind | Skulls and visitors go back along the paths they just took. You don't | Enemies inside it |
+| Wrap | The walls sink. Drive off one edge and come out on the other. The line, shots and enemies do too, and the hopper arrow takes the short way | A linked pair: drive into one and come out of the other, line and all. (Joined edges round one tear would have trapped you inside) |
+| Low battery | Dark except for a circle round you, the open hopper and glowing eyes | Yes, inside it |
+| Rewind | Skulls and visitors go back along the paths they just took, for 2.5 seconds at a time, then on again. Dots show the way back. You don't rewind | Enemies that enter are sent back out, so it is a refuge |
 
 The whole-board glitches come in a shuffled order, so all four appear before one repeats. **[assumed]** After about
 minute 7, two may overlap. **[assumed]**
+
+**Practice:** the start card offers each glitch on its own, soon and often. Practice runs don't count for records.
 
 ## 9. Upgrades
 

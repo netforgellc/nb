@@ -1,5 +1,6 @@
 // The rules of a run. No drawing code: the same seed and the same steering always give the same run.
-import { HALF_H, HALF_W, PAD_R, clearLine, makeBoard, pushOut, rngFrom, type Board, type Point, type Rng } from './board';
+import { HALF_H, HALF_W, PAD_R, clearLine, makeBoard, pushOut, rngFrom, wrapX, wrapY, type Board, type Point, type Rng } from './board';
+import { G, Glitches, type GlitchEvent, type Rule, type Tear } from './glitch';
 
 /** Everything worth tuning is here. Distances are in robot-sized units, times in seconds. */
 export const T = {
@@ -28,6 +29,12 @@ export const T = {
   skullRise: 1,
   stun: 1.6,
   hopperApart: 20,
+  iceGrip: 1.5,
+  door: 1.2, // this close to the middle of a wrap tear takes you through
+  tape: 80, // how many places a skull remembers, ten a second
+  tapeSpeed: 1.5,
+  tapeTurn: 2.5, // a rewind of the whole board goes back and on again in turns this long
+  tearFruit: 7,
 };
 
 export type Kind = 'cherry' | 'strawberry' | 'lemon' | 'orange' | 'apple' | 'grapes' | 'pineapple' | 'melon' | 'crown';
@@ -46,7 +53,7 @@ export const FRUIT: Record<Kind, { value: number; often: number; from: number }>
 export const KINDS = Object.keys(FRUIT) as Kind[];
 
 export interface Fruit extends Point { id: number; kind: Kind; vx: number; vy: number; age: number; /** Seconds left, for scattered fruit. */ ttl: number; /** Seconds until it can be picked up. */ wait: number }
-export interface Skull extends Point { id: number; vx: number; vy: number; rise: number; stun: number; hunting: boolean; turn: number }
+export interface Skull extends Point { id: number; vx: number; vy: number; rise: number; stun: number; hunting: boolean; turn: number; /** Where it has been, newest last. */ past: Point[]; tape: number; /** Seconds of running backwards left. */ back: number }
 export interface Shot extends Point { kind: Kind; vx: number; vy: number; left: number; target: Skull | null }
 export interface Feed { hopper: number; items: Fruit[]; bonus: number; next: number; count: number }
 
@@ -60,6 +67,8 @@ export type Event =
   | { is: 'hit'; n: number }
   | { is: 'deliver'; n: number; points: number; bonus: number; seconds: number }
   | { is: 'feed'; i: number }
+  | { is: 'warp'; x: number; y: number }
+  | GlitchEvent
   | { is: 'over'; why: 'clock' | 'skull' };
 
 export interface Input { x: number; y: number; throw: boolean }
@@ -69,7 +78,8 @@ export const secondsPerFruit = (t: number) => T.perFruitSeconds / (1 + t / T.fad
 export const skullsWanted = (t: number) => 4 + t * 0.06;
 export const skullSpeed = (t: number) => 3.6 + 4.4 * (1 - 1 / (1 + t / 300));
 
-const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+/** A point on the robot's path. `jump` if it got here from somewhere else at once. */
+type Crumb = Point & { jump?: boolean };
 
 export class Sim {
   readonly board: Board;
@@ -93,20 +103,57 @@ export class Sim {
   longest = 0;
   smashed = 0;
   events: Event[] = [];
+  glitches: Glitches;
+  /** True while the edges of the board are joined up. */
+  loop = false;
   /** Where the robot has been, oldest first, one point every CRUMB. */
-  private trail: Point[] = [];
+  private trail: Crumb[] = [];
   private throwWait = 0;
   private held = false;
   private skullWait = 0;
   private fruitWait = 0;
 
-  constructor(readonly seed: number) {
+  /** A practice run has one kind of glitch, soon and often. */
+  constructor(readonly seed: number, readonly practice: Rule | null = null) {
     this.rng = rngFrom(seed);
     this.board = makeBoard(this.rng);
+    // Its own dice, so that glitches don't change what else happens on a seed.
+    this.glitches = new Glitches(rngFrom(seed ^ 0x5f3759df), practice);
+    if (practice) this.clock = T.clockMax;
     Object.assign(this.robot, this.board.start);
     for (let i = 1200; i >= 0; i--) this.trail.push({ x: this.robot.x, y: this.robot.y + i * CRUMB });
     for (let i = 0; i < T.fruitOnBoard; i++) this.grow(3.5);
     for (const f of this.fruit) f.age = 1;
+  }
+
+  /** The way from one place to another: across an edge if the edges are joined and that is shorter. */
+  delta(a: Point, b: Point): Point {
+    const [x, y] = [b.x - a.x, b.y - a.y];
+    return this.loop ? { x: wrapX(x), y: wrapY(y) } : { x, y };
+  }
+  dist(a: Point, b: Point): number {
+    const d = this.delta(a, b);
+    return Math.hypot(d.x, d.y);
+  }
+
+  /** Keeps something on the board. True if it touched something solid. */
+  private keep(p: Point, r: number): boolean {
+    const hit = pushOut(this.board, p, r, !this.loop);
+    if (this.loop) [p.x, p.y] = [wrapX(p.x), wrapY(p.y)];
+    return hit;
+  }
+
+  /** Takes something that reached the middle of a wrap tear out of the other one, still going the same way. */
+  private through(p: Point & { vx: number; vy: number }): boolean {
+    for (const t of this.glitches.tears) {
+      if (!t.mate || t.age < G.tearOpens || Math.hypot(t.x - p.x, t.y - p.y) > T.door) continue;
+      const v = Math.hypot(p.vx, p.vy);
+      const [dx, dy] = v > 0.1 ? [p.vx / v, p.vy / v] : [0, 1];
+      p.x = t.mate.x + dx * (T.door + 0.15);
+      p.y = t.mate.y + dy * (T.door + 0.15);
+      return true;
+    }
+    return false;
   }
 
   /** The place on the robot's own path this far behind it. */
@@ -116,6 +163,7 @@ export class Sim {
     const a = this.trail[i];
     const b = this.trail[Math.min(this.trail.length - 1, i + 1)];
     const k = Math.max(0, at) - i;
+    if ('jump' in b) return k < 0.5 ? { x: a.x, y: a.y } : { x: b.x, y: b.y };
     return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
   }
 
@@ -127,6 +175,11 @@ export class Sim {
     if (this.over) return;
     const dt = T.step;
     this.time += dt;
+    this.glitches.step(dt, this.time, this.board, this.robot, (e) => {
+      this.events.push(e);
+      if (e.is === 'tear') this.stock(e.tear);
+    });
+    this.loop = this.glitches.on('wrap');
     this.drive(input, dt);
     this.pull(dt);
     this.moveSkulls(dt);
@@ -155,19 +208,29 @@ export class Sim {
     r.safe = Math.max(0, r.safe - dt);
     const len = Math.hypot(input.x, input.y);
     const k = len > 1 ? 1 / len : 1;
-    const ease = 1 - Math.exp(-T.grip * dt);
+    const ease = 1 - Math.exp(-(this.glitches.at('ice', r) ? T.iceGrip : T.grip) * dt);
     r.vx += (input.x * k * this.speed - r.vx) * ease;
     r.vy += (input.y * k * this.speed - r.vy) * ease;
+    const from = { x: r.x, y: r.y };
     r.x += r.vx * dt;
     r.y += r.vy * dt;
-    pushOut(this.board, r, T.robotR);
+    if (this.keep(r, T.robotR)) {
+      // Stopped by something solid: what is left is the slide along it.
+      const went = this.delta(from, r);
+      const v = Math.hypot(went.x, went.y) / dt;
+      const most = Math.min(1, T.speed / Math.max(v, 1e-6));
+      [r.vx, r.vy] = [(went.x / dt) * most, (went.y / dt) * most];
+    }
+    const warped = this.through(r);
+    if (warped) this.events.push({ is: 'warp', x: r.x, y: r.y });
+    if (warped || Math.hypot(r.x - from.x, r.y - from.y) > 5) this.trail.push({ x: r.x, y: r.y, jump: true });
     if (len > 0.1) {
       const want = Math.atan2(input.y, input.x);
       r.face += Math.atan2(Math.sin(want - r.face), Math.cos(want - r.face)) * (1 - Math.exp(-14 * dt));
     }
     for (;;) {
       const last = this.trail[this.trail.length - 1];
-      const d = dist(last, r);
+      const d = Math.hypot(r.x - last.x, r.y - last.y);
       if (d < CRUMB) break;
       this.trail.push({ x: last.x + ((r.x - last.x) / d) * CRUMB, y: last.y + ((r.y - last.y) / d) * CRUMB });
     }
@@ -176,10 +239,10 @@ export class Sim {
     this.line.forEach((f, i) => {
       f.age += dt;
       const to = this.behind(1.1 + i * T.spacing);
-      const d = dist(f, to);
-      const go = f.wait > 0 ? 1 : Math.min(1, (22 * dt) / Math.max(d, 1e-6));
-      f.x += (to.x - f.x) * go;
-      f.y += (to.y - f.y) * go;
+      const d = this.delta(f, to);
+      const go = f.wait > 0 ? 1 : Math.min(1, (22 * dt) / Math.max(Math.hypot(d.x, d.y), 1e-6));
+      f.x = go === 1 ? to.x : f.x + d.x * go;
+      f.y = go === 1 ? to.y : f.y + d.y * go;
       if (go === 1) f.wait = 1;
     });
   }
@@ -192,7 +255,8 @@ export class Sim {
       f.wait = Math.max(0, f.wait - dt);
       f.ttl -= dt;
       if (f.ttl <= 0) return false;
-      const d = dist(f, r);
+      const to = this.delta(f, r);
+      const d = Math.hypot(to.x, to.y);
       if (!f.wait && d < T.reach) {
         this.line.push(f);
         this.longest = Math.max(this.longest, this.line.length);
@@ -200,17 +264,17 @@ export class Sim {
         return false;
       }
       if (!f.wait && d < T.magnet) {
-        f.vx = ((r.x - f.x) / d) * 7;
-        f.vy = ((r.y - f.y) / d) * 7;
+        f.vx = (to.x / d) * 7;
+        f.vy = (to.y / d) * 7;
       } else {
-        const slow = Math.exp(-5 * dt);
+        const slow = Math.exp(-((f.vx || f.vy) && this.glitches.at('ice', f) ? 1.2 : 5) * dt);
         f.vx *= slow;
         f.vy *= slow;
       }
       if (f.vx || f.vy) {
         f.x += f.vx * dt;
         f.y += f.vy * dt;
-        pushOut(this.board, f, 0.4);
+        this.keep(f, 0.4);
       }
       return true;
     });
@@ -224,14 +288,16 @@ export class Sim {
         s.rise -= dt;
         continue;
       }
-      let [wx, wy, ease] = [0, 0, 3];
-      const d = dist(s, r);
+      if (this.rewind(s, dt)) continue;
+      let [wx, wy, ease] = [0, 0, this.glitches.at('ice', s) ? 0.9 : 3];
+      const to = this.delta(s, r);
+      const d = Math.hypot(to.x, to.y);
       s.hunting = s.stun <= 0 && d < T.skullSees * (s.hunting ? 1.35 : 1);
       if (s.stun > 0) {
         s.stun -= dt;
       } else if (s.hunting) {
-        wx = ((r.x - s.x) / d) * top;
-        wy = ((r.y - s.y) / d) * top;
+        wx = (to.x / d) * top;
+        wy = (to.y / d) * top;
       } else {
         s.turn += (this.rng() - 0.5) * 6 * dt;
         wx = Math.cos(s.turn) * 2;
@@ -240,7 +306,7 @@ export class Sim {
       s.vx += (wx - s.vx) * (1 - Math.exp(-ease * dt));
       s.vy += (wy - s.vy) * (1 - Math.exp(-ease * dt));
       for (const o of this.skulls) {
-        const gap = dist(s, o);
+        const gap = Math.hypot(o.x - s.x, o.y - s.y);
         if (o !== s && gap < 1.5 && gap > 0) {
           s.x += ((s.x - o.x) / gap) * dt * 2;
           s.y += ((s.y - o.y) / gap) * dt * 2;
@@ -248,16 +314,58 @@ export class Sim {
       }
       s.x += s.vx * dt;
       s.y += s.vy * dt;
-      if (pushOut(this.board, s, T.skullR) && !s.hunting) s.turn += 2 * dt;
+      this.through(s);
+      if (this.keep(s, T.skullR) && !s.hunting) s.turn += 2 * dt;
       // Skulls can't sit on a pad.
       for (const h of this.board.hoppers) {
-        const g = dist(s, h);
+        const g = Math.hypot(h.x - s.x, h.y - s.y);
         if (g < PAD_R + 0.8 && g > 0) {
           s.x = h.x + ((s.x - h.x) / g) * (PAD_R + 0.8);
           s.y = h.y + ((s.y - h.y) / g) * (PAD_R + 0.8);
         }
       }
     }
+  }
+
+  /** Remembers where a skull goes, and runs it back along that path during a rewind. True while it does. */
+  private rewind(s: Skull, dt: number): boolean {
+    const whole = this.glitches.board.find((g) => g.rule === 'rewind' && g.warn <= 0);
+    const back = whole ? Math.floor((G.boardLife - whole.left) / T.tapeTurn) % 2 === 0 : s.back <= 0 && this.glitches.at('rewind', s);
+    if (whole) s.back = back ? dt : 0;
+    else if (back) s.back = T.tapeTurn;
+    if (s.back <= 0) {
+      s.tape += dt * 10;
+      if (s.tape >= 1) {
+        s.tape = 0;
+        s.past.push({ x: s.x, y: s.y });
+        if (s.past.length > T.tape) s.past.shift();
+      }
+      return false;
+    }
+    s.back -= dt;
+    s.hunting = false;
+    if (s.stun > 0) s.stun -= dt;
+    const from = { x: s.x, y: s.y };
+    for (let go = dt * 10 * T.tapeSpeed; go > 0 && s.past.length; ) {
+      // `tape` counts down here: how much of the way to the last place is still to go.
+      const to = s.past[s.past.length - 1];
+      const d = this.delta(s, to);
+      const far = Math.hypot(d.x, d.y) > 2.5;
+      const left = Math.max(s.tape, 1e-3);
+      const k = far ? 1 : Math.min(1, go / left);
+      s.x = wrapX(s.x + d.x * k);
+      s.y = wrapY(s.y + d.y * k);
+      go -= left;
+      s.tape = left - Math.min(left, go + left);
+      if (k === 1) {
+        s.past.pop();
+        s.tape = 1;
+      }
+    }
+    const went = this.delta(from, s);
+    const v = Math.max(1, Math.hypot(went.x, went.y) / dt / 12);
+    [s.vx, s.vy] = [went.x / dt / v, went.y / dt / v];
+    return true;
   }
 
   /** Picks the nearest skull within 45 degrees of where the robot is heading, with a clear path to it. */
@@ -268,9 +376,10 @@ export class Sim {
     for (const s of this.skulls) {
       if (s.rise > 0) continue;
       // A dazed skull can wait, unless it is the only one.
-      const d = dist(s, r) + (s.stun > 0 ? T.throwRange / 2 : 0);
-      const off = Math.atan2(s.y - r.y, s.x - r.x) - r.face;
-      if (d < best && Math.cos(off) > Math.SQRT1_2 && clearLine(this.board, r, s)) {
+      const to = this.delta(r, s);
+      const d = Math.hypot(to.x, to.y) + (s.stun > 0 ? T.throwRange / 2 : 0);
+      const off = Math.atan2(to.y, to.x) - r.face;
+      if (d < best && Math.cos(off) > Math.SQRT1_2 && clearLine(this.board, r, { x: r.x + to.x, y: r.y + to.y })) {
         best = d;
         this.target = s;
       }
@@ -288,8 +397,9 @@ export class Sim {
     const s = this.target;
     let a = r.face;
     if (s) {
-      const t = dist(s, r) / T.throwSpeed;
-      a = Math.atan2(s.y + s.vy * t - r.y, s.x + s.vx * t - r.x);
+      const to = this.delta(r, s);
+      const t = Math.hypot(to.x, to.y) / T.throwSpeed;
+      a = Math.atan2(to.y + s.vy * t, to.x + s.vx * t);
     }
     this.shots.push({ kind: f.kind, x: r.x, y: r.y, vx: Math.cos(a) * T.throwSpeed, vy: Math.sin(a) * T.throwSpeed, left: T.throwRange + 2, target: s });
     this.events.push({ is: 'throw' });
@@ -300,7 +410,8 @@ export class Sim {
       // A gentle curve towards the marked skull, so a fair throw doesn't just miss.
       if (b.target && this.skulls.includes(b.target)) {
         const a = Math.atan2(b.vy, b.vx);
-        const off = Math.atan2(b.target.y - b.y, b.target.x - b.x) - a;
+        const to = this.delta(b, b.target);
+        const off = Math.atan2(to.y, to.x) - a;
         const turn = Math.max(-4 * dt, Math.min(4 * dt, Math.atan2(Math.sin(off), Math.cos(off))));
         b.vx = Math.cos(a + turn) * T.throwSpeed;
         b.vy = Math.sin(a + turn) * T.throwSpeed;
@@ -308,14 +419,15 @@ export class Sim {
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.left -= T.throwSpeed * dt;
-      const s = this.skulls.find((q) => q.rise <= 0 && dist(q, b) < T.skullR + 0.5);
+      this.through(b);
+      const s = this.skulls.find((q) => q.rise <= 0 && this.dist(q, b) < T.skullR + 0.5);
       if (s) {
         this.skulls.splice(this.skulls.indexOf(s), 1);
         this.smashed++;
         this.events.push({ is: 'smash', x: s.x, y: s.y });
         return false;
       }
-      if (b.left <= 0 || pushOut(this.board, { x: b.x, y: b.y }, 0.25)) {
+      if (b.left <= 0 || this.keep(b, 0.25)) {
         this.events.push({ is: 'splat', x: b.x, y: b.y, kind: b.kind });
         return false;
       }
@@ -329,7 +441,7 @@ export class Sim {
     for (const s of this.skulls) {
       if (r.safe > 0) return;
       if (s.rise > 0 || s.stun > 0) continue;
-      if (dist(s, r) < T.robotR + T.skullR) {
+      if (this.dist(s, r) < T.robotR + T.skullR) {
         this.stop(s, r);
         if (!this.line.length) return this.end('skull');
         r.safe = T.safe;
@@ -337,7 +449,7 @@ export class Sim {
         this.scatter(0);
         return;
       }
-      const i = this.line.findIndex((f) => dist(s, f) < T.skullR + 0.35);
+      const i = this.line.findIndex((f) => this.dist(s, f) < T.skullR + 0.35);
       if (i < 0) continue;
       this.stop(s, this.line[i]);
       this.events.push({ is: 'cut', x: s.x, y: s.y, n: this.line.length - i });
@@ -347,9 +459,10 @@ export class Sim {
 
   /** The skull bounces off and is dazed for a moment. */
   private stop(s: Skull, from: Point): void {
-    const d = dist(s, from) || 1;
-    s.vx = ((s.x - from.x) / d) * 9;
-    s.vy = ((s.y - from.y) / d) * 9;
+    const to = this.delta(from, s);
+    const d = Math.hypot(to.x, to.y) || 1;
+    s.vx = (to.x / d) * 9;
+    s.vy = (to.y / d) * 9;
     s.stun = T.stun;
     s.hunting = false;
   }
@@ -365,7 +478,7 @@ export class Sim {
 
   private deliver(dt: number): void {
     const h = this.board.hoppers[this.open];
-    if (!this.feed && this.line.length && dist(this.robot, h) < PAD_R) {
+    if (!this.feed && this.line.length && this.dist(this.robot, h) < PAD_R) {
       const items = this.line.splice(0);
       const n = items.length;
       const bonus = lineBonus(n);
@@ -374,7 +487,7 @@ export class Sim {
       this.deliveries++;
       const points = Math.round(items.reduce((a, f) => a + FRUIT[f.kind].value, 0) * bonus);
       this.events.push({ is: 'deliver', n, points, bonus, seconds: n * secondsPerFruit(this.time) });
-      const far = this.board.hoppers.map((_, i) => i).filter((i) => i !== this.open && dist(this.board.hoppers[i], h) >= T.hopperApart);
+      const far = this.board.hoppers.map((_, i) => i).filter((i) => i !== this.open && Math.hypot(this.board.hoppers[i].x - h.x, this.board.hoppers[i].y - h.y) >= T.hopperApart);
       this.open = far[Math.floor(this.rng() * far.length)];
     }
     const feed = this.feed;
@@ -407,14 +520,38 @@ export class Sim {
       this.grow(6);
       this.fruitWait = 0.22;
     }
-    if (!this.deliveries && this.time < 15) return;
+    if (!this.deliveries && this.time < 15 && !this.practice) return;
     this.skullWait -= dt;
-    if (this.skullWait > 0 || this.skulls.length >= Math.min(60, skullsWanted(this.time))) return;
+    if (this.skullWait > 0 || this.skulls.length >= Math.min(60, skullsWanted(this.time + (this.practice ? 60 : 0)))) return;
     this.skullWait = Math.max(0.6, 2.2 - this.time / 200);
     const p = this.place(1);
-    const d = dist(p, this.robot);
-    if (d < 9 || d > 26 || this.line.some((f) => dist(f, p) < 5)) return;
-    this.skulls.push({ id: this.ids++, ...p, vx: 0, vy: 0, rise: T.skullRise, stun: 0, hunting: false, turn: this.rng() * 6.28 });
+    const d = this.dist(p, this.robot);
+    if (d < 9 || d > 26) return;
+    this.raise(p);
+  }
+
+  private raise(p: Point): void {
+    if (this.dist(p, this.robot) < 7 || this.line.some((f) => this.dist(f, p) < 5) || this.glitches.tears.some((t) => t.rule === 'rewind' && Math.hypot(t.x - p.x, t.y - p.y) < t.r + 1)) return;
+    this.skulls.push({ id: this.ids++, ...p, vx: 0, vy: 0, rise: T.skullRise, stun: 0, hunting: false, turn: this.rng() * 6.28, past: [], tape: 0, back: 0 });
+  }
+
+  /** Fills a new tear with good fruit, and skulls to guard it. Doorways are left empty. */
+  private stock(t: Tear): void {
+    if (t.mate) return;
+    const inside = () => {
+      const a = this.rng() * Math.PI * 2;
+      const d = Math.sqrt(this.rng()) * (t.r - 1);
+      const p = { x: t.x + Math.cos(a) * d, y: t.y + Math.sin(a) * d };
+      pushOut(this.board, p, 0.8);
+      return p;
+    };
+    for (let i = 0; i < T.tearFruit; i++) {
+      const roll = this.rng();
+      const kind: Kind = i === 0 && roll < 0.4 ? 'crown' : roll < 0.5 ? 'grapes' : roll < 0.75 ? 'pineapple' : 'melon';
+      this.fruit.push({ id: this.ids++, kind, ...inside(), vx: 0, vy: 0, age: 0, ttl: Infinity, wait: G.tearOpens });
+    }
+    if (t.rule === 'rewind') return;
+    for (let i = 0; i < 2; i++) this.raise(inside());
   }
 
   private place(r: number): Point {
@@ -430,8 +567,9 @@ export class Sim {
 
   private grow(away: number): void {
     const p = this.place(0.8);
-    if (dist(p, this.robot) < away || this.board.hoppers.some((h) => dist(p, h) < PAD_R + 1)) return;
-    const far = dist(p, this.board.hoppers[this.open]);
+    const flat = (b: Point) => Math.hypot(b.x - p.x, b.y - p.y);
+    if (this.dist(p, this.robot) < away || this.board.hoppers.some((h) => flat(h) < PAD_R + 1)) return;
+    const far = flat(this.board.hoppers[this.open]);
     const can = KINDS.filter((k) => far >= FRUIT[k].from);
     let roll = this.rng() * can.reduce((a, k) => a + FRUIT[k].often, 0);
     const kind = can.find((k) => (roll -= FRUIT[k].often) <= 0) ?? 'cherry';

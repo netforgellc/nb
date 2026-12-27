@@ -1,7 +1,7 @@
 // Prints how scripted players do. Run with: npm run balance
 import { CLUMSY, IDLE, SHARP, play, type Skill } from './bot';
 
-const seeds = 60;
+const seeds = 40;
 const rows: Skill[] = [IDLE, CLUMSY, SHARP, { ...SHARP, name: 'sharp, lines of 3', line: 3 }, { ...SHARP, name: 'sharp, lines of 20', line: 20 }, { ...SHARP, name: 'sharp, never throws', throws: false }];
 for (const skill of rows) {
   const runs = Array.from({ length: seeds }, (_, i) => play(i + 1, skill));

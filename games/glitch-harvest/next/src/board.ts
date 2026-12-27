@@ -51,8 +51,8 @@ export function makeBoard(rng: Rng): Board {
   return { parts, hoppers, start };
 }
 
-/** Moves a circle out of the walls and parts. True if it touched something. */
-export function pushOut(board: Board, c: Point, r: number): boolean {
+/** Moves a circle out of the parts, and of the walls unless they are down. True if it touched something. */
+export function pushOut(board: Board, c: Point, r: number, walls = true): boolean {
   let hit = false;
   for (const p of board.parts) {
     const dx = c.x - p.x;
@@ -73,18 +73,23 @@ export function pushOut(board: Board, c: Point, r: number): boolean {
     } else if (p.hw - Math.abs(dx) < p.hh - Math.abs(dy)) c.x = p.x + Math.sign(dx || 1) * (p.hw + r);
     else c.y = p.y + Math.sign(dy || 1) * (p.hh + r);
   }
+  if (!walls) return hit;
   const [x, y] = [c.x, c.y];
   c.x = Math.max(r - HALF_W, Math.min(HALF_W - r, x));
   c.y = Math.max(r - HALF_H, Math.min(HALF_H - r, y));
   return hit || c.x !== x || c.y !== y;
 }
 
-/** True if nothing solid stands between two points. */
+/** The same place, brought back onto the board from beyond an edge. */
+export const wrapX = (x: number) => x - HALF_W * 2 * Math.round(x / (HALF_W * 2));
+export const wrapY = (y: number) => y - HALF_H * 2 * Math.round(y / (HALF_H * 2));
+
+/** True if nothing solid stands between two points. `b` may lie beyond an edge. */
 export function clearLine(board: Board, a: Point, b: Point): boolean {
   const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.4);
   for (let i = 1; i < n; i++) {
-    const x = a.x + ((b.x - a.x) * i) / n;
-    const y = a.y + ((b.y - a.y) * i) / n;
+    const x = wrapX(a.x + ((b.x - a.x) * i) / n);
+    const y = wrapY(a.y + ((b.y - a.y) * i) / n);
     if (board.parts.some((p) => (p.r ? Math.hypot(x - p.x, y - p.y) < p.r : Math.abs(x - p.x) < p.hw && Math.abs(y - p.y) < p.hh))) return false;
   }
   return true;
