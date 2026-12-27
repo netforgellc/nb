@@ -42,7 +42,6 @@ const map = new TrailMap(view.renderer, $('#trail'), $('#down'), save, sound, {
     go();
   },
   jump: () => leap(),
-  close: () => open('main'),
 });
 
 type Mode = 'ready' | 'play' | 'pause' | 'over';

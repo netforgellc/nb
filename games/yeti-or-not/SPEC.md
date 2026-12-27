@@ -405,7 +405,7 @@ A toy model of the whole mountain, like one on a table: forest, village, lake wi
 stacked down one slope, with the ski jump and a chairlift at its sides.
 
 - **Getting there:** the camera rises from the lodge until the whole mountain is in the picture, and flies back
-  down when you are done. From the pause and result cards it returns at once.
+  down when you are done. Opened from the pause and result cards it starts above the model, and returns at once.
 - **Stages** are tapped to zoom in: the name, what to look out for, your record there, and "Practice here", which
   starts at the top of that stage. The pine forest starts from the top, so that is a real run. Practice is not
   offered in the middle of a run or during a challenge.

@@ -86,7 +86,7 @@ interface Shot { at: THREE.Vector3; tall: number; up: number; turn: number }
 /** Somebody on the mountain. `seen` is how long they have been looked at up close, or -1. */
 interface Actor { stage: number; root: THREE.Object3D; step: (t: number, seen: number, dt: number) => void; said?: boolean }
 
-interface Actions { practice: (metres: number) => void; jump: () => void; close: () => void }
+interface Actions { practice: (metres: number) => void; jump: () => void }
 
 export class TrailMap {
   active = false;
@@ -276,7 +276,7 @@ export class TrailMap {
     }
   }
 
-  /** Everything that never moves is drawn as one shape: `plain`, and `glowing` for lamps and windows. */
+  /** Everything that never moves is drawn as one shape for each material. */
   private still = new Map<THREE.Material, THREE.BufferGeometry[]>();
   private keep(g: THREE.Object3D, name: string): void {
     g.updateMatrixWorld();
@@ -972,10 +972,16 @@ export class TrailMap {
       up: Math.asin(-f.y),
       turn: Math.atan2(-f.x, -f.z),
     };
+    // Further down the mountain the lodge is out of sight, so start from just above the model instead
+    const away = from.skier.distanceTo(from.lodge) > 30;
+    if (away) {
+      const [all] = this.shots();
+      this.porch = { ...all, tall: all.tall * 1.5, up: 0.85 };
+    }
     this.me?.root.removeFromParent();
     this.me = makeSkier(wear.who, wear);
     this.me.root.scale.setScalar(1.25);
-    this.me.root.position.copy(from.skier).sub(from.lodge).add(home);
+    this.me.root.position.copy(away ? new THREE.Vector3(6.2, 0, 2) : from.skier.clone().sub(from.lodge)).add(home);
     this.me.body.position.y = 0.88;
     this.me.top.rotation.x = 0.15;
     this.me.tail.rotation.x = -1.4;
