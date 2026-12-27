@@ -207,19 +207,46 @@ simulated runs:
   names of the device and stop after a few runs. **[assumed]**
 - The first hopper is close, and no skull comes before the first delivery or 15 seconds. **[assumed]**
 
-## 12. Screen
+## 12. Art
+
+Agreed with the maintainer, except where marked. **The rule: toys on real electronics, and whatever doesn't belong
+flickers.** So a glance tells what a thing is: real and matt is scenery, glossy is yours to use, broken is a threat.
+
+| Element | Look |
+|---|---|
+| Board | Real electronics up close: dark green, solder, gold traces, printed lettering, chips with legs, capacitors, resistors. It is alive: light pulses run along the traces towards the open hopper, small LEDs blink, and a delivery sends a wave of light out across the board |
+| Light | Dark and glowing. One soft lamp from the side; the pulses, the hopper and the tears light up what is around them |
+| Robot | Boxy yellow toy on treads, as in the concept picture. A screen face whose two glowing eyes show how it feels, and a basket on its back. **[assumed]** faces: calm, happy on a delivery, wide-eyed when hunted, dizzy after a hit, tired in the last 10 seconds |
+| Fruit | Glossy toys without faces, told apart by shape as well as color. The crown is shiny gold and sparkles |
+| Hoppers | Big glossy toy machines plugged into the board: red funnel, chutes, a small counter screen. Asleep and dark while closed. The open one wakes up, chomps each fruit and burps out light |
+| Skulls | Bone white with chunks missing or shifted sideways, magenta and cyan at the edges. They break into blocks when smashed |
+| Visitors | As in their own games, torn and flickering at the edges. The yeti and the helicopter use their real models. Hot Diggity Dog is drawn flat, so its sausage dog gets a new 3D model with head, ears, paws and tail |
+| Tears | Broken blocks round the rim, and a real place inside: a frozen lake (ice), a night sky (low battery), a deep pit (tilt), a swirling tunnel (wrap) |
+| Screen and menus | Parts of the board: the clock is a glowing segment display, the score is printed like board lettering, and upgrades are real chips in copper, silver or gold that plug in |
+
+**Limits [assumed]**
+
+- The board must stay darker than everything on it, also where pulses run. Low battery must still be clearly darker.
+- Flicker never flashes: pieces shift at most twice a second, and Calm glitches holds them still.
+- Glow comes from soft spots and bright materials first. Extra picture passes only if the maintainer's iPhone keeps 60 fps.
+- Warnings (strips, circles, skulls' eyes, the target ring) are drawn over everything and keep their own red.
+
+**Order:** pictures for approval come before anything moves. First the robot, fruit, hopper and board together from the
+game's camera; then skulls and visitors; then tears; then the screen and menus.
+
+## 13. Screen
 
 Clock at the top, large. Score beside it. Next to the robot, small: the fruit count and line bonus. The hopper arrow at
 the edge. The active glitch's name under the clock. Pause always covers the game with a clear card: Resume, Restart,
 Settings, How to play, Back to the console.
 
-## 13. Sound
+## 14. Sound
 
 Treads, a rising note for each fruit joining and each fruit delivered, skull rattles, a warning for each glitch, and a
 sound for each visitor. Music is chip-like and gains layers as the line grows. **[assumed]** During a glitch it breaks
 up. Recordings must be free to use and credited. No synthesized voices. Every cue that matters is also visible.
 
-## 14. Controls
+## 15. Controls
 
 | Action | Keyboard | Mouse | Touch | Console |
 |---|---|---|---|---|
@@ -233,14 +260,14 @@ B, L and R stay unused. The first version's boost is gone: speed now depends on 
 shake, volume for music and effects, left-handed layout. Reduce motion follows the device at first. No flash is ever
 faster than three a second, with or without the setting.
 
-## 15. Saving and sharing
+## 16. Saving and sharing
 
 - Best score, longest line, longest run, unlocks and settings, on the device only. The first version's record is not
   carried over, as the points mean something else.
 - **Challenge link [assumed]:** `/glitch-harvest/#c=...` holds the seed, a rules version and a score to beat, checked
   and limited like the links of Yeti or Not.
 
-## 16. Technical approach
+## 17. Technical approach
 
 - TypeScript, Vite and Three.js with the game's own lockfile, like Yeti or Not. **Full window** (`fill: true`).
 - Rules run at a fixed time step in files with no drawing code: line, enemies, clock, glitches, upgrades. Randomness
@@ -252,7 +279,7 @@ faster than three a second, with or without the setting.
 - **Cartridge:** update the entry in `site/src/games.js` (tag, keys, help, `fill`) and the label art. Remove the notes
   about the lost source from `AGENTS.md` and this folder's `README.md`.
 
-## 17. Build order
+## 18. Build order
 
 1. **Proof:** a plain board with simple shapes. Drive, pick up, the line with weight and cuts, throw, moving hopper,
    the clock and basic skulls. Playable on a computer and the iPhone.
@@ -271,13 +298,13 @@ Wrap; the same seed and inputs give the same run; bad links are rejected.
 **Scripted players:** idle, clumsy and sharp, over 60 seeds. Idle must end within about 60 seconds with no points, clumsy
 should last 2 to 4 minutes, and sharp 8 or more. Always delivering lines of 3 must score far less than lines of 10.
 
-## 18. Main risks
+## 19. Main risks
 
 1. **Three jobs for one line.** If throwing feels like a waste, players only dodge. If it is too cheap, the danger goes.
 2. **A long line on an upright phone** may leave the screen, so cuts happen unseen.
 3. **Low battery and tears against readability:** the board is dark already.
 4. **Too much at once** late in a run: a glitch, a visitor and skulls.
 
-## 19. Out of scope for the first release
+## 20. Out of scope for the first release
 
 A campaign or ending, daily runs, online leaderboard, multiplayer, throwing effects per fruit, permanent upgrades.
