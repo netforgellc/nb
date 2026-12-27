@@ -420,3 +420,33 @@ stacked down one slope, with the ski jump and a chairlift at its sides.
 - Dragging turns the mountain a little, and it swings back.
 - **It should be fun:** it snows, chimneys smoke, and characters are up to something on every stage. They notice when
   you zoom in. Those under the clouds stay hidden.
+
+## 19. Signs instead of menus
+
+**Status:** design agreed with the maintainer from mock-ups. Not built yet.
+
+The white cards and round buttons look like a website lying on a toy mountain. The start card goes away, and what you
+press is a thing in the world. Whatever has to be read is on painted wood, like the lodge and the trail signs.
+
+- **Start scene:** three real signs stand in the snow by the lodge: a big red START, a yellow SKI JUMP with a small
+  ramp, and TRAIL MAP. The lodge door is the wardrobe. The best score is painted on a small board on the lodge wall,
+  under the game's name. Settings and How to play are small wooden tags in the top corner. **[assumed]** the way back
+  to the console is a third tag there, and tapping the skier also opens the wardrobe.
+- **START:** the skier smashes through the sign, planks fly, and the run begins, in under a second. Every run from
+  the top gets it. "Again" goes back to the top and straight through the sign. Practice runs further down have no sign
+  to smash. **[assumed]**
+- **SKI JUMP:** the skier hops onto a chairlift chair that swoops past, and arrives at the top of the ramp. About a
+  second and a half; any press skips it.
+- **Wardrobe:** the camera glides to the lodge door, it swings open, and you are in the room.
+- **A friend's challenge:** the START sign reads "BEAT 4,200", with a note pinned below it. The note also has the way to
+  forget the challenge. **[assumed]** For a ski jump challenge the SKI JUMP sign changes instead.
+- **Pause:** a plank sign swings down on two ropes: Resume, Trail map, Wardrobe, Settings, To the lodge.
+- **End of a run:** a wooden results board drops into the snow beside the yeti scene, with Again as the big red plank.
+  Unlocks, the next goal and "Challenge a friend" stay on it. **[assumed]** The ski jump's results use the same board.
+- **Trail map:** stage names are wooden arrow boards beside the mountain, with a stripe in the color of the run. Stage
+  cards, the lap switch and the way back are wood too.
+- **While skiing:** only the pause and Jump buttons and the lettering change. The score stays plain and see-through.
+- **Lettering:** Lilita One for signs and Baloo 2 for reading, both under the Open Font License and served with the
+  game. **[assumed]**
+- **Unchanged:** every sign is also a real button, so keyboard, D-pad and screen readers work as before. "No camera
+  shake" shortens the glides and the chairlift ride.
