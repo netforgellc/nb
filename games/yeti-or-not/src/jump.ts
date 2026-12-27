@@ -9,7 +9,7 @@ export const J = {
   gravity: 7.5,
   start: -96,
   /** On the ramp: pull, and drag standing up and tucked. */
-  pull: 17,
+  pull: 14.2,
   drag: [0.007, 0.0035],
   /** The lip stands this far above the snow. */
   lip: 3.5,

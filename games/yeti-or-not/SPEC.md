@@ -303,7 +303,7 @@ escape every hunt up to the limit; landing angles are judged correctly; bad link
 
 ### Later
 
-- **Ski jump:** a trick mode of its own. Playable, still without the event around it: see section 17.
+- **Ski jump:** a trick mode of its own. Playable: see section 17.
 - **Trail map:** make it a picture of the mountain with its stages, instead of rows of numbers.
 
 ## 15. Main risks
@@ -319,8 +319,9 @@ different stats, avalanches, machines, wild animals, choosing your own route bet
 
 ## 17. Ski jump mode
 
-**Status:** design agreed with the maintainer. Steps 1 and 2 are playable, still without the event around them: rules in
-`src/jump.ts`, drawing in `src/jumpview.ts`. One huge jump off a giant ramp at a floodlit night
+**Status:** design agreed with the maintainer. Steps 1 to 3 are playable: rules in
+`src/jump.ts`, drawing in `src/jumpview.ts`,
+the event around it in `src/arena.ts`. One huge jump off a giant ramp at a floodlit night
 event: speed down the run-in, take off, 6 to 8 seconds of tricks, land. About 20 seconds, then back to the top.
 
 **Rules to hold on to**
@@ -333,7 +334,7 @@ event: speed down the run-in, take off, 6 to 8 seconds of tricks, land. About 20
 
 | Part | What happens |
 |---|---|
-| Run-in | Tuck for speed: about 108 km/h at the lip, well above anything on the mountain. The camera is behind |
+| Run-in | Tuck for speed: about 99 km/h at the lip, well above anything on the mountain. The camera is behind |
 | Take-off | Press Jump at the lip: the nearer the edge, the higher and further. Too late and you drop off the end |
 | Air | The camera swings out to the side and pulls back to show the full height and the hill. (Slow motion at the top was tried and removed) |
 | Landing | The camera comes in low. A shadow on the hill is the only help. The mountain's landing rules: clean, wobble, crash |
@@ -362,7 +363,8 @@ event: speed down the run-in, take off, 6 to 8 seconds of tricks, land. About 20
 ### Place
 
 Night: floodlights, a packed crowd with cowbells, a big screen, northern lights, and fireworks for a new best.
-The crowd is recordings, never synthesized voices.
+The crowd is recordings, never synthesized voices. After a landing the picture cuts to the judges' table while the
+cards go up, then back to the skier. A crash is never interrupted.
 
 ### Around it
 

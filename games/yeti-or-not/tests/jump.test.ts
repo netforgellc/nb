@@ -31,7 +31,7 @@ const flat: Plan = (t, left) => ({ grab: (t > 0.5 && t < 0.6) || (t > 0.7 && lef
 
 test('a good jump lasts 6 to 8 seconds, and stays in the picture', () => {
   const { j, real, top, fast } = jump();
-  expect(fast).toBeGreaterThan(T.tuck[1] * 1.3); // faster than anything on the mountain
+  expect(fast).toBeGreaterThan(T.tuck[1] * 1.2); // faster than anything on the mountain
   expect(real).toBeGreaterThan(6);
   expect(real).toBeLessThan(8);
   expect(top).toBeLessThan(48);

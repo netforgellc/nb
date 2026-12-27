@@ -792,7 +792,7 @@ function at(o: THREE.Group, x: number, y: number, z: number): THREE.Group {
 }
 
 /** Friends indoors have put their poles down: leaves out everything beyond the hands. */
-function hidePoles(arm: THREE.Object3D): void {
+export function hidePoles(arm: THREE.Object3D): void {
   arm.traverse((m) => {
     if (!(m instanceof THREE.Mesh)) return;
     const g = (m.geometry as THREE.BufferGeometry).clone();

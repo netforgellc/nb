@@ -1,7 +1,8 @@
 // Draws the ski jump. World axes as on the mountain: x across, y up, z downhill. The lip is at the origin.
 // The camera follows from behind on the ramp, then swings out to the side, so that you fly from left to right.
 import * as THREE from 'three';
-import { hill, J, measure, ramp, steep, type Jump } from './jump';
+import { Arena, SHOW } from './arena';
+import { hill, J, measure, ramp, steep, type Jump, type Marks } from './jump';
 import { flat, makeSkier, shapes, stand, type Skier, type Wear } from './models';
 import { Ragdoll } from './ragdoll';
 import { rng } from './mountain';
@@ -16,7 +17,7 @@ const PUFFS = 200;
 interface Shot { turn: number; up: number; tall: number; lens: number; ahead: number; lift: number }
 
 /** The hill rises again at the far side, where it can't get in the way. */
-const land = (x: number, y: number) => hill(y) + Math.max(0, x - 15) * 0.32;
+const land = (x: number, y: number) => hill(y) + Math.max(0, x - 15) * 0.13;
 
 export class JumpView {
   private scene = new THREE.Scene();
@@ -39,9 +40,13 @@ export class JumpView {
 
   constructor(private renderer: THREE.WebGLRenderer) {
     const s = this.scene;
-    s.background = new THREE.Color(0x24376b);
-    s.fog = new THREE.Fog(0x24376b, 160, 420);
+    s.background = new THREE.Color(0x1a2858);
+    s.fog = new THREE.Fog(0x1a2858, 160, 420);
     s.add(new THREE.HemisphereLight(0x9fb8f0, 0x6f86bd, 1.7), this.light, this.light.target);
+    // The floodlights shine on the crowd from the front.
+    const front = new THREE.DirectionalLight(0xfff0d8, 1.1);
+    front.position.set(-10, 4, 0);
+    s.add(front);
     // Straight from above, so that your shadow is always on the spot you are over.
     this.light.castShadow = true;
     this.light.shadow.mapSize.set(2048, 2048);
@@ -96,7 +101,7 @@ export class JumpView {
       s.add(sock);
       this.socks.push(sock);
     }
-    const spots = Array.from({ length: 290 }, (_, i) => (i % 5 ? [21 + random() ** 1.5 * 42, -100 + random() * 640] : [-105 - random() * 14, -60 + random() * 600]));
+    const spots = Array.from({ length: 230 }, (_, i) => (i % 5 ? [27 + random() ** 1.5 * 40, -100 + random() * 640] : [-105 - random() * 14, -60 + random() * 600]));
     for (const [n, name] of ['tree_0', 'tree_1', 'tree_2'].entries())
       for (const part of shapes(name)) {
         const mine = spots.filter((_, i) => i % 3 === n);
@@ -112,7 +117,7 @@ export class JumpView {
     // Little lights along the ramp and the hill. They rush past, which is how fast looks fast.
     const lights: [number, number, number][] = [];
     for (let z = J.start; z <= 0; z += 6) for (const side of [-1, 1]) lights.push([side * (WIDE + 0.15), ramp(z) + 0.5, z]);
-    for (let z = 8; z < 440; z += 8) lights.push([12.4, hill(z) + 0.6, z]);
+    for (let z = 8; z < 440; z += 8) if (Math.abs(z - 352) > 9) lights.push([12.4, hill(z) + 0.6, z]);
     this.lamps = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.2, 1), new THREE.MeshBasicMaterial({ color: 0xffd98a }), lights.length);
     lights.forEach((p, i) => this.lamps.setMatrixAt(i, new THREE.Matrix4().makeTranslation(...p)));
     this.lamps.frustumCulled = false;
@@ -128,9 +133,26 @@ export class JumpView {
     this.puffs.frustumCulled = false;
     this.shade.rotation.order = 'YXZ';
     s.add(this.lamps, this.stars, this.puffs, this.shade, this.skier.root);
+    this.arena = new Arena(s, land);
   }
   private stars: THREE.Points;
   private socks: THREE.Group[] = [];
+  readonly arena: Arena;
+  /** Seconds since a landing that the judges are marking, or -1. */
+  judging = -1;
+  /** For the big screens: a heading, the main thing, and a line below. */
+  words: [string, string, string] = ['', '', ''];
+  /** Has the judges mark a landing. */
+  mark(marks: Marks, best: boolean): void {
+    this.arena.judge(marks);
+    this.judging = 0;
+    this.party = best;
+  }
+  private party = false;
+  /** Whether the picture is on the judges now. */
+  get onJudges(): boolean {
+    return this.judging > SHOW.cut && this.judging < SHOW.back;
+  }
   /** A dark patch right under you, larger the higher you are. All there is to tell you when to be ready. */
   private shade = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x16265c, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
 
@@ -159,6 +181,8 @@ export class JumpView {
   }
 
   reset(j: Jump): void {
+    this.judging = -1;
+    this.arena.judge(null);
     this.doll = null;
     this.pitch = steep(j.y, 'ramp');
     this.squash = this.spring = this.shake = 0;
@@ -187,6 +211,25 @@ export class JumpView {
     // Points the way the wind blows, and hangs down when there is none.
     this.socks.forEach((o, i) => o.rotation.set(1.35 * (1 - Math.min(1, Math.abs(j.wind) / 3) * 0.95) + Math.sin(this.time * 5 + i) * 0.05, (j.wind < 0 ? Math.PI : 0) + Math.sin(this.time * 2.3 + i) * 0.15, 0, 'YXZ'));
     this.follow(j, dt);
+    if (this.judging >= 0) {
+      const was = this.judging;
+      this.judging += dt;
+      if (this.party && was < SHOW.cards[2] && this.judging >= SHOW.cards[2]) this.arena.fireworks(this.at.z + 6);
+    }
+    let focus = this.at.z;
+    if (this.onJudges) {
+      const c = this.camera;
+      if (c.fov !== 30) {
+        c.fov = 30;
+        c.updateProjectionMatrix();
+      }
+      const [from, to] = this.arena.shot(c.aspect, 30);
+      c.position.copy(from);
+      c.lookAt(to);
+      this.stars.position.copy(from);
+      focus = to.z;
+    }
+    this.arena.step(dt, this.time, j, focus, this.camera.position, this.judging, this.words);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -242,6 +285,7 @@ export class JumpView {
       let [x, z] = [Math.sin(t * 3 + i * Math.PI) * 0.12, 0];
       if (lie) [x, z] = [-1.95 * lie, -s * 0.12];
       else if (shape) [x, z] = shape.arms[i];
+      else if (j.state === 'done') [x, z] = [-2.3 + Math.sin(t * 10 + i * 2) * 0.3, 0];
       else if (j.wobbling) [x, z] = [Math.sin(t * 20 + i * 3) * 0.8, s * 0.8];
       else if (air) [x, z] = [-0.35 - this.spring * 0.8, s * (0.6 + Math.sin(t * 9) * 0.08)];
       else if (j.state === 'run' && j.tucked && !this.spring) x = 1.25; // swept back, like the real ones

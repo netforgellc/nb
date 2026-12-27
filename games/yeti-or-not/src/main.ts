@@ -6,6 +6,7 @@ import { ice, level, ZONES, type Obstacle } from './mountain';
 import { Sim, STEP, T, type Event, type Input } from './sim';
 import { load, record, store, tally } from './save';
 import { JUMPS, measure, Round, type Jump, type JumpEvent, type Marks } from './jump';
+import { SHOW } from './arena';
 import { JumpView } from './jumpview';
 import { Room } from './room';
 import { Sound } from './sound';
@@ -36,9 +37,9 @@ let sim = new Sim(1);
 let jump: Jump | null = null;
 let hall: JumpView | null = null;
 let round = new Round(1);
-/** The judges' cards, once they are up, and the timers that turn them. */
+/** The judges' marks for the last landing, and how many cards are up. */
 let marks: Marks | null = null;
-let turning: ReturnType<typeof setTimeout>[] = [];
+let turned = 0;
 /** The mountain and score a friend sent, until a new mountain is asked for. */
 let challenge: Challenge | null = null;
 let beaten = false;
@@ -248,7 +249,13 @@ function leap(): void {
   sound.start();
   newBest = false;
   round = new Round(Math.floor(Math.random() * 2 ** 32));
-  if (!hall) hall = new JumpView(view.renderer);
+  if (!hall) {
+    hall = new JumpView(view.renderer);
+    hall.arena.onBang = () => {
+      sound.thump(0.45, 60);
+      sound.thump(0.12, 900);
+    };
+  }
   hall.steady = view.steady;
   hall.wear(save.wear);
   again();
@@ -257,7 +264,7 @@ function leap(): void {
 }
 /** To the top of the ramp, for the jump that is next. */
 function again(): void {
-  clearCards();
+  marks = null;
   jump = round.jump;
   hall!.reset(jump);
   const n = round.done.length + 1;
@@ -266,39 +273,42 @@ function again(): void {
 /** Which way the wind blows, seen from the top. */
 const windy = (w: number) => (w ? `Wind ${Math.abs(w)} ${w > 0 ? 'behind you ▲' : 'against you ▼'}` : 'No wind');
 
-function clearCards(): void {
-  marks = null;
-  turning.splice(0).forEach(clearTimeout);
-  $('#cards').hidden = true;
-}
-/** Counts the jump and has the judges hold up their cards, one after the other. The yeti takes his time. */
+/** Counts the jump and hands it to the judges. */
 function score(j: Jump): void {
   marks = round.mark();
+  turned = 0;
   const { score: got, metres } = round.done.at(-1)!;
-  if (j.state === 'land') save.jumpFar = Math.max(save.jumpFar, metres);
-  if (got > save.jumpBest) {
+  save.jumpFar = Math.max(save.jumpFar, metres);
+  const best = got > save.jumpBest;
+  if (best) {
     save.jumpBest = got;
     newBest = true;
   }
   store(save);
-  const lines = `${j.rough ? 'Wobble! ' : ''}${metres} m\n${j.tricks.names.join(' + ') || 'No tricks'}\n`;
-  say(`${lines}${number(j.base)} points`, 60);
-  const cards = [...document.querySelectorAll<HTMLElement>('#cards > div')];
-  for (const c of cards) c.className = '';
-  $('#cards').hidden = false;
-  marks.cards.forEach((n, i) => {
-    turning.push(
-      setTimeout(() => {
-        cards[i].querySelector('b')!.textContent = String(n);
-        cards[i].className = 'up' + (i === 2 && marks?.perfect ? ' tears' : '');
-        sound.thump(0.25, 240);
-        if (i < 2) return;
-        sound.play(marks?.perfect ? 'far' : 'grumble', 0.5, marks?.perfect ? 1.6 : 0.8);
-        say(`${lines}${number(got)} points${got === save.jumpBest ? ', new best!' : ''}`, 60);
-        if (got === save.jumpBest) sound.chime();
-      }, [700, 1200, 2100][i]),
-    );
-  });
+  hall!.mark(marks, best);
+  hall!.arena.buzz = j.rough ? 0.7 : 1;
+  if (j.rough) sound.play('gasp', 0.5);
+  sound.play('cheer', j.rough ? 0.2 : Math.min(0.55, 0.25 + j.tricks.points / 2500), 1, j.rough ? 0.9 : 0.15);
+  sound.play('bells', 0.3, 1, 0.3);
+  say(`${jumpLines(j)}${number(j.base)} points`, 60);
+}
+const jumpLines = (j: Jump) => `${j.rough ? 'Wobble! ' : ''}${j.metres} m\n${j.tricks.names.join(' + ') || 'No tricks'}\n`;
+/** The cards go up one after the other. The yeti takes his time. */
+function turnCards(j: Jump): void {
+  if (!marks || turned > 2 || hall!.judging < SHOW.cards[turned]) return;
+  turned++;
+  sound.thump(0.25, 240);
+  if (turned < 3) return;
+  const { score: got } = round.done.at(-1)!;
+  const best = got === save.jumpBest;
+  sound.play(marks.perfect ? 'far' : 'grumble', 0.5, marks.perfect ? 1.6 : 0.8);
+  if (marks.perfect || best) {
+    hall!.arena.buzz = 1;
+    sound.play('cheer', 0.55, 1.03, 0.2);
+    sound.play('bells', 0.35, 1.05, 0.5);
+  }
+  if (best) sound.chime();
+  say(`${jumpLines(j)}Judges ${marks.cards.join(' + ')}\n${number(got)} points${best ? ', new best!' : ''}`, 60);
 }
 /** On to the next jump, or the results after the last. */
 function onward(): void {
@@ -306,7 +316,6 @@ function onward(): void {
   j.finish(); // skipping a crash doesn't cost you the bounces
   for (const e of j.events.splice(0)) reactJump(e, j);
   if (round.next()) return again();
-  clearCards();
   save.rounds++;
   store(save);
   show('over');
@@ -319,7 +328,11 @@ function reactJump(e: JumpEvent, j: Jump): void {
     case 'off':
       hall!.burst(j, 14, 3);
       sound.thump(0.5 + Math.max(0, e.how) * 0.4, 100);
-      if (e.how > 0.95) sound.chime([12, 19]);
+      if (e.how > 0.95) {
+        sound.chime([12, 19]);
+        sound.play('cheer', 0.14);
+      }
+      hall!.arena.buzz = Math.max(hall!.arena.buzz, 0.6);
       return say(e.how < 0 ? 'Forgot to jump!' : e.how > 0.95 ? 'Perfect!' : e.how > 0.6 ? 'Good jump' : e.how > 0.25 ? 'A bit early' : 'Too early', 1);
     case 'did':
       sound.chime([24]);
@@ -338,11 +351,15 @@ function reactJump(e: JumpEvent, j: Jump): void {
       hall!.burst(j, 60, 8);
       sound.thump(1, 60);
       hall!.hit(1);
+      hall!.arena.buzz = 0.6;
+      sound.play('gasp', 0.6);
       return say(`Crash at ${e.metres} m!`, 2);
     case 'rest': {
       round.mark();
       if (e.bounced > save.jumpBest) save.jumpBest = e.bounced;
       store(save);
+      hall!.arena.buzz = 0.9;
+      sound.play('cheer', 0.3);
       return say(`Bounced ${e.bounced} m!\n${e.bounced} points`, 60);
     }
   }
@@ -375,6 +392,9 @@ function tickJump(seconds: number): void {
     j.step((j.state === 'air') === controls.flying ? { ...i, ...push, jump: i.jump, grab: i.grab } : i);
   }
   for (const e of j.events.splice(0)) reactJump(e, j);
+  turnCards(j);
+  // Somebody always has a cowbell.
+  if (j.state !== 'done' && Math.random() < seconds * hall!.arena.buzz * 0.5) sound.play('bells', 0.08 + Math.random() * 0.12, 0.85 + Math.random() * 0.3);
 }
 let pressing = false;
 
@@ -385,6 +405,12 @@ function hudJump(j: Jump): void {
   $('#score small').textContent = j.state === 'gate' ? windy(j.wind) : flying ? `${Math.round(j.above)} m up` : `${Math.round(j.speed * 3.6)} km/h`;
   $('#goal').hidden = !round.best;
   $('#goal').textContent = `Best this round ${number(round.best)}`;
+  const at = past ? j.metres : flying ? Math.round(measure(j.y)) : 0;
+  hall!.words = [
+    `JUMP ${Math.min(JUMPS, round.done.length + (past && j.state !== 'down' ? 0 : 1))} OF ${JUMPS}`,
+    at ? `${at} m` : j.state === 'gate' ? 'READY?' : `${Math.round(j.speed * 3.6)} km/h`,
+    turned > 2 && marks ? `${number(round.done.at(-1)!.score)} POINTS${marks.perfect ? ' ★' : ''}` : j.state === 'down' ? 'OUCH!' : j.tricks.names.at(-1) ?? (round.best ? `BEST ${number(round.best)}` : 'GOOD LUCK'),
+  ];
   const label = flying ? 'Grab' : j.state === 'gate' ? 'Go' : past ? 'Again' : 'Jump';
   if ($('.jump').textContent !== label) $('.jump').textContent = label;
   $('#combo').hidden = $('#him').hidden = true;
@@ -398,13 +424,13 @@ function hudJump(j: Jump): void {
     near: 0,
     tune: 'calm',
     zone: 3,
+    crowd: 0.05 + hall!.arena.buzz * 0.22,
   });
 }
 
 /** Back to the top, beside the lodge. */
 function home(): void {
   jump = null;
-  clearCards();
   from.value = '0';
   fresh();
   show('ready');
