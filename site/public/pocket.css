@@ -98,11 +98,12 @@ a:focus-visible {
 }
 .cart .nm {
   display: block;
-  padding: 5px 7px;
+  padding: calc(var(--cw) * 0.05);
+  white-space: nowrap;
   font-weight: 900;
   font-stretch: 112%;
   text-transform: uppercase;
-  font-size: calc(var(--cw) * 0.112);
+  font-size: calc(var(--cw) * 0.112 * var(--fit, 1));
   line-height: 0.95;
   letter-spacing: -0.01em;
 }
