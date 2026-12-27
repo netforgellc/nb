@@ -124,6 +124,36 @@ function ground(light: { uTime: { value: number }; uAurora: { value: number } })
   return m;
 }
 
+/** Small, brown and offended. */
+function makeSquirrel(): { root: THREE.Group; tail: THREE.Group } {
+  const root = new THREE.Group();
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.2, -0.22);
+  root.add(tail);
+  const add = (on: THREE.Group, color: number, r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
+    const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), new THREE.MeshLambertMaterial({ color }));
+    b.position.set(x, y, z);
+    b.scale.set(sx, sy, sz);
+    b.castShadow = true;
+    on.add(b);
+  };
+  add(root, 0xa8562a, 0.2, 0, 0.24, 0, 0.8, 0.9, 1.35);
+  add(root, 0xf3dcc0, 0.13, 0, 0.2, 0.1);
+  add(root, 0xa8562a, 0.15, 0, 0.44, 0.24);
+  add(tail, 0xc26b34, 0.14, 0, 0.06, 0, 0.75, 1.3, 1); // joins it to the body, whichever way it points
+  add(tail, 0xc26b34, 0.19, 0, 0.27, -0.05, 0.7, 1.5, 0.8);
+  add(tail, 0xc26b34, 0.15, 0, 0.6, -0.02, 0.7, 0.8, 1);
+  for (const s of [-1, 1]) {
+    add(root, 0xa8562a, 0.05, s * 0.08, 0.6, 0.2, 0.7, 1.5, 0.7);
+    add(root, 0x22263a, 0.03, s * 0.09, 0.47, 0.35);
+  }
+  root.scale.setScalar(1.7);
+  return { root, tail };
+}
+/** Seconds: when the squirrel lands, and when it has said enough. */
+const LANDS = 0.45;
+const LEAVES = 2.9;
+
 export class View {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -141,6 +171,16 @@ export class View {
   private pools: THREE.InstancedMesh;
   private where = new Map<string, [THREE.InstancedMesh[], number]>();
   private hidden = 0;
+  /** Things that were hit and are still moving, or lying flat: which way, how hard, and for how long. */
+  private struck = new Map<string, { o: Obstacle; way: number; power: number; time: number }>();
+  /** The pool of light under each lamp. */
+  private lit = new Map<string, number>();
+  /** Snow that came down off a tree, on top of whoever hit it. */
+  private heap = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), new THREE.MeshLambertMaterial({ color: 0xf4f7ff }));
+  private squirrel = makeSquirrel();
+  private dash = { t: 9, x: 0, y: 0, side: 1 };
+  /** The camera's jolt from an impact, across and down the slope. */
+  private jolt = new THREE.Vector2();
   private sky = new THREE.HemisphereLight();
   private torch = new THREE.SpotLight(0xffe2b0, 0, 34, 0.5, 0.9, 1.3);
   private light: Mood = copyMood(moodAt(0));
@@ -208,7 +248,7 @@ export class View {
   private flew = false;
   /** What the yeti is doing with you, once he has you. */
   private ending: Ending | null = null;
-  onPlay: (clip: Clip | 'thump', loud?: number, pitch?: number) => void = () => {};
+  onPlay: (clip: Clip | 'thump', loud?: number, pitch?: number, wait?: number) => void = () => {};
   private wearing: Wear = { who: 'girl', coat: 'own', hat: 'own', ski: 'own' };
   private signs: { o: THREE.Group; board: THREE.Mesh }[] = [];
   /** Before the run: 1 shows the lodge and the skier up close, 0 is the normal view. */
@@ -279,7 +319,9 @@ export class View {
     this.lodge.rotation.y = 0.22;
     for (const b of this.birds) b.castShadow = true;
     s.add(this.sign, this.lodge, ...this.birds);
-    s.add(this.puffs, this.skier.root, this.yeti.root);
+    this.heap.castShadow = this.heap.receiveShadow = true;
+    this.heap.visible = this.squirrel.root.visible = false;
+    s.add(this.puffs, this.skier.root, this.yeti.root, this.heap, this.squirrel.root);
     this.skier.root.scale.setScalar(1.25);
     this.yeti.root.scale.setScalar(1.15);
     this.yeti.root.traverse((m) => m instanceof THREE.Mesh && (m.material = this.fur));
@@ -404,6 +446,10 @@ export class View {
     this.light = copyMood(moodAt(sim.y));
     this.base = this.h(sim.x, sim.y);
     this.hidden = 0;
+    this.struck.clear();
+    this.dash.t = 9;
+    this.heap.visible = false;
+    this.jolt.set(0, 0);
     this.trackLast = null;
     this.trackAt = 0;
     for (const m of this.tracks) {
@@ -441,6 +487,77 @@ export class View {
     this.flight = 0;
   }
 
+  /** Something was run into: it shakes, bends or falls over, and may turn out to be somebody's home. */
+  strike(o: Obstacle, way: number, power: number): void {
+    this.struck.set(o.id, { o, way, power: Math.min(1, power / 18), time: 0 });
+    if (o.kind === 'sapling') return this.burst(o.x, o.y, 0.6, 16, 3.5);
+    if (o.kind !== 'tree') return this.burst(o.x, o.y, 0.6, 10, 3);
+    for (const up of [1.6, 2.4, 3.1]) this.burst(o.x, o.y, up * o.size, 12, 1.8);
+    if (Math.random() > 0.4) return;
+    if (Math.random() < 0.5 && this.flight < 0) {
+      this.flight = 0;
+      this.birds.forEach((b, i) => {
+        b.visible = i < 5;
+        b.position.set(o.x + (i % 3) - 1, this.h(o.x, o.y) + 2.6 + (i % 2) * 0.7, o.y + (i % 2));
+      });
+    } else {
+      this.dash = { t: 0, x: o.x, y: o.y, side: Math.random() < 0.5 ? -1 : 1 };
+      this.onPlay('squirrel', 0.45, 1, LANDS);
+    }
+  }
+  /** The camera jumps the way the blow went. */
+  kick(way: number, power: number): void {
+    if (!this.calm) this.jolt.set(Math.sin(way) * power, Math.cos(way) * power);
+  }
+
+  private place(o: Obstacle, M: THREE.Matrix4, tilt = 0, way = 0): THREE.Matrix4 {
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), o.kind === 'flag' ? 0 : o.turn);
+    if (tilt) q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(Math.cos(way), 0, -Math.sin(way)), tilt));
+    return M.compose(new THREE.Vector3(o.x, this.h(o.x, o.y), o.y), q, new THREE.Vector3(o.size, o.size, o.size));
+  }
+
+  private drawStruck(sim: Sim, dt: number): void {
+    const M = new THREE.Matrix4();
+    for (const [id, s] of this.struck) {
+      s.time += dt;
+      const { o, way, power, time: t } = s;
+      const lamp = o.kind === 'lamp';
+      const small = o.kind === 'sapling';
+      // Trees shiver, lamp posts sway for longer, small trees go down and stay down.
+      const over = small || t < (lamp ? 3 : 1.6);
+      const tilt = !over ? 0 : small ? Math.min(1.42, t * t * 22) : lamp ? 0.3 * power * Math.exp(-t * 1.5) * Math.cos(t * 11) * Math.min(1, t * 20) : (o.kind === 'tree' ? 0.2 : 0.04) * power * Math.exp(-t * 3) * Math.sin(t * 24);
+      const [parts, n] = this.where.get(id) ?? [[], 0];
+      this.place(o, M, tilt, way);
+      for (const b of parts) {
+        b.setMatrixAt(n, M);
+        b.instanceMatrix.needsUpdate = true;
+      }
+      const pool = this.lit.get(id);
+      if (lamp && pool !== undefined) {
+        const flicker = over && Math.sin(t * 47) + Math.sin(t * 31) > 0.5 - t * 0.4 && t < 1.8 ? 0.01 : 11;
+        M.makeScale(flicker, 1, flicker).setPosition(o.x, this.h(o.x, o.y) + 0.07, o.y);
+        this.pools.setMatrixAt(pool, M);
+        this.pools.instanceMatrix.needsUpdate = true;
+      }
+      if (!over || o.y < sim.y - 60) this.struck.delete(id);
+    }
+    // The squirrel leaps out, tells you what it thinks of you, then runs for it.
+    const d = this.dash;
+    const { root, tail } = this.squirrel;
+    root.visible = d.t < LEAVES + 2.5;
+    if (!root.visible) return;
+    d.t += dt;
+    const run = Math.max(0, d.t - LEAVES);
+    const x = d.x + d.side * (Math.min(d.t, LANDS) * 5 + run * 8);
+    const y = d.y + 1 + Math.min(d.t, LANDS) * 1.5 + run * 1.5;
+    const barking = d.t > LANDS && !run;
+    const bark = barking ? Math.abs(Math.sin(d.t * 14)) : 0;
+    const up = d.t < LANDS ? 2.2 + d.t * 3 - d.t * d.t * 17 : run ? Math.abs(Math.sin(run * 16)) * 0.35 : bark * 0.05;
+    root.position.set(x, this.h(x, y) + Math.max(0, up), y);
+    root.rotation.set(barking ? -0.3 - bark * 0.12 : 0, barking ? Math.atan2(sim.x - x, sim.y - y) : d.side * 1.4, run ? Math.sin(run * 16) * 0.2 : 0);
+    tail.rotation.set(barking ? -0.2 + bark * 0.7 : -0.7, 0, barking ? Math.sin(d.t * 9) * 0.25 : 0);
+  }
+
   private drawBirds(dt: number): void {
     if (this.flight < 0) return;
     this.flight += dt;
@@ -474,6 +591,7 @@ export class View {
     this.shine(sim, dt);
     this.fill(sim);
     this.tidy(sim);
+    this.drawStruck(sim, dt);
     this.drawPeople(sim, dt);
     this.drawFallers(sim, dt);
     this.drawLifts(sim);
@@ -527,12 +645,11 @@ export class View {
     const all = [...Object.values(this.batches).flat(2), ...this.ramps.kicker, ...this.ramps.roof, this.pools];
     for (const b of all) b.count = 0;
     this.where.clear();
+    this.lit.clear();
     this.hidden = 0;
     // Leave out what can't come into view before the next refill.
     const wide = (this.tall * 1.27 * this.camera.aspect) / 2 + 32;
     const M = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const up = new THREE.Vector3(0, 1, 0);
     const put = (b: THREE.InstancedMesh) => {
       if (b.count < b.instanceMatrix.count) b.setMatrixAt(b.count++, M);
     };
@@ -560,11 +677,13 @@ export class View {
           if (Math.abs(o.x - cx * CELL) > wide || o.y < cy * CELL - 55) continue;
           const looks = this.batches[o.kind];
           const parts = looks[o.kind === 'flag' ? o.turn : Math.floor((o.x * 3.7 + 1e4) % looks.length)];
-          q.setFromAxisAngle(up, o.kind === 'flag' ? 0 : o.turn);
-          M.compose(new THREE.Vector3(o.x, this.h(o.x, o.y), o.y), q, new THREE.Vector3(o.size, o.size, o.size));
-          if (o.kind === 'flag' || o.kind === 'snowman') this.where.set(o.id, [parts, parts[0].count]);
+          this.place(o, M);
+          this.where.set(o.id, [parts, parts[0].count]);
           parts.forEach(put);
-          if (o.kind === 'lamp') pool(o.x, o.y, 11);
+          if (o.kind === 'lamp') {
+            this.lit.set(o.id, this.pools.count);
+            pool(o.x, o.y, 11);
+          }
           if (o.kind === 'house') pool(o.x, o.y + 3.2, 9);
           if (o.kind === 'hut') pool(o.x - 0.4, o.y + 1.8, 5);
         }
@@ -600,6 +719,7 @@ export class View {
     this.hidden = sim.clipped.size;
     const gone = new THREE.Matrix4().makeScale(0, 0, 0);
     for (const id of sim.clipped) {
+      if (this.struck.has(id)) continue; // a small tree, which stays where it fell
       const [parts, n] = this.where.get(id) ?? [[], 0];
       for (const b of parts) {
         b.setMatrixAt(n, gone);
@@ -700,13 +820,18 @@ export class View {
     if (this.skier.blades) this.skier.blades.rotation.y += dt * (2 + sim.speed * 1.6);
     if (down && !this.doll) {
       const fast = Math.max(6, sim.speed / 0.72);
-      this.doll = new Ragdoll(this.skier, new THREE.Vector3(Math.sin(sim.going) * fast * 0.75, 4.6 + fast * 0.2, Math.cos(sim.going) * fast * 0.75), this.mountain);
+      this.doll = new Ragdoll(this.skier, new THREE.Vector3(Math.sin(sim.going) * fast * 0.75, 4.6 + fast * 0.2, Math.cos(sim.going) * fast * 0.75), this.mountain, sim.fall ?? undefined);
     }
     if (this.doll && down) {
       this.doll.step(dt, { x: sim.x, y: sim.y, vx: Math.sin(sim.going) * sim.speed, vy: Math.cos(sim.going) * sim.speed });
       this.doll.pose();
       this.dust(this.doll);
+      this.bury(sim, this.doll);
       return;
+    }
+    if (this.heap.visible) {
+      this.burst(sim.x, sim.y, 0.3, 40, 5); // up out of the snow
+      this.heap.visible = false;
     }
     if (this.doll) {
       this.slid.copy(root.position).sub(new THREE.Vector3(sim.x, this.h(sim.x, sim.y) + 0.6, sim.y));
@@ -723,9 +848,10 @@ export class View {
     const rise = up ? -0.42 : air ? 0 : Math.atan((this.h(sim.x - fx, sim.y - fy) - this.h(sim.x + fx, sim.y + fy)) / 2);
     root.rotation.order = 'YXZ';
     root.rotation.x += (rise - root.rotation.x) * k;
-    root.rotation.y = sim.heading + sim.spin;
+    root.rotation.y = sim.heading + sim.spin + (sim.twirl?.angle ?? 0);
     const lean = sim.state === 'ski' ? (sim.going - sim.heading) * 1.6 : 0;
-    const wobble = sim.wobbling ? Math.sin(t * 22) * 0.3 * sim.wobbling : 0;
+    const dizzy = !!sim.wobbling || !!sim.twirl;
+    const wobble = dizzy ? Math.sin(t * 22) * 0.3 * (sim.twirl ? 0.8 : sim.wobbling) : 0;
     const crouch = grab ? 0.26 : air ? 0.12 : (sim.tucked ? 0.24 + this.rush * 0.08 : 0.07) + this.squash;
     body.position.y += (0.95 - crouch - body.position.y) * k;
     body.rotation.set(sim.flip, body.rotation.y * (1 - k), body.rotation.z + (THREE.MathUtils.clamp(lean, -0.6, 0.6) + wobble - body.rotation.z) * k);
@@ -751,7 +877,7 @@ export class View {
       if (grab) [x, z] = i ? [0.95, -0.1] : [-0.5, -1.0]; // one hand on the skis, the other in the air
       else if (air) [x, z] = [-0.35, s * 0.55 + Math.sin(t * 9) * 0.08];
       else if (sim.tucked) [x, y] = [-top.rotation.x * 0.55, -s * 0.25];
-      if (sim.wobbling) [x, z] = [Math.sin(t * 20 + i * 3) * 0.8, s * 0.7];
+      if (dizzy) [x, z] = [Math.sin(t * 20 + i * 3) * 0.8, s * 0.7];
       a.rotation.x += (x - a.rotation.x) * k;
       a.rotation.y += (y - a.rotation.y) * k;
       a.rotation.z += (z - a.rotation.z) * k;
@@ -769,6 +895,18 @@ export class View {
       ski.rotation.z += ((grab ? 0.35 : 0) - ski.rotation.z) * k;
       stand(leg);
     });
+  }
+
+  /** Hit a tree square on and its snow comes down on top of you. */
+  private bury(sim: Sim, fall: Ragdoll): void {
+    if (sim.fall?.how !== 'splat' || sim.fall.into.kind !== 'tree') return;
+    const k = THREE.MathUtils.clamp((fall.time - 0.75) * 5, 0, 1);
+    if (!k) return;
+    const at = fall.middle(new THREE.Vector3());
+    if (!this.heap.visible) this.onPlay('thump', 0.5);
+    this.heap.visible = true;
+    this.heap.position.set(at.x, this.h(at.x, at.z) - 0.05, at.z);
+    this.heap.scale.set(1.15 * k, 0.75 * k, 1.05 * k);
   }
 
   /** Puffs of snow where a falling body lands hard. */
@@ -798,7 +936,7 @@ export class View {
         });
         this.scene.add(body.root);
         const fast = Math.hypot(...p.push);
-        f = { body, who, fall: new Ragdoll(body, new THREE.Vector3(p.push[0], 3.5 + fast * 0.24, p.push[1]), this.mountain) };
+        f = { body, who, fall: new Ragdoll(body, new THREE.Vector3(p.push[0], 3.5 + fast * 0.24, p.push[1]), this.mountain, p.knock) };
         this.dolls.set(p.id, f);
       }
       // Once they have come to rest there is nothing more to work out.
@@ -834,6 +972,15 @@ export class View {
     root.rotation.y = running ? Math.atan2(sim.x - b.x, sim.y - b.y) : 0.2;
     root.rotation.x = running ? (b.stagger ? -0.35 : 0.18) : 0;
     root.rotation.z = running ? Math.sin(t) * 0.07 : 0;
+    root.scale.setScalar(this.size);
+    // He runs into things just as you do: flat against them, round them, or over them.
+    const hurt = running && b.stagger ? 1 - b.stagger / 0.6 : 0;
+    const flat = hurt && (b.how === 'splat' || b.how === 'bounce');
+    if (flat) root.scale.z *= 0.55 + hurt * 0.45;
+    else if (hurt && b.how === 'trip') {
+      root.rotation.x = Math.sin(hurt * Math.PI) * 1.35;
+      root.position.y += Math.sin(hurt * Math.PI) * 0.8;
+    } else if (hurt) root.rotation.y += hurt * 2 * Math.PI;
     const close = running && sim.gap < 7;
     legs.forEach((l, i) => {
       l.rotation.x += ((running ? Math.sin(t + i * Math.PI) * 0.9 : sulking ? -1.35 : 0) - l.rotation.x) * (running ? 1 : k);
@@ -843,6 +990,7 @@ export class View {
     arms.forEach((a, i) => {
       const s = i ? 1 : -1;
       a.rotation.x += ((running ? (close ? 0.9 : 0) + Math.sin(t + i * Math.PI) * 0.35 : sulking ? 0.5 : 0) - a.rotation.x) * k;
+      if (flat) a.rotation.x += (1.3 - a.rotation.x) * k * 2;
       a.rotation.z += ((sulking ? -s * 1.75 : running ? -s * 0.2 : 0) - a.rotation.z) * k;
     });
     head.rotation.x += ((sulking ? 0.5 : running ? -0.1 + Math.sin(t * 2) * 0.06 : -0.3) - head.rotation.x) * k;
@@ -929,6 +1077,9 @@ export class View {
     // Keep the lodge clear of the start card, which is on the right, or at the bottom of an upright phone.
     g.lerp(new THREE.Vector3(sim.x - 2.6 + (upright ? 0 : tall * this.camera.aspect * 0.2), 0, sim.y - 1.4 + (upright ? tall * 0.4 : 0)), this.near);
     if (this.ending) g.lerp(new THREE.Vector3(this.ending.focus.x, this.h(sim.x, sim.y) + 1.6, this.ending.focus.y + 0.6), this.close);
+    this.jolt.multiplyScalar(Math.exp(-dt * 9));
+    g.x += this.jolt.x;
+    g.z += this.jolt.y;
     const dist = tall / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
     this.shake = Math.max(0, this.shake - dt * 1.6);
     const j = this.calm ? 0 : this.shake ** 2 * 0.8 + Math.max(0, this.rush - 0.75) * 0.09;

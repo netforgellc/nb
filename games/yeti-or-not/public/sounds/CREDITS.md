@@ -1,6 +1,6 @@
 # Recordings
 
-All of these are public domain (CC0), from OpenGameArt. Credit isn't required; it is given with thanks.
+All of these are public domain (CC0), from OpenGameArt and Freesound. Credit isn't required; it is given with thanks.
 
 | File | From | By |
 |---|---|---|
@@ -8,5 +8,6 @@ All of these are public domain (CC0), from OpenGameArt. Credit isn't required; i
 | `far.mp3` | [CC0 Deep Monster Roar](https://opengameart.org/content/cc0-deep-monster-roar) | trazzz123 |
 | `bark_*.mp3` | [Dog barking mono](https://opengameart.org/content/dog-barking-mono) | haeldb |
 | `munch.mp3`, `burp.mp3`, `grumble.mp3` | [80 CC0 creature SFX](https://opengameart.org/content/80-cc0-creature-sfx) | rubberduck |
+| `squirrel.mp3` | [Squirrel, Grey alarm calls](https://freesound.org/people/genghisattenborough/sounds/744596/) | genghisattenborough |
 
 Everything else you hear, including the music, is made in code: `src/sound.ts` and `src/music.ts`.

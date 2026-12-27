@@ -171,7 +171,7 @@ export function stand({ thigh, shin, ski }: Leg): void {
   const hip = Math.acos((THIGH ** 2 + d * d - SHIN ** 2) / (2 * THIGH * d));
   const knee = Math.acos((THIGH ** 2 + SHIN ** 2 - d * d) / (2 * THIGH * SHIN));
   thigh.quaternion.setFromUnitVectors(DOWN, reach.normalize()).multiply(bend.setFromAxisAngle(X, -hip));
-  shin.rotation.x = Math.PI - knee;
+  shin.rotation.set(Math.PI - knee, 0, 0); // all three, or it keeps the twist of the last fall
 }
 
 /** Someone else's body, for falling over: a snowboarder has one board in place of two skis. */

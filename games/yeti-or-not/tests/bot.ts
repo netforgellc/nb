@@ -14,6 +14,11 @@ export function drive(sim: Sim, o: { tuck: boolean; tricks: boolean }): Input {
     if (o.tricks && Math.abs(sim.flip) < 6.1 && (sim.flip < -0.1 || left > 1.05)) i.brake = true;
     return i;
   }
+  if (sim.twirl) {
+    // Fights the spin, after a moment of surprise.
+    if (sim.twirl.time > 0.35) i[sim.twirl.turn > 0 ? 'left' : 'right'] = true;
+    return i;
+  }
   const look = 5 + sim.speed * 0.35;
   let to = sim.mountain.route(sim.y + look);
   // Give people ahead a wide berth.
