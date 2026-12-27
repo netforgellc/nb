@@ -1,7 +1,7 @@
 # Skyburst: game concept and spec
 
 **Status:** approved by the maintainer. Steps 1 (proof), 2 (bench) and 3 (outside) of the build order are
-playable, and so are step 4 (all five types) and step 5 (the world). Of step 6, the request notes, the discovery book, sharing, star placement and the drone are in. Step 7, the launch, is next.
+playable, and so are step 4 (all five types) and step 5 (the world). Of step 6, the request notes, the discovery book, sharing, star placement and the drone are in. Step 7, the launch, is in progress.
 Measured on the maintainer's iPhone after step 1: 60 frames per second, 55 during a Gold Willow.
 **Tagline:** "Build it, light it, and run!"
 **Cartridge:** NB-006 · **Folder and address:** `games/skyburst/`, `/skyburst/`
@@ -320,11 +320,13 @@ The game always fills the window (section 12), so the console's own on-screen bu
 - **Starting targets, to be measured on real devices [assumed]:** 60 frames per second on a computer, at
   least 30 on a mid-range phone, and under 15 MB to download.
 
-### Comfort and accessibility **[assumed]**
+### Comfort and accessibility
 
 - A **reduce flashing** setting, offered before the first launch, softens strobes and full-screen flashes.
-- Head-bob and screen shake can be turned off, and are off when the device asks for reduced motion.
-- Volume limits on booms. Color names appear beside color swatches.
+- **Reduce motion** turns off head-bob, screen shake, falling over and swooping cameras. It starts on when the device
+  asks for reduced motion.
+- A volume slider, and a limit on how loud booms get. Videos keep their full sound.
+- Every setting in the menu works from the keyboard. Color names appear beside color swatches.
 
 ## 14. Build order
 

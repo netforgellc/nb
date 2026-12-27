@@ -80,7 +80,7 @@
         </footer>
       </div>
     </section>
-    <div id="card">
+    <div id="card" role="dialog" aria-label="Skyburst menu">
       <div class="paper">
         <h1>Skyburst</h1>
         <p class="tag">Build it, light it, and run!</p>
@@ -93,13 +93,17 @@
         </div>
         <p id="how"></p>
         <button id="go" disabled>Loading…</button>
-        <label><input type="checkbox" id="soft" /> Reduce flashing</label>
-        <label><input type="checkbox" id="rate" /> Show frame rate</label>
+        <div id="settings">
+          <label><input type="checkbox" id="soft" /> Reduce flashing</label>
+          <label><input type="checkbox" id="still" /> Reduce motion</label>
+          <label>Volume <input type="range" id="volume" min="0" max="100" step="5" value="100" /></label>
+          <label><input type="checkbox" id="rate" /> Show frame rate</label>
+        </div>
         <button id="exit">Back to the console</button>
         <p class="fine">This game is make-believe. Leave real fireworks to the professionals.</p>
       </div>
     </div>
-    <section id="share" aria-label="Share this firework" hidden>
+    <section id="share" role="dialog" aria-label="Share this firework" hidden>
       <div class="paper">
         <button id="shut" aria-label="Close" title="Close">✕</button>
         <img id="card-picture" alt="" />
