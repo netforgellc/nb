@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { beginnerShape, boarderShape, flat, footprint, makeDog, makeSkier, makeYeti, model, shapes, stand, toy, type Skier, type Wear } from './models';
+import type { Camp } from './camp';
 import { copyMood, drift, moodAt } from './mood';
 import { level, rng, ZONE, ZONES } from './mountain';
 import { hidePoles } from './room';
@@ -80,7 +81,7 @@ export const ABOUT: About[] = [
 const lapOf = (metres: number) => Math.floor(level(metres) / 4);
 
 /** A look at the lodge from outside: the camera, the lodge and whoever stands beside it. */
-export interface Porch { camera: THREE.PerspectiveCamera; lodge: THREE.Vector3; skier: THREE.Vector3 }
+export interface Porch { camera: THREE.PerspectiveCamera; lodge: THREE.Vector3; skier: THREE.Vector3; camp?: Camp }
 /** Where the camera looks, how many metres fit top to bottom, and its two angles. */
 interface Shot { at: THREE.Vector3; tall: number; up: number; turn: number }
 /** Somebody on the mountain. `seen` is how long they have been looked at up close, or -1. */
@@ -116,7 +117,11 @@ export class TrailMap {
   /** From the lodge (0) to the whole mountain (1), and which way it is going. */
   private fly = 0;
   private way = 1;
+  private grow: ((k: number) => void)[] = [];
+  private grown = 1;
   private porch!: Shot;
+  /** The signs by the lodge, on loan while the camera flies past them. */
+  private camp?: Camp;
   private near = 0;
   private spot = 0;
   /** What is being looked at up close: a stage, 4 for the ski jump, or -1. */
@@ -382,7 +387,16 @@ export class TrailMap {
     for (const [n, name] of ['tree_0', 'tree_1', 'tree_2'].entries()) for (const part of shapes(name)) {
       const mine = spots.filter((_, i) => i % 3 === n);
       const m = new THREE.InstancedMesh(part.geometry, part.look, mine.length);
-      mine.forEach(([x, z, size], i) => m.setMatrixAt(i, M.makeRotationY(i * 1.9).scale(new THREE.Vector3(size, size, size)).setPosition(x, land(x, z) - 0.12, z)));
+      const plant = (i: number, grown: number) => {
+        const [x, z, size] = mine[i];
+        m.setMatrixAt(i, M.makeRotationY(i * 1.9).scale(new THREE.Vector3(size, size * grown, size)).setPosition(x, land(x, z) - 0.12, z));
+      };
+      mine.forEach((_, i) => plant(i, 1));
+      // Round the lodge there are none, so on the way up they grow out of the snow
+      this.grow.push((k) => {
+        mine.forEach(([, z], i) => z < -10 && plant(i, Math.max(0.001, k)));
+        m.instanceMatrix.needsUpdate = true;
+      });
       m.castShadow = m.receiveShadow = true;
       m.computeBoundingSphere();
       s.add(m);
@@ -978,6 +992,12 @@ export class TrailMap {
       const [all] = this.shots();
       this.porch = { ...all, tall: all.tall * 1.5, up: 0.85 };
     }
+    this.camp = from.camp;
+    if (this.camp) {
+      this.scene.add(this.camp.root);
+      this.camp.root.position.copy(home).sub(from.lodge);
+      this.camp.house.visible = false; // the model has its own
+    }
     this.me?.root.removeFromParent();
     this.me = makeSkier(wear.who, wear);
     this.me.root.scale.setScalar(1.25);
@@ -1113,6 +1133,10 @@ export class TrailMap {
     if (this.seen >= 0) this.seen += dt;
     this.look(dt);
     this.hop(dt);
+    const grown = this.camp ? soft(clamp((this.fly - 0.04) / 0.4, 0, 1)) : 1;
+    if (grown !== this.grown) for (const g of this.grow) g(grown);
+    this.grown = grown;
+    this.camp?.sink(smoothstep(this.fly, 0.12, 0.42), true);
 
     // Day or night
     this.night += ((this.lap ? 1 : 0) - this.night) * ease(dt, 2.2);

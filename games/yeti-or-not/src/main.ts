@@ -14,11 +14,15 @@ import { loadModels } from './models';
 import { ITEMS, isOpen, needs, next, done, soFar, type Item } from './unlocks';
 import { move } from './menu';
 import { TrailMap } from './trailmap';
+import type { Name } from './camp';
 import { View } from './view';
 
 const $ = <E extends HTMLElement>(q: string) => document.querySelector<E>(q)!;
 try {
+  // The signs are painted with it. Without it they fall back to another one.
+  void document.fonts.load('400 40px Lilita').catch(() => {});
   await loadModels();
+  await Promise.race([document.fonts.load('400 40px Lilita'), new Promise((done) => setTimeout(done, 2500))]).catch(() => {});
 } catch (e) {
   $('#info').textContent = 'The game could not load. Check your connection, then reload the page.';
   throw e;
@@ -61,6 +65,10 @@ let turned = 0;
 /** The mountain and score a friend sent, until a new mountain is asked for. */
 let challenge: Challenge | null = null;
 let beaten = false;
+/** An old link that can't be played any more. The note on the START sign says so. */
+let stale = false;
+/** On the way to the ski jump by chairlift. */
+let riding = false;
 /** Trying out a place further down doesn't count towards the records. */
 let practice = false;
 let newBest = false;
@@ -130,8 +138,39 @@ function rows(host: string, list: [string, string][]): void {
   );
 }
 
+/** Shows what belongs on the screen now: the start scene's buttons, a card, or the score. */
+function layers(): void {
+  const lodge = mode === 'ready' && page === 'main';
+  $('#card').hidden = mode === 'play' || lodge || page === 'wardrobe' || page === 'map';
+  $('#camp').hidden = !lodge || riding;
+  $('#hud').hidden = mode === 'ready' || page === 'wardrobe' || page === 'map';
+}
+
+/** Paints the signs by the lodge. */
+function paintSigns(): void {
+  const on = dare ? 'jump' : 'start';
+  const note = challenge || dare ? 'A friend dares you!\n✕ Forget it' : stale ? 'That challenge is from\nan older version. Sorry!\n✕ OK' : '';
+  view.camp.write({ start: challenge ? `BEAT\n${number(challenge.score)}` : 'START', jump: dare ? `BEAT\n${number(dare.score)}` : 'SKI\nJUMP', best: save.best ? `BEST ${number(save.best)}` : '', note, on });
+  $('#start').textContent = challenge ? `Start. Beat ${number(challenge.score)}` : 'Start';
+  $('#sjump').textContent = dare ? `Ski jump. Beat ${number(dare.score)}` : 'Ski jump';
+  $('#note').textContent = stale ? 'That challenge was made for an older version, so it can’t be played any more. OK' : 'Forget the challenge';
+}
+/** Lays the buttons of the start scene over the real things. */
+function placeSpots(): void {
+  const at = view.spots();
+  for (const b of document.querySelectorAll<HTMLElement>('[data-spot]')) {
+    const name = b.dataset.spot as Name;
+    b.hidden = name === 'note' && !view.camp.noted;
+    const [x, y, w, h] = at[name];
+    b.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    b.style.width = `${w.toFixed(1)}px`;
+    b.style.height = `${h.toFixed(1)}px`;
+  }
+}
+
 function open(to: Page): void {
   if (page === 'wardrobe' && to !== 'wardrobe') {
+    if (mode === 'ready') view.goOut(room.active ? 1 : undefined);
     room.leave();
     store(save);
     view.dress(save.wear);
@@ -139,16 +178,11 @@ function open(to: Page): void {
   }
   if (page === 'map' && to !== 'map') map.leave(mode === 'ready' && to === 'main');
   page = to;
-  $('#card').hidden = to === 'wardrobe' || to === 'map';
+  layers();
   if (to === 'map') {
-    $('#hud').hidden = true;
-    return map.enter(view.porch, save.wear, mode === 'pause' ? 'Finish your run first, or go to the lodge.' : challenge || dare ? 'Forget the challenge first, on the lodge’s card.' : '');
+    return map.enter(view.porch, save.wear, mode === 'pause' ? 'Finish your run first, or go to the lodge.' : challenge || dare ? 'Forget the challenge first: tap the note by the lodge.' : '');
   }
-  if (to === 'wardrobe') {
-    $('#hud').hidden = true;
-    return room.enter();
-  }
-  $('#hud').hidden = mode === 'ready';
+  if (to === 'wardrobe') return mode === 'ready' ? view.goIn(() => room.enter()) : room.enter();
   for (const el of document.querySelectorAll<HTMLElement>('[data-page]')) el.hidden = el.dataset.page !== to;
   $('h1').textContent = to === 'main' ? (mode === 'over' && newBest ? 'New best!' : mode === 'over' && jump ? 'Round over' : TITLES[mode]) : { settings: 'Settings', help: 'How to play' }[to];
   if (to === 'help')
@@ -175,16 +209,16 @@ function show(to: Mode): void {
   mode = to;
   controls.clear();
   controls.live = to === 'play';
-  $('#card').hidden = to === 'play';
-  $('#hud').hidden = to === 'ready';
+  riding = false;
   view.title = to === 'ready';
-  document.body.classList.toggle('ready', view.title);
+  layers();
   if (to === 'play') return map.active ? map.leave(false) : undefined;
+  if (to === 'ready') paintSigns();
+  $('#go').hidden = false;
   $('#go').textContent = { ready: 'Start', pause: 'Resume', over: 'Again', play: '' }[to];
   $('#result').hidden = to !== 'over';
   $('#lodge').hidden = to !== 'over' && !jump;
-  $('#leap').hidden = !!dare || (to !== 'ready' && (to !== 'over' || !!jump));
-  if (dare && to === 'ready') $('#go').textContent = 'To the ski jump';
+  $('#leap').hidden = to !== 'over' || !!jump;
   $('#share').hidden = to !== 'over' || (jump ? !round.best : practice);
   $('#link').hidden = true;
   $('#other').hidden = (!challenge && !dare) || to === 'pause' || (!!jump && !dare);
@@ -216,15 +250,14 @@ function show(to: Mode): void {
       $('#towards').textContent = `Next: ${item.name}. ${needs(item)} (${soFar(item, save)})`;
       $('#towardsbar i').style.transform = `scaleX(${done(item, save)})`;
     }
-  } else if (to === 'ready')
-    info = dare ? `A friend scored ${number(dare.score)} at the ski jump. You get the same three winds. Beat it!` : challenge ? `A friend scored ${number(challenge.score)} on this mountain. Beat it!` : save.runs ? `Best score ${number(save.best)}` : controls.touch ? 'Push the circle where you want to ski.' : 'Ski fast, land tricks, and listen for footsteps.';
+  }
   $('#info').textContent = info + speed;
   open('main');
 }
 
 function go(): void {
   sound.start();
-  if ((jump && mode === 'over') || (dare && mode === 'ready')) return leap();
+  if (jump && mode === 'over') return leap();
   if (mode !== 'pause') {
     if (mode === 'over') fresh();
     signs();
@@ -239,6 +272,19 @@ function go(): void {
   }
   show('play');
   (document.activeElement as HTMLElement | null)?.blur();
+}
+
+/** From the sign by the lodge: the chairlift takes you there. */
+function toJump(): void {
+  sound.start();
+  if (riding) return;
+  riding = true;
+  layers();
+  sound.play('bells', 0.25, 1.2, 0.1);
+  view.takeChair(() => {
+    leap();
+    hall!.arrive();
+  });
 }
 
 // ---------- the ski jump ----------
@@ -404,6 +450,7 @@ function steerJump(j: Jump): Partial<Input> {
   if (controls.touch) return controls.steer();
   const m = controls.mouse;
   if (!m.on) return {};
+  if (j.state === 'gate') return {}; // only a click starts the run, not where the pointer happens to be
   const me = hall!.project(j);
   if (j.state === 'air') return m.held && m.inAir ? { [way(m.x - me.x, m.y - me.y)]: true } : {};
   // Keep the pointer over the skier to stand straight, and move it to the side to lean that way.
@@ -496,9 +543,8 @@ function readLink(): void {
   const [c, d] = [fromHash(location.hash), fromJumpHash(location.hash)];
   challenge = c === 'old' ? null : c;
   dare = d === 'old' ? null : d;
+  stale = c === 'old' || d === 'old';
   home();
-  if (c === 'old') $('#info').textContent = 'That challenge was made for an older version of the mountain, so it can’t be played any more.';
-  if (d === 'old') $('#info').textContent = 'That challenge was made for an older version of the ski jump, so it can’t be played any more.';
 }
 
 const LINES = {
@@ -639,7 +685,8 @@ function steer(): Partial<Input> {
   const m = controls.mouse;
   if (controls.touch) return controls.steer();
   if (!m.on) return {};
-  const me = view.project(sim.x, sim.y, sim.z);
+  const at = view.seen(sim);
+  const me = view.project(at.x, at.y, sim.z);
   const dx = m.x - me.x;
   const dy = m.y - me.y;
   if (sim.state === 'air') {
@@ -647,8 +694,8 @@ function steer(): Partial<Input> {
     return { [way(dx, dy)]: true };
   }
   const to = view.ground(m.x, m.y);
-  const x = to.x - sim.x;
-  const y = to.y - sim.y;
+  const x = to.x - at.x;
+  const y = to.y - at.y;
   if (y < -1) return { brake: true, aim: Math.abs(x) < 2 ? 0 : Math.sign(x) * T.maxHeading };
   return { aim: Math.hypot(x, y) < 1.5 ? 0 : Math.atan2(x, Math.max(y, 0.01)), tuck: dy > (innerHeight - me.y) * 0.5 };
 }
@@ -755,8 +802,14 @@ function frame(now: number): void {
   else if (room.active) room.draw(dt);
   else if (jump) hall!.draw(jump, mode === 'play' ? dt : 0);
   else view.draw(sim, mode === 'pause' || (freeze > 0 && mode === 'play') ? 0 : dt);
+  $('#camp').classList.toggle('off', view.entering);
+  if (!$('#camp').hidden) placeSpots();
+  shine = page === 'wardrobe' && room.active ? Math.max(0, shine - dt / 0.45) : view.glare;
+  $('#glare').style.opacity = String(shine);
   hud();
 }
+/** The light in the lodge door, as you step in and out. */
+let shine = 0;
 
 // ---------- settings ----------
 function apply(): void {
@@ -789,21 +842,30 @@ for (const k of ['steady', 'big', 'lefty', 'fps'] as const) {
 
 $('#down').onclick = () => map.out() || open('main');
 $('#go').onclick = () => go();
+$('#start').onclick = () => go();
+$('#sjump').onclick = () => toJump();
 $('#menu').onclick = () => show('pause');
 $('#share').onclick = () => void share();
 $('#leap').onclick = () => leap();
 $('#lodge').onclick = () => home();
-$('#other').onclick = () => {
+$('#other').onclick = $('#note').onclick = () => {
   history.replaceState(null, '', location.pathname + location.search);
   readLink();
 };
 for (const b of document.querySelectorAll<HTMLElement>('[data-open]')) b.onclick = () => open(b.dataset.open as Page);
-if (parent !== window) $('#exit').hidden = false;
-$('#exit').onclick = () => parent.postMessage('nb:exit', location.origin);
+for (const b of document.querySelectorAll<HTMLElement>('[data-spot]')) {
+  // A sign wobbles when you point at it
+  b.onpointerenter = (e) => e.pointerType === 'mouse' && (view.camp.hot = b.dataset.spot as Name);
+  b.onfocus = () => b.matches(':focus-visible') && (view.camp.hot = b.dataset.spot as Name);
+  b.onpointerleave = b.onblur = () => (view.camp.hot = null);
+}
+if (parent !== window) $('#exit').hidden = $('#quit').hidden = false;
+$('#quit').onclick = $('#exit').onclick = () => parent.postMessage('nb:exit', location.origin);
 /** Whichever screen the keys move through. */
-const host = () => (page === 'map' ? '#trail' : room.active ? '#room' : '#card');
+const host = () => (page === 'map' ? '#trail' : room.active ? '#room' : mode === 'ready' && page === 'main' ? '#camp' : '#card');
 addEventListener('hashchange', readLink);
 addEventListener('keydown', (e) => {
+  if (riding) return e.repeat ? undefined : view.hurry();
   if (e.code === 'Escape' && !e.repeat) {
     if (mode === 'play') show('pause');
     else if (page === 'map' && map.out()) return;
@@ -832,9 +894,17 @@ document.addEventListener('visibilitychange', () => {
   if (mode === 'play') show('pause');
   sound.rest();
 });
-addEventListener('pointerdown', () => sound.start());
+addEventListener('pointerdown', () => {
+  sound.start();
+  if (riding) view.hurry();
+});
 
 view.onPlay = (clip, loud, pitch, wait) => (clip === 'thump' ? sound.thump(loud ?? 1, 70) : sound.play(clip, loud, pitch, wait));
+view.onSmash = () => {
+  sound.thump(1, 150);
+  sound.thump(0.6, 420);
+  view.hit(0.45);
+};
 view.wear(save.wear);
 apply();
 signs(); // before the first reset, which puts them in their places
@@ -847,6 +917,8 @@ Object.assign(window, {
   __yeti: {
     get sim() { return sim; },
     get mode() { return mode; },
+    frame,
+    show,
     set(seed: number, y: number) {
       sim = new Sim(seed, y);
       view.reset(sim);

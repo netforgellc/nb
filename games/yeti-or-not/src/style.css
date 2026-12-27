@@ -1,3 +1,5 @@
+@font-face { font-family: Lilita; src: url('/fonts/lilita-one.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: Baloo; font-weight: 400 800; src: url('/fonts/baloo-2.woff2') format('woff2'); font-display: swap; }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #dce9fb; color: #22263a; font: 600 16px/1.35 ui-rounded, 'SF Pro Rounded', 'Trebuchet MS', system-ui, sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 #view, #hud, #edge, #card { position: fixed; inset: 0; }
@@ -31,28 +33,39 @@ button:focus-visible { outline: 3px solid #3f8cff; outline-offset: 2px; }
 .jump:active { background: #ffd23f; }
 #card { display: grid; place-items: center; padding: 14px; overflow: auto; }
 #card[hidden], [hidden] { display: none !important; }
-.sign { max-height: 100%; overflow: auto; width: min(430px, 100%); background: #fffffff0; border-radius: 22px; padding: 22px; display: grid; gap: 10px; box-shadow: 0 12px 40px #22386040; }
-h1 { font-size: 34px; line-height: 1.05; }
+.sign { max-height: 100%; overflow: auto; width: min(430px, 100%); padding: 24px; display: grid; gap: 10px; border-radius: 10px; color: #fff1d6; font: 700 17px/1.3 Baloo, ui-rounded, 'Trebuchet MS', sans-serif; background: linear-gradient(#ffffff 0 7px, #d5e3fa 7px 10px, #0000 10px) no-repeat, repeating-linear-gradient(0deg, #8a5230 0 46px, #6e3f22 46px 48px); box-shadow: inset 0 0 0 4px #5f361d, 0 14px 30px #20305070; }
+h1, .sign button, .tags button { font-family: Lilita, ui-rounded, 'Trebuchet MS', sans-serif; font-weight: 400; letter-spacing: .3px; }
+h1 { font-size: 36px; line-height: 1.05; text-shadow: 0 2px 0 #0006; }
+.sign button, .tags button { --wood: #a5673c; color: #fff6e0; font-size: 18px; border-radius: 7px; background: linear-gradient(#0000 47%, #0002 47% 50%, #0000 50%), var(--wood); box-shadow: inset 0 0 0 3px #0003, inset 0 -5px 0 #0003, 0 4px 9px #20305050; text-shadow: 0 2px 0 #0005; }
+.sign button:active, .tags button:active { transform: translateY(2px); }
 .rows { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-weight: 500; }
 summary { cursor: pointer; padding: 6px 0; }
 .rows b { white-space: nowrap; }
 [data-page] { display: grid; gap: 10px; min-width: 0; }
 #info:empty { display: none; }
-#go { background: #ff4b3e; color: #1c0a08; font-size: 20px; }
-#share, #leap { background: #ffd23f; }
-.pair button, #other, [data-open='main'] { background: #e4ecf9; }
+#go { --wood: #d9322a; font-size: 27px; }
+#share, #leap { --wood: #b97400; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pair button { padding: 8px; }
 #link { font: inherit; width: 100%; min-width: 0; padding: 10px; border: 2px solid #b9c8e4; border-radius: 12px; user-select: text; -webkit-user-select: text; }
 #towards { font-weight: 500; font-size: 15px; }
-#towardsbar { height: 8px; border-radius: 4px; background: #dbe5f5; overflow: hidden; }
-#towardsbar i { display: block; height: 100%; background: #2f9c72; transform-origin: left; }
+#towardsbar { height: 10px; border-radius: 4px; background: #5f361d; overflow: hidden; }
+#towardsbar i { display: block; height: 100%; background: #7ddc8f; transform-origin: left; }
 .line { display: flex; align-items: center; gap: 12px; min-height: 40px; font-weight: 500; }
-.line input[type='range'], .line select { flex: 1; min-width: 0; }
-.line input[type='checkbox'] { width: 22px; height: 22px; accent-color: #ff4b3e; }
-.line input[type='range'] { accent-color: #ff4b3e; height: 30px; }
-.line select { font: inherit; color: inherit; min-height: 40px; border: 0; border-radius: 12px; background: #e4ecf9; padding: 0 10px; }
+.line input[type='range'] { flex: 1; min-width: 0; }
+.line input[type='checkbox'] { width: 22px; height: 22px; accent-color: #ffd23f; }
+.line input[type='range'] { accent-color: #ffd23f; height: 30px; }
 .fine { font-size: 14px; font-weight: 500; }
+/* The start scene: a button lies over each real sign and shows only when it has the focus. */
+#camp { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+#camp button { pointer-events: auto; }
+#camp.off { visibility: hidden; }
+[data-spot] { position: absolute; left: 0; top: 0; min-height: 0; padding: 0; background: none; border-radius: 12px; color: transparent; font-size: 1px; overflow: hidden; }
+[data-spot]:focus-visible { outline: 4px solid #ffd23f; outline-offset: 2px; }
+#note { z-index: 1; }
+.tags { position: absolute; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); }
+.tags button { font-size: 17px; min-height: 44px; padding: 8px 15px 10px; }
+#glare { position: fixed; inset: 0; background: #ffdba0; opacity: 0; pointer-events: none; }
 /* The wardrobe. A button lies over each thing in the picture and shows only when it has the focus. */
 #room { position: fixed; inset: 0; overflow: hidden; touch-action: none; }
 #out { position: absolute; z-index: 3; left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); background: #fff6e4; }
@@ -114,8 +127,3 @@ summary { cursor: pointer; padding: 6px 0; }
 .dark #score, .dark #goal, .dark #combo, .dark #say, .dark .nudge, .dark #fps { color: #fff; text-shadow: 0 0 6px #0b1840, 0 0 3px #0b1840, 0 0 2px #0b1840; }
 .dark #combo b { color: #ffd23f; }
 .dark #combo i { background: #ffd23f; }
-
-/* Before the run the card moves aside, so the lodge and the skier can be seen. */
-.ready #card { place-items: center end; padding-right: max(4vw, env(safe-area-inset-right)); }
-.ready .sign { max-width: 380px; }
-@media (orientation: portrait) { .ready #card { place-items: end center; padding: 14px; padding-bottom: max(14px, env(safe-area-inset-bottom)); } .ready .sign { max-width: none; padding: 16px; gap: 8px; } }

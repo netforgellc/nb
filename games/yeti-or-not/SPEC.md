@@ -423,7 +423,9 @@ stacked down one slope, with the ski jump and a chairlift at its sides.
 
 ## 19. Signs instead of menus
 
-**Status:** design agreed with the maintainer from mock-ups. Not built yet.
+**Status:** design agreed with the maintainer from mock-ups. The start scene is playable: signs, START, the chairlift, the
+lodge door, challenge notes and wooden cards (`src/camp.ts`). Still to come: the pause sign on ropes, the results board,
+and wood for the trail map and the buttons used while skiing.
 
 The white cards and round buttons look like a website lying on a toy mountain. The start card goes away, and what you
 press is a thing in the world. Whatever has to be read is on painted wood, like the lodge and the trail signs.
@@ -433,7 +435,8 @@ press is a thing in the world. Whatever has to be read is on painted wood, like 
   under the game's name. Settings and How to play are small wooden tags in the top corner. **[assumed]** the way back
   to the console is a third tag there, and tapping the skier also opens the wardrobe.
 - **START:** the skier smashes through the sign, planks fly, and the run begins, in under a second. Every run from
-  the top gets it. "Again" goes back to the top and straight through the sign. Practice runs further down have no sign
+  the top gets it. The run itself begins at once, with full control: only the picture of the skier starts a few metres
+  behind the sign and catches up within 1.5 seconds, so challenges stay the same for everybody. "Again" goes back to the top and straight through the sign. Practice runs further down have no sign
   to smash. **[assumed]**
 - **SKI JUMP:** the skier hops onto a chairlift chair that swoops past, and arrives at the top of the ramp. About a
   second and a half; any press skips it.

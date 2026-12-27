@@ -8,6 +8,7 @@ import { Ending, type EndingName } from './endings';
 import type { Clip } from './sound';
 import { copyMood, drift, moodAt, type Mood } from './mood';
 import type { Sim } from './sim';
+import { behind, Camp, CATCH, makeChair, type Name } from './camp';
 
 const TRACK = 500;
 const PUFFS = 280;
@@ -161,7 +162,20 @@ export class View {
   private sun = new THREE.DirectionalLight(0xffe0a0, 2.9);
   private skier = makeSkier('girl');
   private size = 1.15;
-  private lodge = model('lodge');
+  readonly camp = new Camp();
+  /** This run began at the top, so it goes through the START sign. */
+  private fromTop = true;
+  private clock = 0;
+  /** On the way through the lodge door, from 0 to 1, and which way. */
+  private inside = 0;
+  private insideTo = 0;
+  private onInside: (() => void) | null = null;
+  /** Seconds since the chair to the ski jump set off, or -1. */
+  private ride = -1;
+  private onRide: (() => void) | null = null;
+  private chair = makeChair(80);
+  /** The START sign was hit. */
+  onSmash: () => void = () => {};
   private yeti = makeYeti();
   /** Blue fur would vanish in a blue cave, so it glows a little in the dark. */
   private fur = toy.clone();
@@ -315,10 +329,9 @@ export class View {
     this.puffs.frustumCulled = false;
     this.prints = batch(footprint, 70);
     this.prints.castShadow = false;
-    this.lodge.position.set(-6.2, 0, -2);
-    this.lodge.rotation.y = 0.22;
+    this.chair.visible = false;
     for (const b of this.birds) b.castShadow = true;
-    s.add(this.sign, this.lodge, ...this.birds);
+    s.add(this.sign, this.camp.root, this.chair, ...this.birds);
     this.heap.castShadow = this.heap.receiveShadow = true;
     this.heap.visible = this.squirrel.root.visible = false;
     s.add(this.puffs, this.skier.root, this.yeti.root, this.heap, this.squirrel.root);
@@ -338,6 +351,7 @@ export class View {
     this.angle = 0.08;
     // Metres from top to bottom of the picture. Phones held upright need the most to show enough of both ways.
     this.tall = THREE.MathUtils.clamp(21 / (w / h), 27, 38);
+    this.camp.arrange(w / h);
     this.camera.updateProjectionMatrix();
   }
 
@@ -440,6 +454,11 @@ export class View {
   /** Forget the last run. */
   reset(sim: Sim): void {
     this.mountain = sim.mountain;
+    this.fromTop = !sim.y;
+    this.camp.ground((x, y) => this.h(x, y));
+    this.camp.reset(!this.title);
+    if (this.fromTop && !this.title) this.near = 0.95;
+    this.stopRide();
     this.shown = '';
     for (const t of this.tiles) t.name = '';
     this.doll = null;
@@ -470,7 +489,8 @@ export class View {
     }
     for (const p of this.puff) p.t = 1;
     this.perch = this.squash = this.back = this.rush = this.close = 0;
-    this.focus.set(sim.x, 0, sim.y);
+    const at = this.seen(sim);
+    this.focus.set(at.x, 0, at.y);
     this.prints.count = 0;
     this.flight = -1;
     this.sign.visible = false;
@@ -599,7 +619,134 @@ export class View {
     }
   }
 
-  draw(sim: Sim, dt: number): void {
+  /**
+   * The run as it is drawn. After START the picture sets off from behind the sign and catches up with the real
+   * skier on the way, so that the rules, and with them the challenges, know nothing of the sign.
+   */
+  seen(sim: Sim): Sim {
+    if (!this.fromTop || sim.time >= CATCH) return sim;
+    const [x, y] = this.camp.stand;
+    const k = behind(sim.time);
+    const rate = (k - behind(sim.time + 0.01)) * 100;
+    const [vx, vy] = [-x * rate + Math.sin(sim.going) * sim.speed, -y * rate + Math.cos(sim.going) * sim.speed];
+    const speed = Math.hypot(vx, vy);
+    const turn = speed > 0.5 ? Math.atan2(vx, vy) - sim.going : 0;
+    return Object.assign(Object.create(sim) as Sim, { x: sim.x + x * k, y: sim.y + y * k, speed, heading: sim.heading + turn, going: sim.going + turn, time: sim.time || this.clock });
+  }
+
+  /** Through the lodge door. `then` is called on the doorstep. */
+  goIn(then: () => void): void {
+    this.insideTo = 1;
+    this.onInside = then;
+  }
+  /** And out again. `at` 1 starts on the doorstep. */
+  goOut(at = this.inside): void {
+    this.inside = at;
+    this.insideTo = 0;
+    this.onInside = null;
+  }
+  get entering(): boolean {
+    return this.inside > 0;
+  }
+  /** The light from inside, filling the screen on the doorstep. */
+  get glare(): number {
+    return THREE.MathUtils.smoothstep(this.inside, 0.8, 0.98);
+  }
+  private door(dt: number): void {
+    this.inside = THREE.MathUtils.clamp(this.inside + (Math.sign(this.insideTo - this.inside) * dt) / (this.calm ? 0.4 : 1), 0, 1);
+    const k = this.inside;
+    this.camp.door = THREE.MathUtils.smoothstep(k, 0.4, 0.8);
+    const near = k ? 0.3 : 5;
+    const c = this.camera;
+    if (c.near !== near) {
+      c.near = near;
+      c.updateProjectionMatrix();
+    }
+    if (!k) return;
+    const go = THREE.MathUtils.smootherstep(k, 0, 0.72);
+    const { eye, at } = this.camp.way(THREE.MathUtils.smoothstep(k, 0.55, 1));
+    const far = c.getWorldDirection(new THREE.Vector3()).multiplyScalar(c.position.distanceTo(eye) * (1 - go) + 5 * go).add(c.position);
+    c.position.lerp(eye, go);
+    c.lookAt(far.lerp(at, go));
+    if (k === 1 && this.onInside) {
+      const then = this.onInside;
+      this.onInside = null;
+      then();
+    }
+  }
+
+  /** A chair swoops past and takes the skier along. */
+  takeChair(then: () => void): void {
+    this.ride = 0;
+    this.onRide = then;
+  }
+  /** Skips the rest of the ride. */
+  hurry(): void {
+    if (this.ride >= 0) this.ride = 9;
+  }
+  private stopRide(): void {
+    this.ride = -1;
+    this.onRide = null;
+    this.chair.visible = false;
+  }
+  private drawRide(dt: number): void {
+    if (this.ride < 0) return;
+    this.ride += dt * (this.calm ? 2 : 1);
+    const t = this.ride;
+    const [sx, sy] = this.camp.stand;
+    const [GRAB, END] = [0.42, 1.02];
+    if (t >= END) {
+      const then = this.onRide;
+      this.stopRide();
+      return then?.();
+    }
+    // From the right, down to seat height, and away over the lodge
+    const off = t < GRAB ? (GRAB - t) * 27 : -((t - GRAB) ** 1.35) * 24;
+    const y = this.h(sx, sy) + 2.85 + Math.abs(off) ** 1.5 * 0.11;
+    const slope = Math.sign(off) * 0.165 * Math.abs(off) ** 0.5;
+    this.chair.visible = true;
+    this.chair.position.set(sx + off, y, sy - 0.1);
+    this.chair.rotation.set(0, -Math.PI / 2, 0);
+    this.chair.rotateX(Math.atan(slope) * 0.9);
+    if (t < GRAB) {
+      this.skier.head.rotation.y = 1.2 * THREE.MathUtils.smoothstep(t, 0.05, 0.3); // what's that noise?
+      return;
+    }
+    const { root, body, top, head, arms, legs } = this.skier;
+    root.position.set(0, -2.02 - 0.2, 0.12).applyQuaternion(this.chair.quaternion).add(this.chair.position);
+    root.rotation.set(0, -Math.PI / 2, 0);
+    root.position.y -= 0.72;
+    body.position.y = 0.88;
+    body.rotation.set(-0.1, 0, 0);
+    top.rotation.set(0.05, 0, 0);
+    head.rotation.set(-0.15, Math.sin(t * 20) * 0.15, 0);
+    arms.forEach((a, i) => a.rotation.set(-2.7 + Math.sin(t * 34 + i * 2) * 0.3, 0, (i ? 1 : -1) * 0.45));
+    legs.forEach((l, i) => {
+      l.ski.position.set((i ? 1 : -1) * 0.2, -0.5 + Math.sin(t * 26 + i * 3) * 0.08, 0.52);
+      l.ski.rotation.set(-0.35 + Math.sin(t * 26 + i * 3) * 0.15, 0, 0);
+      stand(l);
+    });
+  }
+
+  /** Where the signs, the door and the skier are on the screen. */
+  spots(): Record<Name, [number, number, number, number]> {
+    return this.camp.spots(this.camera, this.skier.root.position);
+  }
+
+  draw(real: Sim, dt: number): void {
+    this.clock += dt;
+    const sim = this.seen(real);
+    if (this.camp.root.parent !== this.scene) {
+      // Back from the trail map
+      this.scene.add(this.camp.root);
+      this.camp.root.position.set(0, 0, 0);
+      this.camp.house.visible = true;
+      this.camp.sink(0, true);
+    }
+    if (this.camp.step(dt, this.title, this.fromTop ? sim : { x: 0, y: 1e9 }, sim.speed)) {
+      this.burst(sim.x, sim.y + 0.6, 1.8, 40, 5);
+      this.onSmash();
+    }
     this.shine(sim, dt);
     this.fill(sim);
     this.tidy(sim);
@@ -617,7 +764,9 @@ export class View {
     this.rush += (THREE.MathUtils.clamp((sim.speed - 13) / 9, 0, 1.2) - this.rush) * ease(dt, 2.5);
     this.drawPuffs(sim, dt);
     this.drawBirds(dt);
+    this.drawRide(dt);
     this.aim(sim, dt);
+    this.door(dt);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -719,7 +868,7 @@ export class View {
       }
     }
     for (const b of all) b.instanceMatrix.needsUpdate = true;
-    this.lodge.visible = sim.y < 120;
+    this.camp.root.visible = sim.y < 120;
     const g = Math.max(1, Math.round(sim.y / ZONE)) * ZONE;
     this.gate.position.set(m.route(g), this.h(m.route(g), g), g);
     this.gate.visible = Math.abs(g - sim.y) < 130;
@@ -1077,9 +1226,11 @@ export class View {
     this.lift += (((hunted ? 1.14 : 0.92) + this.rush * 0.13) - this.lift) * ease(dt, 1.5);
     this.back += ((hunted ? 1 : 0) - this.back) * ease(dt, 1.5);
     this.close += ((this.ending ? 1 : 0) - this.close) * (dt ? ease(dt, 3.5) : 0);
-    this.near += ((this.title ? 1 : 0) - this.near) * (dt ? ease(dt, 3.2) : 0);
+    // Stay with the START sign until it is in pieces
+    const launch = this.fromTop && !this.ending ? behind(sim.time) : 0;
+    this.near += ((this.title ? 1 : launch * 0.95) - this.near) * (dt ? ease(dt, launch && !this.title ? 9 : 3.2) : 0);
     const upright = this.camera.aspect < 1;
-    let tall = THREE.MathUtils.lerp(this.tall * this.lift, upright ? 9.5 / this.camera.aspect : 13, this.near);
+    let tall = THREE.MathUtils.lerp(this.tall * this.lift, this.camp.frame(this.camera.aspect).tall, this.near);
     tall = THREE.MathUtils.lerp(tall, (upright ? 8 / this.camera.aspect : 10.5) * (this.size > 1.5 ? 1.25 : 1), this.close);
     const tilt = 0.84;
     // How far down the slope the middle of the picture lies.
@@ -1088,8 +1239,8 @@ export class View {
     this.focus.z = sim.y;
     this.base += (this.h(sim.x, sim.y) - this.base) * ease(dt, 4);
     const g = new THREE.Vector3(this.focus.x, this.base + sim.z * 0.35, this.focus.z + lead);
-    // Keep the lodge clear of the start card, which is on the right, or at the bottom of an upright phone.
-    g.lerp(new THREE.Vector3(sim.x - 2.6 + (upright ? 0 : tall * this.camera.aspect * 0.2), 0, sim.y - 1.4 + (upright ? tall * 0.4 : 0)), this.near);
+    const start = this.camp.frame(this.camera.aspect);
+    g.lerp(new THREE.Vector3(start.x, 0, start.z), this.near);
     if (this.ending) g.lerp(new THREE.Vector3(this.ending.focus.x, this.h(sim.x, sim.y) + 1.6, this.ending.focus.y + 0.6), this.close);
     this.jolt.multiplyScalar(Math.exp(-dt * 9));
     g.x += this.jolt.x;
@@ -1119,8 +1270,8 @@ export class View {
   }
 
   /** The lodge as it is seen now, for the trail map to start from. */
-  get porch(): { camera: THREE.PerspectiveCamera; lodge: THREE.Vector3; skier: THREE.Vector3 } {
-    return { camera: this.camera, lodge: this.lodge.position, skier: this.skier.root.position };
+  get porch(): { camera: THREE.PerspectiveCamera; lodge: THREE.Vector3; skier: THREE.Vector3; camp?: Camp } {
+    return { camera: this.camera, lodge: this.camp.lodge.position, skier: this.skier.root.position, camp: this.title ? this.camp : undefined };
   }
 
   /** The point on the slope under a point on the screen. */
