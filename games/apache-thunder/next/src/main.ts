@@ -20,7 +20,7 @@ const phone = matchMedia('(pointer: coarse)').matches;
 
 const view = new View($('view'));
 const sound = new Sound();
-const input = new Controls($('pad'), { fly: $('fly'), aim: $('aim'), rocket: $('rocket') }, { missile: $('missile'), flare: $('flare'), drop: $('drop') });
+const input = new Controls($('pad'), { fly: $('fly'), aim: $('aim'), rocket: $('rocket'), missile: $('missile') }, { flare: $('flare'), drop: $('drop') });
 let sim: Sim;
 /** The campaign being played, if any. */
 let save: Save | null = null;
@@ -72,6 +72,13 @@ function tick(dt: number): void {
       under = sim.land.hit(r.from, r.way);
     } else under = null;
     while (bank >= STEP) {
+      // Back to the gun when the rest is spent
+      const { me } = sim;
+      if (input.weapon !== 'gun' && (input.weapon === 'rocket' ? me.rockets < 1 : me.missiles < 1 && me.air < 1)) {
+        hud.say(`No ${input.weapon}s left. Back to the gun.`, 2.5, false);
+        input.arm('gun');
+        sound.click();
+      }
       command = sim.over ? IDLE : input.read(under);
       sim.step(command);
       view.stepped(sim);

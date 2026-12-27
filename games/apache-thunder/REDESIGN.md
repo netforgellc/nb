@@ -3,7 +3,7 @@
 **Status:** design agreed with the maintainer. Step 1, the proof, passed: flying feels good, threats are easy to spot,
 and it ran at 60 fps on the maintainer's iPhone. Step 2, the map maker, passed too.
 Step 3, the enemy network, passed: the hunter helicopter is hard, and that
-is wanted (section 5). Step 4, the campaign, is playable in [`next/`](next/) and waits for a verdict.
+is wanted (section 5). Step 4, the campaign, passed: the difficulty is right.
 The live game is still the 2D version described in [`SPEC.md`](SPEC.md); the site build ignores `next/`. This file replaces `SPEC.md`, `IMPLEMENTATION_PLAN.md` and `ART_REQUEST.md` when the new version ships.
 
 **Look:** [`docs/style-A.jpg`](docs/style-A.jpg), a Blender concept render, not a screenshot. Its pink fire is a render flaw;
@@ -248,12 +248,15 @@ noon, orange canyon evening, humid green morning, black night with fire, blue sn
 | Fly | WASD or arrows | Left thumb circle | D-pad |
 | Aim | Mouse | Right thumb | Strong automatic aim |
 | Gun | Left click or Space | Fires while aiming | A |
-| Rockets | Right click or E | Button | B |
+| Rockets | Right click or E | Tap the button, then the right thumb fires them | B |
 | Missiles | Q | Button | L |
 | Winch / release | F | Button | R |
 | Flares | C | Button | Automatic |
 | Map | M or Tab | Tap the small map | From pause |
 | Pause | Esc | Button | START |
+
+**Two thumbs, never three.** On a phone, flying and aiming take both thumbs, so nothing that is needed in a fight may be a
+button to hold. Weapon buttons change what the aiming thumb fires. Flares and dropping a load are single taps.
 
 - The game takes over the **full window**, like Skyburst, with its own way out.
 - Held upright, a phone asks to be turned.
