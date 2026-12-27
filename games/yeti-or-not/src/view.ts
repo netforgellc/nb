@@ -353,6 +353,15 @@ export class View {
     this.yeti.root.scale.setScalar(this.size);
   }
 
+  /** Back from the wardrobe. In the middle of an ending the new clothes wait for the next run. */
+  dress(w: Wear): void {
+    if (this.ending) this.wearing = { ...w };
+    else if (JSON.stringify(w) !== JSON.stringify(this.wearing)) {
+      this.doll = null;
+      this.wear(w);
+    }
+  }
+
   /** Writes on the trail signs. An empty text takes a sign away. */
   write(words: string[]): void {
     words.forEach((text, i) => {

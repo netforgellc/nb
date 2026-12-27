@@ -1066,6 +1066,272 @@ for s in (-1, 1):
 m.box(3.5, 1.7, 0.12, (0, 1.75, -0.2), (-0.55, 0, 0), 0xC98B55, "plain", 0.04)
 m.ball(1.0, (0, 2.5, -0.66), SNOW, n=16, sx=1.72, sy=0.1, sz=0.14)
 
+
+# ---------- special jackets: they replace the top and arms of the girl and boy ----------
+# The scarf is the boy's color; the game dyes it for the girl.
+RAIN, WOOL, CREAM = 0xFFD21F, 0xC4242E, 0xFFF3DC
+
+
+def scarf_ring(m):
+    m.pipe([(math.cos(i / 20 * TAU) * 0.15, 0.53, 0.045 + math.sin(i / 20 * TAU) * 0.15) for i in range(21)], 0.078, TEAL, "plain", 9)
+    m.ball(0.08, (0.1, 0.49, 0.2), TEAL, "plain", 10)
+
+
+def rain_shape(m, y=0.0):
+    rows = [(0.2, -0.3, DARK), (0.33, -0.31, RAIN), (0.31, -0.2, RAIN), (0.27, 0.0, RAIN), (0.255, 0.27, RAIN), (0.245, 0.36, RAIN), (0.215, 0.45, RAIN), (0.14, 0.52, RAIN), (0.0, 0.53, RAIN)]
+    m.lathe([(r, h + y) for r, h, _ in rows], 20, (0, 0, 0), (0.05, 0, 0), RAIN, cols=[c for *_, c in rows], sz=0.9)
+    m.box(0.07, 0.72, 0.02, (0, 0.06 + y, 0.262), (0.09, 0, 0), 0xE8B400, "plain", 0.004, 0)
+    for k in range(4):
+        m.ball(0.026, (0, 0.27 - k * 0.15 + y, 0.262 + 0.013 * k), DARK, n=8, sz=0.5)
+    for s in (-1, 1):
+        m.box(0.13, 0.03, 0.02, (s * 0.16, -0.08 + y, 0.235), (0.1, s * 0.6, 0), 0xE8B400, "plain", 0.004, 0)
+    m.ball(0.2, (0, 0.46 + y, -0.17), RAIN, n=14, sy=0.7, sz=0.62)  # the hood, down
+
+
+def wool_shape(m, y=0.0):
+    def ring(z, r, col, amp, n=36):  # a knitted zigzag
+        m.pipe([(math.cos(i / n * TAU) * r, z + (amp if i % 2 else -amp) + y, math.sin(i / n * TAU) * r * 0.9) for i in range(n + 1)], 0.011, col, "plain", 4)
+    rows = [(0.2, -0.2, DARK), (0.27, -0.215, 0x2F7D4F), (0.274, -0.14, 0x2F7D4F), (0.262, -0.14, WOOL), (0.255, 0.02, WOOL), (0.25, 0.27, WOOL), (0.245, 0.36, WOOL), (0.215, 0.45, WOOL), (0.14, 0.52, WOOL), (0.0, 0.53, WOOL)]
+    m.lathe([(r, h + y) for r, h, _ in rows], 20, (0, 0, 0), (0.05, 0, 0), WOOL, cols=[c for *_, c in rows], sz=0.9)
+    ring(-0.1, 0.268, CREAM, 0.018)
+    ring(0.33, 0.252, CREAM, 0.018)
+    # Him, in wool
+    m.ball(0.135, (0, 0.1 + y, 0.2), 0x9FD3F0, n=16, sz=0.5, sy=1.05)
+    m.ball(0.088, (0, 0.085 + y, 0.245), 0x3B63B5, n=14, sz=0.45, sy=0.95)
+    for s in (-1, 1):
+        m.pipe([(s * 0.085, 0.19 + y, 0.22), (s * 0.13, 0.235 + y, 0.215), (s * 0.125, 0.285 + y, 0.21)], 0.02, CREAM, "plain", 6, 0.005)
+        m.ball(0.031, (s * 0.035, 0.12 + y, 0.283), 0xFFFFFF, n=8, sz=0.5)
+        m.ball(0.013, (s * 0.032, 0.118 + y, 0.299), DARK, n=6, sz=0.5)
+        m.cyl(0.011, 0.001, 0.03, (s * 0.025, 0.022 + y, 0.287), (0, 0, 0), 0xFFFFFF, n=5)
+    m.pipe([(-0.05, 0.045 + y, 0.282), (0, 0.03 + y, 0.29), (0.05, 0.045 + y, 0.282)], 0.008, 0x2A1030, "plain", 5)
+    m.ball(0.022, (0, 0.085 + y, 0.292), 0xE0343C, n=8)  # a red nose, for the holidays
+
+
+for name, shape, col, cuff in (("rain", rain_shape, RAIN, 0xE8B400), ("wool", wool_shape, WOOL, 0x2F7D4F)):
+    m = Model(name + "_top", 0.45, 0.25)
+    shape(m)
+    scarf_ring(m)
+    for s, side in ((1, "r"), (-1, "l")):
+        m = Model("%s_arm_%s" % (name, side), 0.4, 0.2)
+        clay(m, tube((0, 0, 0), (s * 0.2, -0.2, 0.1), 0.116, 0.102) + tube((s * 0.2, -0.2, 0.1), (s * 0.17, -0.2, 0.42), 0.102, 0.094), col, 0.02, 420)
+        m.lathe([(0.1, 0), (0.11, 0.01), (0.11, 0.07), (0.098, 0.08)], 12, (s * 0.171, -0.2, 0.37), (math.pi / 2, 0, 0), cuff)
+        clay(m, ball((s * 0.17, -0.2, 0.52), 0.1, (0.9, 0.95, 1.15)) + ball((s * 0.09, -0.16, 0.5), 0.045), DARK, 0.018, 220)
+        pole(m, s)
+
+# ---------- the same, on hangers: the origin is the peg ----------
+
+
+def hanger(m):
+    m.pipe([(0, -0.02, 0.1), (0.045, 0.02, 0.1), (0.03, 0.07, 0.1), (-0.03, 0.06, 0.1), (0, -0.04, 0.1), (0, -0.12, 0.1)], 0.012, METAL, "plain", 5)
+    m.pipe([(-0.2, -0.2, 0.1), (0, -0.12, 0.1), (0.2, -0.2, 0.1)], 0.02, 0x9A6238, "plain", 6)
+
+
+def sleeves(m, col, cuff):
+    for s in (-1, 1):
+        clay(m, tube((s * 0.22, -0.25, 0.1), (s * 0.29, -0.68, 0.14), 0.1, 0.085), col, 0.022, 260)
+        m.lathe([(0.085, 0), (0.094, 0.01), (0.094, 0.06), (0.085, 0.07)], 12, (s * 0.292, -0.76, 0.145), (0, 0, s * 0.12), cuff)
+
+
+for name in ("coat", "rain", "wool"):
+    m = Model("hang_" + name, 0.45, 0.3)
+    hanger(m)
+    m.move(z=0.1, s=0.95)
+    if name == "coat":  # the boy's jacket; the game dyes it
+        c, w = 0xFF4B3E, 0xFFFFFF
+        rows = [(0.2, -0.82, DARK), (0.268, -0.83, DARK), (0.27, -0.77, DARK), (0.27, -0.77, c), (0.25, -0.48, c), (0.25, -0.48, w), (0.25, -0.35, w), (0.246, -0.35, c), (0.245, -0.26, c), (0.2, -0.17, c), (0.12, -0.12, c), (0.1, -0.13, DARK), (0.0, -0.15, DARK)]
+        m.lathe([(r, y) for r, y, _ in rows], 20, (0, 0, 0), (0, 0, 0), c, cols=[k for *_, k in rows], sz=0.62)
+        m.box(0.02, 0.6, 0.02, (0, -0.5, 0.162), (0, 0, 0), 0xE9EDF6, "plain", 0.004, 0)
+    else:
+        (rain_shape if name == "rain" else wool_shape)(m, -0.63)
+    m.move()
+    sleeves(m, {"coat": 0xFF4B3E, "rain": RAIN, "wool": WOOL}[name], {"coat": 0xFFFFFF, "rain": 0xE8B400, "wool": 0x2F7D4F}[name])
+
+m = Model("hang_scarf", 0.35, 0.2)  # teal; the game dyes it
+for s, long in ((-1, 0.62), (1, 0.78)):
+    pts = [(s * 0.02, 0.02, 0.07), (s * 0.055, -0.03, 0.09)] + [(s * (0.075 + 0.012 * math.sin(k * 1.3)), -0.03 - k * long / 6, 0.09 + 0.012 * math.sin(k * 1.7)) for k in range(1, 7)]
+    for (x0, y0, z0), (x1, y1, z1) in zip(pts, pts[1:]):
+        m.box(0.13, math.dist((x0, y0), (x1, y1)) + 0.012, 0.035, ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (0, 0, math.atan2(x0 - x1, y0 - y1) * -1), TEAL, "plain", 0.012, 0.04)
+    for k in range(5):
+        m.pipe([(pts[-1][0] - 0.05 + k * 0.025, pts[-1][1] - 0.01, pts[-1][2]), (pts[-1][0] - 0.055 + k * 0.027, pts[-1][1] - 0.08, pts[-1][2] + 0.01)], 0.009, 0xFFFFFF, "plain", 4)
+
+# ---------- two more hats ----------
+m = Model("hat_viking", 0.35, 0.2)
+IRON, BRASS = 0x9AA3B5, 0xD9A441
+m.lathe([(max(1e-4, math.cos(a) * 0.335), -0.15 + math.sin(a) * 0.36) for a in [i / 8 * math.pi / 2 for i in range(9)]], 22, (0, 0, 0), (0, 0, 0), IRON)
+m.lathe([(0.325, -0.19), (0.355, -0.18), (0.355, -0.09), (0.325, -0.08)], 22, (0, 0, 0), (0, 0, 0), BRASS)
+m.pipe([(0, -0.1 + math.sin(a) * 0.32, math.cos(a) * 0.342) for a in [0.05 + i / 10 * (math.pi - 0.1) for i in range(11)]], 0.032, BRASS, "plain", 6)
+for i in range(10):
+    a = i / 10 * TAU + 0.31
+    m.ball(0.02, (math.cos(a) * 0.356, -0.135, math.sin(a) * 0.356), 0xFFE2A0, n=6)
+for s in (-1, 1):
+    m.cyl(0.085, 0.075, 0.07, (s * 0.3, 0.02, 0), (0, 0, -s * 1.25), BRASS, n=12)
+    m.pipe([(s * 0.35, 0.035, 0), (s * 0.46, 0.08, 0), (s * 0.53, 0.19, 0.01), (s * 0.53, 0.32, 0.03), (s * 0.48, 0.42, 0.06)], 0.07, 0xF6EBD2, "plain", 10, 0.008)
+
+m = Model("hat_wizard", 0.35, 0.2)
+NIGHT = 0x4A32A8
+m.lathe([(0.3, -0.13), (0.5, -0.15), (0.52, -0.135), (0.5, -0.115), (0.3, -0.09)], 26, (0, 0, 0), (0.05, 0, 0.04), NIGHT)
+pts, n = [(0, -0.12, 0, 0.31), (0.0, 0.1, 0, 0.245), (0.01, 0.3, -0.01, 0.18), (0.03, 0.48, -0.03, 0.125), (0.09, 0.62, -0.06, 0.08), (0.18, 0.7, -0.09, 0.045), (0.27, 0.7, -0.1, 0.008)], 18
+v = [(x + math.cos(i / n * TAU) * r * (1 if k < 4 else 0.75), y + (math.cos(i / n * TAU) * -r * 0.7 if k >= 4 else 0), z + math.sin(i / n * TAU) * r) for k, (x, y, z, r) in enumerate(pts) for i in range(n)]
+m.add(v, [[k * n + i, (k + 1) * n + i, (k + 1) * n + (i + 1) % n, k * n + (i + 1) % n] for k in range(len(pts) - 1) for i in range(n)], vary(NIGHT, 0.05), "plain", True)
+m.lathe([(0.3, -0.1), (0.318, -0.095), (0.3, -0.02), (0.285, -0.02)], 22, (0, 0, 0), (0, 0, 0), 0xFFC21F)
+
+
+def star(m, at, r, rot):
+    p = [(0, 0, 0.018)] + [(math.sin(i * TAU / 10) * (r if i % 2 == 0 else r * 0.45), math.cos(i * TAU / 10) * (r if i % 2 == 0 else r * 0.45), 0) for i in range(10)]
+    m.add(p, [[0, 1 + (i + 1) % 10, 1 + i] for i in range(10)], lin(0xFFE25A), "plain", False, None, at, rot)
+
+
+for y, a, r in ((0.08, 0.35, 0.075), (0.16, -0.7, 0.055), (0.3, 0.1, 0.06), (0.05, 1.7, 0.07), (0.05, -1.9, 0.07), (0.24, 2.6, 0.06), (0.4, 1.2, 0.04), (0.42, -0.6, 0.04)):
+    q = 0.262 - y * 0.32 + 0.012
+    star(m, (math.sin(a) * q, y, math.cos(a) * q), r, (-0.33, a, 0))
+m.ball(0.035, (0.28, 0.69, -0.1), 0xFFE25A, n=8)
+
+# ---------- two more pairs of skis ----------
+
+
+def bindings(m, y):
+    m.box(0.12, 0.05, 0.13, (0, y, 0.19), col=DARK, mat="plain", edge=0.012)
+    m.box(0.12, 0.07, 0.12, (0, y + 0.01, -0.17), col=DARK, mat="plain", edge=0.012)
+
+
+m = Model("banana_ski", 0.35, 0.2)
+n, rows, cc = 5, [], []
+line = [-1.0 + i * 0.1 for i in range(24)]
+for k, z in enumerate(line):
+    e = abs(z - 0.15) / 1.17
+    r = 0.115 * max(0.18, (1 - e ** 5)) * (1 if 0 < k < 23 else 0.5)
+    y = 0.02 + 0.42 * e ** 2.6
+    tip = 1 if k < 2 or k > 21 else 0
+    for i in range(n):
+        a = i / n * TAU + math.pi / 2
+        rows.append((math.cos(a) * r * 1.05, y + math.sin(a) * r * 0.62, z))
+        cc.append(lin(0x5A3B1E) if tip else lin(0xFFE24A if i % 2 else 0xFFD21F))
+m.add(rows, [[k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i] for k in range(len(line) - 1) for i in range(n)] + [list(range(n))[::-1], [(len(line) - 1) * n + i for i in range(n)]], cc, "plain", False, solid=True)
+for x, z, r in ((0.05, -0.55, 0.018), (-0.045, 0.6, 0.022), (0.03, 0.75, 0.014), (-0.04, -0.4, 0.014)):
+    m.ball(r, (x, 0.075 + 0.42 * (abs(z - 0.15) / 1.17) ** 2.6, z), 0x8A5A22, n=6, sy=0.35, sz=1.6)
+bindings(m, 0.09)
+
+m = Model("bread_ski", 0.4, 0.2)
+CRUST = 0xC47A32
+clay(m, [((0, 0.02 + 0.10 * (max(0, z - 0.75) / 0.5) ** 2, z), 0.1 * max(0.35, 1 - (abs(z - 0.15) / 1.2) ** 6), (1.0, 0.68, 1.3)) for z in [-0.98 + i * 0.07 for i in range(33)]], CRUST, 0.024, 620, lambda x, y, z: mixc(lin(0xE8B06A), lin(CRUST), (y + 0.05) / 0.08))
+for i in range(9):
+    z = -0.82 + i * 0.235
+    if -0.3 < z < 0.32:
+        continue
+    m.ball(0.072, (0, 0.077 + 0.10 * (max(0, z - 0.75) / 0.5) ** 2, z), 0xF6DDA8, n=10, sx=0.95, sy=0.22, sz=0.42, rot=(0, 0.75, 0))
+bindings(m, 0.1)
+
+# ---------- inside the lodge ----------
+LOG, LOG2, PLANK = 0xA9683C, 0x96592F, 0xB57B4A
+m = Model("room_wall", 0.5, 0.6)  # 4 m of log wall; the front is at z = 0
+for k in range(13):
+    m.cyl(0.2, 0.2, 4.0, (-2.0, 0.19 + k * 0.385, -0.17), (0, 0, -math.pi / 2), LOG if k % 2 else LOG2, n=12)
+m.box(4.0, 0.2, 0.1, (0, 0.1, 0.05), col=0x7A4727, mat="plain", edge=0.02, much=0.03)
+m = Model("room_floor", 0.35, 0.5)  # 4 m wide, 7 m deep
+for k in range(8):
+    x = -1.75 + k * 0.5
+    cut = -0.2 + 6.4 * rnd.random()
+    m.box(0.485, 0.06, cut + 0.2, (x, -0.03, cut / 2 - 0.1), col=PLANK, mat="plain", edge=0.01, much=0.22)
+    m.box(0.485, 0.06, 6.9 - cut, (x, -0.03, cut + (6.9 - cut) / 2 + 0.01), col=PLANK, mat="plain", edge=0.01, much=0.22)
+m = Model("room_beam", 0.4, 0.5)  # along the ceiling, 4 m
+m.cyl(0.17, 0.17, 4.0, (-2, 0, 0), (0, 0, -math.pi / 2), 0x7A4727, n=12)
+
+m = Model("rail", 0.4, 0.3)  # six pegs, 0.6 m apart, at the origin's height
+m.box(3.8, 0.24, 0.07, (0, 0.02, 0.035), col=0x8A5230, mat="plain", edge=0.02, much=0.04)
+for k in range(6):
+    m.cyl(0.03, 0.025, 0.17, (-1.5 + k * 0.6, 0.0, 0.05), (math.pi / 2 - 0.25, 0, 0), 0xE0B27A, n=8)
+    m.ball(0.04, (-1.5 + k * 0.6, 0.04, 0.215), 0xE0B27A, n=8)
+m = Model("shelf", 0.45, 0.4)  # hats stand on y = 0
+m.box(3.8, 0.08, 0.62, (0, -0.04, 0.33), col=0x8A5230, mat="plain", edge=0.02, much=0.04)
+for x in (-1.6, 0, 1.6):
+    m.pipe([(x, -0.45, 0.05), (x, -0.3, 0.1), (x, -0.12, 0.3), (x, -0.08, 0.52)], 0.035, 0x6E3F22, "plain", 7)
+for k in range(5):  # a wooden stand for each
+    m.cyl(0.15, 0.13, 0.04, (-1.4 + k * 0.7, 0, 0.34), (0, 0, 0), 0xE0B27A, n=16)
+    m.ball(0.17, (-1.4 + k * 0.7, 0.12, 0.34), 0xE0B27A, n=14, sy=0.9)
+m = Model("rack", 0.45, 0.4)  # five pairs of skis stand here, 0.56 m apart
+m.box(3.0, 0.2, 0.08, (0, 2.0, 0.04), col=0x8A5230, mat="plain", edge=0.02, much=0.04)
+m.box(3.0, 0.16, 0.34, (0, 0.08, 0.2), col=0x8A5230, mat="plain", edge=0.02, much=0.04)
+for k in range(6):
+    m.cyl(0.028, 0.024, 0.24, (-1.4 + k * 0.56, 2.0, 0.06), (math.pi / 2 - 0.15, 0, 0), 0xE0B27A, n=8)
+
+m = Model("fireplace", 0.6, 0.8)
+STONE = 0x8C8F9C
+for y in range(5):
+    for s in (-1, 1):
+        for x in range(2):
+            m.box(0.36, 0.3, 0.62, (s * (0.78 + x * 0.36 - (0.06 if y % 2 else 0)), 0.16 + y * 0.31, 0.3), (0, 0, rnd.uniform(-0.02, 0.02)), STONE, "plain", 0.05, 0.22)
+for x in range(7):
+    m.box(0.36, 0.3, 0.64, (-1.08 + x * 0.36, 1.72, 0.3), (0, 0, rnd.uniform(-0.02, 0.02)), STONE, "plain", 0.05, 0.22)
+for y in range(9):
+    for x in range(4):
+        m.box(0.42, 0.3, 0.45, (-0.63 + x * 0.42 + (0.05 if y % 2 else -0.05), 2.22 + y * 0.31, 0.2), (0, 0, rnd.uniform(-0.02, 0.02)), STONE, "plain", 0.05, 0.22)
+m.box(2.75, 0.13, 0.82, (0, 1.96, 0.36), col=0x6E3F22, mat="plain", edge=0.03, much=0.04)
+m.box(1.3, 1.6, 0.05, (0, 0.8, 0.03), col=0x2A2228, mat="plain", edge=0.0, much=0)
+m.box(2.7, 0.1, 1.3, (0, 0.04, 0.75), col=0x6F7280, mat="plain", edge=0.03, much=0.05)
+for x, z, a in ((-0.2, 0.32, 0.25), (0.2, 0.3, -0.3), (0, 0.45, 1.45)):
+    m.cyl(0.085, 0.08, 0.8 if a < 1 else 0.7, (x - 0.38 * math.cos(a), 0.2 if a < 1 else 0.31, z + 0.38 * math.sin(a) * 0.4), (0, a * 0.4, -math.pi / 2), 0x5B3A2C, n=9)
+# On the mantelpiece: a photo of him, a snow globe, two candles
+m.box(0.42, 0.5, 0.04, (-0.75, 2.3, 0.55), (-0.12, 0.2, 0), 0xD9A441, "plain", 0.012, 0)
+m.box(0.34, 0.42, 0.045, (-0.747, 2.3, 0.556), (-0.12, 0.2, 0), 0xDCEBFA, "plain", 0.004, 0)
+m.ball(0.12, (-0.74, 2.27, 0.58), 0x9FD3F0, n=12, sz=0.2)
+m.ball(0.075, (-0.735, 2.26, 0.602), 0x3B63B5, n=10, sz=0.2)
+for s in (-1, 1):
+    m.ball(0.018, (-0.735 + s * 0.028, 2.285, 0.62), 0xFFFFFF, n=6, sz=0.4)
+m.cyl(0.13, 0.11, 0.08, (0.75, 2.03, 0.4), (0, 0, 0), 0x8A2F2A, n=14)
+m.ball(0.15, (0.75, 2.23, 0.4), 0xCFE8FF, n=16)
+m.lathe([(0.055, 2.16), (0.03, 2.25), (0.001, 2.33)], 7, (0.75, 0, 0.53), (0, 0, 0), 0x2F9684)
+for x in (0.1, 0.32):
+    h = 0.2 if x < 0.2 else 0.13
+    m.cyl(0.04, 0.04, h, (x, 2.03, 0.42), (0, 0, 0), 0xFFF3DC, n=10)
+    m.ball(0.026, (x, 2.03 + h + 0.035, 0.42), 0xFFC04A, "glow", 7, sy=1.7)
+
+m = Model("rug", 0.2, 0.3)
+for k, (w, c) in enumerate(((2.5, 0x9E2B33), (2.2, 0xFFF3DC), (2.0, 0x9E2B33), (1.35, 0x2F6F7A), (1.1, 0xFFF3DC), (0.95, 0x2F6F7A))):
+    n = 40
+    m.add([(math.cos(i / n * TAU) * w / 2 * 1.35, 0.012 + k * 0.004, math.sin(i / n * TAU) * w / 2 * 0.8) for i in range(n)], [list(range(n))[::-1]], lin(c), "plain")
+m = Model("window", 0.35, 0.3)
+m.box(1.5, 1.25, 0.05, (0, 0, 0.12), col=0x35568F, mat="glow", edge=0.0, much=0)
+for x, y, w, h in ((0, 0.66, 1.7, 0.12), (0, -0.66, 1.8, 0.14), (-0.79, 0, 0.12, 1.3), (0.79, 0, 0.12, 1.3), (0, 0, 0.06, 1.25), (0, 0, 1.5, 0.06)):
+    m.box(w, h, 0.14, (x, y, 0.16), col=0xFFF3DC, mat="plain", edge=0.012, much=0.02)
+m.ball(0.75, (0, -0.62, 0.17), SNOW, n=18, sx=0.95, sy=0.2, sz=0.06)
+for x, y, r in ((-0.5, 0.35, 0.02), (0.45, 0.45, 0.016), (0.2, 0.15, 0.02), (-0.25, -0.1, 0.016), (0.55, -0.05, 0.02), (-0.6, 0.02, 0.014)):
+    m.ball(r, (x, y, 0.155), 0xFFFFFF, "glow", 6, sz=0.3)
+m = Model("mirror", 0.4, 0.3)  # the glass is added in the game: 0.8 x 1.9, its middle at y = 1.15
+for x in (-0.47, 0.47):
+    m.box(0.13, 2.15, 0.09, (x, 1.15, 0), col=0xD9A441, mat="plain", edge=0.03, much=0.03)
+for y in (0.12, 2.18):
+    m.box(1.07, 0.14, 0.1, (0, y, 0), col=0xD9A441, mat="plain", edge=0.03, much=0.03)
+m.ball(0.16, (0, 2.31, 0), 0xD9A441, n=14, sz=0.4)
+m.box(0.8, 1.94, 0.02, (0, 1.15, -0.035), col=0x6E3F22, mat="plain", edge=0.0)
+for s in (-1, 1):
+    m.pipe([(s * 0.42, 1.4, -0.03), (s * 0.46, 0.0, -0.6)], 0.035, 0x6E3F22, "plain", 7)
+m = Model("stool", 0.4, 0.3)  # a slice of tree trunk
+m.cyl(0.34, 0.31, 0.5, (0, 0, 0), (0, 0, 0), 0x7A4727, n=16)
+m.lathe([(0.3, 0.505), (0.29, 0.52), (0.0, 0.525)], 16, (0, 0, 0), (0, 0, 0), 0xE0B27A)
+m.lathe([(0.2, 0.528), (0.17, 0.53)], 16, (0, 0, 0), (0, 0, 0), 0xB57B4A)
+m = Model("table", 0.4, 0.4)
+m.lathe([(0.5, 0.82), (0.52, 0.85), (0.5, 0.9), (0.0, 0.905)], 22, (0, 0, 0), (0, 0, 0), 0x9A6238)
+m.cyl(0.09, 0.07, 0.84, (0, 0, 0), (0, 0, 0), 0x7A4727, n=10)
+m.cyl(0.32, 0.2, 0.08, (0, 0, 0), (0, 0, 0), 0x7A4727, n=16)
+m.lathe([(0.17, 0.905), (0.21, 0.93), (0.22, 1.1), (0.17, 1.2), (0.17, 1.23), (0.15, 1.23), (0.14, 1.0), (0.0, 1.0)], 18, (0, 0, 0), (0, 0, 0), 0xE8574A)
+for k in range(5):
+    m.cyl(0.075, 0.075, 0.025, (0.09 * math.cos(k * 1.3), 1.15 + 0.012 * k, 0.09 * math.sin(k * 1.3)), (0.5 * math.sin(k), k, 0.4), 0xC98B4A, n=10)
+m = Model("cookie", 0.2, 0.1)
+m.cyl(0.1, 0.095, 0.035, (0, 0, 0), (math.pi / 2, 0, 0), 0xC98B4A, n=12)
+for x, y in ((0.03, 0.04), (-0.04, 0.02), (0.01, -0.04), (0.055, -0.02), (-0.035, -0.045)):
+    m.ball(0.014, (x, y, 0.036), 0x4A2A18, n=6)
+m = Model("flame", 0, 0.1)
+v, c, n = [], [], 9
+for k, (r, y, col) in enumerate(((0.05, 0, 0xFFF0A0), (0.13, 0.1, 0xFFD23F), (0.12, 0.25, 0xFF9A1F), (0.06, 0.45, 0xFF5A1F), (0.002, 0.62, 0xE8341F))):
+    v += [(math.cos(i / n * TAU) * r, y, math.sin(i / n * TAU) * r) for i in range(n)]
+    c += [lin(col)] * n
+m.add(v, [[k * n + i, (k + 1) * n + i, (k + 1) * n + (i + 1) % n, k * n + (i + 1) % n] for k in range(4) for i in range(n)], c, "glow", True)
+m = Model("lights", 0, 0.1)  # a string of lights, 4 m, hanging from its ends
+pts = [(x, -0.28 * (1 - (x / 2) ** 2), 0) for x in [-2 + i * 0.25 for i in range(17)]]
+m.pipe(pts, 0.012, 0x2A3B2E, "plain", 4)
+for k, (x, y, z) in enumerate(pts[1::2]):
+    m.ball(0.05, (x, y - 0.07, z), [0xFF5A4A, 0xFFD23F, 0x5AE08A, 0x5AB4FF][k % 4], "glow", 8, sy=1.4)
+
 # ---------- shadows, export ----------
 total = 0
 for k, m in Model.all.items():
@@ -1199,6 +1465,9 @@ if PREVIEW:
     odd = lambda w, x: [p for p in kid(w, x) if p[0] in obs] + [("boy_ski", x + s * 0.17, 0, 0) for s in (-1, 1)]
     shoot("odd", odd("penguin", -2.4) + odd("snowman", -0.8) + odd("hotdog", 0.8) + odd("imp", 2.4), (0.8, 3, 9), (0, 0.95, 0), 34)
     shoot("hats", [("hat_propeller", -2, 0.3, 0), ("hat_blades", -2, 0.6, 0), ("hat_cone", -0.8, 0.3, 0), ("hat_crown", 0.4, 0.3, 0), ("beanie", 1.6, 0, 0), ("post", 5, -0.4, -4)], (0.5, 3, 8), (0.8, 0.5, 0), 34)
+    shoot("new", [("rain_top", -3, 0.95, 0), ("rain_arm_r", -2.75, 1.31, 0.05), ("rain_arm_l", -3.25, 1.31, 0.05), ("girl_head", -3, 1.45, 0.05), ("wool_top", -1.5, 0.95, 0), ("wool_arm_r", -1.25, 1.31, 0.05), ("wool_arm_l", -1.75, 1.31, 0.05), ("boy_head", -1.5, 1.45, 0.05), ("hat_viking", 0, 1.3, 0), ("hat_wizard", 1.3, 1.3, 0), ("banana_ski", 0, 0, 0), ("banana_ski", 0.36, 0, 0), ("bread_ski", 1.2, 0, 0), ("bread_ski", 1.56, 0, 0), ("hang_coat", 2.4, 2, 0), ("hang_rain", 3.1, 2, 0), ("hang_wool", 3.8, 2, 0), ("hang_scarf", 4.4, 2, 0)], (0.8, 3, 9), (0.7, 1.05, 0), 44)
+    walls = [("room_wall", x, 0, 0) for x in (-4, 0, 4)] + [("room_floor", x, 0, 0) for x in (-4, 0, 4)]
+    shoot("room", walls + [("rack", -4.2, 0.6, 0), ("rail", 0, 3, 0), ("shelf", 0, 3.75, 0), ("fireplace", 4.3, 0, 0), ("window", -2.3, 1.9, 0), ("mirror", 2.4, 0, 1), ("rug", 0, 0, 2), ("table", 5.6, 0, 2.6), ("stool", 2.8, 0, 2.8), ("flame", 4.3, 0.35, 0.3), ("lights", 0, 4.8, 0.3)] + [("hang_" + k, -1.5 + 0.6 * i, 3, 0.1) for i, k in enumerate(("coat", "rain", "wool", "coat", "scarf"))] + [("hat_" + k, -1.4 + 0.7 * i, 3.95, 0.34) for i, k in enumerate(("propeller", "cone", "crown", "viking", "wizard"))] + kid("girl", 0)[:-1], (0, 4, 15), (0, 2.2, 0), 45)
     shoot("gate", [("gate", 0, 0, 0)] + kid("boy", 0), (3, 7, 17), (0, 2.2, 0), 42)
     shoot("lodge", [("lodge", 0, 0, 0)] + kid("girl", 3.6), (5, 7, 15), (0.4, 1.9, 0), 32)
 print("DONE")

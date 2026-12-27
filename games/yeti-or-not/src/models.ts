@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-import { find, type Slot } from './unlocks';
+import { find, type Item, type Slot } from './unlocks';
 
 export type Wear = Record<Slot, string>;
 
@@ -125,11 +125,44 @@ const SKIS: Record<string, number> = { girl: 0xff7ab0 };
 /** Where a hat sits above the neck, and its size. */
 const HATS: Record<string, [number, number]> = { girl: [0.66, 1.05], boy: [0.64, 1.05], penguin: [0.49, 0.85], snowman: [0.46, 0.8], hotdog: [0.44, 0.72], imp: [0.53, 0.95] };
 
+const TEAL = 0x35c4c4;
+
+function reski(o: THREE.Object3D, who: string, item: Item): void {
+  if (item.shape) o.clear().add(...model(item.shape, toy).children);
+  else if (item.color) dye(o, SKIS[who] ?? 0xffd23f, item.color);
+}
+
+/** Everyone but the girl and boy is the wrong shape for a jacket, and wears a scarf. */
+export const wearsScarf = (who: string): boolean => !COATS[who];
+
+/** Something to wear, as it hangs, stands or lies in the wardrobe. */
+export function makeThing(item: Item, who: string): THREE.Group {
+  const g = new THREE.Group();
+  if (item.slot === 'hat') {
+    g.add(model(`hat_${item.id}`, toy));
+    if (item.id === 'propeller') joint(g, 'hat_blades', 0, 0.3, 0);
+  } else if (item.slot === 'ski') {
+    for (const s of [-1, 1]) {
+      const ski = joint(g, own(who, 'ski'), s * 0.115, 0, 0);
+      reski(ski, who, item);
+    }
+  } else if (wearsScarf(who)) {
+    g.add(model('hang_scarf', toy));
+    if (item.color) dye(g, TEAL, item.color);
+  } else {
+    g.add(model(`hang_${item.shape ?? 'coat'}`, toy));
+    if (!item.shape) dye(g, 0xff4b3e, item.color ?? COATS[who]);
+  }
+  return g;
+}
+
 export function makeSkier(who: string, wear?: Wear): Skier {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  const top = joint(body, own(who, 'top'), 0, 0, 0);
+  const cut = COATS[who] && wear && find('coat', wear.coat)?.shape;
+  const [upper, armL, armR] = ['top', 'arm_l', 'arm_r'].map((p) => (cut ? `${cut}_${p}` : own(who, p)));
+  const top = joint(body, upper, 0, 0, 0);
   const legs = [-1, 1].map((s) => {
     const thigh = joint(body, own(who, 'thigh'), s * 0.13, -0.08, 0);
     return { thigh, shin: joint(thigh, own(who, 'shin'), 0, -THIGH, 0), ski: joint(body, own(who, 'ski'), s * 0.18, -0.95, 0) };
@@ -141,20 +174,23 @@ export function makeSkier(who: string, wear?: Wear): Skier {
     loose: who === 'snowman',
     head: joint(top, own(who, 'head'), 0, 0.5, 0.05),
     tail: joint(top, own(who, 'tail'), 0.09, 0.53, -0.1),
-    arms: [joint(top, own(who, 'arm_l'), -0.25, 0.36, 0.05), joint(top, own(who, 'arm_r'), 0.25, 0.36, 0.05)],
+    arms: [joint(top, armL, -0.25, 0.36, 0.05), joint(top, armR, 0.25, 0.36, 0.05)],
     legs,
   };
   if (!wear) return k;
-  const [coat, ski] = [find('coat', wear.coat)?.color, find('ski', wear.ski)?.color];
-  if (coat) {
+  const [coat, ski] = [find('coat', wear.coat)?.color, find('ski', wear.ski)];
+  if (cut) {
+    if (who === 'girl') dye(top, TEAL, 0xffb52e); // her own scarf over it
+  } else if (coat) {
     // Those without a jacket wear the color as a scarf.
     if (COATS[who]) for (const o of [top, ...k.arms]) dye(o, COATS[who], coat);
-    else for (const o of [top, k.tail]) dye(o, 0x35c4c4, coat);
+    else for (const o of [top, k.tail]) dye(o, TEAL, coat);
   }
-  if (ski) for (const l of legs) dye(l.ski, SKIS[who] ?? 0xffd23f, ski);
+  if (ski) for (const l of legs) reski(l.ski, who, ski);
   if (wear.hat !== 'own') {
     const [y, size] = HATS[who] ?? [0.6, 1];
     const hat = joint(k.head, `hat_${wear.hat}`, 0, y, 0.02);
+    hat.name = 'hat';
     hat.scale.setScalar(size);
     if (wear.hat === 'propeller') k.blades = joint(hat, 'hat_blades', 0, 0.3, 0);
   }

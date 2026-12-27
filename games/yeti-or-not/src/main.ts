@@ -4,10 +4,11 @@ import { ENDINGS, type EndingName } from './endings';
 import { Controls, way } from './input';
 import { ice, level, ZONES, type Obstacle } from './mountain';
 import { Sim, STEP, T, type Event, type Input } from './sim';
-import { load, record, store } from './save';
+import { load, record, store, tally } from './save';
+import { Room } from './room';
 import { Sound } from './sound';
 import { loadModels } from './models';
-import { ITEMS, isOpen, needs, next, done, type Item } from './unlocks';
+import { ITEMS, isOpen, needs, next, done, soFar, type Item } from './unlocks';
 import { fillMenu, move } from './menu';
 import { View } from './view';
 
@@ -22,6 +23,9 @@ const view = new View($('#view'));
 const controls = new Controls($('#view'), $('.jump'), $('#stick'));
 const sound = new Sound();
 const save = load();
+const room = new Room(view.renderer, $('#room'), save, sound, () => store(save));
+/** What has happened in this run, for the things it unlocks. */
+let count = tally();
 
 type Mode = 'ready' | 'play' | 'pause' | 'over';
 let mode: Mode = 'ready';
@@ -100,15 +104,20 @@ function rows(host: string, list: [string, string][]): void {
 }
 
 function open(to: Page): void {
-  page = to;
-  for (const el of document.querySelectorAll<HTMLElement>('[data-page]')) el.hidden = el.dataset.page !== to;
-  $('h1').textContent = to === 'main' ? (mode === 'over' && newBest ? 'New best!' : TITLES[mode]) : { wardrobe: 'Wardrobe', map: 'Trail map', settings: 'Settings', help: 'How to play' }[to];
-  if (to === 'wardrobe') fillMenu.wardrobe($('#wear'), save, (item) => {
-    save.wear[item.slot] = item.id;
+  if (page === 'wardrobe' && to !== 'wardrobe') {
+    room.leave();
     store(save);
-    view.wear(save.wear);
-    open('wardrobe');
-  });
+    view.dress(save.wear);
+  }
+  page = to;
+  $('#card').hidden = to === 'wardrobe';
+  if (to === 'wardrobe') {
+    $('#hud').hidden = true;
+    return room.enter();
+  }
+  $('#hud').hidden = mode === 'ready';
+  for (const el of document.querySelectorAll<HTMLElement>('[data-page]')) el.hidden = el.dataset.page !== to;
+  $('h1').textContent = to === 'main' ? (mode === 'over' && newBest ? 'New best!' : TITLES[mode]) : { map: 'Trail map', settings: 'Settings', help: 'How to play' }[to];
   if (to === 'map') {
     const reached = level(save.furthest);
     rows('#records', [
@@ -139,6 +148,7 @@ function open(to: Page): void {
 }
 
 function show(to: Mode): void {
+  if (page === 'wardrobe') open('main');
   mode = to;
   controls.clear();
   controls.live = to === 'play';
@@ -158,7 +168,7 @@ function show(to: Mode): void {
   let info = '';
   if (to === 'over') {
     info = challenge ? (sim.score > challenge.score ? `You beat the challenge of ${number(challenge.score)}!` : `${number(challenge.score - sim.score + 1)} more would have beaten the challenge.`) : practice ? 'Practice, so this run isn’t saved.' : '';
-    if (opened.length) info = `Unlocked: ${opened.map((i) => i.name).join(', ')}! Look in the wardrobe. ${info}`;
+    if (opened.length) info = `Unlocked: ${opened.map((i) => i.name).join(', ')}! It’s waiting in the wardrobe. ${info}`;
     rows('#result', [
       ['Score', number(sim.score)],
       ['Reached', ZONES[sim.level % 4] + (sim.level > 3 ? `, lap ${Math.floor(sim.level / 4) + 1}` : '')],
@@ -171,7 +181,7 @@ function show(to: Mode): void {
     ]);
     const item = next(save);
     if (item) {
-      $('#towards').textContent = `Next: ${item.name}. ${needs(item)}`;
+      $('#towards').textContent = `Next: ${item.name}. ${needs(item)} (${soFar(item, save)})`;
       $('#towardsbar i').style.transform = `scaleX(${done(item, save)})`;
     }
   } else if (to === 'ready')
@@ -190,6 +200,7 @@ function go(): void {
     newBest = false;
     opened = [];
     lastEnding = null;
+    count = tally();
     if (challenge) say(`Beat ${number(challenge.score)}!`, 2.5);
   }
   show('play');
@@ -252,15 +263,19 @@ function react(e: Event): void {
     case 'near':
       return nudge('Close! +25');
     case 'twirl':
+      if (e.hit.kind === 'tree') count.trees++;
+      if (e.hit.kind === 'lamp') count.lamps++;
       collide(e.hit, sim.going, sim.speed * (0.6 + 0.8 * e.hard));
       sound.thump(0.4 + 0.5 * e.hard, 90);
       view.hit(0.3 + 0.5 * e.hard);
       if (e.hard > 0.3) freeze = 0.05;
       return say(e.turn > 0 ? '◀ Steer left!' : 'Steer right! ▶', e.time);
     case 'saved':
+      count.saves++;
       sound.chime([12, 19]);
       return say('Saved it!', 1.1);
     case 'flew':
+      count.flight = Math.max(count.flight, e.metres);
       snow(30, 5);
       sound.thump(0.8, 80);
       return say(`Flew ${e.metres} m! +${e.points}`, 1.8);
@@ -269,10 +284,13 @@ function react(e: Event): void {
       return near > 0 ? collide(e.knock.into, e.knock.from, e.knock.power, near * 0.6) : undefined;
     }
     case 'crash':
+      count.crashes++;
       snow(45, 6);
       sound.thump(1, 90);
       view.hit(0.7);
       if (e.knock && !e.knock.late) {
+        if (e.knock.into.kind === 'tree') count.trees++;
+        if (e.knock.into.kind === 'lamp') count.lamps++;
         collide(e.knock.into, e.knock.from, e.knock.power);
         if (e.knock.power > 12) {
           freeze = 0.075;
@@ -312,6 +330,7 @@ function react(e: Event): void {
         return nudge('Timber!');
       }
       view.smash(e.hit);
+      if (e.hit.kind === 'snowman') count.snowmen++;
       sound.thump(0.4, 160);
       return nudge(e.hit.kind === 'snowman' ? 'Sorry, snowman!' : 'Clipped a flag');
     case 'bump':
@@ -334,8 +353,10 @@ function react(e: Event): void {
       lastEnding = all[Math.floor(Math.random() * all.length)];
       view.end(sim, lastEnding);
       if (practice) return;
+      count.caught = 1;
+      count.out = sim.escapes;
       const had = ITEMS.filter((i) => isOpen(i, save));
-      newBest = record(save, { score: sim.score, metres: Math.floor(sim.y), combo: sim.bestCombo, escapes: sim.escapes });
+      newBest = record(save, { score: sim.score, metres: Math.floor(sim.y), combo: sim.bestCombo, escapes: sim.escapes }, count);
       opened = ITEMS.filter((i) => isOpen(i, save) && !had.includes(i));
       store(save);
     }
@@ -417,8 +438,8 @@ function hud(): void {
     slide: sim.state === 'ski' ? Math.abs(sim.heading - sim.going) * sim.speed : 0,
     ice: ice(sim.y),
     near: Math.max(near, sim.yeti.state === 'near' ? 0.08 : 0),
-    tune: hunted && mode === 'play' ? 'hunt' : sim.yeti.state === 'near' ? 'near' : 'calm',
-    zone: sim.level % 4,
+    tune: room.active ? 'calm' : hunted && mode === 'play' ? 'hunt' : sim.yeti.state === 'near' ? 'near' : 'calm',
+    zone: room.active ? 0 : sim.level % 4,
   });
 }
 
@@ -460,7 +481,8 @@ function frame(now: number): void {
   document.body.classList.toggle('mouse', pointing);
   $('#aim').hidden = !pointing;
   $('#aim').style.transform = `translate(${controls.mouse.x}px, ${controls.mouse.y}px)`;
-  view.draw(sim, mode === 'pause' || (freeze > 0 && mode === 'play') ? 0 : dt);
+  if (room.active) room.draw(dt);
+  else view.draw(sim, mode === 'pause' || (freeze > 0 && mode === 'play') ? 0 : dt);
   hud();
 }
 
@@ -514,10 +536,10 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (mode === 'play') return;
-  if (e.code.startsWith('Arrow')) return move(e, $('#card'));
+  if (e.code.startsWith('Arrow')) return move(e, $(room.active ? '#room' : '#card'));
   if (e.repeat || (e.code !== 'Space' && e.code !== 'Enter')) return;
   const on = document.activeElement as HTMLElement | null;
-  if (on && on !== document.body && $('#card').contains(on)) {
+  if (on && on !== document.body && $(room.active ? '#room' : '#card').contains(on)) {
     // That button's own press. The console's buttons send made-up key presses, which browsers don't turn into clicks.
     if (!e.isTrusted) on.click();
     return;
@@ -525,7 +547,10 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
   if (page === 'main') go();
 });
-addEventListener('resize', () => view.resize());
+addEventListener('resize', () => {
+  view.resize();
+  room.resize();
+});
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
   if (mode === 'play') show('pause');
@@ -556,6 +581,8 @@ Object.assign(window, {
     },
     items: ITEMS.filter((i) => isOpen(i, save)).length,
     view,
+    room,
+    save,
     tick,
   },
 });
