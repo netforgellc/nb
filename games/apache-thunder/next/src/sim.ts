@@ -1,6 +1,8 @@
 // The rules. Runs without a screen, in steps of 1/60 second, and always the same way for the same inputs.
 // It never touches the drawing: it lists what happened in `events`, and the picture and sound react to that.
+import { FUEL, PLAIN, type Gear, type Save } from './campaign';
 import { Land, Line } from './land';
+import { Missions } from './missions';
 import { Network, type Trip } from './network';
 import { clamp, ease, flat, mix, rng, towards, turn, type Point, type Spot } from './util';
 import type { Block, Zone } from './zone';
@@ -9,7 +11,6 @@ export const STEP = 1 / 60;
 export const TOP_SPEED = 40;
 const CRUISE = 13;
 export const GUN_ROUNDS = 700;
-export const ROCKETS = 38;
 
 /** What the player wants, this step. */
 export interface Command {
@@ -24,10 +25,16 @@ export interface Command {
   auto: boolean;
   gun: boolean;
   rocket: boolean;
+  /** Held: locks on, then fires. */
+  missile: boolean;
+  flare: boolean;
+  /** Lets go of what hangs on the winch. */
+  drop: boolean;
+  boost: boolean;
 }
-export const IDLE: Command = { x: 0, z: 0, at: null, way: null, auto: false, gun: false, rocket: false };
+export const IDLE: Command = { x: 0, z: 0, at: null, way: null, auto: false, gun: false, rocket: false, missile: false, flare: false, drop: false, boost: false };
 
-export type Kind = 'tank' | 'pickup' | 'trooper' | 'flak' | 'sam' | 'radar' | 'command' | 'barracks' | 'fuel' | 'tower' | 'tent' | 'lorry' | 'power' | 'mast' | 'warehouse' | 'tanker' | 'car' | 'bridge' | 'hind';
+export type Kind = 'tank' | 'pickup' | 'trooper' | 'flak' | 'sam' | 'radar' | 'command' | 'barracks' | 'fuel' | 'tower' | 'tent' | 'lorry' | 'power' | 'mast' | 'warehouse' | 'tanker' | 'car' | 'bridge' | 'hind' | 'staff' | 'cage';
 export type Mode = 'calm' | 'fight' | 'search';
 
 interface Spec {
@@ -44,6 +51,8 @@ interface Spec {
   speed: number;
   boom: number;
 }
+/** How much harder guns hit in a campaign than in the step 1 mission. Gun trucks come in fours, so they get less of it. */
+const TOUGH = 1.6;
 const thing = (hp: number, r: number, tall: number, soft: number, boom: number): Spec => ({ hp, r, tall, soft, sees: 0, range: 0, eye: 0, speed: 0, boom });
 export const SPECS: Record<Kind, Spec> = {
   tank: { hp: 150, r: 3.4, tall: 2.6, soft: 0.3, sees: 130, range: 115, eye: 2.6, speed: 7, boom: 1.5 },
@@ -63,6 +72,8 @@ export const SPECS: Record<Kind, Spec> = {
   lorry: { ...thing(40, 3.2, 3, 1, 1.2), speed: 12 },
   tanker: { ...thing(36, 3.4, 3.4, 1, 2.3), speed: 11 },
   car: { ...thing(18, 2.3, 1.5, 1, 0.9), speed: 13 },
+  staff: { ...thing(55, 2.5, 1.9, 1, 1.2), speed: 13 },
+  cage: thing(25, 5, 2.4, 1, 0.5),
   bridge: thing(260, 6, 0.9, 0.12, 2.4),
   hind: { hp: 120, r: 3.8, tall: 3, soft: 0.7, sees: 165, range: 105, eye: 0, speed: 34, boom: 1.8 },
 };
@@ -107,10 +118,15 @@ export interface Foe extends Point {
   vx?: number;
   vz?: number;
   down?: boolean;
+  /** Shot to a standstill, with friends on board: nothing hurts it any more. */
+  spared?: boolean;
+  /** Hunters: flares left, and when the next one may go. */
+  flares?: number;
+  flared?: number;
   /** Left the map. Not destroyed, just not here. */
   away?: boolean;
 }
-export type ShotKind = 'gun' | 'mg' | 'shell' | 'rocket' | 'sam';
+export type ShotKind = 'gun' | 'mg' | 'shell' | 'rocket' | 'sam' | 'guided' | 'air';
 export interface Shot extends Point {
   kind: ShotKind;
   mine: boolean;
@@ -121,10 +137,30 @@ export interface Shot extends Point {
   harm: number;
   age: number;
   from: Kind | 'me';
+  /** Guided: what it is after, and whether it dives from above. */
+  to?: Foe;
+  high?: boolean;
+  /** Chasing a flare instead of you. */
+  fooled?: boolean;
 }
-export type Airman = Point & { state: 'wait' | 'run' | 'lift' | 'aboard' | 'home' | 'lost'; t: number; yaw: number; moving: number };
+/** Something the winch can lift. Fuel and ammunition are pulled in; the rest hangs underneath. */
+export interface Cargo extends Point {
+  id: string;
+  kind: 'codes' | 'cache' | 'fuel' | 'ammo' | 'truck';
+  state: 'ground' | 'hook' | 'slung' | 'fall' | 'home' | 'gone';
+  hp: number;
+  t: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  /** Seconds before it can be hooked again. */
+  rest: number;
+}
+export type Airman = Point & { state: 'held' | 'riding' | 'wait' | 'run' | 'lift' | 'aboard' | 'home' | 'lost'; t: number; yaw: number; moving: number };
 export type Happening =
   | { k: 'boom'; x: number; y: number; z: number; size: number; what?: Kind | 'me' | 'rocket' | 'shell' | 'sam' }
+  | { k: 'cash'; n: number; why: string }
+  | { k: 'flare'; x: number; y: number; z: number }
   | { k: 'spark'; x: number; y: number; z: number; mine: boolean; hard: boolean }
   | { k: 'puff'; x: number; y: number; z: number; wet: boolean }
   | { k: 'fire'; x: number; y: number; z: number; yaw: number; what: ShotKind; mine: boolean }
@@ -133,7 +169,7 @@ export type Happening =
   | { k: 'cut'; title: string; words: string }
   | { k: 'alarm'; x: number; z: number }
   | { k: 'level' | 'hunt' }
-  | { k: 'lock' | 'launch' | 'aboard' | 'home' | 'landed' | 'lift' | 'fall' | 'fresh' | 'empty' | 'end' };
+  | { k: 'lock' | 'launch' | 'aboard' | 'home' | 'landed' | 'lift' | 'fall' | 'fresh' | 'empty' | 'end' | 'hooked' | 'dropped' | 'locked' | 'boost' | 'saved' };
 
 export class Sim {
   readonly land: Land;
@@ -144,8 +180,18 @@ export class Sim {
     /** How it leans, from the way it speeds up. */
     ax: 0, az: 0,
     state: 'parked' as 'parked' | 'flying' | 'falling' | 'gone',
-    clock: 0, spin: 0, gun: GUN_ROUNDS, rockets: ROCKETS, lives: 3, wait: 0, reload: 0, side: 1, cable: 0, calm: 9, storm: 0,
+    clock: 0, spin: 0, gun: GUN_ROUNDS, rockets: 0, lives: 3, wait: 0, reload: 0, side: 1, salvo: 0, cable: 0, calm: 9, storm: 0,
+    missiles: 0, air: 0, flares: 0, fuel: Infinity as number, dry: 0,
+    /** Progress of a missile lock, and on whom. */
+    hold: 0, on: null as Foe | null, again: 0, flared: 0,
+    boost: 0, tired: 0,
+    /** The one deadly hit that top armor takes. */
+    luck: false,
   };
+  cargo: Cargo[] = [];
+  /** What the winch is busy with, so that the helicopter holds still above it. */
+  private under: Spot | null = null;
+  jobs: Missions | null = null;
   foes: Foe[] = [];
   shots: Shot[] = [];
   crew: Airman[] = [];
@@ -167,12 +213,38 @@ export class Sim {
   /** Nobody looks for you or shoots. */
   peace = false;
 
-  constructor(readonly zone: Zone) {
+  constructor(readonly zone: Zone, public gear: Gear = PLAIN, save?: Save) {
     this.land = new Land(zone);
     this.home = zone.home;
     Object.assign(this.me, { ...zone.home, y: this.land.floor(zone.home.x, zone.home.z) + 1.6 });
     this.place();
     if (!zone.mission) this.net = new Network(this);
+    this.stock();
+    if (save) {
+      this.me.lives = save.lives;
+      this.jobs = new Missions(this, save);
+    }
+  }
+  /** Full tanks and full racks. */
+  stock(): void {
+    const { me, gear: g } = this;
+    Object.assign(me, { gun: GUN_ROUNDS, rockets: g.rockets, missiles: g.missiles, air: g.air, flares: g.flares, fuel: g.fuel, luck: g.ups.armor > 2 });
+  }
+  /** Another loadout or upgrade, while standing at base. */
+  refit(g: Gear): void {
+    this.gear = g;
+    this.stock();
+  }
+  load(kind: Cargo['kind'], p: Spot, id: string): Cargo {
+    const c: Cargo = { id, kind, x: p.x, z: p.z, y: this.land.floor(p.x, p.z), state: 'ground', hp: 100, t: 0, vx: 0, vy: 0, vz: 0, rest: 0 };
+    this.cargo.push(c);
+    return c;
+  }
+  /** Takes an enemy out without any fuss, as when a saved game is opened. */
+  quiet(f: Foe): void {
+    [f.alive, f.gone] = [false, 99];
+    if (f.block) f.block.top = f.y + 1.4;
+    if (f.kind === 'bridge') for (const b of this.land.bridges) if (flat(b, f) < 1) b.down = true;
   }
 
   // ---------- who is where ----------
@@ -220,10 +292,14 @@ export class Sim {
     const dt = STEP;
     this.t += dt;
     this.fly(c, dt);
-    if (this.me.state === 'flying') this.shoot(c, dt);
+    if (this.me.state === 'flying') {
+      this.shoot(c, dt);
+      this.guide(c, dt);
+    }
     this.winch(c, dt);
     for (let i = 0; i < this.foes.length; i++) this.think(this.foes[i], dt);
     this.net?.step(dt);
+    this.jobs?.step(dt);
     this.move(dt);
     this.judge();
   }
@@ -251,7 +327,7 @@ export class Sim {
         me.clock = 0;
         this.boom(me.x, me.y, me.z, 2.2, 'me');
         this.splash(me.x, me.y, me.z, 9, 40);
-        if (!me.lives) this.finish('lost');
+        if (me.lives <= 0 && (this.zone.mission || this.jobs)) this.finish('lost');
       }
       return;
     }
@@ -264,8 +340,15 @@ export class Sim {
         this.events.push({ k: 'lift' });
       } else {
         me.hp = Math.min(100, me.hp + 22 * dt);
+        const g = this.gear;
         me.gun = Math.min(GUN_ROUNDS, me.gun + 260 * dt);
-        me.rockets = Math.min(ROCKETS, me.rockets + 12 * dt);
+        me.rockets = Math.min(g.rockets, me.rockets + 12 * dt);
+        me.missiles = Math.min(g.missiles, me.missiles + 4 * dt);
+        me.air = Math.min(g.air, me.air + 4 * dt);
+        me.flares = Math.min(g.flares, me.flares + 4 * dt);
+        me.fuel = Math.min(g.fuel, me.fuel + 130 * dt);
+        me.luck = g.ups.armor > 2;
+        me.dry = 0;
         for (const a of this.crew)
           if (a.state === 'aboard') {
             Object.assign(a, { state: 'home', x: me.x + 2.5, z: me.z + 1, t: 0 });
@@ -274,9 +357,13 @@ export class Sim {
         return;
       }
     }
+    this.burn(c, push, dt);
     // Weight: speed is gained and lost at a limited rate, so it drifts through turns
     const k = push > 1 ? 1 / push : 1;
-    let [wx, wz] = [c.x * k * TOP_SPEED, c.z * k * TOP_SPEED];
+    const slung = this.cargo.some((q) => q.state === 'slung');
+    const heavy = slung && this.gear.ups.winch < 2;
+    const top = this.gear.speed * (heavy ? 0.78 : slung ? 0.92 : 1) * (me.boost > 0 ? 1.45 : 1) * (me.fuel <= 0 ? 0.5 : 1);
+    let [wx, wz] = [c.x * k * top, c.z * k * top];
     // The storm at the edge
     const out = Math.max(Math.abs(me.x), Math.abs(me.z)) - this.land.edge;
     me.storm = clamp((out + 25) / 45);
@@ -286,7 +373,7 @@ export class Sim {
       if (Math.abs(me.z) > this.land.edge) wz -= Math.sign(me.z) * s;
       this.say(land.floor(me.x, me.z) > 0 ? 'Nothing but sand out there. Turning us round.' : 'Nothing but water out there. Turning us round.', 3);
     }
-    const lifting = this.crew.find((a) => a.state === 'run' || a.state === 'lift');
+    const lifting = this.under;
     if (push < 0.1) {
       // Hands off: it settles into a hover, over the person it is winching if there is one
       const pull = lifting ?? (home ? this.home : null);
@@ -297,7 +384,7 @@ export class Sim {
     }
     const [dx, dz] = [wx - me.vx, wz - me.vz];
     const need = Math.hypot(dx, dz);
-    const most = push < 0.1 ? 15 : 27;
+    const most = push < 0.1 ? 15 : (heavy ? 20 : this.gear.accel) * (me.boost > 0 ? 1.5 : 1);
     const a = Math.min(need * 2.6, most) / (need || 1);
     const [ax, az] = [dx * a, dz * a];
     me.vx += ax * dt;
@@ -308,7 +395,8 @@ export class Sim {
     me.az = mix(me.az, az + me.vz * 0.22, ease(5, dt));
     // Height looks after itself: it climbs only as early as it has to, so it stays low behind cover
     const speed = Math.hypot(me.vx, me.vz);
-    const clear = lifting ? 9.5 : CRUISE;
+    // With a load underneath it flies higher
+    const clear = lifting ? 9.5 : slung ? CRUISE + 5 : CRUISE;
     let want = land.top(me.x, me.z) + clear;
     for (let i = 1; i <= 8; i++) {
       const s = i * 0.24;
@@ -334,13 +422,36 @@ export class Sim {
     me.yaw = towards(me.yaw, face, 4.4 * dt);
   }
 
+  /** Fuel and boost. */
+  private burn(c: Command, push: number, dt: number): void {
+    const me = this.me;
+    me.tired = Math.max(0, me.tired - dt);
+    me.boost = Math.max(0, me.boost - dt);
+    if (c.boost && this.gear.ups.engines > 2 && !me.tired && push > 0.3) {
+      [me.boost, me.tired] = [2.2, 11];
+      this.events.push({ k: 'boost' });
+    }
+    if (me.fuel === Infinity || this.peace) return;
+    const was = me.fuel;
+    me.fuel = Math.max(0, me.fuel - dt * (me.boost > 0 ? 2.5 : 1));
+    const low = this.gear.fuel * 0.25;
+    if (was > low && me.fuel <= low) this.say('Quarter of a tank left. Start thinking about home.', 4, false, true);
+    if (was > 45 && me.fuel <= 45) this.say('Forty-five seconds of fuel. I would like to land with some of it.', 4, false, true);
+    if (me.fuel > 0) return;
+    if (!me.dry) this.say('Tanks are dry! Get us down on the pad, now!', 4, false, true);
+    me.dry += dt;
+    if (me.dry > 25) this.crash('fuel');
+  }
+
   private fresh(): void {
     const me = this.me;
-    Object.assign(me, { x: this.home.x, y: this.land.floor(this.home.x, this.home.z) + 1.6, z: this.home.z, vx: 0, vy: 0, vz: 0, ax: 0, az: 0, hp: 100, yaw: 0.9, state: 'parked', clock: 0, gun: GUN_ROUNDS, rockets: ROCKETS, cable: 0, calm: 9 });
+    Object.assign(me, { x: this.home.x, y: this.land.floor(this.home.x, this.home.z) + 1.6, z: this.home.z, vx: 0, vy: 0, vz: 0, ax: 0, az: 0, hp: 100, yaw: 0.9, state: 'parked', clock: 0, cable: 0, calm: 9, boost: 0, dry: 0, hold: 0, on: null });
+    this.stock();
     for (const f of this.foes) [f.mode, f.sure, f.lock] = ['calm', 0, 0];
     this.net?.calm();
     this.events.push({ k: 'fresh' });
-    if (!this.zone.mission) this.say('New helicopter. Same war.', 3.5, false);
+    if (this.jobs) this.say(me.lives > 1 ? `New helicopter. ${me.lives} left, counting this one.` : 'This is the last helicopter. No pressure.', 4, false);
+    else if (!this.zone.mission) this.say('New helicopter. Same war.', 3.5, false);
     else this.say(me.lives === 2 ? 'New helicopter. Try to bring this one back.' : 'Last one. The army is asking about the other two.', 4);
   }
 
@@ -351,7 +462,7 @@ export class Sim {
     let [best, found]: [number, Foe | null] = [1, null];
     for (const f of this.foes) {
       // Never civilians
-      if (!f.alive || f.kind === 'car') continue;
+      if (!f.alive || f.kind === 'car' || f.spared) continue;
       const far = flat(f, me);
       if (far > 135) continue;
       let miss: number;
@@ -368,11 +479,28 @@ export class Sim {
     return found;
   }
 
+  /** How high to aim: low, or at what shows above the edge of a cliff. */
+  private showing(f: Foe, from: Point): number {
+    const { tall } = SPECS[f.kind];
+    const low = Math.min(1.4, tall * 0.5);
+    for (const h of [low, tall * 0.35, tall * 0.55, tall * 0.75]) if (h >= low && this.sharp(from, { x: f.x, y: f.y + h, z: f.z })) return f.y + h;
+    return f.y + Math.max(low, tall * 0.92);
+  }
+  /** Like `land.clear`, but for shots: closely spaced, and right up to the target. */
+  private sharp(a: Point, b: Point): boolean {
+    const far = flat(a, b);
+    for (let d = 5; d < far - 4; d += 1.5) {
+      const t = d / far;
+      if (this.land.top(mix(a.x, b.x, t), mix(a.z, b.z, t)) > mix(a.y - 0.9, b.y, t) - 0.4) return false;
+    }
+    return true;
+  }
+
   private shoot(c: Command, dt: number): void {
     const me = this.me;
     if (((this.t * 60) | 0) % 6 === 0 || !this.target?.alive) this.target = this.pick(c);
     const f = this.target;
-    if (f) this.aimAt = { x: f.x, y: f.y + Math.min(1.4, SPECS[f.kind].tall * 0.5), z: f.z };
+    if (f) this.aimAt = { x: f.x, y: this.showing(f, me), z: f.z };
     else if (c.at) this.aimAt = { ...c.at };
     else {
       const w = c.way ?? me.yaw;
@@ -401,7 +529,7 @@ export class Sim {
     if (c.gun && lined && me.wait <= 0) {
       if (me.gun >= 1) {
         me.gun--;
-        me.wait = 0.075;
+        me.wait = this.gear.ups.gun ? 0.056 : 0.075;
         this.score.shots++;
         fire('gun', 230, 0, 5.6, 0.013, 5);
       } else {
@@ -413,7 +541,9 @@ export class Sim {
       if (me.rockets >= 1) {
         me.rockets--;
         me.side = -me.side;
-        me.reload = 0.21;
+        // Upgraded, they leave in fours with a short pause
+        me.salvo = this.gear.ups.rockets ? (me.salvo + 1) % 4 : 0;
+        me.reload = !this.gear.ups.rockets ? 0.21 : me.salvo ? 0.07 : 0.32;
         fire('rocket', 95, me.side * 1.6, 1.5, 0.014, 34);
       } else {
         me.reload = 0.5;
@@ -424,11 +554,79 @@ export class Sim {
     }
   }
 
+  /** Guided weapons and flares. One button: hunters get the air-to-air missiles, everything else the others. */
+  private guide(c: Command, dt: number): void {
+    const { me, gear: g } = this;
+    const { ups } = g;
+    me.again -= dt;
+    me.flared -= dt;
+    // Flares: by hand, or by themselves with buttons only and at the top level
+    const near = this.shots.filter((s) => s.kind === 'sam' && !s.fooled && Math.hypot(s.x - me.x, s.y - me.y, s.z - me.z) < 130);
+    const close = near.some((s) => Math.hypot(s.x - me.x, s.z - me.z) < 55);
+    if (me.flares >= 1 && me.flared <= 0 && (c.flare || (close && (c.auto || ups.flares > 2)))) {
+      me.flares--;
+      me.flared = 1.1;
+      for (const s of near) s.fooled = true;
+      this.events.push({ k: 'flare', x: me.x, y: me.y, z: me.z });
+    }
+    if (!c.missile || me.again > 0) {
+      [me.hold, me.on] = [0, null];
+      return;
+    }
+    const sees = (f: Foe) => this.land.clear(me, { x: f.x, y: f.y + SPECS[f.kind].tall * 0.7, z: f.z });
+    const hunter = me.air >= 1 ? this.foes.filter((f) => f.kind === 'hind' && f.alive && flat(f, me) < 200 && sees(f)).sort((a, b) => flat(a, me) - flat(b, me))[0] : undefined;
+    const over = ups.missiles > 2;
+    let to = hunter ?? null;
+    if (!to && me.missiles >= 1) {
+      const ok = (f: Foe | null) => !!f && f.alive && !f.spared && f.kind !== 'trooper' && f.kind !== 'hind' && flat(f, me) < 150;
+      to = ok(me.on) && (over || sees(me.on!)) ? me.on : ok(this.target) ? this.target : over ? this.behind(c) : null;
+    }
+    if (!to) {
+      if (me.hold === 0 && me.missiles < 1 && me.air < 1) this.events.push({ k: 'empty' });
+      [me.hold, me.on, me.again] = [0, null, me.missiles < 1 && me.air < 1 ? 0.5 : 0];
+      return;
+    }
+    if (to !== me.on) [me.on, me.hold] = [to, 0];
+    me.hold = Math.min(1, me.hold + dt / (ups.missiles ? 0.35 : 0.8));
+    if (me.hold < 1) return;
+    this.events.push({ k: 'locked' });
+    const air = to.kind === 'hind';
+    const list = [to];
+    if (ups.missiles > 1 && (air ? me.air : me.missiles) >= 2) {
+      const more = this.foes.filter((f) => f !== to && f.alive && !f.spared && f.kind !== 'car' && f.kind !== 'trooper' && (f.kind === 'hind') === air && flat(f, to!) < 60 && flat(f, me) < 150 && (over || sees(f))).sort((a, b) => +!SPECS[a.kind].range - +!SPECS[b.kind].range || flat(a, to!) - flat(b, to!))[0];
+      if (more) list.push(more);
+    }
+    list.forEach((f, i) => {
+      if (air) me.air--;
+      else me.missiles--;
+      const side = i ? 2.4 : -2.4;
+      const [s, k] = [Math.sin(me.yaw), Math.cos(me.yaw)];
+      const o = { x: me.x + k * side, y: me.y - 0.9, z: me.z - s * side };
+      this.shots.push({ ...o, kind: air ? 'air' : 'guided', mine: true, vx: s * 30 + me.vx * 0.5, vy: over && !air ? 26 : 3, vz: k * 30 + me.vz * 0.5, life: 5, harm: air ? 75 : 170, age: 0, from: 'me', to: f, high: over && !air });
+      this.events.push({ k: 'fire', ...o, yaw: me.yaw, what: air ? 'air' : 'guided', mine: true });
+    });
+    [me.hold, me.on, me.again] = [0, null, 0.45];
+  }
+  /** What the crosshair would be on if hills were made of glass. */
+  private behind(c: Command): Foe | null {
+    const me = this.me;
+    const l = this.foes.filter((f) => f.alive && !f.spared && f.kind !== 'car' && f.kind !== 'trooper' && f.kind !== 'hind' && flat(f, me) < 150);
+    const miss = (f: Foe) => (c.at ? flat(f, c.at) : 30 * Math.abs(turn(c.way ?? me.yaw, Math.atan2(f.x - me.x, f.z - me.z))) + flat(f, me) * 0.05) - SPECS[f.kind].r;
+    const best = l.sort((a, b) => miss(a) - miss(b))[0];
+    return best && miss(best) < 14 ? best : null;
+  }
+
   // ---------- the winch ----------
   private winch(c: Command, dt: number): void {
     const me = this.me;
     const speed = Math.hypot(me.vx, me.vz);
-    let busy = this.crew.some((a) => a.state === 'run' || a.state === 'lift');
+    const { gear } = this;
+    const quick = gear.ups.winch ? 1.0 : 1.6;
+    const held = this.cargo.some((q) => q.state === 'slung' || q.state === 'hook');
+    let seats = gear.seats - this.crew.filter((a) => a.state === 'aboard' || a.state === 'run' || a.state === 'lift').length;
+    if (this.zone.mission) seats = 9;
+    this.under = null;
+    let busy = held || this.crew.some((a) => a.state === 'run' || a.state === 'lift');
     const flying = me.state === 'flying';
     let down = false;
     for (const a of this.crew) {
@@ -441,6 +639,7 @@ export class Sim {
         a.y = this.land.floor(a.x, a.z);
         continue;
       }
+      if (a.state === 'held' || a.state === 'riding') continue;
       if (a.state === 'aboard' && !flying && me.state !== 'parked') {
         a.state = 'lost';
         this.say('We lost them. I have no joke for that.', 4);
@@ -448,35 +647,149 @@ export class Sim {
       if (a.state === 'wait') {
         a.y = Math.max(ground, a.y - 12 * dt);
         // One at a time
-        if (flying && !busy && speed < 9 && flat(a, me) < 15) [a.state, busy] = ['run', true];
+        if (flying && !busy && speed < 9 && flat(a, me) < 15) {
+          if (seats > 0) [a.state, busy] = ['run', true];
+          else if (this.t - this.full > 20) {
+            this.full = this.t;
+            this.say('No seats left. Take these home first.', 3.5, false);
+          }
+        }
       }
       if (a.state !== 'run' && a.state !== 'lift') continue;
-      if (!flying || speed > 11 || flat(a, me) > 20 || (me.calm < 0.05 && a.state === 'lift')) {
+      if (!flying || speed > 11 || flat(a, me) > 20 || (me.calm < 0.05 && a.state === 'lift' && gear.ups.winch < 3)) {
         a.state = 'wait';
         a.t = 0;
         continue;
       }
       down = true;
-      const under = { x: me.x, z: me.z };
+      this.under = a;
+      const spot = { x: me.x, z: me.z };
       if (a.state === 'run') {
         a.y = ground;
-        if (flat(a, under) > 1.3) this.walk(a, under, 5.5, dt);
+        if (flat(a, spot) > 1.3) this.walk(a, spot, 5.5, dt);
         else if (me.cable > 0.97) [a.state, a.t] = ['lift', 0];
       } else {
         a.x = mix(a.x, me.x, ease(6, dt));
         a.z = mix(a.z, me.z, ease(6, dt));
-        a.y = mix(ground, me.y - 1.6, clamp(a.t / 1.6));
-        if (a.t >= 1.6) {
+        a.y = mix(ground, me.y - 1.6, clamp(a.t / quick));
+        if (a.t >= quick) {
           a.state = 'aboard';
           this.events.push({ k: 'aboard' });
-          const left = this.crew.filter((q) => q.state === 'wait').length;
-          this.say(left ? "That's one. Hold her steady." : "That's both. Take us home.", 3.5);
+          const left = this.crew.filter((q) => q.state === 'wait' && flat(q, me) < 60).length;
+          const on = this.crew.filter((q) => q.state === 'aboard').length;
+          this.say(left && (this.zone.mission || on < gear.seats) ? ["That's one. Hold her steady.", "Two. Keep her still.", "Three. Nearly there."][Math.min(2, on - 1)] : on >= gear.seats && left ? 'Full. Home, then back for the rest.' : "That's all of them. Take us home.", 3, false);
         }
       }
     }
+    if (this.haul(c, flying, speed, busy && !held, dt)) down = true;
     const lifting = this.crew.some((a) => a.state === 'lift');
     me.cable = clamp(me.cable + (down ? (lifting ? 0 : dt / 0.9) : -dt / 0.6));
-    void c;
+  }
+  private full = -99;
+  /** Crates and trucks. True while the cable is needed. */
+  private haul(c: Command, flying: boolean, speed: number, busy: boolean, dt: number): boolean {
+    const { me, land, gear } = this;
+    let down = false;
+    let taken = busy || this.cargo.some((q) => q.state === 'slung' || q.state === 'hook');
+    // A strong winch takes trucks that nobody drives any more
+    if (!taken && flying && gear.ups.winch > 1 && speed < 5) {
+      const f = this.foes.find((q) => q.alive && !q.spared && (q.kind === 'lorry' || q.kind === 'tanker') && flat(q, me) < 6 && (!q.trip || q.trip.fuel <= 0 || q.trip.stuck));
+      if (f && !this.shots.some((s) => !s.mine)) {
+        this.load('truck', f, `t${f.id}`);
+        if (f.trip) this.net!.leave(f);
+        else [f.alive, f.away] = [false, true];
+      }
+    }
+    for (const q of this.cargo) {
+      q.rest -= dt;
+      const ground = land.floor(q.x, q.z);
+      if (q.state === 'ground') {
+        q.y = ground;
+        if (taken || !flying || speed > 8 || q.rest > 0 || flat(q, me) > 11) continue;
+        [q.state, q.t, taken] = ['hook', 0, true];
+      }
+      if (q.state === 'hook') {
+        if (!flying || speed > 9 || flat(q, me) > 13) {
+          q.state = 'ground';
+          continue;
+        }
+        down = true;
+        this.under = q;
+        const hit = me.calm < 0.05 && gear.ups.winch < 3;
+        q.t = hit ? 0 : me.cable > 0.97 && flat(q, me) < 4 ? q.t + dt : q.t;
+        if (q.t < (gear.ups.winch ? 0.6 : 1.1)) continue;
+        if (q.kind === 'fuel' || q.kind === 'ammo') {
+          q.state = 'gone';
+          if (q.kind === 'fuel') {
+            me.fuel = Math.min(gear.fuel, me.fuel + FUEL * 0.6);
+            this.say('Fuel. Somebody else paid for it.', 3, false);
+          } else {
+            Object.assign(me, { gun: GUN_ROUNDS, rockets: gear.rockets, missiles: gear.missiles, air: gear.air, flares: gear.flares });
+            this.say('Racks are full again.', 3, false);
+          }
+          this.events.push({ k: 'aboard' });
+          continue;
+        }
+        Object.assign(q, { state: 'slung', vx: 0, vz: 0 });
+        this.events.push({ k: 'hooked' });
+      }
+      if (q.state === 'slung') {
+        const rope = 8.5;
+        // Swings behind the helicopter like the pendulum it is
+        const [ox, oz] = [q.x - me.x, q.z - me.z];
+        q.vx += (-ox * 1.15 - (q.vx - me.vx) * 0.55) * dt;
+        q.vz += (-oz * 1.15 - (q.vz - me.vz) * 0.55) * dt;
+        q.x += q.vx * dt;
+        q.z += q.vz * dt;
+        const far = flat(q, me);
+        if (far > 6) [q.x, q.z] = [me.x + ((q.x - me.x) * 6) / far, me.z + ((q.z - me.z) * 6) / far];
+        const o = Math.min(far, 6);
+        q.y = mix(q.y, Math.max(land.top(q.x, q.z), me.y - Math.sqrt(rope * rope - o * o) - 1.5), ease(6, dt));
+        const home = flat(me, this.home) < 16;
+        if (home && speed < 9) {
+          // Set down beside the pad
+          Object.assign(q, { state: 'home', x: this.home.x - 13, z: this.home.z + 9 + (this.cargo.filter((k) => k.state === 'home').length % 3) * 4, t: 0 });
+          q.y = land.floor(q.x, q.z);
+          this.events.push({ k: 'home' });
+          if (q.kind === 'truck') this.jobs?.earn(350, 'truck taken');
+          continue;
+        }
+        const jolted = me.calm < dt * 1.5 && gear.ups.winch < 3 && this.r() < 0.5;
+        if (c.drop || jolted || !flying) {
+          Object.assign(q, { state: 'fall', vy: 0, rest: 3 });
+          this.events.push({ k: 'dropped' });
+          if (jolted) this.say('We lost the load! It is down there somewhere.', 3.5, false, true);
+        }
+      }
+      if (q.state === 'fall') {
+        q.vy -= 14 * dt;
+        q.x += q.vx * dt;
+        q.z += q.vz * dt;
+        q.y += q.vy * dt;
+        const m = land.edge - 25;
+        [q.x, q.z] = [clamp(q.x, -m, m), clamp(q.z, -m, m)];
+        const top = land.top(q.x, q.z);
+        if (q.y > top) continue;
+        if (top <= 0.01) {
+          q.state = 'gone';
+          this.events.push({ k: 'puff', x: q.x, y: 0, z: q.z, wet: true });
+          this.say('It went into the water. That is that.', 3.5, false);
+          continue;
+        }
+        q.y = top;
+        this.batter(q, Math.max(0, -q.vy - 9) * 3);
+        if (q.state === 'fall') q.state = 'ground';
+        this.events.push({ k: 'puff', x: q.x, y: top, z: q.z, wet: false });
+      }
+    }
+    return down;
+  }
+  private batter(q: Cargo, harm: number): void {
+    if (q.state === 'home' || q.state === 'gone') return;
+    q.hp -= harm;
+    if (q.hp > 0) return;
+    q.state = 'gone';
+    this.boom(q.x, q.y + 0.5, q.z, q.kind === 'fuel' ? 1.6 : 0.8, undefined);
   }
   private walk(a: Spot & { yaw: number; moving: number }, to: Spot, speed: number, dt: number): boolean {
     const w = Math.atan2(to.x - a.x, to.z - a.z);
@@ -617,6 +930,9 @@ export class Sim {
       trooper: { kind: 'mg', fast: 110, harm: 1.3, off: 0.075, high: 1.3, fwd: 0.7, many: 2, gap: 0.13, rest: 1.5 },
       hind: { kind: 'mg', fast: 140, harm: 3.5, off: 0.05, high: -0.9, fwd: 6, many: 12, gap: 0.075, rest: 2.1 },
     }[f.kind as 'hind' | 'tank' | 'pickup' | 'flak' | 'trooper'];
+    // In a campaign they mean it, and more so with every alert level. Hunters are as they are
+    const l = this.jobs && f.kind !== 'hind' ? this.net!.level : 0;
+    if (l) Object.assign(gun, { harm: gun.harm * (f.kind === 'pickup' ? 1.25 : TOUGH), off: gun.off * (1.05 - l * 0.09), rest: gun.rest * (1.05 - l * 0.11) });
     const o = { x: f.x + Math.sin(f.aim) * gun.fwd, y: f.y + gun.high, z: f.z + Math.cos(f.aim) * gun.fwd };
     const t = far / gun.fast;
     // They lead you, but not perfectly: speed and turns make them miss
@@ -638,7 +954,10 @@ export class Sim {
     for (const s of this.shots) {
       s.age += dt;
       s.life -= dt;
-      if (s.kind === 'sam') {
+      if (s.to) this.steer(s, dt);
+      else if (s.kind === 'sam' && s.fooled) {
+        s.vy -= 16 * dt;
+      } else if (s.kind === 'sam') {
         // It turns only so fast: a sharp turn or a hill beats it
         const fast = Math.min(62, 28 + s.age * 26);
         const [dx, dy, dz] = [me.x - s.x, me.y - s.y, me.z - s.z];
@@ -652,7 +971,7 @@ export class Sim {
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       s.z += s.vz * dt;
-      const big = s.kind === 'rocket' || s.kind === 'shell' || s.kind === 'sam';
+      const big = !['gun', 'mg'].includes(s.kind);
       if (!s.mine) {
         const reach = s.kind === 'sam' ? 4 : 2.6;
         if (me.state === 'flying' && Math.hypot(s.x - me.x, (s.y - me.y) * 1.2, s.z - me.z) < reach) {
@@ -663,17 +982,20 @@ export class Sim {
           continue;
         }
       } else {
-        const f = this.foes.find((q) => q.alive && this.inside(q, s));
+        const close = s.to?.alive && s.kind !== 'gun' && Math.hypot(s.x - s.to.x, s.y - s.to.y - 1.2, s.z - s.to.z) < (s.kind === 'air' ? 4.5 : 3);
+        const f = close ? s.to : this.foes.find((q) => q.alive && this.inside(q, s));
         if (f) {
           s.life = 0;
           this.score.hits++;
-          if (s.kind === 'rocket') {
-            this.boom(s.x, s.y, s.z, 0.75, 'rocket');
+          const ups = this.gear.ups;
+          if (s.kind !== 'gun') {
+            this.boom(s.x, s.y, s.z, s.kind === 'rocket' ? 0.75 : 1.1, 'rocket');
             this.strike(f, s.harm);
-            this.splash(s.x, s.y, s.z, 7.5, 24, f);
+            this.burst(s, f);
           } else {
             this.events.push({ k: 'spark', x: s.x, y: s.y, z: s.z, mine: true, hard: SPECS[f.kind].soft < 0.7 });
-            this.strike(f, s.harm * SPECS[f.kind].soft);
+            this.strike(f, s.harm * (ups.gun > 1 ? Math.min(1, SPECS[f.kind].soft + 0.35) : SPECS[f.kind].soft));
+            if (ups.gun > 2) this.splash(s.x, s.y, s.z, 3.5, 3.5, f);
           }
           continue;
         }
@@ -684,11 +1006,60 @@ export class Sim {
         const wet = floor <= 0.01;
         if (big) {
           this.boom(s.x, floor + 0.3, s.z, s.kind === 'sam' ? 1 : 0.7, s.kind as 'rocket');
-          if (s.mine) this.splash(s.x, floor, s.z, 7.5, 24);
+          if (s.mine) this.burst({ ...s, y: floor });
+        } else if (s.mine && this.gear.ups.gun > 2) {
+          this.splash(s.x, floor, s.z, 3.5, 3.5);
+          this.events.push({ k: 'spark', x: s.x, y: floor, z: s.z, mine: true, hard: true });
         } else this.events.push({ k: 'puff', x: s.x, y: floor, z: s.z, wet });
-      } else if (s.life <= 0 && s.kind === 'sam') this.boom(s.x, s.y, s.z, 0.6, 'sam');
+      } else if (s.life <= 0 && (s.kind === 'sam' || s.to)) this.boom(s.x, s.y, s.z, 0.6, 'sam');
     }
     this.shots = this.shots.filter((s) => s.life > 0);
+  }
+  /** What a rocket or missile does around where it hits. */
+  private burst(s: Shot, not?: Foe): void {
+    const n = this.gear.ups.rockets;
+    if (s.kind !== 'rocket') return this.splash(s.x, s.y, s.z, 6, 40, not);
+    this.splash(s.x, s.y, s.z, n > 1 ? 11 : 7.5, n > 1 ? 30 : 24, not);
+    if (n < 3) return;
+    for (let i = 0; i < 3; i++) {
+      const a = this.r() * 6.28;
+      const [x, z] = [s.x + Math.sin(a) * 6.5, s.z + Math.cos(a) * 6.5];
+      const y = this.land.top(x, z);
+      this.boom(x, y + 0.3, z, 0.45, 'rocket');
+      this.splash(x, y, z, 5, 13);
+    }
+  }
+  /** Your guided missiles. */
+  private steer(s: Shot, dt: number): void {
+    const f = s.to!;
+    if (!f.alive) {
+      s.to = undefined;
+      s.life = Math.min(s.life, 1);
+      return;
+    }
+    // Hunters carry two flares. Each saves them from one missile, so it takes a whole rack or two at once
+    if (s.kind === 'air' && f.kind === 'hind' && (f.flares ?? 2) > 0 && this.t > (f.flared ?? 0) && Math.hypot(f.x - s.x, f.z - s.z) < 48) {
+      [f.flares, f.flared] = [(f.flares ?? 2) - 1, this.t + 1];
+      [s.to, s.life] = [undefined, Math.min(s.life, 1)];
+      s.vy -= 26;
+      this.events.push({ k: 'flare', x: f.x, y: f.y, z: f.z });
+      this.say('Flares! It shook that one off. Again!', 2.5, true, true);
+      return;
+    }
+    const spec = SPECS[f.kind];
+    const fast = Math.min(s.kind === 'air' ? 92 : 78, 34 + s.age * 60);
+    const far = flat(f, s);
+    const t = far / fast;
+    const [vx, vz] = f.vx !== undefined ? [f.vx, f.vz ?? 0] : [Math.sin(f.yaw) * f.moving * spec.speed, Math.cos(f.yaw) * f.moving * spec.speed];
+    // From above: over the hills first, then down
+    const up = s.high && far > 22 ? Math.max(this.land.top(s.x + s.vx * 0.5, s.z + s.vz * 0.5) + 14, f.y + far * 0.75) : far > 12 ? this.showing(f, s) : f.y + Math.min(1.6, spec.tall * 0.6);
+    const [dx, dy, dz] = [f.x + vx * t - s.x, up - s.y, f.z + vz * t - s.z];
+    const d = Math.hypot(dx, dy, dz) || 1;
+    const k = ease(s.age < 0.15 ? 2 : 7, dt);
+    const v = Math.hypot(s.vx, s.vy, s.vz) || 1;
+    const [nx, ny, nz] = [mix(s.vx / v, dx / d, k), mix(s.vy / v, dy / d, k), mix(s.vz / v, dz / d, k)];
+    const n = Math.hypot(nx, ny, nz) || 1;
+    [s.vx, s.vy, s.vz] = [(nx / n) * fast, (ny / n) * fast, (nz / n) * fast];
   }
   private inside(f: Foe, s: Point): boolean {
     if (s.y > f.y + SPECS[f.kind].tall + 0.8 || s.y < f.y - 2) return false;
@@ -704,6 +1075,10 @@ export class Sim {
     this.events.push({ k: 'boom', x, y, z, size, what });
   }
   private splash(x: number, y: number, z: number, wide: number, harm: number, not?: Foe): void {
+    for (const q of this.cargo) {
+      const d = flat(q, { x, z });
+      if (d < wide && Math.abs(q.y - y) < 6) this.batter(q, harm * (1 - d / wide) * 0.6);
+    }
     for (const f of this.foes) {
       if (!f.alive || f === not) continue;
       const d = Math.max(0, flat(f, { x, z }) - SPECS[f.kind].r * 0.7);
@@ -712,14 +1087,20 @@ export class Sim {
   }
   /** Hurts an enemy. Public so that tests can use it. */
   strike(f: Foe, harm: number): void {
-    if (!f.alive) return;
+    if (!f.alive || f.spared) return;
     f.hp -= harm;
     f.hurt = 0;
+    // The truck with prisoners stops before it burns, unless something very big hits it
+    if (f.trip?.job === 'escape' && f.hp <= SPECS[f.kind].hp * 0.6 && f.hp > -60) {
+      [f.spared, f.hp] = [true, 8];
+      return;
+    }
     if (f.mode === 'calm') [f.mode, f.last, f.forget] = ['search', { x: this.me.x, z: this.me.z }, 9];
     if (f.hp > 0) return;
     f.alive = false;
     if (f.kind === 'car') this.score.civilians++;
     else this.score.kills++;
+    this.jobs?.killed(f);
     const spec = SPECS[f.kind];
     if (f.block) f.block.top = f.y + 1.4;
     if (f.kind === 'hind') f.tilt = 2;
@@ -744,8 +1125,14 @@ export class Sim {
     }
     if (f.kind === 'sam') this.say('SAM site down. I can breathe again.', 3.5);
   }
-  private hurt(harm: number, from: Shot): void {
+  private hurt(raw: number, from: Shot): void {
     const me = this.me;
+    const a = this.gear.ups.armor;
+    const harm = raw * (a ? 0.75 : 1) * (a > 1 && from.kind === 'mg' ? (from.from === 'trooper' ? 0 : 0.5) : 1);
+    if (!harm) {
+      this.events.push({ k: 'spark', x: from.x, y: from.y, z: from.z, mine: false, hard: true });
+      return;
+    }
     me.hp -= harm;
     if (harm >= 10) {
       me.calm = 0;
@@ -756,19 +1143,33 @@ export class Sim {
     this.events.push({ k: 'ouch', harm, x: from.x - from.vx, z: from.z - from.vz });
     if (me.hp < 35) this.say('We are more hole than helicopter. Get us home.', 4, true, true);
     if (me.hp > 0) return;
+    if (me.luck) {
+      [me.luck, me.hp] = [false, 20];
+      this.events.push({ k: 'saved' });
+      this.say('That should have killed us. The plates held. Once.', 4, false, true);
+      return;
+    }
+    this.crash(this.lastHarm);
+  }
+  private crash(why: string): void {
+    const me = this.me;
     me.hp = 0;
-    if (this.zone.mission) me.lives--;
+    if (this.zone.mission || this.jobs) me.lives--;
     me.state = 'falling';
     me.clock = 0;
     me.spin = (this.r() < 0.5 ? -1 : 1) * (4 + this.r() * 2);
     me.vy = 3;
-    this.score.deaths.push(this.lastHarm);
+    this.score.deaths.push(why);
     this.events.push({ k: 'fall' });
   }
 
   private judge(): void {
     const g = this.goals;
-    for (const a of this.crew) if (a.state === 'wait' && flat(this.me, a) < 60 && this.me.state === 'flying') this.say('I see them. Hover over them and I will drop the winch.', 4);
+    if (!this.jobs) for (const a of this.crew) if (a.state === 'wait' && flat(this.me, a) < 60 && this.me.state === 'flying') this.say('I see them. Hover over them and I will drop the winch.', 4);
+    if (this.jobs) {
+      if (this.t > 1.5 && this.jobs.done === 0) this.say('Everything out there leans on something else. Pick a job and I will point.', 5);
+      return;
+    }
     if (!this.zone.mission) {
       if (this.t > 1.5) this.say(this.peace ? 'Free flight. Have a look round, I will keep the coffee level.' : 'Everything out there leans on something else. Find what, and break it.', 5);
       return;
@@ -783,7 +1184,7 @@ export class Sim {
     const [x, z] = [clamp(p.x, -m, m), clamp(p.z, -m, m)];
     Object.assign(this.me, { x, z, y: this.land.top(x, z) + CRUISE, vx: 0, vy: 0, vz: 0, ax: 0, az: 0, state: 'flying', cable: 0, clock: 0 });
   }
-  private finish(how: 'won' | 'lost'): void {
+  finish(how: 'won' | 'lost'): void {
     if (this.over) return;
     this.over = how;
     this.events.push({ k: 'end' });

@@ -19,7 +19,7 @@ export interface Part {
   foes: Foe[];
   down: boolean;
 }
-type Job = 'convoy' | 'supply' | 'patrol' | 'help' | 'civil';
+type Job = 'convoy' | 'supply' | 'patrol' | 'help' | 'civil' | 'raid' | 'run' | 'escape';
 export interface Trip {
   job: Job;
   /** Road places it goes to, one after another. */
@@ -34,6 +34,10 @@ export interface Trip {
   /** Seconds of fuel left, once there is no more. */
   fuel: number;
   stuck: boolean;
+  /** Has reached the end of a one-way trip. */
+  done?: boolean;
+  /** Drives this much faster. */
+  haste?: number;
 }
 interface Watch {
   heat: number;
@@ -71,6 +75,8 @@ export class Network {
   private clock = 0;
   private spotted = false;
   readonly traffic: Foe[] = [];
+  /** Enemies up to this number are part of the map and stay gone in a saved game. */
+  private fixed = 0;
 
   constructor(private sim: Sim) {
     const { zone, land, foes } = sim;
@@ -91,6 +97,7 @@ export class Network {
       });
     }
     this.findParts();
+    this.fixed = foes.length;
     this.startTraffic();
   }
 
@@ -135,6 +142,61 @@ export class Network {
       const twin = land.bridges.slice(0, i).some((o) => flat(o, near) < 700 && this.parts.some((p) => p.role === 'bridge' && p.name === `Bridge near ${near.name}` && flat(p, o) < 1));
       add('bridge', twin ? `Second bridge near ${near.name}` : `Bridge near ${near.name}`, 'Carries traffic across the river', -1, [f], b);
     });
+  }
+  /** Which of the map's enemies are gone, for saving. */
+  fallen(): number[] {
+    return this.sim.foes.slice(0, this.fixed).filter((f) => !f.alive).map((f) => f.id);
+  }
+  /** Sets the network back to how it was saved. */
+  restore(dead: number[], level: number): void {
+    for (const id of dead) if (id < this.fixed) this.sim.quiet(this.sim.foes[id]);
+    this.trees.clear();
+    for (const p of this.parts) p.down = !p.foes.some((f) => f.alive);
+    const gone = (role: Role) => !this.has(role);
+    [this.fuel, this.power, this.radio] = [!gone('fuel'), !gone('power'), !gone('mast')];
+    this.level = clamp(level, 1, 4);
+    for (const f of this.traffic) {
+      if (!f.trip) continue;
+      if (!this.fuel && f.trip.job !== 'civil') f.trip.fuel = 0;
+      // The road it was on may have lost its bridge
+      if (this.sim.land.bridges.some((b) => b.down) && !this.plan(f, f.trip.stops[f.trip.at])) this.leave(f);
+    }
+  }
+  placeOf(site: number): number {
+    return this.place[site];
+  }
+  /** A place where a road leaves the map, a good drive from here. */
+  border(from: number): number {
+    const { far } = this.tree(from);
+    const { half } = this.sim.zone;
+    let [best, k] = [1e9, -1];
+    this.net.spots.forEach((p, i) => {
+      if (far[i] === Infinity || Math.max(Math.abs(p.x), Math.abs(p.z)) < half - 130) return;
+      const miss = Math.abs(far[i] - 1700);
+      if (miss < best) [best, k] = [miss, i];
+    });
+    if (k >= 0 && far[k] > 500) return k;
+    // No way out: as far as the roads go
+    far.forEach((d, i) => d !== Infinity && (k < 0 || d > far[k]) && (k = i));
+    return k;
+  }
+  /** Several vehicles in a row, the first in the list in front. */
+  column(kinds: Kind[], job: Job, from: number, to: number): Foe[] {
+    const l = kinds.map((k) => this.send(k, job, [from, to], 0, 0)).filter((f) => !!f);
+    l.forEach((f, n) => {
+      f.s = Math.min((l.length - 1 - n) * 14, f.line!.length * 0.5);
+      f.yaw = f.aim = f.line!.place(f.s).yaw;
+      if (!this.fuel) f.trip!.fuel = 0;
+      this.sim.seat(f);
+    });
+    return l;
+  }
+  /** Something was taken: the whole place looks for you, and trucks come. */
+  chase(site: number): void {
+    const w = this.watch[site];
+    w.called = -999;
+    this.raise(site, w);
+    if (this.level > 3) this.hunt = Math.max(this.hunt, HUNT_GAP - 12);
   }
   has(role: Role, site?: number): boolean {
     return this.parts.some((p) => p.role === role && !p.down && (site === undefined || p.site === site));
@@ -221,9 +283,11 @@ export class Network {
 
   drive(f: Foe, far: number, dt: number): void {
     const [t, sim, spec] = [f.trip!, this.sim, SPECS[f.kind]];
-    let speed = spec.speed * (f.mode === 'calm' && f.hurt > 6 ? 0.75 : 1);
+    let speed = spec.speed * (f.mode === 'calm' && f.hurt > 6 ? 0.75 : 1) * (t.haste ?? 1);
+    const steady = t.job === 'convoy' || t.job === 'raid' || t.job === 'run' || t.job === 'escape';
+    if (f.spared) t.stuck = true;
     // Escorts stay with their trucks. Others come after you
-    if (spec.range && t.job !== 'convoy' && f.mode !== 'calm') {
+    if (spec.range && !steady && f.mode !== 'calm') {
       if (f.mode === 'fight' && far < spec.range * 0.75) speed = 0;
       else if (sim.t > t.think && t.fuel > 0) {
         t.think = sim.t + 3;
@@ -273,6 +337,10 @@ export class Network {
     if (!spec.range) f.aim = f.yaw;
   }
   private arrived(f: Foe, t: Trip, far: number, dt: number): void {
+    if (t.job === 'raid' || t.job === 'run' || t.job === 'escape') {
+      t.done = true;
+      return;
+    }
     t.rest += dt;
     if (t.job === 'help' && t.at === t.stops.length - 1) {
       // Back in the garrison: it drives out of sight
@@ -287,7 +355,8 @@ export class Network {
     }
     t.stuck = true;
   }
-  private leave(f: Foe): void {
+  /** Drives off the map. */
+  leave(f: Foe): void {
     [f.alive, f.away, f.trip, f.line, f.moving] = [false, true, undefined, undefined, 0];
     const i = this.traffic.indexOf(f);
     if (i >= 0) this.traffic.splice(i, 1);

@@ -235,6 +235,15 @@ export class Effects {
     if (wet) for (let i = 0; i < 3; i++) this.add({ x: x + this.spread(0.3), y: y + 0.2, z, vy: 5 + this.r() * 4, vx: this.spread(1), life: 0.5, size: 0.7, grow: 1.8, a: 0.6, r: 0.75, g: 0.78, b: 0.74, fall: 13 });
     else for (let i = 0; i < 2; i++) this.add({ x, y: y + 0.3, z, vx: this.spread(1.5), vy: 2.5 + this.r() * 3.5, vz: this.spread(1.5), life: 0.45 + this.r() * 0.4, size: 0.7, grow: 2.4, a: 0.55, drag: 3, r: 0.5, g: 0.37, b: 0.23 });
   }
+  /** Burning flares that fall away to both sides. */
+  flares(x: number, y: number, z: number): void {
+    for (let i = 0; i < 10; i++) {
+      const a = i * 0.628 + this.spread(0.3);
+      const v = 11 + this.r() * 6;
+      this.add({ x, y: y - 0.5, z, vx: Math.sin(a) * v, vz: Math.cos(a) * v, vy: 2 - this.r() * 5, tile: 2, size: 3.2, life: 1.3 + this.r() * 0.5, heat: 1, cool: 0.35, a: 1, drag: 1.1 });
+      this.add({ x, y: y - 0.5, z, vx: Math.sin(a) * v * 0.8, vz: Math.cos(a) * v * 0.8, vy: -1, size: 1.2, grow: 2.6, life: 1.9, a: 0.4, drag: 1.2, r: 0.75, g: 0.73, b: 0.7 });
+    }
+  }
   muzzle(x: number, y: number, z: number, yaw: number, big: number): void {
     const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
     this.add({ x: x + s * 0.5, y, z: z + c * 0.5, tile: 2, size: 2.6 * big, life: 0.05, heat: 1, cool: 0.5, a: 0.9 });
@@ -337,7 +346,7 @@ export class Effects {
     const [m, p, q, s, z] = [new THREE.Matrix4(), new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3(0, 0, 1)];
     const color = new THREE.Color();
     for (const b of shots) {
-      if (b.kind === 'rocket' || b.kind === 'sam' || n >= 260) continue;
+      if (!['gun', 'mg', 'shell'].includes(b.kind) || n >= 260) continue;
       const v = new THREE.Vector3(b.vx, b.vy, b.vz);
       const fast = v.length();
       q.setFromUnitVectors(z, v.divideScalar(fast));

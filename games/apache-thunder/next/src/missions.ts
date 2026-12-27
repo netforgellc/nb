@@ -1,0 +1,497 @@
+// The things to do in a zone. Every one looks at the world as it is, not at single events, so none can get stuck:
+// a target that is already gone counts as done, and one that can't be won any more ends in failure.
+import { FUEL, type JobSave, type Save } from './campaign';
+import { compass, type Part } from './network';
+import { SPECS, type Airman, type Cargo, type Foe, type Kind, type Sim } from './sim';
+import { turned } from './sites';
+import { clamp, flat, rng, type Point, type Spot } from './util';
+import type { Site, SiteKind } from './zone';
+
+export type JobKind = 'destroy' | 'rescue' | 'hunt' | 'protect' | 'capture' | 'final';
+export interface Job {
+  id: string;
+  kind: JobKind;
+  name: string;
+  main: boolean;
+  state: 'open' | 'done' | 'failed';
+  /** Under way: a clock is running. */
+  on: boolean;
+  pay: number;
+  /** Why it is worth doing, for the list. */
+  why: string;
+  spot: Spot;
+  part?: Part;
+  people: Airman[];
+  /** The pen is open. */
+  freed: boolean;
+  pen?: Foe;
+  cargo?: Cargo;
+  /** Vehicles that matter: a convoy, a prison truck, attackers. */
+  foes: Foe[];
+  /** Protect: what is left of the town, and which attack is next. */
+  hp: number;
+  wave: number;
+  next: number;
+  /** Where the next attack comes from. */
+  from: string;
+  told: Set<string>;
+}
+/** Main objectives before the last one opens. */
+export const NEED = 4;
+const PAY: Record<JobKind, number> = { destroy: 700, rescue: 1000, hunt: 900, protect: 1000, capture: 900, final: 2000 };
+export const BOUNTY: Partial<Record<Kind, number>> = { tank: 80, pickup: 25, trooper: 5, flak: 50, sam: 120, radar: 100, command: 150, barracks: 80, fuel: 20, power: 100, mast: 80, warehouse: 40, bridge: 50, lorry: 15, tanker: 35, hind: 400, tower: 10, staff: 50 };
+export const FINE = 400;
+const WAVES: Kind[][] = [['pickup', 'pickup'], ['pickup', 'pickup', 'lorry'], ['pickup', 'tank', 'pickup']];
+
+export class Missions {
+  readonly jobs: Job[] = [];
+  tracked = '';
+  cash: number;
+  private clock = 0;
+  private r: () => number;
+  /** Something worth saving has happened. */
+  dirty = false;
+
+  private readonly base: Save;
+
+  constructor(private sim: Sim, readonly save: Save) {
+    this.base = { ...save };
+    this.cash = save.cash;
+    this.r = rng(sim.zone.seed ^ 0x3a7);
+    const { zone } = sim;
+    sim.net!.restore(save.dead, save.level);
+    zone.objectives.forEach((o, i) => {
+      if (o.name === 'Bring back the downed crew') return;
+      this.add(`m${i}`, o.job, o.name, true, o);
+    });
+    if (sim.crew.length) {
+      const j = this.make('crew', 'rescue', 'Bring back the downed crew', false, sim.crew[0], 'Earns a spare helicopter');
+      j.people = [...sim.crew];
+      j.freed = true;
+      j.pay = 500;
+    }
+    const old = zone.sites.find((s) => s.kind === 'landmark' && s.name === 'Old fort') ?? zone.sites.find((s) => s.kind === 'landmark');
+    if (old) {
+      const j = this.make('cache', 'capture', 'Lift out the smugglers\u2019 crate', false, old, 'Nobody guards it. Well, hardly');
+      j.pay = 600;
+      // In the old fort's yard, or beside whatever else it is
+      const p = old.name === 'Old fort' ? turned(old, 3, 1) : turned(old, 0, old.d + 9);
+      j.cargo = sim.load('cache', this.firm(p), 'cache');
+    }
+    // Fuel and ammunition for those who look around
+    const spots = zone.sites.filter((s) => s.kind === 'town' || s.kind === 'crash');
+    spots.forEach((s, i) => {
+      const id = `s${i}`;
+      if (save.used.includes(id)) return;
+      const a = this.r() * 6.28;
+      const d = s.kind === 'town' ? s.w + 26 : 24;
+      sim.load(i % 2 ? 'ammo' : 'fuel', this.firm({ x: s.x + Math.sin(a) * d, z: s.z + Math.cos(a) * d }), id);
+    });
+    for (const q of save.jobs) this.recall(q);
+    this.tracked = this.jobs.some((j) => j.id === save.tracked && j.state === 'open') ? save.tracked : '';
+    if (!this.tracked) this.follow();
+    this.dirty = false;
+  }
+  /** Level, dry ground close to a spot. */
+  private firm(p: Spot): Spot {
+    const { land } = this.sim;
+    for (let r = 0; r < 60; r += 4)
+      for (let k = 0; k < (r ? 10 : 1); k++) {
+        const q = { x: p.x + Math.sin(k * 0.628) * r, z: p.z + Math.cos(k * 0.628) * r };
+        const s = land.slope(q.x, q.z);
+        if (Math.hypot(s.x, s.z) < 0.3 && land.height(q.x, q.z) > 1.5 && land.top(q.x, q.z) - land.height(q.x, q.z) < 0.4 && Math.max(Math.abs(q.x), Math.abs(q.z)) < land.edge - 30) return q;
+      }
+    return p;
+  }
+  private make(id: string, kind: JobKind, name: string, main: boolean, spot: Spot, why: string): Job {
+    const j: Job = { id, kind, name, main, state: 'open', on: false, pay: PAY[kind], why, spot: { x: spot.x, z: spot.z }, people: [], freed: false, foes: [], hp: 100, wave: 0, next: 0, from: '', told: new Set() };
+    this.jobs.push(j);
+    return j;
+  }
+  private site(kind: SiteKind, p?: Spot): Site | undefined {
+    const l = this.sim.zone.sites.filter((s) => s.kind === kind);
+    return p ? l.sort((a, b) => flat(a, p) - flat(b, p))[0] : l[0];
+  }
+  private add(id: string, kind: JobKind, name: string, main: boolean, at: Spot): void {
+    const { sim } = this;
+    const net = sim.net!;
+    if (kind === 'destroy') {
+      const part = [...net.parts].filter((p) => p.role !== 'bridge').sort((a, b) => flat(a, at) - flat(b, at))[0];
+      this.make(id, kind, name, main, part, part.does).part = part;
+    } else if (kind === 'rescue') {
+      const s = this.site('prison', at)!;
+      const j = this.make(id, kind, name, main, turned(s, -9, 15), 'Four of ours are in the pen');
+      const [x, z] = [j.spot.x, j.spot.z];
+      j.pen = sim.foe('cage', x, z, s.yaw, { site: sim.zone.sites.indexOf(s) });
+      for (let i = 0; i < 4; i++) {
+        const p = turned({ ...j.spot, yaw: s.yaw }, -3 + i * 2, -1 + (i % 2) * 2);
+        const a: Airman = { ...p, y: sim.land.floor(p.x, p.z), state: 'held', t: 0, yaw: s.yaw, moving: 0 };
+        sim.crew.push(a);
+        j.people.push(a);
+      }
+    } else if (kind === 'capture') {
+      const s = this.site('mast', at)!;
+      const j = this.make(id, kind, name, main, turned(s, 5, 8), 'Their codes tell us where the last target is weak');
+      j.cargo = sim.load('codes', j.spot, 'codes');
+    } else if (kind === 'hunt') {
+      const s = this.site('base') ?? this.site('port')!;
+      this.make(id, kind, 'Stop the commander\u2019s convoy', main, s, 'It sets off when you do');
+    } else if (kind === 'protect') {
+      const s = sim.zone.sites.filter((q) => q.kind === 'town').sort((a, b) => flat(a, at) - flat(b, at))[0];
+      const j = this.make(id, kind, `Defend ${s.name}`, main, s, 'Three attacks by road. They start when you get there');
+      j.spot = { x: s.x, z: s.z };
+    }
+  }
+  private recall(q: JobSave): void {
+    let j = this.jobs.find((k) => k.id === q.id);
+    if (!j && /^f\d+$/.test(q.id) && this.sim.net!.parts[+q.id.slice(1)]) j = this.substitute(this.sim.net!.parts[+q.id.slice(1)]);
+    if (!j && q.id === 'final') j = this.open();
+    if (!j) return;
+    j.state = q.state;
+    j.freed ||= q.freed;
+    if (j.freed && j.pen?.alive) this.sim.quiet(j.pen);
+    // Whoever is not home or lost waits where they were
+    j.people.forEach((a, i) => (a.state = i < q.home ? 'home' : i < q.home + q.lost ? 'lost' : j.freed ? 'wait' : a.state));
+    j.people.forEach((a) => a.state === 'home' && (a.t = 99));
+    if (j.cargo && q.state !== 'open') j.cargo.state = 'gone';
+  }
+  /** Safe to save: standing at base with everybody out, and no clock running that a reload would turn back. */
+  get settled(): boolean {
+    const { sim } = this;
+    return sim.me.state === 'parked' && !sim.over && !sim.crew.some((a) => ['aboard', 'run', 'lift', 'riding'].includes(a.state)) && !this.jobs.some((j) => j.on && j.state === 'open');
+  }
+  /** Everything needed to carry on later. */
+  store(): Save {
+    const { sim, save } = this;
+    const { base } = this;
+    const { score } = sim;
+    return Object.assign(save, {
+      time: base.time + sim.t, kills: base.kills + score.kills, civilians: base.civilians + score.civilians, crashes: base.crashes + score.deaths.length, won: sim.over === 'won',
+      cash: this.cash, lives: sim.me.lives, dead: sim.net!.fallen(), level: sim.net!.level, tracked: this.tracked, when: Date.now(),
+      used: [...new Set([...save.used, ...sim.cargo.filter((c) => c.state === 'gone' && c.id[0] === 's').map((c) => c.id)])],
+      jobs: this.jobs.map((j) => ({ id: j.id, state: j.state, freed: j.freed, home: j.people.filter((a) => a.state === 'home').length, lost: j.people.filter((a) => a.state === 'lost').length })),
+    });
+  }
+
+  get(id: string): Job | undefined {
+    return this.jobs.find((j) => j.id === id);
+  }
+  get current(): Job | undefined {
+    return this.jobs.find((j) => j.id === this.tracked && j.state === 'open');
+  }
+  track(id: string): void {
+    if (this.jobs.some((j) => j.id === id && j.state === 'open')) this.tracked = id;
+  }
+  /** On to the next one: the last target first, then the nearest that doesn't start a clock. */
+  private follow(): void {
+    const me = this.sim.me;
+    const l = this.jobs.filter((j) => j.state === 'open').sort((a, b) => this.rank(a) - this.rank(b) || flat(a.spot, me) - flat(b.spot, me));
+    this.tracked = l[0]?.id ?? '';
+  }
+  private rank(j: Job): number {
+    return j.kind === 'final' ? 0 : j.main ? (j.kind === 'hunt' || j.kind === 'protect' ? 2 : 1) : 3;
+  }
+  get done(): number {
+    return this.jobs.filter((j) => j.main && j.kind !== 'final' && j.state === 'done').length;
+  }
+
+  // ---------- money ----------
+  earn(n: number, why: string): void {
+    this.cash = Math.max(0, this.cash + n);
+    this.sim.events.push({ k: 'cash', n, why });
+  }
+  killed(f: Foe): void {
+    if (f.kind === 'car') this.earn(-FINE, 'civilian hit');
+    else this.earn(BOUNTY[f.kind] ?? 0, '');
+  }
+
+  // ---------- every step ----------
+  step(dt: number): void {
+    this.clock -= dt;
+    for (const j of this.jobs) if (j.state === 'open' && j.kind === 'protect' && j.on) this.shelling(j, dt);
+    if (this.clock > 0) return;
+    this.clock = 0.25;
+    for (const j of [...this.jobs]) {
+      if (j.state !== 'open') continue;
+      if (j.kind === 'destroy' && j.part!.down) this.end(j, true);
+      else if (j.kind === 'rescue') this.rescue(j);
+      else if (j.kind === 'capture') this.capture(j);
+      else if (j.kind === 'hunt') this.hunt(j);
+      else if (j.kind === 'protect') this.protect(j);
+      else if (j.kind === 'final' && !j.foes.some((f) => f.alive)) this.end(j, true);
+    }
+    if (!this.current) this.follow();
+  }
+
+  private tell(j: Job, words: string, keep = 4, now = false): void {
+    if (j.told.has(words)) return;
+    j.told.add(words);
+    this.sim.say(words, keep, false, now);
+  }
+
+  private rescue(j: Job): void {
+    const { sim } = this;
+    const { me } = sim;
+    if (!j.freed && j.pen && !j.pen.alive) {
+      j.freed = true;
+      this.dirty = true;
+      const net = sim.net!;
+      const s = sim.zone.sites[j.pen.site];
+      // In some zones two of them are already on their way out
+      const truck = this.r() < 0.6 ? this.convoy(['lorry'], 'escape', s, this.site('base') ?? this.site('port')!)[0] : undefined;
+      if (truck && truck.trip && !truck.trip.stuck && net.fuel) {
+        j.foes = [truck];
+        j.people.slice(2).forEach((a) => (a.state = 'riding'));
+        this.tell(j, 'Two of them are on that truck! Shoot until it stops, then let it be.', 5, true);
+      } else this.tell(j, 'Pen is open. Get over them and I will drop the winch.', 4);
+      for (const a of j.people) if (a.state === 'held') a.state = 'wait';
+    }
+    const truck = j.foes[0];
+    const riding = j.people.filter((a) => a.state === 'riding');
+    if (truck && riding.length) {
+      j.spot = { x: truck.x, z: truck.z };
+      const stop = truck.spared || (truck.alive && truck.trip && (truck.trip.stuck || truck.trip.fuel <= 0));
+      if (stop) {
+        riding.forEach((a, i) => {
+          const p = this.firm(turned(truck, i ? 4.5 : -4.5, -3 - i));
+          Object.assign(a, { ...p, y: sim.land.floor(p.x, p.z), state: 'wait', t: 0 });
+        });
+        truck.spared = true;
+        this.tell(j, 'It has stopped. They are out. Pick them up.', 4, true);
+      } else if (!truck.alive || truck.trip?.done) {
+        riding.forEach((a) => (a.state = 'lost'));
+        this.tell(j, truck.alive ? 'The truck made it to the base. We lost those two.' : 'They were in that truck.', 4.5, true);
+        this.dirty = true;
+      }
+    }
+    const near = j.people.filter((a) => a.state === 'wait' || a.state === 'run' || a.state === 'lift').sort((a, b) => flat(a, me) - flat(b, me))[0];
+    if (near && !riding.length) j.spot = { x: near.x, z: near.z };
+    if (j.people.some((a) => !['home', 'lost'].includes(a.state))) return;
+    this.end(j, j.people.some((a) => a.state === 'home'));
+  }
+
+  private capture(j: Job): void {
+    const c = j.cargo!;
+    const { sim } = this;
+    if (c.state === 'home') return this.end(j, true);
+    if (c.state === 'gone') return this.end(j, false);
+    j.spot = { x: c.x, z: c.z };
+    if (c.state === 'slung' && j.main && !j.told.has('up')) {
+      j.told.add('up');
+      // They want it back
+      this.tell(j, 'Got it. They will not like that. Fly gently and take it home.', 4.5, true);
+      const s = this.site('mast');
+      if (s) sim.net!.chase(sim.zone.sites.indexOf(s));
+    }
+  }
+
+  private hunt(j: Job): void {
+    const { sim } = this;
+    const { me } = sim;
+    if (!j.on) {
+      if (this.tracked !== j.id || me.state !== 'flying' || flat(me, sim.home) < 60) return;
+      const from = this.site('base') ?? this.site('port')!;
+      const kinds: Kind[] = sim.net!.level > 2 ? ['pickup', 'staff', 'tank', 'pickup'] : ['pickup', 'staff', 'pickup'];
+      const l = this.convoy(kinds, 'run', from, null);
+      if (!l.some((f) => f.kind === 'staff')) return;
+      j.foes = l;
+      j.on = true;
+      this.tell(j, sim.net!.fuel ? 'The commander is moving. He is out of the country in a few minutes unless we stop him.' : 'No fuel, no convoy. The commander is sitting in his car at the gate.', 5);
+    }
+    const car = j.foes.find((f) => f.kind === 'staff')!;
+    j.spot = { x: car.x, z: car.z };
+    if (!car.alive) this.end(j, true);
+    else if (car.trip?.done) {
+      for (const f of j.foes) if (f.alive) sim.net!.leave(f);
+      this.tell(j, 'He is across the border.', 3.5);
+      this.end(j, false);
+    } else if (car.trip && car.trip.v >= 0 && j.foes.some((f) => f.hurt < 1)) {
+      if (!car.trip.haste) this.tell(j, 'He is running for it!', 3, true);
+      car.trip.haste = 1.35;
+    }
+  }
+  /** Seconds until the commander is gone. */
+  eta(j: Job): number {
+    const car = j.foes.find((f) => f.kind === 'staff');
+    if (!car?.alive || !car.trip || !car.line || car.trip.stuck || car.trip.fuel <= 0) return Infinity;
+    return (car.line.length - car.s) / Math.max(4, car.trip.v || 9);
+  }
+
+  private protect(j: Job): void {
+    const { sim } = this;
+    if (!j.on) {
+      if (this.tracked !== j.id || sim.me.state !== 'flying' || flat(sim.me, j.spot) > 260) return;
+      j.on = true;
+      j.next = sim.t + 6;
+      this.tell(j, 'They are coming for the town. Three groups, by road. Get between them and the houses.', 5);
+    }
+    j.foes = j.foes.filter((f) => f.alive && !f.away && f.trip && !f.trip.stuck && f.trip.fuel > 0);
+    if (j.wave < 3 && (sim.t > j.next || (j.wave > 0 && !j.foes.length && sim.t > j.next - 60))) {
+      const list = this.sources(j);
+      const kinds = WAVES[j.wave++];
+      j.next = sim.t + 80;
+      // The last one comes from two sides if it can
+      const groups = j.wave === 3 && list.length > 1 ? [kinds.slice(0, 2), kinds.slice(2)] : [kinds];
+      const came: string[] = [];
+      groups.forEach((g, i) => {
+        const from = list[(j.wave - 1 + i) % Math.max(1, list.length)];
+        const l = from ? this.convoy(g, 'raid', from, this.town(j)) : [];
+        const ok = l.filter((f) => f.trip && !f.trip.stuck && f.trip.fuel > 0);
+        j.foes.push(...ok);
+        if (ok.length) came.push(compass(from, j.spot));
+      });
+      j.from = [...new Set(came)].join(' and ');
+      if (came.length) sim.say(`Group ${j.wave} of 3, coming from the ${j.from}.`, 4.5, false, true);
+      else if (j.wave === 3 && !j.foes.length) this.tell(j, 'Nobody left who could attack. That is one way to defend a town.', 5);
+    }
+    if (j.hp <= 0) this.end(j, false);
+    else if (j.wave >= 3 && !j.foes.length) this.end(j, true);
+  }
+  private town(j: Job): Site {
+    return this.sim.zone.sites.filter((s) => s.kind === 'town').sort((a, b) => flat(a, j.spot) - flat(b, j.spot))[0];
+  }
+  /** Where attackers can still come from: garrisons with barracks standing, not next to you or the town. */
+  private sources(j: Job): Site[] {
+    const net = this.sim.net!;
+    if (!net.fuel) return [];
+    const { sites } = this.sim.zone;
+    const l = [...new Set(net.parts.filter((p) => p.role === 'barracks' && !p.down).map((p) => sites[p.site]))];
+    const port = this.site('port');
+    if (port && net.has('command', sites.indexOf(port))) l.push(port);
+    return l.filter((s) => flat(s, j.spot) > 200 && flat(s, this.sim.me) > 190);
+  }
+  private shelling(j: Job, dt: number): void {
+    const { sim } = this;
+    for (const f of j.foes) {
+      if (!f.alive || flat(f, j.spot) > 85) continue;
+      j.hp = Math.max(0, j.hp - (f.kind === 'tank' ? 2 : 0.9) * dt);
+      if (this.r() < dt * 0.5) {
+        const [a, d] = [this.r() * 6.28, 12 + this.r() * 40];
+        const [x, z] = [j.spot.x + Math.sin(a) * d, j.spot.z + Math.cos(a) * d];
+        sim.events.push({ k: 'boom', x, y: sim.land.top(x, z) + 0.5, z, size: 0.6, what: 'shell' });
+      }
+    }
+    if (j.hp < 50) this.tell(j, 'The town is taking a beating down there!', 3.5, true);
+  }
+  /** A column on the road, leader first. Without a goal it heads out of the country. */
+  private convoy(kinds: Kind[], job: 'run' | 'raid' | 'escape', from: Site, to: Site | null): Foe[] {
+    const net = this.sim.net!;
+    const { sites } = this.sim.zone;
+    const a = net.placeOf(sites.indexOf(from));
+    const b = to ? net.placeOf(sites.indexOf(to)) : net.border(a);
+    return net.column(kinds, job, a, b);
+  }
+
+  // ---------- how one ends ----------
+  private end(j: Job, won: boolean): void {
+    const { sim } = this;
+    j.state = won ? 'done' : 'failed';
+    j.on = false;
+    this.dirty = true;
+    if (won) {
+      const saved = j.people.length ? j.people.filter((a) => a.state === 'home').length / j.people.length : 1;
+      const share = j.kind === 'protect' ? 0.6 + 0.4 * clamp(j.hp / 100) : 0.4 + 0.6 * saved;
+      this.earn(Math.round((j.pay * share) / 50) * 50, j.name);
+      if (j.id === 'crew' && sim.me.lives < 3) {
+        sim.me.lives++;
+        sim.events.push({ k: 'cut', title: 'Spare helicopter', words: 'The crew you brought back has found one' });
+      } else sim.events.push({ k: 'cut', title: j.main ? 'Objective done' : 'Side job done', words: j.name });
+    } else {
+      sim.events.push({ k: 'cut', title: j.main ? 'Objective failed' : 'Side job failed', words: j.name });
+      if (j.main && j.kind !== 'final') this.replace();
+    }
+    if (j.kind === 'final') {
+      sim.finish('won');
+      return;
+    }
+    const open = this.jobs.some((q) => q.main && q.state === 'open');
+    if (!this.get('final') && (this.done >= NEED || !open)) {
+      this.open();
+      this.tracked = 'final';
+      sim.say('That is enough of their network gone. The port is the last thing holding this coast.', 6, false);
+    } else if (j.id === this.tracked) this.follow();
+  }
+  /** A lost objective gives way to another way of hurting them. */
+  private replace(): void {
+    const order = ['power', 'fuel', 'radar', 'command', 'barracks', 'sam', 'bridge'];
+    const net = this.sim.net!;
+    const p = [...net.parts].filter((q) => !q.down && order.includes(q.role) && !this.jobs.some((j) => j.part === q) && !(q.role === 'command' && this.sim.zone.sites[q.site].kind === 'port')).sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0];
+    if (!p) return;
+    const j = this.substitute(p);
+    this.sim.say(`New plan: ${j.name.charAt(0).toLowerCase()}${j.name.slice(1)}.`, 4.5, false);
+  }
+  private substitute(p: Part): Job {
+    const what = p.role === 'bridge' ? `the ${p.name.charAt(0).toLowerCase()}${p.name.slice(1)}` : p.name.replace(/^SAM/, 'the SAM').replace(/^([A-Z])(?!AM)/, (c) => `the ${c.toLowerCase()}`);
+    const j = this.make(`f${this.sim.net!.parts.indexOf(p)}`, 'destroy', `Destroy ${what}`, true, p, p.does);
+    j.part = p;
+    return j;
+  }
+  private open(): Job {
+    const { sim } = this;
+    const s = this.site('port')!;
+    const at = sim.zone.sites.indexOf(s);
+    const j = this.make('final', 'final', 'Break the naval port', true, s, 'Command post, warehouses, fuel and guns');
+    j.foes = sim.foes.filter((f) => f.site === at && ['command', 'warehouse', 'fuel', 'flak'].includes(f.kind));
+    const next = j.foes.find((f) => f.alive);
+    if (next) j.spot = { x: next.x, z: next.z };
+    return j;
+  }
+
+  /** What to do now, in a few words. */
+  note(j: Job): string {
+    const { sim } = this;
+    const aboard = sim.crew.filter((a) => a.state === 'aboard').length;
+    if (j.state === 'done') return 'Done';
+    if (j.state === 'failed') return 'Failed';
+    switch (j.kind) {
+      case 'destroy': {
+        const left = j.part!.foes.filter((f) => f.alive).length;
+        return j.part!.foes.length > 1 ? `${left} left to destroy` : 'Destroy it';
+      }
+      case 'rescue': {
+        if (!j.freed) return 'Break open the pen';
+        if (j.people.some((a) => a.state === 'riding')) return 'Stop the truck without blowing it up';
+        const [wait, on, home] = [['wait', 'run', 'lift'], ['aboard'], ['home']].map((l) => j.people.filter((a) => l.includes(a.state)).length);
+        if (wait && aboard >= sim.gear.seats) return `Full. Fly ${on} home and come back`;
+        return wait ? `Winch up ${wait}${on ? `, ${on} aboard` : ''}${home ? `, ${home} home` : ''}` : `Fly ${on} home`;
+      }
+      case 'capture':
+        return j.cargo!.state === 'slung' ? 'Carry it home' : 'Hover over it to hook on';
+      case 'hunt': {
+        if (!j.on) return 'Take off to start the hunt';
+        const t = this.eta(j);
+        return t === Infinity ? 'Destroy the commander\u2019s car. It is going nowhere' : `Destroy the commander\u2019s car: ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')} left`;
+      }
+      case 'protect':
+        return !j.on ? 'Fly to the town' : `Town ${Math.ceil(j.hp)}%, group ${Math.max(1, j.wave)} of 3${j.from ? ` from the ${j.from}` : ''}`;
+      case 'final':
+        return `${j.foes.filter((f) => f.alive).length} targets left at the port`;
+    }
+  }
+  /** Where the arrow points. */
+  aim(j: Job): Point {
+    const { sim } = this;
+    let p = j.spot;
+    if (j.kind === 'final') p = j.foes.filter((f) => f.alive).sort((a, b) => flat(a, sim.me) - flat(b, sim.me))[0] ?? p;
+    else if (j.kind === 'destroy') p = j.part!.foes.filter((f) => f.alive).sort((a, b) => flat(a, sim.me) - flat(b, sim.me))[0] ?? p;
+    else if (j.kind === 'protect') p = j.foes.filter((f) => f.alive).sort((a, b) => flat(a, j.spot) - flat(b, j.spot))[0] ?? p;
+    else if (j.kind === 'rescue' && !j.people.some((a) => ['wait', 'held', 'riding', 'run', 'lift'].includes(a.state))) p = sim.home;
+    else if (j.kind === 'capture' && j.cargo!.state === 'slung') p = sim.home;
+    return { x: p.x, z: p.z, y: sim.land.floor(p.x, p.z) + 3 };
+  }
+  /** What is wrong with this load for that job, if anything. */
+  warn(j: Job | undefined, load: string[]): string {
+    if (!j) return '';
+    const has = (k: string) => load.includes(k);
+    if (['destroy', 'final', 'hunt', 'protect'].includes(j.kind) && !has('rockets') && !has('missiles')) return 'Only the gun can hurt anything with this load.';
+    if (j.kind === 'rescue') {
+      const n = j.people.filter((a) => a.state !== 'home' && a.state !== 'lost').length;
+      const seats = 2 + load.filter((k) => k === 'cabin').length * 4;
+      if (n > seats) return `${n} people, ${seats} seats: that is ${Math.ceil(n / seats)} trips. A rescue cabin holds 4 more.`;
+      if (!j.freed && !has('rockets') && !has('missiles')) return 'There are guards, and only the gun to deal with them.';
+    }
+    if (flat(j.spot, this.sim.home) > 1500 && !has('fuel')) return `It is far: a full tank lasts ${FUEL / 60} minutes.`;
+    return '';
+  }
+}
+export { SPECS };

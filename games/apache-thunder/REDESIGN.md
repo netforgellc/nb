@@ -3,7 +3,7 @@
 **Status:** design agreed with the maintainer. Step 1, the proof, passed: flying feels good, threats are easy to spot,
 and it ran at 60 fps on the maintainer's iPhone. Step 2, the map maker, passed too.
 Step 3, the enemy network, passed: the hunter helicopter is hard, and that
-is wanted (section 5).
+is wanted (section 5). Step 4, the campaign, is playable in [`next/`](next/) and waits for a verdict.
 The live game is still the 2D version described in [`SPEC.md`](SPEC.md); the site build ignores `next/`. This file replaces `SPEC.md`, `IMPLEMENTATION_PLAN.md` and `ART_REQUEST.md` when the new version ships.
 
 **Look:** [`docs/style-A.jpg`](docs/style-A.jpg), a Blender concept render, not a screenshot. Its pink fire is a render flaw;
@@ -323,6 +323,23 @@ Differences from section 5:
 - Aim assist never picks civilian cars.
 
 The generator also builds high bridges over gorges now, so some seeds give a different map than in step 2.
+
+**Step 4 as built** (`src/missions.ts`, `src/campaign.ts`, `src/hangar.ts`): all five mission types, two side jobs, loadout,
+eight upgrades with three levels each, money, fuel, three helicopters and saving. Differences and choices:
+
+- Until the warship is built (step 5), the last target of the coast is the naval port.
+- A failed main job is replaced by another target, so a zone can always be finished.
+- The commander's convoy leaves when you take off with that job chosen. Attacks on the town start when you arrive.
+- The game saves on every landing once everybody is out and no job's clock is running. One campaign per map, twelve kept.
+  A new map starts with no upgrades.
+- Hunters carry two flares, so air-to-air missiles make a fair fight and not a sure win.
+- Guns on the ground hit 1.6 times as hard as in step 1 (gun trucks, which come in fours, 1.25 times) and get quicker and more exact with each alert level. Hunters were
+  not changed.
+- On the arcade's buttons flares drop by themselves; everywhere else that takes the third countermeasure level.
+
+**Balance is judged with two scripted players** (`npm run campaigns`, `npm run hunters`), a sharp and a clumsy one. Their
+crosshair trails behind moving targets, set so that the first hunter fight is as hard as the first real player found it.
+Without that they won every fight and said nothing about people.
 
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.

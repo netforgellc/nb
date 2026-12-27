@@ -1,6 +1,7 @@
 // Everything written or drawn over the picture.
 import { SPECS, type Sim } from './sim';
 import type { View } from './view';
+import { NEED, type Job } from './missions';
 import { LEVELS, type Network, type Role } from './network';
 import { clamp, flat, type Point, type Spot } from './util';
 import type { Site, SiteKind } from './zone';
@@ -11,6 +12,7 @@ const TEAL = '#8fe3dc';
 const GOLD = '#ffd062';
 /** The small map shows this many meters. */
 const MAP = 700;
+const JOBS: Record<Job['kind'], string> = { destroy: 'Destroy', rescue: 'Rescue', hunt: 'Hunt', protect: 'Protect', capture: 'Capture', final: 'Last target' };
 const PARTS: Record<Role, string> = { radar: '#cfa4ff', fuel: '#ff9a3a', power: '#ffe04a', mast: '#9fc0ff', command: RED, barracks: '#ff9a7a', bridge: '#d9cdb4', sam: '#ff5f9a' };
 const COLORS: Record<SiteKind, string> = { home: TEAL, town: '#fff', crash: TEAL, landmark: '#d9cdb4', checkpoint: '#ffb27a', base: RED, port: RED, prison: '#ff9a7a', depot: '#ff9a3a', power: '#ffe04a', sam: '#ff5f9a', radar: '#cfa4ff', mast: '#9fc0ff' };
 
@@ -37,7 +39,8 @@ export class Hud {
     this.news = [];
     this.fresh = 0;
     $('news').hidden = true;
-    this.left = this.sting = 0;
+    this.left = this.sting = this.paid = 0;
+    $('cash').lastElementChild!.textContent = '';
     $('say').textContent = '';
   }
   /** Urgent lines cut in. The others wait a moment, and are dropped when they are no longer news. */
@@ -48,6 +51,16 @@ export class Hud {
   /** What something you destroyed has done to them. */
   cut(title: string, words: string): void {
     this.news.push({ title, words });
+  }
+  private paid = 0;
+  private sum = 0;
+  /** Money in or out. Small sums add up to one line. */
+  cash(n: number, why: string): void {
+    if (this.paid <= 0) this.sum = 0;
+    this.sum += n;
+    this.paid = 2.6;
+    $('cash').lastElementChild!.textContent = `${this.sum < 0 ? '\u2212' : '+'}$${Math.abs(this.sum)}${why && Math.abs(n) >= 300 ? ` ${why}` : ''}`;
+    $('cash').classList.toggle('minus', this.sum < 0);
   }
   ouch(harm: number, x: number, z: number): void {
     this.sting = Math.min(1, this.sting + 0.18 + harm * 0.02);
@@ -75,26 +88,55 @@ export class Hud {
         $('news').lastElementChild!.textContent = n.words;
       }
     }
+    if (this.paid > 0 && (this.paid -= dt) <= 0) $('cash').lastElementChild!.textContent = '';
     this.sting = Math.max(0, this.sting - dt * 1.7);
     $('sting').style.opacity = String(this.sting * 0.75);
     $('storm').style.opacity = String(me.storm * 0.8);
     $('hp').style.width = `${me.hp}%`;
     $('hp').className = me.hp < 35 ? 'low' : '';
-    const text = [Math.floor(me.gun), Math.floor(me.rockets), me.lives, sim.goals.radar, sim.goals.command, sim.goals.crew, sim.crew.filter((a) => a.state === 'aboard').length, sim.zone.mission ? '' : where(sim), sim.net?.level, sim.peace].join();
+    const { jobs, gear } = sim;
+    const j = jobs?.current;
+    const tank = me.fuel === Infinity ? 0 : me.fuel / gear.fuel;
+    $('fuel').parentElement!.hidden = me.fuel === Infinity;
+    $('fuel').style.width = `${tank * 100}%`;
+    $('fuel').className = tank < 0.25 ? 'low' : '';
+    const slung = sim.cargo.some((c) => c.state === 'slung');
+    const text = [Math.floor(me.missiles), Math.floor(me.air), Math.floor(me.flares), jobs?.cash, j && jobs!.note(j), jobs?.tracked, jobs?.done, slung, me.state === 'parked', Math.floor(me.gun), Math.floor(me.rockets), me.lives, sim.goals.radar, sim.goals.command, sim.goals.crew, sim.crew.filter((a) => a.state === 'aboard').length, sim.zone.mission ? '' : where(sim), sim.net?.level, sim.peace].join();
     if (text !== this.shown) {
       this.shown = text;
       $('gun').textContent = String(Math.floor(me.gun));
       $('rockets').textContent = String(Math.floor(me.rockets));
       $('gun').parentElement!.classList.toggle('low', me.gun < 90);
       $('rockets').parentElement!.classList.toggle('low', me.rockets < 6);
-      $('lives').textContent = sim.zone.mission ? '\u25C6'.repeat(Math.max(0, me.lives)) : '';
+      const count = (id: string, n: number, most: number) => {
+        $(id).textContent = String(Math.floor(n));
+        $(id).parentElement!.hidden = !most;
+        $(id).parentElement!.classList.toggle('low', n < 1);
+      };
+      $('rockets').parentElement!.hidden = !gear.rockets;
+      count('missiles', me.missiles, gear.missiles);
+      count('air', me.air, gear.air);
+      count('flares', me.flares, gear.flares);
+      $('missile').hidden = !gear.missiles && !gear.air;
+      $('rocket').hidden = !gear.rockets;
+      $('flare').hidden = !gear.flares;
+      $('drop').hidden = !slung;
+      $('refit').hidden = !jobs || me.state !== 'parked';
+      $('cash').hidden = !jobs;
+      if (jobs) $('cash').firstElementChild!.textContent = `$${jobs.cash}`;
+      $('lives').textContent = sim.zone.mission || jobs ? '\u25C6'.repeat(Math.max(0, me.lives)) : '';
       $('alert').hidden = !sim.net || sim.peace;
       if (sim.net) $('alert').innerHTML = `Alert <i>${[1, 2, 3, 4].map((l) => `<u class="${l <= sim.net!.level ? 'on' : ''}"></u>`).join('')}</i> ${LEVELS[sim.net.level]}`;
       const g = sim.goals;
       const row = (state: string, words: string, extra = false) => `<li class="${state}${extra ? ' extra' : ''}">${words}</li>`;
       const got = sim.crew.filter((a) => a.state === 'aboard').length;
       const home = sim.crew.filter((a) => a.state === 'home').length;
-      $('goals').innerHTML = !sim.zone.mission ? row('', where(sim)) + (got ? row('', `${got} aboard. Take them home`) : '') :
+      if (jobs) {
+        const l = [j ? `<li><b>${j.name}</b></li><li class="extra">${jobs.note(j)}</li>` : ''];
+        if (!jobs.get('final')) l.push(`<li class="extra">${jobs.done} of ${NEED} done before the last target</li>`);
+        if (got && j?.kind !== 'rescue') l.push(`<li class="extra">${got} aboard</li>`);
+        $('goals').innerHTML = l.join('');
+      } else $('goals').innerHTML = !sim.zone.mission ? row('', where(sim)) + (got ? row('', `${got} aboard. Take them home`) : '') :
         row(g.command, 'Destroy the command post') +
         row(g.crew, g.crew === 'lost' ? 'The airmen were lost' : got ? `Fly them home (${got} aboard)` : `Winch up the airmen${home ? ` (${home}/2 home)` : ''}`) +
         row(g.radar, g.radar === 'done' ? 'Radar down: missiles half blind' : 'Destroy the radar to blind the missiles', true);
@@ -151,6 +193,22 @@ export class Hud {
         p.fillText('MISSILE', s.x, s.y - 21 * k);
       } else this.arrow(m, RED, k * 1.5);
     }
+    // A missile lock closing in
+    if (me.on && me.hold > 0) {
+      const s = this.view.toScreen({ x: me.on.x, y: me.on.y + 1.5, z: me.on.z });
+      if (s.on) {
+        const r = (52 - me.hold * 24) * k;
+        p.strokeStyle = GOLD;
+        p.lineWidth = 3;
+        this.diamond(s.x, s.y, r);
+      }
+    }
+    // Good sensors see through hills
+    if (sim.gear.ups.sensors > 2) for (const f of sim.foes) {
+      if (!f.alive || !SPECS[f.kind].range || f.sees || flat(f, me) > 170) continue;
+      const s = this.view.toScreen({ x: f.x, y: f.y + 1, z: f.z });
+      if (s.on) this.corners(s.x, s.y, 9 * k, '#9fc0ff', 0.6, k);
+    }
     const goal = this.goal(sim);
     if (goal) {
       const s = this.view.toScreen(goal);
@@ -158,8 +216,10 @@ export class Hud {
     }
     // The winch: a ring that fills
     const man = sim.crew.find((a) => a.state === 'lift' || a.state === 'run');
-    const seen = sim.crew.find((a) => a.state === 'wait' && flat(a, me) < 60);
-    if (man) {
+    const seen = sim.crew.find((a) => a.state === 'wait' && flat(a, me) < 60) ?? sim.cargo.find((c) => c.state === 'ground' && flat(c, me) < 60);
+    const hook = sim.cargo.find((c) => c.state === 'hook');
+    const full = man ? (man.state === 'lift' ? 0.35 + (man.t / (sim.gear.ups.winch ? 1 : 1.6)) * 0.65 : me.cable * 0.35) : hook ? me.cable * 0.4 + (hook.t / (sim.gear.ups.winch ? 0.6 : 1.1)) * 0.6 : 0;
+    if (man || hook) {
       const s = this.view.toScreen(me);
       p.lineWidth = 5;
       p.strokeStyle = 'rgba(20,14,8,.45)';
@@ -168,7 +228,7 @@ export class Hud {
       p.stroke();
       p.strokeStyle = TEAL;
       p.beginPath();
-      p.arc(s.x, s.y, 62 * k, -Math.PI / 2, -Math.PI / 2 + 6.283 * (man.state === 'lift' ? 0.35 + (man.t / 1.6) * 0.65 : me.cable * 0.35));
+      p.arc(s.x, s.y, 62 * k, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, full));
       p.stroke();
     } else if (seen) {
       const s = this.view.toScreen({ ...seen, y: seen.y + 1.5 });
@@ -210,6 +270,11 @@ export class Hud {
   private goal(sim: Sim): Point | null {
     const at = (s: { x: number; z: number }) => ({ x: s.x, z: s.z, y: sim.land.floor(s.x, s.z) + 3 });
     const me = sim.me;
+    if (sim.jobs) {
+      if (me.fuel < flat(me, sim.home) / 26 + 40 || me.hp < 30) return at(sim.home);
+      const j = sim.jobs.current;
+      return j ? sim.jobs.aim(j) : null;
+    }
     if (sim.crew.some((a) => a.state === 'aboard') || me.hp < 30 || me.rockets < 1) return at(sim.home);
     if (!sim.zone.mission) return null;
     const [crash, radar, command] = [sim.zone.sites.find((s) => s.kind === 'crash')!, sim.zone.sites.find((s) => s.kind === 'radar')!, sim.foes.find((f) => f.kind === 'command')!];
@@ -308,7 +373,27 @@ export class Hud {
       p.stroke();
       p.setLineDash([]);
     }
-    for (const f of sim.foes) if (f.alive && SPECS[f.kind].range && (f.mode !== 'calm' || flat(f, me) < 120)) dot(f, f.kind === 'trooper' ? 1.6 : 3.4, RED);
+    for (const f of sim.foes) if (f.alive && SPECS[f.kind].range && (f.mode !== 'calm' || flat(f, me) < (sim.gear.ups.sensors ? 260 : 120))) {
+      if (sim.gear.ups.sensors > 1 && f.kind !== 'trooper' && f.kind !== 'sam') {
+        const [x, y] = at(f);
+        p.fillStyle = 'rgba(255,80,45,.13)';
+        p.beginPath();
+        p.arc(x, y, (SPECS[f.kind].range / MAP) * S, 0, 7);
+        p.fill();
+      }
+      dot(f, f.kind === 'trooper' ? 1.6 : 3.4, RED);
+    }
+    for (const c of sim.cargo) if (c.state === 'ground' && flat(c, me) < (sim.gear.ups.sensors ? 300 : 160)) dot(c, 3, TEAL);
+    for (const j of sim.jobs?.jobs ?? []) {
+      if (j.state !== 'open') continue;
+      const [x, y] = at(j.spot);
+      const own = j.id === sim.jobs!.tracked;
+      p.strokeStyle = GOLD;
+      p.lineWidth = own ? 4 : 2;
+      p.beginPath();
+      p.arc(clamp(x, 9, S - 9), clamp(y, 9, S - 9), own ? 12 : 8, 0, 7);
+      p.stroke();
+    }
     if (sim.net) for (const f of sim.net.traffic) if (f.alive && f.trip && flat(f, me) < MAP) dot(f, 2.2, f.trip.job === 'civil' ? '#fff' : f.trip.fuel <= 0 ? '#8a7a68' : '#ffb04a');
     for (const f of sim.foes) if (f.kind === 'hind' && f.alive) dot(f, 6, RED);
     const out = (i: number) => !!sim.net && sim.net.parts.some((q) => q.site === i) && sim.net.parts.every((q) => q.site !== i || q.down);
@@ -382,6 +467,21 @@ export function bigMap(c: HTMLCanvasElement, base: HTMLCanvasElement, sim: Sim):
     p.fillStyle = COLORS[s.kind];
     p.strokeText(s.name, x, y + 4 * u);
     p.fillText(s.name, x, y + 4 * u);
+  }
+  if (sim.jobs) {
+    sim.jobs.jobs.forEach((j) => {
+      if (j.state !== 'open') return;
+      const own = j.id === sim.jobs!.tracked;
+      p.strokeStyle = 'rgba(20,13,6,.8)';
+      p.lineWidth = (own ? 7 : 5) * u;
+      const [x, y, r] = [at(j.spot.x), at(j.spot.z), (own ? 13 : 9) * u];
+      p.beginPath();
+      p.arc(x, y, r, 0, 7);
+      p.stroke();
+      p.strokeStyle = j.main ? GOLD : TEAL;
+      p.lineWidth = (own ? 4 : 2) * u;
+      p.stroke();
+    });
   }
   // What is out of action gets a cross
   p.strokeStyle = '#fff';
@@ -465,6 +565,35 @@ export function partList(el: HTMLElement, sim: Sim): void {
     name.textContent = q.name;
     does.textContent = q.down ? 'Out of action' : q.does;
     li.append(dot, name, does);
+    el.append(li);
+  }
+}
+
+/** What there is to do. Tapping one makes the arrow point there. */
+export function jobList(el: HTMLElement, sim: Sim, changed: () => void): void {
+  el.replaceChildren();
+  const m = sim.jobs;
+  if (!m) return;
+  const order = (j: Job) => (j.state !== 'open' ? 9 : j.kind === 'final' ? 0 : j.main ? 1 : 2);
+  for (const j of [...m.jobs].sort((a, b) => order(a) - order(b))) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `${j.state}${j.id === m.tracked ? ' own' : ''}`;
+    b.disabled = j.state !== 'open';
+    if (j.id === m.tracked) b.ariaCurrent = 'true';
+    const [kind, name, note, pay] = ['i', 'b', 'span', 'em'].map((t) => document.createElement(t));
+    kind.textContent = j.main ? JOBS[j.kind] : 'Side job';
+    name.textContent = j.name;
+    note.textContent = j.state === 'open' ? (j.on || j.freed || j.id === m.tracked ? `${m.note(j)}. ${j.why}` : j.why) : m.note(j);
+    pay.textContent = j.state === 'open' ? `$${j.pay}` : '';
+    b.append(kind, name, note, pay);
+    b.onclick = () => {
+      m.track(j.id);
+      changed();
+      (el.querySelector('.own') as HTMLElement | null)?.focus({ preventScroll: true });
+    };
+    li.append(b);
     el.append(li);
   }
 }

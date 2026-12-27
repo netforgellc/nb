@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Effects } from './fx';
 import { Ground, loadPictures, type Pictures } from './ground';
 import { loadModels, model } from './models';
-import { type Airman, type Foe, type Happening, type Kind, type Sim } from './sim';
+import { type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim } from './sim';
 import { clamp, ease, flat, mix, type Point } from './util';
 
 /** Where the sunlight comes from: low, from the upper left. */
@@ -22,8 +22,10 @@ interface Body {
   shake: number;
 }
 const WRECKS: Partial<Record<Kind, [string, number]>> = {
-  tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9], power: ['rubble', 2.6], warehouse: ['rubble', 2.4], mast: ['rubble', 1.2], tanker: ['lorry_wreck', 2], car: ['pickup_wreck', 0.8], hind: ['hind_wreck', 1.6],
+  tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9], power: ['rubble', 2.6], warehouse: ['rubble', 2.4], mast: ['rubble', 1.2], tanker: ['lorry_wreck', 2], car: ['pickup_wreck', 0.8], hind: ['hind_wreck', 1.6], staff: ['pickup_wreck', 1.2], cage: ['cage_wreck', 0],
 };
+const LOADS: Record<Cargo['kind'], string> = { codes: 'crate_codes', cache: 'crate_cache', fuel: 'crate_fuel', ammo: 'crate_ammo', truck: 'lorry' };
+const WINGS = [-2.55, -1.55, 1.55, 2.55];
 const RUBBLE: Partial<Record<Kind, [number, number, number]>> = { radar: [0.85, 1.2, 1], command: [1.5, 1.5, 1.35], barracks: [1.25, 1, 0.85], power: [1.35, 1.3, 1.15], warehouse: [1.85, 1.1, 1.5], mast: [0.6, 0.8, 0.6] };
 
 export class View {
@@ -38,6 +40,9 @@ export class View {
   /** Made when you first come near. */
   private bodies: (Body | null)[] = [];
   private men: Body[] = [];
+  private loads = new Map<Cargo, THREE.Object3D>();
+  /** What hangs on the helicopter: loadout and upgrades. */
+  private worn = new THREE.Group();
   private heli = new THREE.Group();
   private ghost = new THREE.Group();
   private rotors: THREE.Object3D[] = [];
@@ -116,7 +121,7 @@ export class View {
       q.fragmentShader = q.fragmentShader.replace('void main() {', 'void main() { if (mod(floor(gl_FragCoord.x / 2.) + floor(gl_FragCoord.y / 2.), 2.) > .5) discard;');
     };
     for (const [g, only] of [[this.heli, undefined], [this.ghost, behind]] as const) {
-      const body = model('heli', only);
+      const body = model('heli_bare', only);
       const rotor = model('rotor', only);
       rotor.position.set(0, 2.5, 0);
       const tail = model('tail_rotor', only);
@@ -129,6 +134,7 @@ export class View {
       g.traverse((o) => (o.renderOrder = only ? 5 : 6));
       this.scene.add(g);
     }
+    this.heli.add(this.worn);
     const blur = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: { value: 0 } },
       vertexShader: 'varying vec2 u; void main() { u = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
@@ -142,7 +148,7 @@ export class View {
     this.hook = model('hook');
     this.hook.scale.setScalar(1.6);
     this.scene.add(this.cable, this.hook);
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 20; i++) {
       const d = model(i < 11 ? 'rocket' : 'sam_missile');
       d.visible = false;
       this.darts.push(d);
@@ -150,10 +156,27 @@ export class View {
     }
   }
 
+  /** Puts the loadout and the upgrades on the helicopter. */
+  dress(sim: Sim): void {
+    const { slots, ups } = sim.gear;
+    this.worn.clear();
+    slots.forEach((s, i) => {
+      const m = model(`slot_${s}`);
+      m.position.set(WINGS[slots.length > 2 ? i : i + 1], -0.25, 0.3);
+      this.worn.add(m);
+    });
+    const on = [ups.armor > 0 && 'up_armor_1', ups.armor > 1 && 'up_armor_2', ups.engines > 0 && 'up_engine', ups.flares > 0 && 'up_flares', ups.sensors > 0 && 'up_sensors'];
+    for (const n of on) if (n) this.worn.add(model(n));
+    this.worn.traverse((o) => (o.renderOrder = 6));
+  }
+
   /** Throws away the old enemies and sets out new ones. */
   reset(sim: Sim): void {
     for (const b of [...this.bodies, ...this.men]) if (b) this.scene.remove(b.root);
     this.bodies = sim.foes.map(() => null);
+    for (const o of this.loads.values()) this.scene.remove(o);
+    this.loads.clear();
+    this.dress(sim);
     this.fx.reset(sim.land);
     this.men = sim.crew.map(() => this.person('aircrew'));
     for (const b of this.men) this.scene.add(b.root);
@@ -244,11 +267,12 @@ export class View {
       this.jolt = Math.min(1.6, this.jolt + e.size * clamp(1.15 - flat(e, sim.me) / 95) * 0.8);
       if (e.what === 'bridge') for (let i = -1; i <= 1; i += 2) fx.boom(e.x + i * 9, e.y - 2, e.z + i * 4, 1.4, false);
       const w = e.what && e.what in WRECKS ? WRECKS[e.what as Kind]! : null;
-      if (w) fx.burn(e.x, sim.land.floor(e.x, e.z), e.z, w[1]);
+      if (w?.[1]) fx.burn(e.x, sim.land.floor(e.x, e.z), e.z, w[1]);
       if (e.what === 'me') fx.burn(e.x, sim.land.floor(e.x, e.z), e.z, 1.6);
-    } else if (e.k === 'spark') fx.spark(e.x, e.y, e.z, e.hard);
+    } else if (e.k === 'flare') fx.flares(e.x, e.y, e.z);
+    else if (e.k === 'spark') fx.spark(e.x, e.y, e.z, e.hard);
     else if (e.k === 'puff') fx.puff(e.x, e.y, e.z, e.wet);
-    else if (e.k === 'fire') fx.muzzle(e.x, e.y, e.z, e.yaw, { gun: 0.8, mg: 0.9, shell: 2.4, rocket: 1.2, sam: 2.6 }[e.what]);
+    else if (e.k === 'fire') fx.muzzle(e.x, e.y, e.z, e.yaw, { gun: 0.8, mg: 0.9, shell: 2.4, rocket: 1.2, sam: 2.6, guided: 1.6, air: 1.4 }[e.what]);
     else if (e.k === 'ouch') this.jolt = Math.min(1.6, this.jolt + e.harm * 0.035);
     else if (e.k === 'landed' || e.k === 'lift') for (let i = 0; i < 16; i++) fx.dust(sim.me.x + Math.sin(i * 0.4) * 5, sim.me.z + Math.cos(i * 0.4) * 5, Math.sin(i * 0.4) * 9, Math.cos(i * 0.4) * 9, 2.4, 0.4);
     else if (e.k === 'fresh') {
@@ -314,11 +338,29 @@ export class View {
     const lifted = sim.crew.find((m) => m.state === 'lift');
     const from = at.y - 0.9;
     const floor = land.floor(at.x, at.z);
-    const end = lifted ? lifted.y + 2.5 : mix(from - 0.3, floor + 1.7, me.cable);
-    this.cable.visible = this.hook.visible = me.cable > 0.02 && !gone;
+    const slung = sim.cargo.find((c) => c.state === 'slung');
+    const end = slung ? slung.y + 2 : lifted ? lifted.y + 2.5 : mix(from - 0.3, floor + 1.7, me.cable);
+    this.cable.visible = this.hook.visible = (me.cable > 0.02 || !!slung) && !gone;
     this.cable.position.set(at.x, from, at.z);
-    this.cable.scale.y = Math.max(0.1, from - end);
-    this.hook.position.set(at.x, end, at.z);
+    const foot = new THREE.Vector3(slung ? slung.x : at.x, end, slung ? slung.z : at.z);
+    const way = foot.clone().sub(this.cable.position);
+    this.cable.scale.y = Math.max(0.1, way.length());
+    this.cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), way.normalize());
+    this.hook.position.copy(foot);
+    for (const c of sim.cargo) {
+      let o = this.loads.get(c);
+      const here = c.state !== 'gone' && flat(c, me) < 185;
+      if (!o && here) {
+        o = model(LOADS[c.kind]);
+        this.loads.set(c, o);
+        this.scene.add(o);
+      }
+      if (!o) continue;
+      o.visible = here;
+      o.position.set(c.x, c.y, c.z);
+      if (c.state === 'slung') o.rotation.set(clamp(c.vz - me.vz, -9, 9) * 0.03, yaw, -clamp(c.vx - me.vx, -9, 9) * 0.03, 'YXZ');
+      else o.rotation.x = o.rotation.z = 0;
+    }
     this.men.forEach((m, i) => this.stand(m, sim.crew[i], this.time.value + i));
 
     // ---------- everyone else ----------
@@ -341,13 +383,13 @@ export class View {
     let [r, s] = [0, 11];
     this.darts.forEach((d) => (d.visible = false));
     for (const shot of sim.shots) {
-      if (shot.kind !== 'rocket' && shot.kind !== 'sam') continue;
-      const d = shot.kind === 'rocket' ? (r < 11 ? this.darts[r++] : null) : s < 14 ? this.darts[s++] : null;
+      if (['gun', 'mg', 'shell'].includes(shot.kind)) continue;
+      const d = shot.kind === 'rocket' ? (r < 11 ? this.darts[r++] : null) : s < 20 ? this.darts[s++] : null;
       if (d) {
         d.visible = true;
         d.position.set(shot.x, shot.y, shot.z);
         d.lookAt(shot.x + shot.vx, shot.y + shot.vy, shot.z + shot.vz);
-        d.scale.setScalar(shot.kind === 'rocket' ? 1.5 : 1.15);
+        d.scale.setScalar(shot.kind === 'rocket' ? 1.5 : shot.kind === 'sam' ? 1.15 : 0.6);
       }
       const v = Math.hypot(shot.vx, shot.vy, shot.vz);
       const [bx, by, bz] = [shot.vx / v, shot.vy / v, shot.vz / v];
@@ -388,7 +430,7 @@ export class View {
   }
 
   private stand(b: Body, m: Airman, t: number): void {
-    b.root.visible = m.state !== 'aboard' && m.state !== 'lost' && !(m.state === 'home' && m.t > 14);
+    b.root.visible = m.state !== 'aboard' && m.state !== 'riding' && m.state !== 'lost' && !(m.state === 'home' && m.t > 14);
     b.root.position.set(m.x, m.y, m.z);
     b.root.rotation.y = m.yaw;
     this.stride(b, m.moving, t);

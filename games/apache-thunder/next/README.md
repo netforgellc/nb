@@ -9,6 +9,9 @@ folder above.
   them with `tools/sheet.py`
 - Add `?seed=anything` to the address for a certain map, or `?proof` for the step 1 mission
 - `npm run roads -- 8 1`: watches traffic on maps 1 to 8 for ten minutes each and reports anything stuck or off the road
+- `npm run campaigns -- 6 1 clumsy`: a scripted player plays maps 1 to 6 from start to finish; leave out `clumsy` for a good one
+- `npm run hunters`: how often hunters are beaten, with the gear of three stages
+- `src/missions.ts` has the jobs, `src/campaign.ts` loadout, upgrades and saves, `src/hangar.ts` the refit page
 - `src/network.ts` is the enemy network: traffic, what depends on what, alarms, alert levels and hunters
 - `src/coast.ts` makes the maps, from the bases in `src/sites.ts`; `src/check.ts` says what a good map is
 - `src/land.ts` is the ground, `src/sim.ts` the rules (no drawing), `src/view.ts`, `src/ground.ts` and `src/fx.ts` the picture
