@@ -13,6 +13,8 @@
       <div id="balls" role="img"></div>
       <output id="score"></output>
       <button id="pause" aria-label="Pause">II</button>
+      <div id="powers"></div>
+      <p id="named" aria-live="polite"></p>
       <div id="streak" aria-hidden="true"></div>
       <p id="hint" aria-live="polite"></p>
       <output id="fps" hidden></output>
@@ -20,9 +22,11 @@
     <div id="card" hidden>
       <div class="slab">
         <h1 id="title"></h1>
+        <div id="stars" role="img"></div>
         <div id="info"></div>
         <button id="go">Play again</button>
-        <button id="again">Restart level</button>
+        <button id="again">Restart this wall</button>
+        <label>Wall <select id="wall"></select></label>
         <label>Sound (unfinished) <input id="volume" type="range" min="0" max="1" step="0.05" value="0" /></label>
         <label><input id="steady" type="checkbox" /> Less shaking</label>
         <label><input id="fpsbox" type="checkbox" /> Show frame rate</label>

@@ -1,6 +1,8 @@
 import { BAT, BAT_Y, Game, STEP } from './game';
+import { build, NAMES, PAR } from './level';
 import { HALF } from './fall';
-import { loading } from './pieces';
+import { loading, POWER, sign } from './pieces';
+import type { Power } from './structure';
 import { Sound } from './sound';
 import { View, type Quality } from './view';
 
@@ -12,7 +14,9 @@ const quality: Quality = wanted === '0' ? 0 : wanted === '1' ? 1 : wanted === '2
 
 const view = new View($('view'), quality);
 const sound = new Sound();
-let game = new Game();
+let wall = Math.max(0, Math.min(NAMES.length - 1, Math.floor(+(ask.get('wall') ?? 1)) - 1)) || 0;
+let game = new Game(build(wall));
+let nextUp = false;
 let paused = false,
   ended = 0,
   last = 0,
@@ -21,11 +25,12 @@ view.steady = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- starting and stopping ----------
 function fresh() {
-  game = new Game();
+  game = new Game(build(wall));
   view.start(game);
   ended = 0;
   held.clear();
   showing = 0;
+  finger = null;
   open(null);
   balls();
   hint();
@@ -36,22 +41,28 @@ function open(card: 'pause' | 'end' | null) {
   $('pause').hidden = !!card;
   if (card === 'pause') {
     $('title').textContent = 'Paused';
-    $('info').textContent = 'Get the ball in behind the wall. Every block in a row makes it faster and is worth more.';
+    $('info').textContent = 'Get the ball in behind the wall. Every block in a row makes it faster and is worth more. Few bat hits earn stars.';
     $('go').textContent = 'Resume';
+    $('info').className = '';
+    $('stars').textContent = '';
     sound.hush();
   }
   $('again').hidden = card !== 'pause';
+  $<HTMLSelectElement>('wall').value = String(wall);
   if (card) $('go').focus({ preventScroll: true });
 }
 function end() {
   const won = game.phase === 'won',
-    s = Math.round(game.time);
+    s = Math.round(game.time),
+    stars = !won ? 0 : game.batHits <= PAR[wall][0] ? 3 : game.batHits <= PAR[wall][1] ? 2 : 1;
+  $('stars').textContent = won ? '★'.repeat(stars) + '☆'.repeat(3 - stars) : '';
+  $('stars').setAttribute('aria-label', `${stars} of 3 stars`);
   $('title').textContent = won ? 'All down!' : 'Out of balls';
   $('info').innerHTML = '';
   const rows: [string, string][] = [
     ['Score', game.score.toLocaleString('en-US')],
     ['Best streak', `${game.best} blocks`],
-    ['Bat hits', String(game.batHits)],
+    ['Bat hits', won && stars < 3 ? `${game.batHits} (${PAR[wall][stars === 2 ? 0 : 1]} for ${'★'.repeat(stars + 1)})` : String(game.batHits)],
     ['Time', `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`],
   ];
   for (const [a, b] of rows) {
@@ -62,14 +73,17 @@ function end() {
     $('info').append(r, v);
   }
   $('info').className = 'rows';
-  $('go').textContent = 'Play again';
+  nextUp = won && wall < NAMES.length - 1;
+  $('go').textContent = nextUp ? 'Play the next wall' : 'Play again';
   open('end');
 }
 $('go').onclick = () => {
   sound.wake();
   $('info').className = '';
-  if (paused) open(null);
-  else fresh();
+  if (paused) return open(null);
+  if (nextUp) wall++;
+  nextUp = false;
+  fresh();
 };
 $('again').onclick = () => {
   sound.wake();
@@ -78,6 +92,18 @@ $('again').onclick = () => {
 $('pause').onclick = () => open('pause');
 $('leave').hidden = parent === window;
 $('leave').onclick = () => parent.postMessage('nb:exit', location.origin);
+NAMES.forEach((name, i) => {
+  const o = document.createElement('option');
+  o.value = String(i);
+  o.textContent = `${i + 1}. ${name}`;
+  $('wall').append(o);
+});
+$<HTMLSelectElement>('wall').onchange = () => {
+  wall = +$<HTMLSelectElement>('wall').value;
+  nextUp = false;
+  sound.wake();
+  fresh();
+};
 const fps = $<HTMLInputElement>('fpsbox');
 fps.onchange = () => ($('fps').hidden = !fps.checked);
 const steady = $<HTMLInputElement>('steady');
@@ -90,32 +116,44 @@ volume.oninput = () => sound.setVolume(+volume.value);
 const held = new Set<string>();
 const reach = HALF - BAT.half;
 const clamp = (x: number) => Math.max(-reach, Math.min(reach, x));
-let finger: { id: number; x: number; from: number; far: number } | null = null;
+let finger: { id: number; x: number; now: number; from: number; aim: number; far: number } | null = null;
+/** Point a held ball at this place. */
+const pointAt = (x: number) => game.turnAim(Math.atan2(x - game.bat.x, 5));
+/** The thumb starts again from here: after a catch, and after letting go. */
+const rebase = () => {
+  if (finger) finger = { ...finger, x: finger.now, from: game.want, aim: game.aim, far: 0 };
+};
 const screen = $('view');
 screen.addEventListener('pointerdown', (e) => {
   sound.wake();
   if (paused || !$('card').hidden) return;
   if (e.pointerType === 'mouse') {
-    game.want = clamp(view.across(e.clientX));
+    if (game.isHeld) pointAt(view.across(e.clientX));
+    else game.want = clamp(view.across(e.clientX));
     game.launch();
     return hint();
   }
-  if (!finger) finger = { id: e.pointerId, x: e.clientX, from: game.want, far: 0 };
+  if (!finger) finger = { id: e.pointerId, x: e.clientX, now: e.clientX, from: game.want, aim: game.aim, far: 0 };
 });
 addEventListener('pointermove', (e) => {
   if (paused) return;
-  if (e.pointerType === 'mouse') game.want = clamp(view.across(e.clientX));
-  else if (finger?.id === e.pointerId) {
+  if (e.pointerType === 'mouse') {
+    if (game.isHeld) pointAt(view.across(e.clientX));
+    else game.want = clamp(view.across(e.clientX));
+  } else if (finger?.id === e.pointerId) {
+    finger.now = e.clientX;
     // The bat follows the thumb by the same distance, wherever the thumb is
     const by = (view.across(e.clientX) - view.across(finger.x)) * 1.15;
     finger.far = Math.max(finger.far, Math.abs(e.clientX - finger.x));
+    if (game.isHeld) return game.turnAim(finger.aim + by * 0.32);
     game.want = clamp(finger.from + by);
     if (game.want !== finger.from + by) finger = { ...finger, x: e.clientX, from: game.want };
   }
 });
 const lift = (e: PointerEvent) => {
   if (finger?.id !== e.pointerId) return;
-  if (finger.far < 10 && e.type === 'pointerup') {
+  // A tap launches. Letting go after aiming does too.
+  if ((finger.far < 10 || game.isHeld) && e.type === 'pointerup') {
     game.launch();
     hint();
   }
@@ -152,7 +190,8 @@ let push = 0;
 function keys(dt: number) {
   const way = +RIGHT.some((k) => held.has(k)) - +LEFT.some((k) => held.has(k));
   push = way ? Math.min(1, push + dt * 4) : 0;
-  if (way) game.want = clamp(game.bat.x + way * (5 + 13 * push) * dt);
+  if (way && game.isHeld) game.turnAim(game.aim + way * 1.5 * dt);
+  else if (way) game.want = clamp(game.bat.x + way * (5 + 13 * push) * dt);
 }
 
 // ---------- words on screen ----------
@@ -160,15 +199,39 @@ function balls() {
   $('balls').textContent = '';
   for (let i = 0; i < 3; i++) {
     const b = document.createElement('i');
-    b.className = i < game.balls ? 'on' : '';
+    b.className = i < game.lives ? 'on' : '';
     $('balls').append(b);
   }
-  $('balls').setAttribute('aria-label', `${game.balls} balls left`);
+  $('balls').setAttribute('aria-label', `${game.lives} balls left`);
 }
 function hint() {
-  const t = game.phase !== 'ready' ? '' : game.balls < 3 ? 'Launch again' : touch ? 'Slide to move, tap to launch' : 'Move the mouse, click to launch';
+  const t = game.isHeld ? (touch ? 'Slide to aim, let go to fire' : 'Aim, then click') : game.phase !== 'ready' ? '' : game.lives < 3 ? 'Launch again' : touch ? 'Slide to move, tap to launch' : 'Move the mouse, click to launch';
   $('hint').textContent = t;
 }
+/** What is switched on, and how much of it is left. */
+const icons = new Map<Power, { el: HTMLElement; n: HTMLElement }>();
+for (const p of Object.keys(POWER) as Power[]) {
+  const el = document.createElement('div'),
+    n = document.createElement('b');
+  el.append(sign(p, 64), n);
+  el.hidden = true;
+  $('powers').append(el);
+  icons.set(p, { el, n });
+}
+function powers() {
+  for (const [p, { el, n }] of icons) {
+    const left = game.power[p];
+    el.hidden = left <= 0;
+    if (left > 0) n.textContent = String(Math.ceil(left));
+  }
+}
+let named = 0;
+function name(p: Power) {
+  $('named').textContent = POWER[p].name;
+  $('named').style.color = POWER[p].color;
+  named = 1.4;
+}
+
 /** The streak, counting up under the wall. When the ball comes back to the bat, it shows what it was worth. */
 let showing = 0;
 function streak(count: number, points: number, done: boolean) {
@@ -225,11 +288,23 @@ function advance(dt: number) {
   for (const h of list) {
     if (h.t === 'streak') streak(h.count, h.points, false);
     if (h.t === 'ended') streak(h.count, h.points, true);
+    if (h.t === 'power') name(h.power);
+    if (h.t === 'held') {
+      rebase();
+      hint();
+    }
+    if (h.t === 'bat' && $('hint').textContent) {
+      hint();
+      rebase();
+    }
     if (h.t === 'lost') {
       balls();
       hint();
     }
   }
+  powers();
+  named -= dt;
+  $('named').style.opacity = named > 0 ? '1' : '0';
   showing -= dt;
   $('streak').style.opacity = showing > 0 ? '' : '0';
   $('score').textContent = game.score ? game.score.toLocaleString('en-US') : '';

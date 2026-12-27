@@ -1,20 +1,29 @@
-// The castle test, second try: a thick wall with one open shaft up the right side, a room inside it, and a loaded platform
-// hanging in the room.
-import { HITS, type Block, type Chain, type Kind } from './structure';
+// The walls, as small drawings. One letter per block:
+//   s stone, r red stone, w wood, H hard stone with iron bands, g glass, i ice, S steel, a dot is empty.
+// A capital letter from the list in GIFTS hides a power-up in a block.
+import { HITS, type Block, type Chain, type Kind, type Power } from './structure';
 
 export interface Level {
   blocks: Block[];
   chains: Chain[];
+}
+interface Plan {
+  name: string;
+  wall: string;
+  /** A platform on two chains: which row it hangs in, from which row, and what stands on it. */
+  hang?: { row: number; from: number; load: string[] };
 }
 
 export const W = 0.75;
 export const H = 0.44;
 const TOP = 14.35; // the top edge of the wall. The space above it is where the ball runs wild.
 
-/** One letter per block. s and r are stone, w is wood, H is hard stone, and a dot is empty. */
-const WALL = `
+const PLANS: Plan[] = [
+  {
+    name: 'The shaft',
+    wall: `
 s.ss.ss.ss.s
-srrssssssrrs
+srrssTssssrs
 swwsssssswww
 rr........r.
 ss........s.
@@ -23,48 +32,105 @@ sw........w.
 ss........s.
 rr........r.
 HHHHHHHHHHH.
-srsswsswssr.
+srsswsPwssr.
 swwssrrssww.
 HHHHHHHHHHH.
-ss.ss..ss.s.
-ss.ss..ss.s.`;
+ss.sM..ss.s.
+ss.ss..ss.s.`,
+    hang: { row: 6.4, from: 3, load: ['swws', 'sws'] },
+  },
+  {
+    // Glass on the way in: the ball goes straight through it. Ice in the middle: one hit clears a patch.
+    name: 'Glass and ice',
+    wall: `
+s.iiiiiiii.s
+srssBiissTrs
+ssrsssssssss
+gg........gg
+gg..iiii..gg
+sg.iiPiii.gs
+sg.iiiiii.gs
+gg..iiii..gg
+gg........gg
+SssrssssrssS
+sHHssrrssHHs
+sHgggssgggHs
+.HgFgssgMgH.
+.HgggHHgggH.`,
+  },
+  {
+    // Lots of wood to burn, and steel to keep the ball in
+    name: 'Timber and steel',
+    wall: `
+.wwwwwwwwww.
+.wFwwsswwBw.
+.wwwwsswwww.
+.ww......ww.
+.ww......ww.
+.ww......ww.
+.ww......ww.
+.SS......SS.
+.wwwwPwwwww.
+.wwrwwwwrww.
+.SSwwSSwwSS.
+.ssMssssTss.
+.ssrssssrss.`,
+    hang: { row: 6, from: 3, load: ['www', 'w'] },
+  },
+];
+/** The most bat hits for three stars and for two. */
+export const PAR = [
+  [30, 50],
+  [24, 42],
+  [20, 38],
+];
+export const NAMES = PLANS.map((p) => p.name);
+const GIFTS: Record<string, Power> = { P: 'plough', F: 'fire', T: 'three', B: 'blast', M: 'magnet' };
 
 const KINDS: Record<string, { kind: Kind; tint?: string }> = {
   s: { kind: 'stone' },
   r: { kind: 'stone', tint: '#a8694f' },
   w: { kind: 'wood' },
   H: { kind: 'hard' },
+  g: { kind: 'glass' },
+  i: { kind: 'ice' },
+  S: { kind: 'steel' },
 };
 
-export function castle(wall = WALL): Level {
-  const blocks: Block[] = [],
+/** Build one of the walls, or one drawn by hand for trying things out. */
+export function build(index = 0, wall?: string): Level {
+  const plan = PLANS[index % PLANS.length],
+    blocks: Block[] = [],
     chains: Chain[] = [];
   const put = (kind: Kind, x: number, y: number, w: number, h: number, set: boolean, tint?: string) => {
     const b: Block = {
       id: blocks.length, kind, x, y, w, h, a: 0, vx: 0, vy: 0, va: 0, hp: HITS[kind], state: 'up',
-      set, tint, fell: 0, still: 0, carries: 0, safe: 0,
+      set, tint, burn: 0, crack: 0, fell: 0, still: 0, carries: 0, safe: 0,
     };
     blocks.push(b);
     return b;
   };
-  wall.trim().split('\n').forEach((line, row) =>
+  (wall ?? plan.wall).trim().split('\n').forEach((line, row) =>
     [...line].forEach((c, i) => {
-      const k = KINDS[c];
-      if (k) put(k.kind, (i - 5.5) * W, TOP - (row + 0.5) * H, W, H, true, k.tint);
+      const gift = GIFTS[c],
+        // A power-up sits in the same material as the block to its left
+        k = KINDS[gift ? line[i - 1] : c];
+      if (!k) return;
+      const b = put(k.kind, (i - 5.5) * W, TOP - (row + 0.5) * H, W, H, true, k.tint);
+      if (gift) b.gift = gift;
     }),
   );
+  if (!plan.hang || wall) return { blocks, chains };
 
-  // The room inside: a platform on two chains, with a load on it
-  const roof = TOP - 3 * H,
-    top = TOP - 6.4 * H;
-  const beam = put('beam', 0, top - 0.14, 3.9, 0.28, false);
-  const load = (n: number, row: number, kinds: string) => {
-    for (let i = 0; i < n; i++) put(kinds[i % kinds.length] === 'w' ? 'wood' : 'stone', (i - (n - 1) / 2) * W, top + (row + 0.5) * H, W, H, false);
-  };
-  load(4, 0, 'swws');
-  load(3, 1, 'sws');
+  const roof = TOP - plan.hang.from * H,
+    top = TOP - plan.hang.row * H,
+    wide = plan.hang.load[0].length * W + 0.9,
+    beam = put('beam', 0, top - 0.14, wide, 0.28, false);
+  plan.hang.load.forEach((line, row) =>
+    [...line].forEach((c, i) => put(KINDS[c].kind, (i - (line.length - 1) / 2) * W, top + (row + 0.5) * H, W, H, false, KINDS[c].tint)),
+  );
   for (const s of [-1, 1]) {
-    const x = s * 1.8,
+    const x = s * (wide / 2 - 0.15),
       from = blocks.find((b) => b.set && Math.abs(b.x - x) < W / 2 + 0.01 && Math.abs(b.y - roof - H / 2) < 0.1);
     chains.push({
       id: chains.length, x, y: roof, block: beam, from, lx: x, ly: 0.14, length: roof - top, hp: 1, state: 'up', carries: 0,

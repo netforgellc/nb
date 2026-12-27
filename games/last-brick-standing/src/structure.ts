@@ -1,6 +1,8 @@
 // Blocks, what rests on what, and what comes down when a support goes. No drawing in here.
 
-export type Kind = 'stone' | 'hard' | 'wood' | 'post' | 'beam' | 'ledge';
+export type Kind = 'stone' | 'hard' | 'wood' | 'glass' | 'ice' | 'steel' | 'post' | 'beam' | 'ledge';
+
+export type Power = 'plough' | 'fire' | 'three' | 'blast' | 'magnet';
 
 export interface Block {
   id: number;
@@ -11,6 +13,11 @@ export interface Block {
   w: number;
   h: number;
   a: number;
+  /** A power-up hides in it. */
+  gift?: Power;
+  /** Seconds until it breaks from fire, or from a crack that is on its way. 0 is neither. */
+  burn: number;
+  crack: number;
   /** Speed and spin, used once it falls. */
   vx: number;
   vy: number;
@@ -47,9 +54,9 @@ export interface Chain {
   carries: number;
 }
 
-export const DENSITY: Record<Kind, number> = { stone: 2.2, hard: 2.6, wood: 0.9, post: 0.9, beam: 1.2, ledge: 9 };
+export const DENSITY: Record<Kind, number> = { stone: 2.2, hard: 2.6, glass: 1.2, ice: 0.9, steel: 4, wood: 0.9, post: 0.9, beam: 1.2, ledge: 9 };
 /** Hits from the ball. Most blocks break at once, so a ball that gets in behind the wall tears through it. */
-export const HITS: Record<Kind, number> = { stone: 1, hard: 2, wood: 1, post: 1, beam: 4, ledge: Infinity };
+export const HITS: Record<Kind, number> = { stone: 1, hard: 2, glass: 1, ice: 1, steel: 3, wood: 1, post: 1, beam: 4, ledge: Infinity };
 export const massOf = (b: Block) => b.w * b.h * DENSITY[b.kind];
 
 /** How far apart two blocks may be and still count as touching. */

@@ -3,7 +3,9 @@
 A brick breaker in the tradition of Breakout and Arkanoid. Get the ball in behind the wall, and it runs
 wild: faster, hotter and worth more with every block, until it finds its way back to you.
 
-**Status:** step 1, the castle test, is built for the second time and waiting to be tried.
+**Status:** steps 1 and 2 are built. The maintainer tried step 1: the ball running wild is fun, and an iPhone
+keeps up. The ball came back too fast to catch, so it now eases off on the way down. Step 2, with all
+materials, power-ups and three trial walls, is waiting to be tried.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
 came down. The maintainer found that less fun than the original games' best moment: a good bounce that
@@ -50,8 +52,9 @@ A level should take 1 to 3 minutes. **[assumed]**
 - Where the ball hits the bat sets its angle, from straight up in the middle to about 60 degrees at the
   ends.
 - Moving the bat as it hits adds a little curve, which fades within a second.
-- **Every block makes the ball faster,** up to nearly double after about 15 in a row. It wears off over a
-  few seconds, not when it touches the bat, so the first return is still fast and tense.
+- **Every block makes the ball faster,** up to nearly double after about 15 in a row. Once it drops out of
+  the wall it quickly eases off to at most about 30% above normal, so it is still tense but can be caught.
+  `npm run catch` measures how often.
 - It can never get stuck: very flat angles are steepened, and a ball that has hit nothing for 8 seconds
   is nudged. **[assumed]**
 - The ball is the brightest thing in the scene. It lights up what it passes and leaves a short trail.
@@ -110,7 +113,7 @@ Each has its own job in a structure, not only its own look.
 
 | Material | Hits | How it breaks | What it adds |
 |---|---|---|---|
-| **Glass** | 1 | Shatters into shards that ring on the way down | Goes first: thin spots and windows |
+| **Glass** | 1 | Shatters into shards that ring on the way down | Never stops the ball: it flies straight through |
 | **Wood** | 1 | Splinters along the grain | Platforms and posts. Burns |
 | **Stone** | 1 | Crumbles with dust | The body of most walls |
 | **Hard stone** | 2 | Cracks, then crumbles | Iron-banded. Shapes the wall |
@@ -345,7 +348,7 @@ it. **[assumed]**
 
 ## Risks
 
-1. **Speed.** Nearly double is exciting behind the wall, and may be too much when the ball comes back.
+1. **Speed.** The return was too fast in the first try and has been slowed. Needs another try by hand.
 2. **Big collapses on phones.** Many pieces, dust and a moving light all come at the same moment.
 3. **Losing the ball in the mess.** The realistic look makes this harder than neon would.
 4. **40 hand-made levels and 5 bosses** are most of the work. A level that only looks different is not

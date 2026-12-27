@@ -1,30 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { meet } from '../src/fall';
 import { BALL, Game, STEP } from '../src/game';
-import { castle } from '../src/level';
-import { unsupported } from '../src/structure';
+import { build, NAMES } from '../src/level';
+import { unsupported, type Power } from '../src/structure';
+import { caught } from '../tools/catching';
 import { play } from './bot';
 
 describe('the castle stands', () => {
-  it('nothing falls before it is hit', () => {
-    const { blocks, chains } = castle();
+  it.each(NAMES.map((n, i) => [n, i] as const))('%s: nothing falls before it is hit', (_, i) => {
+    const { blocks, chains } = build(i);
     expect(unsupported(blocks, chains)).toEqual([]);
-    const g = new Game();
-    for (let i = 0; i < 600; i++) g.step();
+    const g = new Game(build(i));
+    for (let n = 0; n < 600; n++) g.step();
     expect(g.blocks.every((b) => b.state === 'up')).toBe(true);
   });
 
-  it('blocks touch but never overlap', () => {
-    const { blocks } = castle();
+  it.each(NAMES.map((n, i) => [n, i] as const))('%s: blocks touch but never overlap, and chains hang from the wall', (_, i) => {
+    const { blocks, chains } = build(i);
     for (const a of blocks)
       for (const b of blocks) {
         const m = a.id < b.id ? meet(a, b) : null;
         if (m) expect(Math.max(...m.points.map((p) => p[2])), `${a.id} and ${b.id}`).toBeLessThan(0.03);
       }
+    for (const c of chains) expect(c.from?.set).toBe(true);
   });
 
   it('has a hanging section that comes down with either chain, or with the stone a chain hangs from', () => {
-    const { blocks, chains } = castle();
+    const { blocks, chains } = build();
     for (const c of chains) {
       expect(unsupported(blocks, chains, c)).toHaveLength(8);
       expect(c.from?.set).toBe(true);
@@ -34,9 +36,9 @@ describe('the castle stands', () => {
   });
 
   it('never leaves anything floating, whichever piece goes', () => {
-    const size = castle().blocks.length;
+    const size = build().blocks.length;
     for (let i = 0; i < size; i++) {
-      const { blocks, chains } = castle();
+      const { blocks, chains } = build();
       blocks[i].state = 'gone';
       for (const c of chains) if (c.from === blocks[i] || c.block === blocks[i]) c.state = 'gone';
       for (const b of unsupported(blocks, chains)) b.state = 'gone';
@@ -86,23 +88,39 @@ describe('streaks and speed', () => {
     expect(g.score).toBe(10 + 20 + 30 + 40);
   });
 
-  it('the bat ends the streak but not the speed, which wears off in a few seconds', () => {
+  it('a new ball gets time before the last few blocks let go', () => {
+    const g = new Game(build(0, 'sss'));
+    g.launch();
+    Object.assign(g.ball, { x: 4, y: 3, vx: 0, vy: 9 });
+    run(g, 1.5);
+    expect(g.left).toBe(3);
+  });
+
+  it('gets nearly twice as fast behind the wall, and wears off by itself', () => {
     const g = new Game();
     g.launch();
-    const normal = g.speed;
+    const normal = g.speedOf(g.ball);
     for (let i = 0; i < 18; i++) hit(g);
-    expect(g.speed).toBeGreaterThan(normal * 1.75);
-    expect(g.speed).toBeLessThan(normal * 1.95);
-    Object.assign(g.ball, { x: g.bat.x, y: 1.6, vx: 0, vy: -9 });
-    while (g.batHits === 0) g.step();
-    expect(g.streak).toBe(0);
-    expect(g.speed).toBeGreaterThan(normal * 1.6);
+    expect(g.speedOf(g.ball)).toBeGreaterThan(normal * 1.75);
+    expect(g.speedOf(g.ball)).toBeLessThan(normal * 1.95);
     for (let i = 0; i < 6 / STEP; i++) {
-      // Keep it away from the blocks
-      Object.assign(g.ball, { y: 4 });
+      // Out of reach of the blocks, going up
+      Object.assign(g.ball, { x: 4.2, y: 4, vx: 0, vy: 9 });
       g.step();
     }
-    expect(g.speed).toBeLessThan(normal * 1.05);
+    expect(g.speedOf(g.ball)).toBeLessThan(normal * 1.05);
+  });
+
+  it('eases off on the way back to the bat, but is still faster than normal', () => {
+    const g = new Game();
+    g.launch();
+    const normal = g.speedOf(g.ball);
+    Object.assign(g.ball, { x: 0, y: 7.4, vx: 0, vy: -9, heat: 1, cold: 0, streak: 12 });
+    g.want = 0;
+    while (g.batHits === 0) g.step();
+    expect(g.streak).toBe(0);
+    expect(g.speedOf(g.ball)).toBeGreaterThan(normal * 1.2);
+    expect(g.speedOf(g.ball)).toBeLessThan(normal * 1.4);
   });
 
   it('losing the ball ends both', () => {
@@ -111,7 +129,112 @@ describe('streaks and speed', () => {
     for (let i = 0; i < 8; i++) hit(g);
     Object.assign(g.ball, { x: g.bat.x + 3, y: 0, vx: 0, vy: -9 });
     while (g.phase === 'play') g.step();
-    expect([g.streak, g.heat, g.balls]).toEqual([0, 0, 2]);
+    expect([g.streak, g.ball.heat, g.lives]).toEqual([0, 0, 2]);
+  });
+});
+
+/** A wall drawn for one test, with the ball right below one column of it, flying up. */
+const shoot = (wall: string, column: number, power?: Power) => {
+  const g = new Game(build(0, wall));
+  g.launch();
+  if (power) g.give(power);
+  Object.assign(g.ball, { x: (column - 5.5) * 0.75, y: 5, vx: 0, vy: 12, curve: 0 });
+  return g;
+};
+const standing = (g: Game) => g.blocks.filter((b) => b.state === 'up').length;
+
+describe('materials', () => {
+  it('glass does not stop the ball', () => {
+    const g = shoot('gggg\ngggg\ngggg', 1);
+    run(g, 1.1);
+    expect(standing(g)).toBeLessThanOrEqual(9);
+    expect(g.ball.y).toBeGreaterThan(10);
+  });
+
+  it('cracks run through ice, but not into anything else', () => {
+    const g = shoot('iiis\niiis\niii.', 0);
+    run(g, 2.2);
+    expect(g.blocks.filter((b) => b.kind === 'ice' && b.state === 'up')).toEqual([]);
+    expect(g.best).toBeGreaterThanOrEqual(9);
+  });
+
+  it('steel takes three hits and hard stone two', () => {
+    for (const [c, hits] of [['S', 3], ['H', 2], ['s', 1]] as const) {
+      const g = shoot(c, 0);
+      let n = 0;
+      for (let i = 0; i < 3000 && standing(g); i++) {
+        g.step();
+        for (const h of g.happened.splice(0)) if (h.t === 'hit') n++;
+        if (g.ball.vy < 0) Object.assign(g.ball, { x: -5.5 * 0.75, y: 10, vx: 0, vy: 12 });
+      }
+      expect(n, c).toBe(hits);
+    }
+  });
+});
+
+describe('power-ups', () => {
+  it('fall out of their block, and the bat catches them', () => {
+    const g = shoot('sP..ssssssss\\n....ssssssss', 1);
+    run(g, 0.9);
+    expect(g.gifts).toHaveLength(1);
+    g.want = g.gifts[0].x;
+    for (let i = 0; i < 700 && !g.power.plough; i++) {
+      Object.assign(g.ball, { x: 4, y: 4, vx: 0, vy: 9 });
+      g.step();
+    }
+    expect(g.power.plough).toBeGreaterThan(7);
+  });
+
+  it('the wrecking ball goes straight through, except through steel', () => {
+    const g = shoot('SSS\nHHH\nsss\nwww\nHHH', 1, 'plough');
+    run(g, 1.2);
+    expect(g.blocks.filter((b) => b.state === 'gone' && b.kind !== 'steel').length).toBeGreaterThanOrEqual(4);
+    expect(g.blocks.filter((b) => b.kind === 'steel' && b.state === 'up')).toHaveLength(3);
+  });
+
+  it('fire runs through wood and stops at stone', () => {
+    const g = shoot('wwwwwws', 0, 'fire');
+    run(g, 5);
+    expect(g.blocks.filter((b) => b.kind === 'wood' && b.state === 'up')).toEqual([]);
+    expect(g.blocks.at(-1)!.state).toBe('up');
+  });
+
+  it('explosive shots take the neighbors too, three times', () => {
+    const g = shoot('sssss\nsssss\nsssss', 2, 'blast');
+    run(g, 0.85);
+    expect(standing(g)).toBeLessThanOrEqual(8);
+    expect(g.power.blast).toBeLessThan(3);
+  });
+
+  it('with three balls you only lose a life when the last one drops', () => {
+    const g = shoot('s', 11, 'three');
+    expect(g.balls).toHaveLength(3);
+    for (const o of g.balls.slice(1)) Object.assign(o, { x: -4, y: -1, vx: 0, vy: -9 });
+    g.want = 3;
+    run(g, 0.2);
+    expect([g.balls.length, g.lives]).toEqual([1, 3]);
+  });
+
+  it('the magnet holds the ball until you let go, and it flies where you aim', () => {
+    const g = shoot('s', 11, 'magnet');
+    Object.assign(g.ball, { x: 0, y: 2, vx: 0, vy: -9 });
+    g.want = 0;
+    run(g, 0.4);
+    expect(g.isHeld).toBe(true);
+    g.turnAim(-0.6);
+    g.launch();
+    run(g, 0.1);
+    expect(Math.atan2(g.ball.vx, g.ball.vy)).toBeCloseTo(-0.6, 1);
+    expect(g.power.magnet).toBe(2);
+  });
+
+  it('are all gone after losing the ball', () => {
+    const g = shoot('s', 0, 'plough');
+    g.give('magnet');
+    Object.assign(g.ball, { x: 4, y: 0, vx: 0, vy: -9 });
+    g.want = -3;
+    run(g, 0.4);
+    expect(Object.values(g.power).every((p) => p === 0)).toBe(true);
   });
 });
 
@@ -122,7 +245,7 @@ describe('ball', () => {
     g.launch();
     for (let i = 0; i < 120 * 90 && g.phase === 'play'; i++) {
       g.want = g.ball.x + Math.sin(i / 97) * 0.7;
-      g.heat = 1;
+      g.ball.heat = 1;
       g.step();
       expect(Math.abs(g.ball.x)).toBeLessThanOrEqual(4.5);
       expect(g.ball.y).toBeLessThan(15.7);
@@ -144,16 +267,29 @@ describe('ball', () => {
 
 describe('a whole game', () => {
   it('often gets the ball in behind the wall, and more often for somebody who aims', () => {
-    const best = (aim: 'in' | 'any') =>
-      Array.from({ length: 30 }, (_, i) => play(new Game(), i + 1, aim).best).sort((a, b) => a - b)[15];
+    // Without power-ups, which help everybody
+    const plain = () => {
+      const level = build(0);
+      for (const b of level.blocks) b.gift = undefined;
+      return new Game(level);
+    };
+    const best = (aim: 'in' | 'any') => {
+      const all = Array.from({ length: 50 }, (_, i) => play(plain(), i + 1, aim).best);
+      return all.reduce((a, b) => a + b, 0) / all.length;
+    };
     const aimed = best('in');
     expect(aimed).toBeGreaterThanOrEqual(25);
     expect(aimed).toBeGreaterThan(best('any'));
   }, 240_000);
 
-  it('can be won by somebody with human reactions', () => {
+  it.each(NAMES.map((n, i) => [n, i] as const))('%s: can be won by somebody with human reactions', (_, index) => {
     let won = 0;
-    for (let seed = 1; seed <= 20; seed++) if (play(new Game(), seed, 'in').phase === 'won') won++;
-    expect(won).toBeGreaterThanOrEqual(12);
-  }, 120_000);
+    for (let seed = 1; seed <= 12; seed++) if (play(new Game(build(index)), seed, 'in').phase === 'won') won++;
+    expect(won).toBeGreaterThanOrEqual(9);
+  }, 240_000);
+
+  it('a fast ball coming back can usually be caught by an ordinary player', () => {
+    // Without easing off on the way back, this player catches only about one in three
+    expect(caught(0.35, 12, 1, 200)).toBeGreaterThanOrEqual(55);
+  }, 60_000);
 });

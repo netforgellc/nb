@@ -49,6 +49,10 @@ export function play(game: Game, seed: number, aim: 'in' | 'any', limit = 420, t
       game.launch();
       chosen = false;
     }
+    if (game.isHeld) {
+      game.turnAim(pickAim(game.bat.x) * ((62 * Math.PI) / 180));
+      game.launch();
+    }
     const o = game.ball;
     if (o.vy < 0 && o.y < 8) {
       // Follow the path down, bouncing off the side walls
@@ -62,7 +66,12 @@ export function play(game: Game, seed: number, aim: 'in' | 'any', limit = 420, t
         chosen = true;
       }
       want = x - w / 2 - offset * BAT.half + slip;
-    } else if (o.vy > 0) chosen = false;
+    } else if (o.vy > 0) {
+      chosen = false;
+      // Nothing to catch: go and get a power-up
+      const g = game.gifts.find((q) => q.y < 6);
+      if (g) want = g.x;
+    }
     game.want += Math.max(-14 * STEP, Math.min(14 * STEP, want - game.want));
     game.step();
     game.happened.splice(0).forEach(tell);

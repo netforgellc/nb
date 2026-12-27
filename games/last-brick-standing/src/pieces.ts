@@ -1,7 +1,7 @@
 // The shapes and surfaces: blocks with cracks that grow, chain links, broken pieces.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import type { Block, Kind } from './structure';
+import type { Block, Kind, Power } from './structure';
 
 /** The same "random" number every time for the same input. */
 export const noise = (n: number) => {
@@ -68,7 +68,10 @@ const crackMap = (() => {
 })();
 
 const isStone = (k: Kind) => k === 'stone' || k === 'hard' || k === 'ledge';
-const LOOK: Record<Kind, { color: string; map: THREE.Texture; normal: THREE.Texture; bump: number; rough: number }> = {
+const LOOK: Record<Kind, { color: string; map: THREE.Texture; normal: THREE.Texture; bump: number; rough: number; extra?: THREE.MeshStandardMaterialParameters }> = {
+  glass: { color: '#8fd8d2', map: tex.stone, normal: tex.stoneN, bump: 0.12, rough: 0.06, extra: { transparent: true, opacity: 0.42, envMapIntensity: 7, emissive: '#0d3a38' } },
+  ice: { color: '#86cbfa', map: tex.stone, normal: tex.stoneN, bump: 0.3, rough: 0.16, extra: { envMapIntensity: 2.6, emissive: '#0e3f6e' } },
+  steel: { color: '#5d6b7a', map: tex.stone, normal: tex.stoneN, bump: 0.05, rough: 0.36, extra: { metalness: 0.8, envMapIntensity: 3 } },
   stone: { color: '#b3a897', map: tex.stone, normal: tex.stoneN, bump: 1.1, rough: 0.9 },
   hard: { color: '#77787c', map: tex.stone, normal: tex.stoneN, bump: 1.3, rough: 0.7 },
   ledge: { color: '#8b8071', map: tex.stone, normal: tex.stoneN, bump: 1.2, rough: 0.95 },
@@ -80,32 +83,34 @@ const LOOK: Record<Kind, { color: string; map: THREE.Texture; normal: THREE.Text
 /** One material per kind. Each block brings its own cracks and its own patch of the picture. */
 function surface(kind: Kind) {
   const l = LOOK[kind],
-    hard = isStone(kind);
+    plain = kind !== 'wood' && kind !== 'post' && kind !== 'beam';
   const m = new THREE.MeshStandardMaterial({
     map: l.map,
     normalMap: l.normal,
     normalScale: new THREE.Vector2(l.bump, l.bump),
     roughness: l.rough,
+    ...l.extra,
   });
   m.onBeforeCompile = (s) => {
     s.uniforms.uCrackMap = { value: crackMap };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 aFace;\nattribute vec3 aOwn;\nvarying vec2 vFace;\nvarying float vCracks;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvFace = aFace;\nvCracks = aOwn.x;\nvMapUv += aOwn.yz;\nvNormalMapUv += aOwn.yz;');
+      .replace('#include <common>', '#include <common>\nattribute vec2 aFace;\nattribute vec4 aOwn;\nvarying vec2 vFace;\nvarying float vCracks;\nvarying float vBurn;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvFace = aFace;\nvCracks = aOwn.x;\nvBurn = aOwn.w;\nvMapUv += aOwn.yz;\nvNormalMapUv += aOwn.yz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uCrackMap;\nvarying vec2 vFace;\nvarying float vCracks;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uCrackMap;\nvarying vec2 vFace;\nvarying float vCracks;\nvarying float vBurn;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(2.6, 0.62, 0.07) * vBurn;')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
         float from = 1.0 - min(vCracks, 0.93);
-        ${hard ? '' : '// Wood splits along the grain, with pale edges'}
-        float early = texture2D(uCrackMap, ${hard ? 'vFace' : '(vFace - 0.5) * vec2(0.42, 1.25) + 0.62'}).r;
+        ${plain ? '' : '// Wood splits along the grain, with pale edges'}
+        float early = texture2D(uCrackMap, ${plain ? 'vFace' : '(vFace - 0.5) * vec2(0.42, 1.25) + 0.62'}).r;
         float open = smoothstep(from, from + 0.08, early);
-        vec3 deep = ${hard ? 'vec3(0.012, 0.009, 0.007)' : 'mix(vec3(0.4, 0.21, 0.09), vec3(0.012, 0.006, 0.003), smoothstep(from + 0.02, from + 0.14, early))'};
+        vec3 deep = ${kind === 'ice' ? 'vec3(0.95, 1.0, 1.0)' : plain ? 'vec3(0.012, 0.009, 0.007)' : 'mix(vec3(0.4, 0.21, 0.09), vec3(0.012, 0.006, 0.003), smoothstep(from + 0.02, from + 0.14, early))'};
         diffuseColor.rgb = mix(diffuseColor.rgb, deep, open * 0.94);`,
       );
   };
-  m.customProgramCacheKey = () => (hard ? 'cracks' : 'splits');
+  m.customProgramCacheKey = () => (kind === 'ice' ? 'ice' : plain ? 'cracks' : 'splits');
   return m;
 }
 
@@ -135,7 +140,7 @@ function shape(b: Block) {
       az = Math.abs(n.getZ(i));
     const [u, v] = az >= ax && az >= ay ? [x, y] : ax > ay ? [z, y] : [x, z];
     // Wood grain runs up the picture, so lay it along the block
-    const grain = !hard && b.kind !== 'post';
+    const grain = b.kind === 'wood' || b.kind === 'beam';
     uv.setXY(i, (grain ? v : u) / 1.7 + variant * 0.31, (grain ? u : v) / (hard ? 1.7 : 2.4) + variant * 0.47);
     face[i * 2] = long ? u / 1.6 + 0.5 : u / Math.max(b.w, 0.6) + 0.5;
     face[i * 2 + 1] = v / Math.max(b.h, 0.6) + 0.5;
@@ -152,6 +157,8 @@ function bands(b: Block): [number, number, number, number, number][] {
   if (b.kind === 'beam') return [-0.47, -0.2, 0.2, 0.47].map((x) => [x * b.w, 0, 0.16, b.h + 0.05, DEPTH + 0.06]);
   if (b.kind === 'post') return [-0.3, 0.3].map((y) => [0, y * b.h, b.w + 0.04, 0.07, 0.45]);
   if (b.kind === 'hard') return [-0.36, 0.36].map((x) => [x * b.w, 0, 0.09, b.h - 0.005, DEPTH + 0.05]);
+  // Rivets in the corners
+  if (b.kind === 'steel') return [-1, 1].flatMap((x) => [-1, 1].map((y): [number, number, number, number, number] => [x * (b.w / 2 - 0.09), y * (b.h / 2 - 0.09), 0.07, 0.07, DEPTH + 0.05]));
   return [];
 }
 
@@ -175,11 +182,11 @@ export class Blocks {
     }
     for (const list of kinds.values()) {
       const g = shape(list[0]),
-        own = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3),
+        own = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 4), 4),
         mesh = new THREE.InstancedMesh(g, surface(list[0].kind), list.length);
       g.setAttribute('aOwn', own);
       list.forEach((b, i) => {
-        own.setXYZ(i, 0, noise(b.id * 3 + 1), noise(b.id * 3 + 2));
+        own.setXYZW(i, 0, noise(b.id * 3 + 1), noise(b.id * 3 + 2), 0);
         mesh.setColorAt(i, new THREE.Color(b.tint ?? LOOK[b.kind].color).multiplyScalar(0.8 + noise(b.id + 5) * 0.38));
       });
       mesh.castShadow = mesh.receiveShadow = true;
@@ -193,7 +200,7 @@ export class Blocks {
     this.group.add(this.iron);
   }
   /** `look` gives each block its trembling (x, y, turn) and its cracks. */
-  draw(look: (b: Block) => { x: number; y: number; a: number; cracks: number }) {
+  draw(look: (b: Block) => { x: number; y: number; a: number; cracks: number; burn: number }) {
     const where = new Map<Block, THREE.Matrix4>();
     for (const s of this.sets) {
       s.list.forEach((b, i) => {
@@ -204,6 +211,7 @@ export class Blocks {
         this.one.updateMatrix();
         s.mesh.setMatrixAt(i, this.one.matrix);
         s.own.setX(i, l.cracks);
+        s.own.setW(i, l.burn);
         if (bandsOn(b.kind)) where.set(b, this.one.matrix.clone());
       });
       s.mesh.instanceMatrix.needsUpdate = s.own.needsUpdate = true;
@@ -226,7 +234,7 @@ export class Blocks {
     this.iron.dispose();
   }
 }
-const bandsOn = (k: Kind) => k === 'beam' || k === 'post' || k === 'hard';
+const bandsOn = (k: Kind) => k === 'beam' || k === 'post' || k === 'hard' || k === 'steel';
 
 /** One link of a chain, longer than it is wide, standing up. */
 export const linkShape = (() => {
@@ -249,6 +257,21 @@ export const lumpShape = (() => {
   g.computeVertexNormals();
   return g;
 })();
+/** A shard of glass or ice: flat, with sharp corners. */
+export const shardShape = (() => {
+  const g = new THREE.BufferGeometry(),
+    p = [[-1, -0.5], [0.9, -0.8], [0.25, 1.1]],
+    at: number[] = [];
+  for (const z of [-0.09, 0.09]) for (const q of z < 0 ? [2, 1, 0] : [0, 1, 2]) at.push(p[q][0], p[q][1], z);
+  for (let i = 0; i < 3; i++) {
+    const [a, b] = [p[i], p[(i + 1) % 3]];
+    at.push(a[0], a[1], -0.09, b[0], b[1], -0.09, b[0], b[1], 0.09, a[0], a[1], -0.09, b[0], b[1], 0.09, a[0], a[1], 0.09);
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((at.length / 3) * 2), 2));
+  g.computeVertexNormals();
+  return g;
+})();
 /** A splinter: long, thin and pointed at one end. */
 export const splinterShape = (() => {
   const g = new THREE.BoxGeometry(2.6, 0.34, 0.42, 3, 1, 1),
@@ -261,3 +284,77 @@ export const splinterShape = (() => {
   g.computeVertexNormals();
   return g;
 })();
+
+export const POWER: Record<Power, { name: string; color: string }> = {
+  plough: { name: 'Wrecking ball', color: '#9fb0c4' },
+  fire: { name: 'Fire ball', color: '#ff6a2a' },
+  three: { name: 'Three balls', color: '#ffd23f' },
+  blast: { name: 'Explosive shots', color: '#ff4f6d' },
+  magnet: { name: 'Magnet', color: '#5fd0ff' },
+};
+/** The sign of a power-up: each has its own shape as well as its own color. */
+export function sign(p: Power, size = 128) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  g.scale(size / 128, size / 128);
+  g.fillStyle = '#17120e';
+  g.beginPath();
+  g.arc(64, 64, 60, 0, 7);
+  g.fill();
+  g.strokeStyle = g.fillStyle = POWER[p].color;
+  g.lineWidth = 8;
+  g.beginPath();
+  g.arc(64, 64, 55, 0, 7);
+  g.stroke();
+  g.lineCap = g.lineJoin = 'round';
+  const dot = (x: number, y: number, r: number) => {
+    g.beginPath();
+    g.arc(x, y, r, 0, 7);
+    g.fill();
+  };
+  if (p === 'plough') {
+    dot(64, 46, 21);
+    g.lineWidth = 9;
+    for (const x of [44, 64, 84]) {
+      g.beginPath();
+      g.moveTo(x, x === 64 ? 78 : 70);
+      g.lineTo(x, x === 64 ? 102 : 92);
+      g.stroke();
+    }
+  } else if (p === 'fire') {
+    g.beginPath();
+    g.moveTo(66, 20);
+    g.bezierCurveTo(70, 44, 98, 52, 94, 78);
+    g.bezierCurveTo(90, 104, 38, 106, 34, 78);
+    g.bezierCurveTo(32, 62, 46, 58, 48, 42);
+    g.bezierCurveTo(56, 48, 58, 54, 58, 60);
+    g.bezierCurveTo(66, 50, 66, 36, 66, 20);
+    g.fill();
+  } else if (p === 'three') {
+    dot(64, 42, 16);
+    dot(42, 80, 16);
+    dot(86, 80, 16);
+  } else if (p === 'blast') {
+    g.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const r = i % 2 ? 18 : 42,
+        a = (i / 16) * Math.PI * 2;
+      g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
+    }
+    g.fill();
+  } else {
+    g.lineWidth = 18;
+    g.lineCap = 'butt';
+    g.beginPath();
+    g.moveTo(40, 34);
+    g.lineTo(40, 68);
+    g.arc(64, 68, 24, Math.PI, 0, true);
+    g.lineTo(88, 34);
+    g.stroke();
+    g.fillStyle = '#f4f7fa';
+    g.fillRect(31, 28, 18, 14);
+    g.fillRect(79, 28, 18, 14);
+  }
+  return c;
+}
