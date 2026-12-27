@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LINES, ONCE, type Topic } from '../src/lines';
+import { CREW, hire, LINES, ONCE, type Topic } from '../src/lines';
 import { proof } from '../src/proof';
 import { Sim } from '../src/sim';
 
@@ -30,6 +30,15 @@ describe('the co-pilot', () => {
   });
   it('lets remarks run out', () => {
     for (const topic of ONCE) expect(talk(new Sim(proof()), topic, 40).length).toBe(LINES[topic].length);
+  });
+  it('is somebody else every time, and says who', () => {
+    let last = '';
+    for (let i = 0; i < 200; i++) {
+      const now = hire(last);
+      expect(now).not.toBe(last);
+      expect(CREW[now].length).toBeLessThan(125);
+      last = now;
+    }
   });
   it('fills in every blank', () => {
     const s = new Sim(proof());

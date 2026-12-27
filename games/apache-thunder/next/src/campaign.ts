@@ -82,6 +82,8 @@ export interface Save {
   /** Fuel and ammunition crates already used. */
   used: string[];
   tracked: string;
+  /** Who flies with you. */
+  pal?: string;
   time: number;
   kills: number;
   civilians: number;

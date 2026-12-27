@@ -2,7 +2,7 @@
 // It never touches the drawing: it lists what happened in `events`, and the picture and sound react to that.
 import { FUEL, PLAIN, type Gear, type Save } from './campaign';
 import { Land, Line } from './land';
-import { LINES, ONCE, type Topic } from './lines';
+import { CREW, LINES, ONCE, type Topic } from './lines';
 import { Missions } from './missions';
 import { Ship, type Mount } from './ship';
 import { Network, type Trip } from './network';
@@ -295,6 +295,9 @@ export class Sim {
     f.y = this.land.floor(f.x, f.z);
   }
 
+  /** The co-pilot's callsign, and whether he still has to introduce himself. */
+  pal = '';
+  greet = false;
   private wit = rng(Math.floor(Math.random() * 1e9));
   private left = new Map<Topic, string[]>();
   private seen = -99;
@@ -1226,12 +1229,14 @@ export class Sim {
   private judge(): void {
     const g = this.goals;
     if (!this.jobs) for (const a of this.crew) if (a.state === 'wait' && flat(this.me, a) < 60 && this.me.state === 'flying') this.radio('hover', 4);
+    const ready = this.greet ? 8 : 1.5;
+    if (this.greet && this.t > 1.2 && CREW[this.pal]) this.say(CREW[this.pal], 5);
     if (this.jobs) {
-      if (this.t > 1.5 && this.jobs.done === 0) this.once('start', 5);
+      if (this.t > ready && this.jobs.done === 0) this.once('start', 5);
       return;
     }
     if (!this.zone.mission) {
-      if (this.t > 1.5) this.once(this.peace ? 'peace' : 'free', 5);
+      if (this.t > ready) this.once(this.peace ? 'peace' : 'free', 5);
       return;
     }
     if (g.crew === 'open' && this.crew.every((a) => a.state === 'home' || a.state === 'lost')) g.crew = this.crew.some((a) => a.state === 'home') ? 'done' : 'lost';

@@ -859,6 +859,8 @@ dl.thumbs,
     height: 44px;
   }
   #radio b {
-    display: none;
+    display: block;
+    font-size: 11px;
+    line-height: 1;
   }
 }

@@ -17,6 +17,7 @@ interface Loop {
 interface Run {
   on: number;
   speed: number;
+  /** How hard it is being thrown about: 0 in steady flight, whatever the speed. */
   push: number;
   lock: number;
   chased: boolean;
@@ -39,6 +40,8 @@ export class Sound {
   private fightTill = -1;
   private fighting = false;
   private strain = 0;
+  private load = 0;
+  private heard = 0;
   private struck = 0;
   /** Your gun: a running loop of rounds while it fires, so that no frame can make it stumble. */
   private burst: Loop | null = null;
@@ -261,13 +264,17 @@ export class Sound {
       const l = this.loops.get(n);
       if (!l) return;
       l.gain.gain.setTargetAtTime(loud, t, soft);
-      l.source.playbackRate.setTargetAtTime(rate, t, 0.25);
+      l.source.playbackRate.setTargetAtTime(rate, t, n === 'rotor' ? 0.07 : 0.25);
     };
-    // Follows how hard you fly, slowly: a restless thumb must not make the rotor hunt
-    this.strain += (Math.min(1, run.speed / 40) - this.strain) * 0.012;
+    // Steady flight holds its note. Every turn, push and stop loads the blades: quick to bite, slower to let go
+    const dt = Math.min(0.1, t - this.heard);
+    this.heard = t;
+    const load = Math.min(1, run.push / 20) ** 0.7;
+    this.load += (load - this.load) * (1 - Math.exp(-dt * (load > this.load ? 14 : 5)));
+    this.strain += (Math.min(1, run.speed / 40) - this.strain) * (1 - Math.exp(-dt * 2.5));
     this.trigger(t, run.playing);
     const hurt = run.hp < 35 ? 1 + Math.sin(t * 11) * 0.02 : 1;
-    set('rotor', 0.62 * run.on * (0.88 + this.strain * 0.12), 0.25, (0.96 + this.strain * 0.05) * (0.72 + 0.28 * run.on) * hurt);
+    set('rotor', 0.62 * run.on * (0.82 + this.strain * 0.08 + this.load * 0.24), 0.07, (0.95 + this.strain * 0.06 + this.load * 0.09) * (0.72 + 0.28 * run.on) * hurt);
     set('winch', run.winch ? 0.2 : 0, 0.06);
     set('siren', 0.3 * clamp(1.05 - run.siren / 260) ** 1.5, 0.5);
     this.score(run, t);

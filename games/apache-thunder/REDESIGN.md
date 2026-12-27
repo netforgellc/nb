@@ -355,7 +355,8 @@ when four main jobs are done.
 - Shooting its radar half blinds its launcher, as on land. Codes taken from the radio mast make the hatches a third weaker.
 - What was shot off it stays off after a crash and in the saved game. Nothing is saved while it runs.
 - `npm run ships -- 60 1` checks its way out to sea on many maps.
-- The co-pilot has a portrait and the name Mags, but the maintainer wants a cooler callsign: choose one from a list.
+- The co-pilot is a Southerner with a light written drawl. His callsign comes from a pool (`CREW` in `next/src/lines.ts`, real
+  pilot callsigns), a new one for every campaign and every new try; saved games keep theirs. All share one portrait.
 
 **Step 5, sound as built** (`src/sound.ts`, `public/sounds/CREDITS.md`): 17 CC0 recordings, each picked by ear by the
 maintainer from three or four. Only the missile warning, pings and the empty click are still made in code. Hits on your

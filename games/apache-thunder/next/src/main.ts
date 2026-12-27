@@ -1,3 +1,4 @@
+import { CREW, hire } from './lines';
 import { again, EXPLORE, fresh, gear, PLAIN, readAll, write, type Save } from './campaign';
 import { drawMap } from './ground';
 import { hangar } from './hangar';
@@ -96,7 +97,7 @@ function tick(dt: number): void {
   const lock = sim.foes.reduce((a, f) => (f.kind === 'sam' && f.alive ? Math.max(a, f.lock) : a), 0);
   sound.fireRate(sim.gear.ups.gun ? 4 / 60 : 5 / 60);
   sound.steady({
-    on: playing && m.state !== 'gone' ? (m.state === 'parked' ? 0.5 : 1) : 0, speed: Math.hypot(m.vx, m.vz), push: Math.hypot(command.x, command.z), lock: playing ? lock : 0,
+    on: playing && m.state !== 'gone' ? (m.state === 'parked' ? 0.5 : 1) : 0, speed: Math.hypot(m.vx, m.vz), push: m.state === 'flying' ? Math.hypot(m.ax - m.vx * 0.22, m.az - m.vz * 0.22, m.vy) : 0, lock: playing ? lock : 0,
     chased: playing && m.state === 'flying' && sim.shots.some((s) => s.kind === 'sam'), winch: playing && m.cable > 0.02 && (m.cable < 0.97 || sim.crew.some((a) => a.state === 'lift')), hp: m.hp, siren: playing && sim.net ? sim.net.siren() : 9999,
     playing, fight: playing && !sim.over && (sim.foes.some((f) => f.alive && f.mode === 'fight') || (sim.ship?.stage ?? 0) > 1 || !!sim.jobs?.jobs.some((j) => j.on && j.kind === 'protect' && j.foes.length)),
   });
@@ -184,12 +185,21 @@ function ended(s: Save): void {
   keepGame(save);
   show('end');
 }
+/** Somebody new for every campaign and every new try, the same one when you come back to a saved game. */
+let pal = '';
+function crewed(s: Sim): Sim {
+  const known = save?.pal && save.pal in CREW ? save.pal : '';
+  s.greet = !known || !save?.time;
+  pal = known || hire(pal || readAll(localStorage).find((q) => q.pal)?.pal);
+  if (save) save.pal = pal;
+  s.pal = $('pal').textContent = pal;
+  return s;
+}
 function begin(zone: Zone): Sim {
   settled = false;
-  if (zone.mission) return new Sim(zone, PLAIN);
-  if (!save) return new Sim(zone, EXPLORE);
-  const s = new Sim(zone, gear(save.slots, save.ups), save);
-  return s;
+  if (zone.mission) return crewed(new Sim(zone, PLAIN));
+  if (!save) return crewed(new Sim(zone, EXPLORE));
+  return crewed(new Sim(zone, gear(save.slots, save.ups), save));
 }
 function restart(): void {
   sim = begin(sim.zone);
