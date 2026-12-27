@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
 import { apart, CLEAR, ice, KINDS, Mountain, WORLD, ZONE, type Kind } from '../src/mountain';
 import { NONE, Sim, STEP, T, type Input } from '../src/sim';
-import { parse, record } from '../src/save';
+import { parse, record, tally } from '../src/save';
 import { fromHash, toHash } from '../src/challenge';
-import { ITEMS, isOpen, next } from '../src/unlocks';
+import { COUNTS, find, ITEMS, isOpen, next, soFar } from '../src/unlocks';
 import { play } from './bot';
 
 const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
@@ -308,12 +308,35 @@ test('challenge links survive the trip, and bad ones are refused', () => {
   expect(fromHash('#c=9999.5.3')).toBe('old');
 });
 
-test('things open with distance and score, nearest first', () => {
-  const none = { total: 0, best: 0 };
-  expect(ITEMS.filter((i) => isOpen(i, none)).map((i) => i.id)).toEqual(['girl', 'boy', 'own', 'own', 'own']);
-  expect(next({ total: 1900, best: 0 })?.id).toBe('lime');
-  expect(isOpen(ITEMS.find((i) => i.id === 'penguin')!, { total: 25000, best: 0 })).toBe(true);
-  expect(next({ total: 1e9, best: 1e9 })).toBeUndefined();
+test('things open by distance and by doing, nearest first', () => {
+  const s = parse(null);
+  expect(ITEMS.filter((i) => isOpen(i, s)).map((i) => i.id)).toEqual(['girl', 'boy', 'own', 'own', 'own']);
+  expect(next({ ...s, total: 900 })?.id).toBe('lime');
+  const viking = find('hat', 'viking')!;
+  expect(isOpen(viking, { ...s, trees: 24 })).toBe(false);
+  expect(soFar(viking, { ...s, trees: 24 })).toBe('24 of 25');
+  expect(isOpen(viking, { ...s, trees: 25 })).toBe(true);
+  expect(soFar(find('coat', 'rain')!, { ...s, total: 2550 })).toBe('2.5 of 4 km');
+  const all = { ...s, total: 60000 };
+  for (const k of COUNTS) all[k] = 25;
+  expect(next(all)).toBeUndefined();
+});
+
+test('what was open under the old rules stays open, and counts as seen', () => {
+  const s = parse('{"best":16000,"total":21000,"runs":9,"escapes":3,"wear":{"who":"snowman","coat":"candy","hat":"cone","ski":"gold"}}');
+  expect(s.wear).toEqual({ who: 'snowman', coat: 'candy', hat: 'cone', ski: 'gold' });
+  expect(s.shown).toEqual(expect.arrayContaining(['who-snowman', 'hat-cone', 'ski-gold', 'hat-propeller']));
+  expect(s.shown).not.toContain('ski-bread'); // new, so it gets unwrapped
+  expect(s.out).toBe(3);
+});
+
+test('what happens in a run is added to the counts', () => {
+  const s = parse(null);
+  const run = { score: 1, metres: 1, combo: 1, escapes: 2 };
+  record(s, run, { ...tally(), trees: 3, flight: 12, out: 2, caught: 1 });
+  record(s, run, { ...tally(), trees: 2, flight: 8, caught: 1 });
+  expect(parse(JSON.stringify(s))).toMatchObject({ trees: 5, flight: 12, out: 2, caught: 2 });
+  expect(parse('{"shown":["hat-viking","<b>",7],"tried":"x"}')).toMatchObject({ shown: ['hat-viking'] });
 });
 
 /** Skis straight at something standing `off` metres to the right of the line. */

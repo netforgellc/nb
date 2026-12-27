@@ -197,15 +197,28 @@ without a trick or near miss. **[assumed]**
 ## 8. Characters and unlocks
 
 - **From the start:** a girl and a boy, both in bright gear.
-- **Unlocked by lifetime distance and best score.** No challenges, coins or shop.
+- **Unlocked by distance skied in all runs, and the silliest things by doing something.** No coins or shop.
+  Meant to take about two hours for everything. The list and the numbers are in `src/unlocks.ts`.
+- Anything opened under the first release's rules stays open.
 
-| Unlock | Needs **[assumed]** |
+| Unlock | Needs |
 |---|---|
-| Jackets, hats and skis (8 items) | Spread between 2 km and 60 km in total |
-| Penguin | 25 km in total |
-| Snowman (his head falls off in crashes) | Score of 15,000 |
-| Hot dog | 75 km in total |
-| The yeti, chased by a bigger yeti | Score of 60,000 |
+| Penguin, hot dog | 16 km, 36 km |
+| Snowman (his head falls off in crashes) | Ski into 3 snowmen |
+| The yeti, chased by a bigger yeti | Escape the yeti 10 times |
+| Lime, candy and midnight jackets, raincoat | 1, 8, 28 and 4 km |
+| Yeti sweater | Get caught 5 times |
+| Propeller hat, traffic cone | Fly 20 m in one crash, hit 3 lamp posts |
+| Viking helmet, wizard hat | Hit 25 trees, save 5 spins |
+| Crown | 60 km |
+| Bananas | Crash 20 times |
+| Baguettes, neon skis, gold skis | 12, 22 and 44 km |
+
+**The wardrobe is a room, not a menu** (`src/room.ts`): inside the lodge, with skis on a rack, jackets on pegs,
+hats on a shelf and friends by the fire. Tap the real thing and it flies onto the skier, who reacts to it. Tap a
+friend to ski as them. The only words are a small name tag. Locked things are dark shapes that say what they need
+and how far along that is. New things light up on the next visit and say "New!" until tried on. On upright phones
+the room is swiped sideways. The penguin, snowman, hot dog and yeti wear scarves instead of jackets.
 
 The end screen shows how close the next unlock is.
 
