@@ -301,6 +301,11 @@ across the snow behind. `npm run check` fails for a folder without these.
 **Tests:** the same seed gives the same mountain; every chunk has a clear route; a simulated player can
 escape every hunt up to the limit; landing angles are judged correctly; bad links are rejected.
 
+### Later
+
+- **Ski jump:** a trick mode of its own. Being designed.
+- **Trail map:** make it a picture of the mountain with its stages, instead of rows of numbers.
+
 ## 15. Main risks
 
 1. **Seeing far enough ahead in portrait** with a fixed camera. This is why the proof includes the phone.
