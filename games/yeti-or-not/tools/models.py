@@ -351,7 +351,7 @@ def tufts(m, balls, col, count, size, seed, keep=None, down=0.9):
 def skier(who, jacket, stripe, pants, scarf, ski, ski2, hair):
     top = Model(who + "_top", 0.45, 0.25)
     # The jacket: rings of points, doubled where the color changes so that the edges stay sharp
-    rows = [(0.2, -0.2, DARK), (0.268, -0.21, DARK), (0.27, -0.15, DARK), (0.27, -0.15, jacket), (0.25, 0.02, jacket), (0.246, 0.14, jacket),
+    rows = [(0.19, -0.185, jacket), (0.262, -0.205, jacket), (0.268, -0.2, DARK), (0.27, -0.165, DARK), (0.27, -0.165, jacket), (0.25, 0.02, jacket), (0.246, 0.14, jacket),
             (0.25, 0.14, stripe), (0.25, 0.27, stripe), (0.246, 0.27, jacket), (0.245, 0.36, jacket), (0.215, 0.45, jacket), (0.14, 0.52, jacket), (0.0, 0.53, jacket)]
     top.lathe([(r, y) for r, y, _ in rows], 20, (0, 0, 0.0), (0.06, 0, 0), jacket, cols=[c for *_, c in rows], sz=0.9)
     top.box(0.02, 0.56, 0.02, (0, 0.13, 0.243), (0.05, 0, 0), 0xFFFFFF if stripe != 0xFFFFFF else DARK, "plain", 0.004, 0)
@@ -407,6 +407,10 @@ def skier(who, jacket, stripe, pants, scarf, ski, ski2, hair):
         arm.pipe([(s * 0.17, -0.08, 0.6), (s * 0.4, -0.86, -0.42)], 0.017, METAL, "plain", 6)
         arm.pipe([(s * 0.17, -0.06, 0.63), (s * 0.19, -0.14, 0.52)], 0.03, DARK, "plain", 6)
         arm.lathe([(0.0, 0), (0.075, 0.004), (0.0, 0.03)], 10, (s * 0.385, -0.81, -0.355), (0.9, 0, s * 0.2), ski)
+
+    # The seat of the trousers. It bends with the jacket and closes it from below, which shows in a deep tuck.
+    seat = Model(who + "_seat", 0.35, 0.2)
+    clay(seat, [q for s in (-1, 1) for q in ball((s * 0.066, -0.185, -0.02), 0.195, (0.98, 0.88, 1.04))] + ball((0, -0.12, 0), 0.21, (1.12, 0.8, 0.98)), pants, 0.02, 460)
 
     thigh = Model(who + "_thigh", 0.3, 0.15)
     clay(thigh, tube((0, 0.02, 0), (0, -0.4, 0), 0.142, 0.122), pants, 0.024, 260)
@@ -1078,7 +1082,7 @@ def scarf_ring(m):
 
 
 def rain_shape(m, y=0.0):
-    rows = [(0.2, -0.3, DARK), (0.33, -0.31, RAIN), (0.31, -0.2, RAIN), (0.27, 0.0, RAIN), (0.255, 0.27, RAIN), (0.245, 0.36, RAIN), (0.215, 0.45, RAIN), (0.14, 0.52, RAIN), (0.0, 0.53, RAIN)]
+    rows = [(0.2, -0.29, 0xE8B400), (0.33, -0.31, 0xE8B400), (0.33, -0.31, RAIN), (0.31, -0.2, RAIN), (0.27, 0.0, RAIN), (0.255, 0.27, RAIN), (0.245, 0.36, RAIN), (0.215, 0.45, RAIN), (0.14, 0.52, RAIN), (0.0, 0.53, RAIN)]
     m.lathe([(r, h + y) for r, h, _ in rows], 20, (0, 0, 0), (0.05, 0, 0), RAIN, cols=[c for *_, c in rows], sz=0.9)
     m.box(0.07, 0.72, 0.02, (0, 0.06 + y, 0.262), (0.09, 0, 0), 0xE8B400, "plain", 0.004, 0)
     for k in range(4):
@@ -1091,7 +1095,7 @@ def rain_shape(m, y=0.0):
 def wool_shape(m, y=0.0):
     def ring(z, r, col, amp, n=36):  # a knitted zigzag
         m.pipe([(math.cos(i / n * TAU) * r, z + (amp if i % 2 else -amp) + y, math.sin(i / n * TAU) * r * 0.9) for i in range(n + 1)], 0.011, col, "plain", 4)
-    rows = [(0.2, -0.2, DARK), (0.27, -0.215, 0x2F7D4F), (0.274, -0.14, 0x2F7D4F), (0.262, -0.14, WOOL), (0.255, 0.02, WOOL), (0.25, 0.27, WOOL), (0.245, 0.36, WOOL), (0.215, 0.45, WOOL), (0.14, 0.52, WOOL), (0.0, 0.53, WOOL)]
+    rows = [(0.2, -0.2, 0x2F7D4F), (0.27, -0.215, 0x2F7D4F), (0.274, -0.14, 0x2F7D4F), (0.262, -0.14, WOOL), (0.255, 0.02, WOOL), (0.25, 0.27, WOOL), (0.245, 0.36, WOOL), (0.215, 0.45, WOOL), (0.14, 0.52, WOOL), (0.0, 0.53, WOOL)]
     m.lathe([(r, h + y) for r, h, _ in rows], 20, (0, 0, 0), (0.05, 0, 0), WOOL, cols=[c for *_, c in rows], sz=0.9)
     ring(-0.1, 0.268, CREAM, 0.018)
     ring(0.33, 0.252, CREAM, 0.018)

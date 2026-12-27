@@ -225,6 +225,8 @@ export function makeSkier(who: string, wear?: Wear): Skier {
   const cut = COATS[who] && wear && find('coat', wear.coat)?.shape;
   const [upper, armL, armR] = ['top', 'arm_l', 'arm_r'].map((p) => (cut ? `${cut}_${p}` : own(who, p)));
   const top = joint(body, upper, 0, 0, 0);
+  // Under the jacket. The raincoat is longer, so it sits lower. The others are solid all the way down.
+  if (COATS[who]) joint(top, own(who, 'seat'), 0, cut === 'rain' ? -0.1 : 0, 0).scale.setScalar(cut === 'rain' ? 1.18 : 1);
   const legs = [-1, 1].map((s) => {
     const thigh = joint(body, own(who, 'thigh'), s * 0.13, -0.08, 0);
     return { thigh, shin: joint(thigh, own(who, 'shin'), 0, -THIGH, 0), ski: joint(body, own(who, 'ski'), s * 0.18, -0.95, 0) };
