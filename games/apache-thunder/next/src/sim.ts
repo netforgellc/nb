@@ -177,7 +177,8 @@ export type Happening =
   | { k: 'say'; words: string; keep: number; now: boolean }
   | { k: 'cut'; title: string; words: string }
   | { k: 'alarm'; x: number; z: number }
-  | { k: 'level' | 'hunt' | 'horn' }
+  | { k: 'horn' | 'creak'; x: number; z: number }
+  | { k: 'level' | 'hunt' }
   | { k: 'lock' | 'launch' | 'aboard' | 'home' | 'landed' | 'lift' | 'fall' | 'fresh' | 'empty' | 'end' | 'hooked' | 'dropped' | 'locked' | 'boost' | 'saved' };
 
 export class Sim {

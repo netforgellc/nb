@@ -130,7 +130,7 @@ export class Ship {
     if (!this.stage) return;
     if (this.stage === 1 && !this.targets.length) {
       this.go(2);
-      sim.events.push({ k: 'horn' }, { k: 'cut', title: 'It is casting off', words: 'Hit both engine stacks before it reaches open sea' });
+      sim.events.push({ k: 'horn', x: this.x, z: this.z }, { k: 'cut', title: 'It is casting off', words: 'Hit both engine stacks before it reaches open sea' });
       sim.say('Guns are gone, and she is running for it. Hit the funnels. No funnels, no engines.', 5, false, true);
     } else if (this.stage === 2 && !this.targets.length) {
       this.go(3);
@@ -139,7 +139,7 @@ export class Ship {
       sim.say('She is dead in the water. Hatches opening on the front deck. That is the ammunition. Shoot that.', 5, false, true);
     } else if (this.stage === 3 && !this.targets.length) {
       this.go(4);
-      sim.events.push({ k: 'horn' });
+      sim.events.push({ k: 'horn', x: this.x, z: this.z });
       sim.say('That was the magazine! Get clear, get clear!', 4, false, true);
     }
     // Pushed off the quay first, then ahead
@@ -194,6 +194,7 @@ export class Ship {
         sim.events.push({ k: 'boom', x: this.x + Math.sin(this.yaw) * z, y: Math.max(0.5, this.y + 6), z: this.z + Math.cos(this.yaw) * z, size: k === 0 ? 2.3 : k === 7 ? 1.8 : 0.8 + (k % 3) * 0.3 });
       }
     }
+    if (was < 3 && t >= 3) sim.events.push({ k: 'creak', x: this.x, z: this.z });
     if (was < 0.15 && t >= 0.15) sim.blast(this.x + Math.sin(this.yaw) * 19, this.y + 5, this.z + Math.cos(this.yaw) * 19, 26, 34);
     const k = clamp((t - 1.2) / 9);
     this.pitch = 0.3 * k * k;

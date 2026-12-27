@@ -12,7 +12,7 @@ import type { Zone } from './zone';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const KEY = 'apache-thunder.next';
-const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { soft?: boolean; rate?: boolean; vol?: number; quiet?: boolean; free?: boolean; seed?: string };
+const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { soft?: boolean; rate?: boolean; vol?: number; music?: number; quiet?: boolean; free?: boolean; seed?: string };
 const query = new URLSearchParams(location.search);
 /** With ?test the page can be driven step by step, for pictures and checks on machines without a graphics card. */
 const test = query.has('test');
@@ -48,7 +48,8 @@ function react(e: Happening): void {
   else if (e.k === 'fire') {
     if (e.what === 'gun' || e.what === 'mg') sound.gun(e.mine, at.far, at.pan);
     else if (e.what === 'shell') sound.cannon(at.far, at.pan);
-    else sound.rocket(at.far, at.pan);
+    else if (e.what === 'rocket') sound.rocket(at.far, at.pan);
+    else sound.missile(at.far, at.pan);
   } else if (e.k === 'ouch') {
     hud.ouch(e.harm, e.x, e.z);
     sound.hit(e.harm);
@@ -56,8 +57,9 @@ function react(e: Happening): void {
   else if (e.k === 'aboard' || e.k === 'home' || e.k === 'hooked' || e.k === 'locked') sound.ping(true);
   else if (e.k === 'dropped' || e.k === 'saved') sound.ping(false);
   else if (e.k === 'cash') hud.cash(e.n, e.why);
-  else if (e.k === 'horn') sound.horn();
-  else if (e.k === 'flare' || e.k === 'boost') sound.rocket(0, 0);
+  else if (e.k === 'horn') sound.horn(at.far, at.pan);
+  else if (e.k === 'creak') sound.creak(at.far, at.pan);
+  else if (e.k === 'flare' || e.k === 'boost') sound.puff();
   else if (e.k === 'cut') hud.cut(e.title, e.words);
   else if (e.k === 'empty') sound.click();
   else if (e.k === 'fall') slow = 0.35;
@@ -95,6 +97,7 @@ function tick(dt: number): void {
   sound.steady({
     on: playing && m.state !== 'gone' ? (m.state === 'parked' ? 0.5 : 1) : 0, speed: Math.hypot(m.vx, m.vz), push: Math.hypot(command.x, command.z), lock: playing ? lock : 0,
     chased: playing && m.state === 'flying' && sim.shots.some((s) => s.kind === 'sam'), winch: playing && m.cable > 0.02 && (m.cable < 0.97 || sim.crew.some((a) => a.state === 'lift')), hp: m.hp, siren: playing && sim.net ? sim.net.siren() : 9999,
+    playing, fight: playing && !sim.over && (sim.foes.some((f) => f.alive && f.mode === 'fight') || (sim.ship?.stage ?? 0) > 1 || !!sim.jobs?.jobs.some((j) => j.on && j.kind === 'protect' && j.foes.length)),
   });
 }
 
@@ -376,27 +379,31 @@ addEventListener('pointermove', (e) => $('pad').classList.toggle('mouse', e.poin
 addEventListener('pointerdown', (e) => {
   document.body.classList.toggle('touch', e.pointerType !== 'mouse');
 }, true);
-document.addEventListener('visibilitychange', () => document.hidden && playing && show('pause'));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && playing) show('pause');
+  sound.hush(document.hidden);
+});
 addEventListener('resize', () => {
   view.size();
   if (sim && !$('card').hidden) showMap();
 });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-const keep = () => localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, vol: +$<HTMLInputElement>('vol').value, quiet: $<HTMLInputElement>('quiet').checked, free: $<HTMLInputElement>('free').checked, seed: $<HTMLInputElement>('seed').value }));
+const keep = () => localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, vol: +$<HTMLInputElement>('vol').value, music: +$<HTMLInputElement>('music').value, quiet: $<HTMLInputElement>('quiet').checked, free: $<HTMLInputElement>('free').checked, seed: $<HTMLInputElement>('seed').value }));
 function options(): void {
   if (sim) sim.peace = !sim.zone.mission && !save && $<HTMLInputElement>('quiet').checked;
   view.calm = $<HTMLInputElement>('soft').checked;
   document.body.classList.toggle('soft', view.calm);
   $('fps').hidden = !$<HTMLInputElement>('rate').checked;
-  sound.setVolume(+$<HTMLInputElement>('vol').value);
+  sound.setVolume(+$<HTMLInputElement>('vol').value, +$<HTMLInputElement>('music').value);
 }
 $<HTMLInputElement>('soft').checked = saved.soft ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
 $<HTMLInputElement>('rate').checked = saved.rate ?? false;
 $<HTMLInputElement>('quiet').checked = saved.quiet ?? false;
 $<HTMLInputElement>('free').checked = saved.free ?? false;
 $<HTMLInputElement>('vol').value = String(clamp(saved.vol ?? 0.8));
-for (const id of ['soft', 'rate', 'vol', 'quiet']) $(id).oninput = () => (options(), keep());
+$<HTMLInputElement>('music').value = String(clamp(saved.music ?? 0.5));
+for (const id of ['soft', 'rate', 'vol', 'music', 'quiet']) $(id).oninput = () => (options(), keep());
 
 options();
 void enter(query.get('seed') || saved.seed || anySeed()).then(() => {
