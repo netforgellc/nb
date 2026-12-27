@@ -4,6 +4,7 @@ import { NONE, Sim, STEP, T, type Input } from '../src/sim';
 import { parse, record, tally, Visits } from '../src/save';
 import { fromHash, fromJumpHash, RAMP, toHash, toJumpHash } from '../src/challenge';
 import { COUNTS, find, ITEMS, isOpen, next, soFar } from '../src/unlocks';
+import { behind, CATCH } from '../src/camp';
 import { downTo } from '../src/trailmap';
 import { drive, play } from './bot';
 
@@ -527,4 +528,35 @@ test('the flag moves steadily down the trail map, once per lap', () => {
   down.forEach((z, i) => i && expect(z).toBeGreaterThan(down[i - 1]));
   expect(downTo(ZONE)).toBeCloseTo(-14);
   expect(downTo(ZONE * 3)).toBeCloseTo(18);
+});
+
+test('the picture of the skier catches up after the START sign without ever sliding back', () => {
+  expect(behind(0)).toBe(1);
+  expect(behind(CATCH)).toBe(0);
+  for (const keys of [{}, { tuck: true }, { brake: true }]) {
+    const sim = new Sim(5);
+    let last = -7.6;
+    let hit = 0;
+    while (sim.time < CATCH + 0.5) {
+      sim.step({ ...NONE, ...keys });
+      const y = sim.y - 7.6 * behind(sim.time);
+      expect(y).toBeGreaterThanOrEqual(last);
+      if (!hit && y > -2.45) hit = sim.time;
+      last = y;
+    }
+    // Through the sign in under a second, whatever you do, and before anything can be hit
+    expect(hit).toBeGreaterThan(0.4);
+    expect(hit).toBeLessThan(1);
+    expect(sim.y).toBeLessThan(28);
+  }
+});
+
+test('a run that is stopped at the lodge keeps its points, and nobody caught anybody', () => {
+  const v = new Visits();
+  v.gate(1, 2000);
+  v.stop(2600);
+  const s = parse(null);
+  record(s, { score: 2600, metres: 2000, combo: 1, escapes: 0 }, tally(), v);
+  expect([s.best, s.runs, s.caught]).toEqual([2600, 1, 0]);
+  expect(s.stages.map((a) => [a.best, a.caught])).toEqual([[2000, 0], [600, 0], [0, 0], [0, 0]]);
 });

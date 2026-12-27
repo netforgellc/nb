@@ -5,7 +5,7 @@ export function move(e: KeyboardEvent, host: HTMLElement): void {
   const side = e.code === 'ArrowLeft' || e.code === 'ArrowRight';
   if (side && (now instanceof HTMLInputElement && now.type === 'range')) return; // moves the slider
   e.preventDefault();
-  const all = [...host.querySelectorAll<HTMLElement>('button, input, select')].filter((b) => b.getClientRects().length && !(b as HTMLButtonElement).disabled);
+  const all = [...host.querySelectorAll<HTMLElement>('button:not([tabindex="-1"]), input')].filter((b) => b.getClientRects().length && !(b as HTMLButtonElement).disabled);
   if (!host.contains(now) || now === document.body || !all.includes(now)) return all[0]?.focus();
   const a = now.getBoundingClientRect();
   const [dx, dy] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code as 'ArrowLeft'] ?? [0, 0];

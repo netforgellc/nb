@@ -2,6 +2,7 @@
 // The camera follows from behind on the ramp, then swings out to the side, so that you fly from left to right.
 import * as THREE from 'three';
 import { Arena, SHOW } from './arena';
+import { makeChair, SIGN_FONT } from './camp';
 import { Inrun, WIDE } from './inrun';
 import { hill, J, measure, ramp, steep, type Jump, type Marks } from './jump';
 import { flat, makeSkier, shapes, stand, type Skier, type Wear } from './models';
@@ -174,6 +175,8 @@ export class JumpView {
 
   reset(j: Jump): void {
     this.judging = -1;
+    this.dropped = -1;
+    this.chair.removeFromParent();
     this.arena.judge(null);
     this.doll = null;
     this.pitch = steep(j.y, 'ramp');
@@ -181,6 +184,37 @@ export class JumpView {
     this.at.set(0, j.h, j.y);
     this.shot = { ...this.want(j) };
     this.skier.root.visible = true;
+  }
+
+  private chair = makeChair(30);
+  /** Seconds since the chair let go of the skier, or -1. */
+  private dropped = -1;
+  /** Falls off the chairlift onto the start bar. */
+  arrive(): void {
+    this.dropped = 0;
+    this.scene.add(this.chair);
+  }
+  private landOn(j: Jump, dt: number): void {
+    if (this.dropped < 0) return;
+    const was = this.dropped;
+    this.dropped += dt;
+    const t = this.dropped;
+    const DOWN = 0.42;
+    if (t > 1.3 || j.state !== 'gate') {
+      this.dropped = -1;
+      this.chair.removeFromParent();
+      return;
+    }
+    this.chair.position.set(t * 9, j.h + 5.2 + t * 5, j.y);
+    this.chair.rotation.set(0, Math.PI / 2, Math.sin(t * 9) * 0.12);
+    const { root, arms } = this.skier;
+    if (t < DOWN) {
+      root.position.y += 2.4 * (1 - (t / DOWN) ** 2);
+      arms.forEach((a, i) => a.rotation.set(-2.7 + Math.sin(t * 40 + i) * 0.3, 0, (i ? 1 : -1) * 0.6));
+    } else if (was < DOWN) {
+      this.squash = 0.3;
+      this.burst(j, 16, 2.5);
+    }
   }
 
   hit(power: number): void {
@@ -199,6 +233,7 @@ export class JumpView {
   draw(j: Jump, dt: number): void {
     this.time += dt;
     this.pose(j, dt);
+    this.landOn(j, dt);
     this.snow(j, dt);
     this.inrun.step(this.time, j);
     // Points the way the wind blows, and hangs down when there is none.
@@ -425,7 +460,7 @@ function words(text: string, big: boolean): THREE.Texture {
   g.roundRect(28, 8, 200, 112, 26);
   g.fill();
   g.fillStyle = big ? '#fff' : '#22263a';
-  g.font = `800 84px ui-rounded, 'SF Pro Rounded', 'Trebuchet MS', sans-serif`;
+  g.font = `400 88px ${SIGN_FONT}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(text, 128, 68);

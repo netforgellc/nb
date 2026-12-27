@@ -1,5 +1,6 @@
 // The ramp of the ski jump, as real ones are built: an ice track in groomed snow, between timber sides, on trestles.
 // Only for looks: the shape and the rules are in jump.ts.
+import { SIGN_FONT } from './camp';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { J, ramp, type Jump } from './jump';
@@ -10,7 +11,7 @@ import { rng } from './mountain';
 export const WIDE = 3;
 const TOP = J.start - 16;
 const RAIL = 0.86; // how high the sides are
-const FONT = `ui-rounded, 'SF Pro Rounded', 'Trebuchet MS', sans-serif`;
+const FONT = SIGN_FONT;
 /** What it says over the track, and where. The last is where to start holding Jump. */
 const SIGNS: [string, number][] = [['NO BRAKES', -97], ['NO REFUNDS', -74], ['HOLD ON!', J.curve]];
 const [WARM, YELLOW, GREEN] = [0xffd98a, 0xffc21f, 0x5dff86].map((h) => new THREE.Color(h));
@@ -122,7 +123,7 @@ export class Inrun {
         g.fillStyle = '#22263a';
         g.textAlign = 'center';
         g.textBaseline = 'middle';
-        g.font = `800 142px ${FONT}`;
+        g.font = `400 148px ${FONT}`;
         g.fillText(text, 512, 96, 980);
       }) }));
       sign.position.set(0, ramp(y) + 7.05, y - 0.27);

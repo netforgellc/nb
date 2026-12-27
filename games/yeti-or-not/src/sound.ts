@@ -179,10 +179,10 @@ export class Sound {
     });
   }
 
-  thump(power: number, freq = 110): void {
+  thump(power: number, freq = 110, wait = 0): void {
     const c = this.ctx;
     if (!c) return;
-    const t = c.currentTime;
+    const t = c.currentTime + wait;
     const src = c.createBufferSource();
     src.buffer = this.noise;
     const f = c.createBiquadFilter();
