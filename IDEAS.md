@@ -7,7 +7,7 @@ add an idea.
 |---|---|---|
 | [Build it, then watch it go](#build-it-then-watch-it-go) | Build something, set it off, see what happens, change it, try again | Rough |
 | [Voxel space](#voxel-space) | Fly a retro voxel galaxy, mine planets, build bases, and get your cargo past pirates | Needs fleshing out |
-| [Brick breaker](#brick-breaker) | Arkanoid and Breakout, with modern graphics and spectacular effects | Rough |
+| [Last Brick Standing](#last-brick-standing) | A brick breaker where knocking out the right support brings the whole thing down | Being made |
 
 **Status:** *Rough* (a feeling or a theme) → *Needs fleshing out* (we know roughly what it is) →
 *Ready to design* (the big questions are answered) → *Being made* (it has a folder in `games/` with a
@@ -84,37 +84,10 @@ stands between the idea and a design.
 
 ---
 
-## Brick breaker
+## Last Brick Standing
 
-**What we know**
-
-- A bat, a ball and a wall of bricks, in the style of Arkanoid and Breakout.
-- Modern graphics and high-end effects.
-
-**Suggestions**
-
-- *Bricks that break like the real thing:* glass shatters, stone crumbles, metal dents and rings, and
-  the pieces tumble down past the bat.
-- *Light as the star:* a glowing ball that lights up the bricks around it, with sparks, trails and
-  reflections.
-- *Power-ups that change the show as well as the score:* many balls at once, a ball that burns through
-  bricks, a bat that shoots.
-- *Big moments:* chain reactions, slow motion on the last brick, and boss walls that fight back.
-- It suits phones well: one thumb slides the bat.
-
-**To decide**
-
-- What makes it more than a prettier Breakout? One new twist is worth more than ten power-ups.
-- What is the look: neon, realistic materials, toys, or something else?
-- Flat 2D, or a 3D scene seen at an angle?
-- Hand-made levels, endless made-up ones, or both?
-- Can players build and share their own levels?
-- Upright or sideways on phones?
-
-**Hard parts**
-
-- The ball has to stay easy to follow through all the effects.
-- High-end effects have to run smoothly on a phone, so they need a lighter version there.
+Started as "Arkanoid and Breakout with modern graphics". The design is in
+[`games/last-brick-standing/SPEC.md`](games/last-brick-standing/SPEC.md).
 
 ---
 
