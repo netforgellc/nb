@@ -172,6 +172,20 @@ const carts = GAMES.map((g) => {
   wire(o);
   return o;
 });
+/** Shrink titles that are too long for their label. Everything scales with the cartridge, so once is enough. */
+function fitTitles() {
+  for (const { a } of carts) {
+    const nm = a.querySelector('.nm'),
+      text = document.createRange();
+    nm.style.removeProperty('--fit');
+    text.selectNodeContents(nm);
+    const room = nm.clientWidth - 2 * parseFloat(getComputedStyle(nm).paddingLeft),
+      wide = text.getBoundingClientRect().width;
+    if (wide > room) nm.style.setProperty('--fit', ((room / wide) * 0.98).toFixed(3));
+  }
+}
+fitTitles();
+document.fonts.ready.then(fitTitles); // the real font is wider than the stand-in
 const put = (o) => {
   o.a.style.transform = `translate(${o.x}px,${o.y}px) rotate(${o.r}deg)`;
 };
