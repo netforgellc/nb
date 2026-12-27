@@ -1,0 +1,127 @@
+// Blocks, what rests on what, and what comes down when a support goes. No drawing in here.
+
+export type Kind = 'stone' | 'wood' | 'post' | 'beam' | 'ledge';
+
+export interface Block {
+  id: number;
+  kind: Kind;
+  /** Middle of the block, its size and its angle. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  a: number;
+  /** Speed and spin, used once it falls. */
+  vx: number;
+  vy: number;
+  va: number;
+  hp: number;
+  state: 'up' | 'fall' | 'gone';
+  /** The hit that made it fall, so a collapse is counted as one. */
+  cause: number;
+  /** Seconds it has been falling, and lying still. */
+  fell: number;
+  still: number;
+  /** How much comes down if this goes. Shown as cracks and trembling. */
+  carries: number;
+  /** Until when it can't be hurt by another falling piece. */
+  safe: number;
+}
+
+/** A chain from a fixed point down to a block. */
+export interface Chain {
+  id: number;
+  x: number;
+  y: number;
+  block: Block;
+  /** Where it is fixed on the block, measured from the block's middle. */
+  lx: number;
+  ly: number;
+  length: number;
+  hp: number;
+  state: 'up' | 'gone';
+  carries: number;
+}
+
+export const DENSITY: Record<Kind, number> = { stone: 2.2, wood: 0.9, post: 0.9, beam: 1.2, ledge: 9 };
+/**
+ * Hits from the ball. Ordinary blocks are tough and supports are not, so that finding a weak point is
+ * worth far more than chipping away. `npm run measure` shows by how much.
+ */
+export const HITS: Record<Kind, number> = { stone: 4, wood: 3, post: 1, beam: 12, ledge: Infinity };
+export const massOf = (b: Block) => b.w * b.h * DENSITY[b.kind];
+
+/** How far apart two blocks may be and still count as touching. */
+const TOUCH = 0.06;
+
+/** Where one block rests on another: the two ends of the shared edge. */
+function restsOn(a: Block, b: Block): [number, number] | null {
+  if (Math.abs(a.y - a.h / 2 - (b.y + b.h / 2)) > TOUCH) return null;
+  const from = Math.max(a.x - a.w / 2, b.x - b.w / 2),
+    to = Math.min(a.x + a.w / 2, b.x + b.w / 2);
+  return to - from > 0.02 ? [from, to] : null;
+}
+
+/**
+ * Which standing blocks have nothing holding them up?
+ *
+ * Every block starts to fall for one instant. Each touching edge and each chain may push or pull just
+ * enough to stop that, but an edge can only push and a chain can only pull. Whatever still moves after
+ * that can't be held. This finds blocks that would tip over as well as those with nothing under them.
+ *
+ * `without` pretends that a block or chain is already gone.
+ */
+export function unsupported(blocks: Block[], chains: Chain[], without?: Block | Chain): Block[] {
+  const up = blocks.filter((b) => b.state === 'up' && b !== without);
+  const fixed = (b: Block) => b.kind === 'ledge';
+  const n = up.length;
+  const at = new Map(up.map((b, i) => [b, i]));
+  const vy = new Float64Array(n),
+    va = new Float64Array(n),
+    im = new Float64Array(n),
+    ii = new Float64Array(n);
+  up.forEach((b, i) => {
+    if (fixed(b)) return;
+    const m = massOf(b);
+    vy[i] = -1;
+    im[i] = 1 / m;
+    ii[i] = 12 / (m * (b.w * b.w + b.h * b.h));
+  });
+  // Upper block, lower block (or -1 for the ceiling), and how far from each middle they touch
+  const joints: { a: number; b: number; ra: number; rb: number; k: number; push: number }[] = [];
+  const join = (a: number, b: number, x: number) => {
+    const ra = x - up[a].x,
+      rb = b < 0 ? 0 : x - up[b].x;
+    const k = im[a] + ii[a] * ra * ra + (b < 0 ? 0 : im[b] + ii[b] * rb * rb);
+    if (k > 0) joints.push({ a, b, ra, rb, k, push: 0 });
+  };
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++) {
+      const edge = i !== j && !(fixed(up[i]) && fixed(up[j])) && restsOn(up[i], up[j]);
+      if (edge) for (const x of edge) join(i, j, x);
+    }
+  for (const c of chains) {
+    const i = c === without || c.state !== 'up' ? undefined : at.get(c.block);
+    if (i !== undefined) join(i, -1, c.block.x + c.lx);
+  }
+  // Lowest first, so that weight works its way down quickly
+  joints.sort((p, q) => up[p.a].y - up[q.a].y);
+  for (let round = 0; round < 500; round++) {
+    let moved = 0;
+    for (const j of joints) {
+      const v = vy[j.a] + va[j.a] * j.ra - (j.b < 0 ? 0 : vy[j.b] + va[j.b] * j.rb);
+      const push = Math.max(0, j.push - v / j.k),
+        d = push - j.push;
+      j.push = push;
+      vy[j.a] += d * im[j.a];
+      va[j.a] += d * ii[j.a] * j.ra;
+      if (j.b >= 0) {
+        vy[j.b] -= d * im[j.b];
+        va[j.b] -= d * ii[j.b] * j.rb;
+      }
+      moved = Math.max(moved, Math.abs(d));
+    }
+    if (moved < 1e-5) break;
+  }
+  return up.filter((b, i) => !fixed(b) && (vy[i] < -0.04 || Math.abs(va[i]) * b.w > 0.08));
+}

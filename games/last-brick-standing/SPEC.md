@@ -3,7 +3,16 @@
 A brick breaker in the tradition of Breakout and Arkanoid, where the walls are real structures.
 Knock out the right support and everything it holds up comes down.
 
-**Status:** design only. Nothing is built yet.
+**Status:** step 1, the castle test, is built and waiting to be tried. Nothing else is.
+
+Building it changed a few things:
+
+- **Ordinary blocks are tough, supports are fragile.** At first a player who hit anything cleared the level
+  as fast as one who aimed. Now stone takes 4 hits and wood 3, while a chain or a thin post takes 1.
+  `npm run measure` compares the two: 7 bat hits against 14.
+- **The bridge is a drawbridge** on one chain, with a gap beside it. A bridge from wall to wall blocked
+  every clever shot until it was gone.
+- **Loaded chains turn rusty and tremble,** because a chain can't show cracks.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.
@@ -76,7 +85,7 @@ Each level mixes three ways of holding things up, so the weak point is somewhere
 
 No markers and no glowing weak points. Instead, the more a block carries:
 
-- the more hairline cracks it shows, with dust trickling out
+- the more cracks it shows, with dust trickling out. Chains turn rusty instead
 - the more it creaks, groans or pings, from its side of the screen
 - the more it trembles when something nearby is hit
 
@@ -100,8 +109,8 @@ Each has its own job in a structure, not only its own look.
 | Material | Hits | How it breaks | In a structure |
 |---|---|---|---|
 | **Glass** | 1 | Shatters into shards that ring on the way down | Carries little. Too much weight breaks it by itself |
-| **Wood** | 2 | Splinters along the grain | Bends and creaks long before it goes. Burns |
-| **Stone** | 2 | Cracks, then crumbles with dust | Carries a lot from above, but breaks easily as a bridge |
+| **Wood** | 3 | Splinters along the grain | Bends and creaks long before it goes. Burns |
+| **Stone** | 4 | Cracks, then crumbles with dust | Carries a lot from above, but breaks easily as a bridge |
 | **Ice** | 1 | Cracks jump to the ice next to it | Slippery: what stands on it slides when it tips. Melts |
 | **Steel** | 5 | Dents, rings and throws sparks | Hardly worth hitting. Bring down what it rests on and use it as a hammer |
 
@@ -312,7 +321,7 @@ TypeScript, Three.js and Vite, like Skyburst and Yeti or Not. It runs full windo
 
 Each step ends with something to play on a computer and an iPhone.
 
-1. **The proof.** One castle level with a hanging platform, a tower and a bridge. Stone and wood break
+1. **The proof.** One castle level with a hanging platform, a tower and a drawbridge. Stone and wood break
    properly, the ball is a light, and the strain can be read. Plain sounds, no menu.
    - *Is bringing down a support clearly more fun than breaking blocks one by one?*
    - *Can you tell where the weak point is without being told?*
