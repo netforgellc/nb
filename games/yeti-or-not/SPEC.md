@@ -348,6 +348,10 @@ gives no lift, so the height comes from the jumper. (The first ramp curved upwar
 take-off flies about 210 m, a missed one about 90. Sources: the hill's entry on skisprungschanzen.com and the FIS
 Jumping Hills Construction Norm 2018.
 
+It is drawn in `src/inrun.ts` as real ones are built: an ice track with two grooves in groomed snow, timber sides on
+trestles, a bar to start from with signals, and boards overhead. Everything that glows is a hint: yellow arrows and
+lanterns where to hold, a table that turns green when to let go.
+
 ### Tricks
 
 - Pushes spin and flip as on the mountain.

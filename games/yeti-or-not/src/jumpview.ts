@@ -2,6 +2,7 @@
 // The camera follows from behind on the ramp, then swings out to the side, so that you fly from left to right.
 import * as THREE from 'three';
 import { Arena, SHOW } from './arena';
+import { Inrun, WIDE } from './inrun';
 import { hill, J, measure, ramp, steep, type Jump, type Marks } from './jump';
 import { flat, makeSkier, shapes, stand, type Skier, type Wear } from './models';
 import { Ragdoll } from './ragdoll';
@@ -10,9 +11,7 @@ import { snowPicture } from './view';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
 const ease = (dt: number, rate: number) => 1 - Math.exp(-rate * dt);
-const WIDE = 3; // half the width of the ramp
 const PUFFS = 200;
-const LIT = new THREE.Color(0x7dff9a);
 
 /** Where the camera is: turned from straight behind, raised, how many metres fit top to bottom, and its lens. */
 interface Shot { turn: number; up: number; tall: number; lens: number; ahead: number; lift: number }
@@ -57,8 +56,7 @@ export class JumpView {
 
     const snow = new THREE.MeshLambertMaterial({ color: 0xf4f7ff, map: snowPicture() });
     s.add(this.sheet(-120, 70, 14, -110, 560, 470, land, snow));
-    const track = new THREE.MeshLambertMaterial({ color: 0xe6eeff, map: snow.map });
-    s.add(this.sheet(-WIDE, WIDE, 2, J.start - 16, 0, 224, (_, y) => ramp(y), track));
+    this.inrun = new Inrun(s, land);
 
     const box = (color: number, x: number, y: number, z: number, w: number, h: number, d: number, tilt = 0, glow = false) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), glow ? new THREE.MeshBasicMaterial({ color }) : new THREE.MeshLambertMaterial({ color }));
@@ -68,19 +66,6 @@ export class JumpView {
       s.add(m);
       return m;
     };
-    // The ramp's sides and legs
-    for (let y = J.start - 16; y < 0; y += 4) {
-      const [a, tilt] = [ramp(y + 2), Math.atan((ramp(y) - ramp(y + 4)) / 4)];
-      for (const side of [-1, 1]) box(0xd8433a, side * (WIDE + 0.15), a - 0.1, y + 2, 0.3, 0.9, 4.15 / Math.cos(tilt) , tilt);
-      const foot = hill(y);
-      if (a - foot > 1.2 && y % 12 === -4) for (const side of [-1, 1]) box(0x8a5230, side * (WIDE - 0.4), (a + foot) / 2 - 0.4, y + 2, 0.45, a - foot, 0.45);
-    }
-    // Two grooves to stay in. Yellow marks where the curve starts, and the table lights up when it is time to let go.
-    for (const x of [-0.34, 0.34]) s.add(this.sheet(x - 0.1, x + 0.1, 1, J.start - 2, J.table, 200, (_, y) => ramp(y) + 0.025, new THREE.MeshBasicMaterial({ color: 0x9db4e6 })));
-    for (const y of [J.curve, J.curve + 3]) box(0xffd23f, 0, ramp(y) + 0.03, y, WIDE * 2, 0.04, 0.6, steep(y, 'ramp'), true);
-    const table = this.sheet(-WIDE, WIDE, 1, J.table, 0, 4, (_, y) => ramp(y) + 0.04, this.tableLook);
-    s.add(table);
-    box(0xff3b30, 0, ramp(-0.3) + 0.07, -0.3, WIDE * 2, 0.04, 0.6, steep(-0.3, 'ramp'), true);
     // How far: a line across the hill and a number at the far side
     let y = 0;
     for (let m = 40; m <= 400; m += 20) {
@@ -94,7 +79,7 @@ export class JumpView {
     }
     // Trees up the far side, and a long way off on the near one, out of the camera's way
     const random = rng(5);
-    for (const [x, z] of [[-WIDE - 1.4, J.start + 8], [-WIDE - 1.6, -3]]) {
+    for (const [x, z] of [[-WIDE - 1.4, J.start + 8], [WIDE + 1.6, -3]] /* the one at the edge is on the far side, out of the camera's way */) {
       const pole = box(0xfff6e4, x, ramp(z) + 0.6, z, 0.12, 4.4, 0.12);
       const sock = new THREE.Group();
       sock.position.set(x, pole.position.y + 2.1, z);
@@ -118,9 +103,8 @@ export class JumpView {
         m.frustumCulled = false;
         s.add(m);
       }
-    // Little lights along the ramp and the hill. They rush past, which is how fast looks fast.
+    // Little lights along the hill. They rush past, which is how fast looks fast.
     const lights: [number, number, number][] = [];
-    for (let z = J.start; z <= 0; z += 6) for (const side of [-1, 1]) lights.push([side * (WIDE + 0.15), ramp(z) + 0.5, z]);
     // Between the sponsors' boards, which are 8 m long and start at 48
     for (let z = 5.8; z < 440; z += 8.4) if (Math.abs(z - 352) > 9) lights.push([12.9, hill(z) + 1.15, z]);
     this.lamps = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.2, 1), new THREE.MeshBasicMaterial({ color: 0xffd98a }), lights.length);
@@ -141,7 +125,7 @@ export class JumpView {
     this.arena = new Arena(s, land);
   }
   private stars: THREE.Points;
-  private tableLook = new THREE.MeshBasicMaterial({ color: 0x5a6fae });
+  private inrun: Inrun;
   /** How far to the side of the track the skier has slid, in metres. */
   private slip = 0;
   private socks: THREE.Group[] = [];
@@ -216,9 +200,7 @@ export class JumpView {
     this.time += dt;
     this.pose(j, dt);
     this.snow(j, dt);
-    // Dark until you reach the curve, warming up through it, and bright while you are on it
-    const near = j.state === 'run' ? clamp((j.y - J.curve) / (J.table - J.curve), 0, 1) : 0;
-    this.tableLook.color.set(0x5a6fae).lerp(LIT, near ** 3 * 0.5 + (near === 1 ? 0.5 : 0));
+    this.inrun.step(this.time, j);
     // Points the way the wind blows, and hangs down when there is none.
     this.socks.forEach((o, i) => o.rotation.set(1.35 * (1 - Math.min(1, Math.abs(j.wind) / 3) * 0.95) + Math.sin(this.time * 5 + i) * 0.05, (j.wind < 0 ? Math.PI : 0) + Math.sin(this.time * 2.3 + i) * 0.15, 0, 'YXZ'));
     this.follow(j, dt);

@@ -238,7 +238,7 @@ const jumpHelp = (): [string, string][] =>
   controls.touch
     ? [
         ['On the ramp', 'Hold the circle down to go faster, and a little to the side to keep your balance'],
-        ['Jump', 'Hold it from the yellow lines to load your legs. Let go on the green table'],
+        ['Jump', 'Hold it from the yellow arrows to load your legs. Let go on the green table'],
         ['In the air', 'Push the circle: sideways to spin, up or down to flip'],
         ['Grabs', 'Hold Grab and push the circle. Four ways, four grabs'],
         ['Superman', 'Tap Grab twice and hold. You glide further, but let go in good time'],
@@ -246,7 +246,7 @@ const jumpHelp = (): [string, string][] =>
       ]
     : [
         ['On the ramp', '↓ goes faster, ← → keep your balance. Or point below the skier, and to the side'],
-        ['Jump', 'Hold Space or the mouse button from the yellow lines to load your legs. Let go on the green table'],
+        ['Jump', 'Hold Space or the mouse button from the yellow arrows to load your legs. Let go on the green table'],
         ['In the air', 'Arrow keys: ← → spin, ↑ ↓ flip. Or hold the mouse button beside, above or below'],
         ['Grabs', 'Hold Space or the right button and push a way. Four ways, four grabs'],
         ['Superman', 'Tap Space or the right button twice and hold. You glide further, but let go in good time'],

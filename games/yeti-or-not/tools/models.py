@@ -1308,6 +1308,40 @@ m = Model("fan_bell", 0.4, 0.2)
 m.lathe([(0.03, -0.54), (0.075, -0.56), (0.13, -0.76), (0.115, -0.76), (0.0, -0.62)], 9, (0, 0, 0.036), (0, 0, 0), 0xC4C4C4, sz=0.7)
 m.ball(0.035, (0, -0.76, 0.036), F_DARK, n=6)
 
+# ---------- the ski jump's ramp ----------
+LOG, LOG2, RAIL = 0x9A5F38, 0x7A4727, 0xD8433A
+m = Model("run_arch", 0.5, 0.8)  # over the ramp; the origin is on the track. The game writes on the board, at z = -0.24
+for s in (-1, 1):
+    m.lathe([(0.23, -7), (0.21, 0), (0.18, 7.3), (0.2, 7.36), (0.001, 7.4)], 9, (s * 3.95, 0, 0), (0, 0, 0), LOG)
+    m.ball(0.29, (s * 3.95, 7.4, 0), SNOW, n=10, sy=0.6)
+    m.pipe([(s * 3.95, 5.0, 0), (s * 2.7, 6.45, 0)], 0.1, LOG2, "plain", 7)
+    m.lathe([(0.21, 5.5), (0.24, 5.52), (0.24, 5.72), (0.21, 5.74)], 9, (s * 3.95, 0, 0), (0, 0, 0), RAIL)
+    m.pipe([(s * 3.35, 6.5, -0.1), (s * 3.35, 6.12, -0.1)], 0.018, DARK, "plain", 5)
+    m.lathe([(0.2, 0), (0.05, 0.16)], 6, (s * 3.35, 6.05, -0.1), (0, 0, 0), DARK, smooth=False)
+    m.lathe([(0.1, 0), (0.15, 0.27)], 6, (s * 3.35, 5.78, -0.1), (0, 0, 0), 0xFFD27A, "glow", smooth=False)
+m.lathe([(0.17, -4.4), (0.17, 4.4)], 9, (0, 6.55, 0), (0, 0, math.pi / 2), LOG)
+m.box(5.7, 1.25, 0.16, (0, 7.05, -0.14), col=RAIL, mat="plain", edge=0.05)
+m.box(5.4, 0.98, 0.06, (0, 7.05, -0.22), col=0xFFF1D6, mat="plain", edge=0.02)
+m.ball(1.0, (0, 7.7, -0.12), SNOW, n=16, sx=2.95, sy=0.2, sz=0.26)
+
+m = Model("run_start", 0.5, 0.5)  # the bar you sit on, and a signal on each side. The lamps are added in the game
+m.lathe([(0.1, -2.95), (0.1, 2.95)], 10, (0, 0.62, 0), (0, 0, math.pi / 2), 0xF2D9A8)
+for s in (-1, 1):
+    for k in range(4):
+        m.lathe([(0.108, 0), (0.108, 0.26)], 10, (s * (2.86 - k * 0.52), 0.62, 0), (0, 0, s * math.pi / 2), RAIL)
+    m.box(0.16, 0.75, 0.2, (s * 1.05, 0.3, 0), col=LOG2, mat="plain", edge=0.02)
+    m.box(0.26, 3.1, 0.26, (s * 3.2, 1.2, 0.3), col=LOG, mat="plain", edge=0.04)
+    m.box(0.6, 1.45, 0.34, (s * 3.2, 3.05, 0.3), col=DARK, mat="plain", edge=0.06)
+    for k in (0.33, -0.33):
+        m.lathe([(0.24, 0), (0.24, 0.08), (0.21, 0.08), (0.21, 0)], 12, (s * 3.2, 3.05 + k, 0.12), (-math.pi / 2, 0, 0), DARK)
+    m.ball(0.42, (s * 3.2, 3.8, 0.3), SNOW, n=12, sy=0.42, sz=0.65)
+
+m = Model("run_lamp", 0.4, 0.3)  # stands on the rail
+m.cyl(0.075, 0.06, 0.1, (0, 0, 0), col=DARK, n=7)
+m.lathe([(0.075, 0), (0.105, 0.2)], 6, (0, 0.1, 0), (0, 0, 0), 0xFFFFFF, "glow", smooth=False)
+m.lathe([(0.145, 0), (0.03, 0.11)], 6, (0, 0.3, 0), (0, 0, 0), DARK, smooth=False)
+m.ball(0.1, (0, 0.38, 0), SNOW, n=7, sy=0.55)
+
 # ---------- two more pairs of skis ----------
 
 
@@ -1588,6 +1622,7 @@ if PREVIEW:
     shoot("odd", odd("penguin", -2.4) + odd("snowman", -0.8) + odd("hotdog", 0.8) + odd("imp", 2.4), (0.8, 3, 9), (0, 0.95, 0), 34)
     shoot("hats", [("hat_propeller", -2, 0.3, 0), ("hat_blades", -2, 0.6, 0), ("hat_cone", -0.8, 0.3, 0), ("hat_crown", 0.4, 0.3, 0), ("beanie", 1.6, 0, 0), ("post", 5, -0.4, -4)], (0.5, 3, 8), (0.8, 0.5, 0), 34)
     shoot("fans", [p for i, k in enumerate(("puffer", "long", "parka", "kid")) for p in [("fan_" + k, i * 1.2 - 2.4, 0, 0)] + [("fan_arm", i * 1.2 - 2.4 + s * 0.27, 1.02, 0) for s in (-1, 1)]] + [("fan_" + k, 2.2 + i * 0.7, 1.6, 0) for i, k in enumerate(("flag", "finger", "bell"))], (0.6, 1.7, 9), (0.4, 0.95, 0), 40)
+    shoot("run", [("run_arch", 0, 0, 0), ("run_start", 0, 0, 3), ("run_lamp", 1.2, 0, 4.5)], (3, 5, -17), (0, 3.4, 0), 40)
     shoot("gear", [("hat_daredevil", -0.9, 0.5, 0), ("medal", 0, 0.75, 0), ("stand", 1.1, 0, 0), ("hat_daredevil", 1.1, 1.72, 0), ("medal", 1.5, 1.5, 0.1)], (0.9, 1.9, 7), (0.2, 1.05, 0), 26)
     shoot("new", [("rain_top", -3, 0.95, 0), ("rain_arm_r", -2.75, 1.31, 0.05), ("rain_arm_l", -3.25, 1.31, 0.05), ("girl_head", -3, 1.45, 0.05), ("wool_top", -1.5, 0.95, 0), ("wool_arm_r", -1.25, 1.31, 0.05), ("wool_arm_l", -1.75, 1.31, 0.05), ("boy_head", -1.5, 1.45, 0.05), ("hat_viking", 0, 1.3, 0), ("hat_wizard", 1.3, 1.3, 0), ("banana_ski", 0, 0, 0), ("banana_ski", 0.36, 0, 0), ("bread_ski", 1.2, 0, 0), ("bread_ski", 1.56, 0, 0), ("hang_coat", 2.4, 2, 0), ("hang_rain", 3.1, 2, 0), ("hang_wool", 3.8, 2, 0), ("hang_scarf", 4.4, 2, 0)], (0.8, 3, 9), (0.7, 1.05, 0), 44)
     walls = [("room_wall", x, 0, 0) for x in (-4, 0, 4)] + [("room_floor", x, 0, 0) for x in (-4, 0, 4)]
