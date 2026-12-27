@@ -435,8 +435,8 @@ press is a thing in the world. Whatever has to be read is on painted wood, like 
   to the console is a third tag there, and tapping the skier also opens the wardrobe.
 - **START:** the skier smashes through the sign, planks fly, and the run begins, in under a second. Every run from
   the top gets it. The run itself begins at once, with full control: only the picture of the skier starts a few metres
-  behind the sign and catches up within 1.5 seconds, so challenges stay the same for everybody. "Again" goes back to the top and straight through the sign. Practice runs further down have no sign
-  to smash. **[assumed]**
+  behind the sign and catches up within 1.5 seconds, so challenges stay the same for everybody. "Again" goes back to
+  the top and straight through the sign. Practice runs further down have no sign to smash. **[assumed]**
 - **SKI JUMP:** the skier hops onto a chairlift chair that swoops past, and arrives at the top of the ramp. About a
   second and a half; any press skips it.
 - **Wardrobe:** the camera glides to the lodge door, it swings open, and you are in the room.

@@ -536,7 +536,8 @@ function hudJump(j: Jump): void {
 
 /** Back to the top, beside the lodge. A real run that ends here counts like any other. */
 function home(): void {
-  if (mode === 'pause' && !jump && !practice && sim.y > 0) {
+  // Once he has you, the run has already been saved.
+  if (mode === 'pause' && !jump && !practice && sim.y > 0 && sim.state !== 'caught') {
     visits.stop(sim.score);
     count.out = sim.escapes;
     record(save, { score: sim.score, metres: Math.floor(sim.y), combo: sim.bestCombo, escapes: sim.escapes }, count, visits);
