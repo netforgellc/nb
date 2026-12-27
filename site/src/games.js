@@ -7,11 +7,21 @@
 //   keys            which keyboard key each console button presses in this game
 //   start, pause    key for the START button (used when the game has no menu button on screen)
 //   help            what the console's buttons do, shown under the handheld
+//   out             release date. The cartridge wears a NEW sticker for a month. The games the site
+//                   opened with have none.
 //   dusty           needs a good blow before it works
 //   fill            takes over the whole window; the game sends the message 'nb:exit' to leave
+/** Does this cartridge still wear its NEW sticker? */
+export const isNew = (game, now = Date.now()) => {
+  const days = (now - Date.parse(game.out)) / 864e5;
+  return days > -1 && days < 30;
+};
+
+// Newest first.
 export const GAMES = [
   {
     slug: 'yeti-or-not',
+    out: '2026-12-26',
     no: 'NB-007',
     name: ['Yeti', 'or Not'],
     tag: 'Ski fast, land tricks, and listen for footsteps.',
@@ -32,6 +42,7 @@ export const GAMES = [
   },
   {
     slug: 'skyburst',
+    out: '2026-12-26',
     no: 'NB-006',
     name: ['Sky', 'burst'],
     tag: 'Build it, light it, and run!',

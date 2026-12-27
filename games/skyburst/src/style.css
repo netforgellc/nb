@@ -130,7 +130,7 @@ kbd {
 }
 #tools small {
   opacity: 0.75;
-  font-size: 12px;
+  font-size: 13px;
 }
 #hud button[aria-pressed='true'] {
   border-color: #ffc64a;
@@ -380,9 +380,44 @@ body:not(.touch) .reading #does {
   height: 20px;
   accent-color: #ffd25e;
 }
+#volume {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+}
 .fine {
   margin: 6px 0 0;
   font-size: 13px;
+}
+/* Short screens: everything in view without scrolling */
+@media (max-height: 600px) {
+  #card .paper {
+    padding: 12px 20px;
+  }
+  #card h1 {
+    font-size: 34px;
+  }
+  #card .tag {
+    margin: 2px 0 6px;
+  }
+  #how {
+    margin-bottom: 8px;
+    font-size: 15px;
+  }
+}
+@media (max-height: 480px) and (min-width: 560px) {
+  #card {
+    padding: 6px;
+  }
+  #card .paper {
+    width: min(680px, 100%);
+    padding-block: 8px;
+  }
+  #settings {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 28px;
+  }
 }
 /* ---------- sharing ---------- */
 #offer {
@@ -645,7 +680,7 @@ body:not(.touch) .reading #does {
   white-space: nowrap;
 }
 #parts .tight {
-  font-size: 12px;
+  font-size: 13px;
   letter-spacing: -0.03em;
 }
 #bench #parts .none:not([aria-pressed='true']) {
@@ -969,7 +1004,7 @@ legend {
     letter-spacing: -0.02em;
   }
   #parts small {
-    font-size: 12px;
+    font-size: 13px;
   }
   #parts i {
     width: 11px;

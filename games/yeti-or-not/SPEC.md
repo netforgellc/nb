@@ -301,6 +301,11 @@ across the snow behind. `npm run check` fails for a folder without these.
 **Tests:** the same seed gives the same mountain; every chunk has a clear route; a simulated player can
 escape every hunt up to the limit; landing angles are judged correctly; bad links are rejected.
 
+### Later
+
+- **Ski jump:** a trick mode of its own. Playable: see section 17.
+- **Trail map:** a toy mountain with its stages, instead of rows of numbers. See section 18.
+
 ## 15. Main risks
 
 1. **Seeing far enough ahead in portrait** with a fixed camera. This is why the proof includes the phone.
@@ -311,3 +316,141 @@ escape every hunt up to the limit; landing angles are judged correctly; bad link
 
 Online leaderboard, daily mountain, multiplayer, separate slalom or freestyle courses, pickups, gear with
 different stats, avalanches, machines, wild animals, choosing your own route between zones.
+
+## 17. Ski jump mode
+
+**Status:** design agreed with the maintainer. All of it is playable: rules in
+`src/jump.ts`, drawing in `src/jumpview.ts`,
+the event around it in `src/arena.ts`. One huge jump off a giant ramp at a floodlit night
+event: speed down the run-in, take off, 6 to 8 seconds of tricks, land. About 20 seconds, then back to the top.
+
+**Rules to hold on to**
+
+1. Tricks and distance multiply each other, so neither is worth much alone.
+2. The mountain's controls carry over. Only what is listed here is new.
+3. A crash is a show, not a punishment screen.
+
+### A jump
+
+| Part | What happens |
+|---|---|
+| Run-in | Tuck for speed: about 100 km/h at the edge, well above anything on the mountain. The track pulls you off balance, more as the curve presses you down: steer against it. The camera is behind, and shakes a little more the faster you go (not with "No camera shake"). It is still from the moment you leave the edge |
+| Take-off | Hold Jump through the curve to load your legs, let go on the table. Too short is weak, too long and the legs tire |
+| Bad take-off | Much less distance, and you tip over in the air. Push the other way to get steady; no tricks until then. The camera stays behind you for it, and a word says what went wrong |
+| Air | The camera swings out to the side and pulls back to show the full height and the hill. (Slow motion at the top was tried and removed) |
+| Landing | The camera comes in low. A shadow on the hill is the only help. The mountain's landing rules: clean, wobble, crash |
+| Crash | Ragdoll all the way down the landing hill, with a few silly points for how far you bounce |
+
+**The ramp follows a real flying hill,** Letalnica in Planica: 35° straight, a curve that tightens to about 100 m
+radius, and an 8 m table that still points *down* by 11.25°, 3 m above the snow. Real jumpers have about 0.3 seconds
+on the table, and feel the curve press them down at roughly 1.5 times their weight until just before it. The hill
+gives no lift, so the height comes from the jumper. (The first ramp curved upwards and launched anybody.) A perfect
+take-off flies about 210 m, a missed one about 90. Sources: the hill's entry on skisprungschanzen.com and the FIS
+Jumping Hills Construction Norm 2018.
+
+It is drawn in `src/inrun.ts` as real ones are built: an ice track with two grooves in groomed snow, timber sides on
+trestles, a bar to start from with signals, and boards overhead. Everything that glows is a hint: yellow arrows and
+lanterns where to hold, a table that turns green when to let go.
+
+### Tricks
+
+- Pushes spin and flip as on the mountain.
+- **Hold Grab and push** to pick the kind of grab; no push is a plain grab. The body keeps the spin it already
+  had. Let go of Grab and pushes spin again.
+- **Double-tap Grab and hold: Superman,** flat out with arms ahead. It makes you glide further, and it is slow to
+  get out of. The only pose.
+- Four directions give four named grabs: tail, nose, method, Japan. **[assumed]**
+- Pushes keep their direction on screen when the camera swings to the side. Played and confirmed.
+
+### Score
+
+- **Tricks × distance,** plus a style bonus of up to half from the judges.
+- Three judges (penguin, snowman, yeti **[assumed]**) hold up cards out of 10 for variety, a clean landing and no repeats.
+- After the second flip or spin of the same kind each is worth half, and long holds stop paying, so a mixed jump
+  always beats one trick done all the way. Perfect means five kinds of trick, a clean landing and a perfect take-off. **[assumed]**
+- **The yeti is the third judge.** He creeps from a 2 up to a 5 at most. A perfect jump makes him hold up a 10 and cry.
+- Three jumps make a round and the best one counts. One press starts a new round.
+- A crash loses the tricks and keeps only the bounce points. **[assumed]**
+
+### Place
+
+Night: floodlights, a packed crowd with cowbells, a big screen, northern lights, and fireworks for a new best.
+The crowd's voices are recordings, never synthesized. After a landing the picture cuts to the judges' table while the
+cards go up, then back to the skier. A crash is never interrupted.
+
+### Around it
+
+- A "Ski jump" button beside Start, open from the beginning. It keeps its own records.
+- **Wind** differs from jump to jump, is shown by a windsock before take-off, and changes only distance. **[assumed]**
+- **Challenge link:** the same three jumps with the same wind, and a score to beat. Checked like the mountain's links.
+- **Wardrobe:** three things only the ski jump unlocks, on a stand of their own by the fire. The daredevil helmet for
+  5 crashes, the Superman cape for 1,000 m flown as Superman (landed jumps only), and the gold medal for a jump of
+  3,000 points. The cape and the medal go round the neck, so they can be worn with any hat and jacket.
+- **Old links:** raise `RAMP` in `src/challenge.ts` whenever the ramp, the hill or the scoring changes.
+
+### Build order
+
+1. **Proof:** a plain ramp and hill with the take-off, the air, the new grabs, Superman, landing, ragdoll and the
+   camera swing. Playable on a computer and the iPhone.
+   **Stop and rethink if** the camera swing makes the controls confusing, or you can't judge the landing from the shadow.
+2. **Score:** three jumps, wind, the judges' cards, records.
+3. **Event:** the ramp, crowd (`src/stands.ts`, moved by the graphics card), floodlights, big screen, the judges with the yeti, fireworks, sound.
+4. **Around it:** the wardrobe items, challenge links, phone checks, pull request.
+
+## 18. Trail map
+
+**Status:** design agreed with the maintainer. Drawn in `src/trailmap.ts`; the records are in `src/save.ts`.
+
+A toy model of the whole mountain, like one on a table: forest, village, lake with the ice cave, and night ridge
+stacked down one slope, with the ski jump and a chairlift at its sides.
+
+- **Getting there:** the camera rises from the lodge until the whole mountain is in the picture, and flies back
+  down when you are done. Opened from the pause and result cards it starts above the model, and returns at once.
+- **Stages** are tapped to zoom in: the name, what to look out for, your record there, and "Practice here", which
+  starts at the top of that stage. The pine forest starts from the top, so that is a real run. Practice is not
+  offered in the middle of a run or during a challenge.
+- **Record for a stage:** the most points in one visit, yetis escaped there, and times he caught you there, over all
+  laps. An escape at the gate counts for the stage you are leaving. Counting starts with this version.
+- **Stages not reached yet** lie under clouds, are called "???" and can't be practiced. The first time you open the
+  map after getting further, the flag hops down to the new spot and the clouds blow away.
+- **The flag** marks the furthest point ever, with its distance.
+- **Laps:** from the second lap on it is night on the mountain. A button switches between the laps you have reached.
+- **Overall numbers** are on a wooden sign: best score, best combo and distance skied.
+- **Ski jump:** zooms in like a stage, with the best score, the longest jump and a "Jump" button.
+- Dragging turns the mountain a little, and it swings back.
+- **It should be fun:** it snows, chimneys smoke, and characters are up to something on every stage. They notice when
+  you zoom in. Those under the clouds stay hidden.
+
+## 19. Signs instead of menus
+
+**Status:** design agreed with the maintainer from mock-ups. All of it is playable. The start scene is in
+`src/camp.ts`; boards, planks and arrows are in `src/style.css`.
+
+The white cards and round buttons look like a website lying on a toy mountain. The start card goes away, and what you
+press is a thing in the world. Whatever has to be read is on painted wood, like the lodge and the trail signs.
+
+- **Start scene:** three real signs stand in the snow by the lodge: a big red START, a yellow SKI JUMP with a small
+  ramp, and TRAIL MAP. The lodge door is the wardrobe. The best score is painted on a small board on the lodge wall,
+  under the game's name. Settings and How to play are small wooden tags in the top corner. **[assumed]** the way back
+  to the console is a third tag there, and tapping the skier also opens the wardrobe.
+- **START:** the skier smashes through the sign, planks fly, and the run begins, in under a second. Every run from
+  the top gets it. The run itself begins at once, with full control: only the picture of the skier starts a few metres
+  behind the sign and catches up within 1.5 seconds, so challenges stay the same for everybody. "Again" goes back to
+  the top and straight through the sign. Practice runs further down have no sign to smash. **[assumed]**
+- **SKI JUMP:** the skier hops onto a chairlift chair that swoops past, and arrives at the top of the ramp. About a
+  second and a half; any press skips it.
+- **Wardrobe:** the camera glides to the lodge door, it swings open, and you are in the room.
+- **A friend's challenge:** the START sign reads "BEAT 4,200", with a note pinned below it. The note also has the way to
+  forget the challenge. **[assumed]** For a ski jump challenge the SKI JUMP sign changes instead.
+- **Pause:** a plank sign swings down on two ropes: Resume, Trail map, Wardrobe, Settings, How to play, To the lodge.
+  A real run that is left for the lodge is saved like any other, without counting as caught.
+- **End of a run:** a wooden results board drops into the snow beside the yeti scene, with Again as the big red plank.
+  The camera moves aside so that the scene stays in view. Settings and How to play are not on it, as they are at the
+  lodge. Unlocks, the next goal and "Challenge a friend" are. **[assumed]** The ski jump's results use the same board.
+- **Trail map:** stage names are wooden arrow boards beside the mountain, with a stripe in the color of the run. Stage
+  cards, the lap switch and the way back are wood too.
+- **While skiing:** only the pause and Jump buttons and the lettering change. The score stays plain and see-through.
+- **Lettering:** Lilita One for signs and Baloo 2 for reading, both under the Open Font License and served with the
+  game. **[assumed]**
+- **Unchanged:** every sign is also a real button, so keyboard, D-pad and screen readers work as before. "No camera
+  shake" shortens the glides and the chairlift ride.

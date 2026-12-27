@@ -1,10 +1,12 @@
 import { expect, test } from 'vitest';
 import { apart, CLEAR, ice, KINDS, Mountain, WORLD, ZONE, type Kind } from '../src/mountain';
 import { NONE, Sim, STEP, T, type Input } from '../src/sim';
-import { parse, record, tally } from '../src/save';
-import { fromHash, toHash } from '../src/challenge';
+import { parse, record, tally, Visits } from '../src/save';
+import { fromHash, fromJumpHash, RAMP, toHash, toJumpHash } from '../src/challenge';
 import { COUNTS, find, ITEMS, isOpen, next, soFar } from '../src/unlocks';
-import { play } from './bot';
+import { behind, CATCH } from '../src/camp';
+import { downTo } from '../src/trailmap';
+import { drive, play } from './bot';
 
 const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
 const run = (sim: Sim, seconds: number, input: Partial<Input> = {}) => {
@@ -182,7 +184,7 @@ test('damaged or edited saves are repaired', () => {
   expect(parse('{"muted":true}')).toMatchObject({ effects: 0, music: 0 });
   expect(parse('{"music":7,"effects":"x"}')).toMatchObject({ music: 1, effects: 0.8 });
   // Only what has been earned can be worn.
-  expect(parse('{"total":3000,"wear":{"who":"imp","coat":"lime","hat":"nonsense"}}').wear).toEqual({ who: 'girl', coat: 'lime', hat: 'own', ski: 'own' });
+  expect(parse('{"total":3000,"wear":{"who":"imp","coat":"lime","hat":"nonsense"}}').wear).toEqual({ who: 'girl', coat: 'lime', hat: 'own', ski: 'own', neck: 'own' });
   const s = parse(null);
   expect(record(s, { score: 10, metres: 7, combo: 2, escapes: 0 })).toBe(true);
   expect(record(s, { score: 9, metres: 7, combo: 1, escapes: 1 })).toBe(false);
@@ -310,21 +312,24 @@ test('challenge links survive the trip, and bad ones are refused', () => {
 
 test('things open by distance and by doing, nearest first', () => {
   const s = parse(null);
-  expect(ITEMS.filter((i) => isOpen(i, s)).map((i) => i.id)).toEqual(['girl', 'boy', 'own', 'own', 'own']);
+  expect(ITEMS.filter((i) => isOpen(i, s)).map((i) => i.id)).toEqual(['girl', 'boy', 'own', 'own', 'own', 'own']);
   expect(next({ ...s, total: 900 })?.id).toBe('lime');
   const viking = find('hat', 'viking')!;
   expect(isOpen(viking, { ...s, trees: 24 })).toBe(false);
   expect(soFar(viking, { ...s, trees: 24 })).toBe('24 of 25');
   expect(isOpen(viking, { ...s, trees: 25 })).toBe(true);
   expect(soFar(find('coat', 'rain')!, { ...s, total: 2550 })).toBe('2.5 of 4 km');
-  const all = { ...s, total: 60000 };
+  const all = { ...s, total: 60000, jumpBest: 3000 };
   for (const k of COUNTS) all[k] = 25;
+  expect(next(all)?.id).toBe('cape');
+  all.glide = 1000;
+  expect(soFar(find('neck', 'medal')!, { ...s, jumpBest: 1234 })).toBe('1,234 of 3,000');
   expect(next(all)).toBeUndefined();
 });
 
 test('what was open under the old rules stays open, and counts as seen', () => {
   const s = parse('{"best":16000,"total":21000,"runs":9,"escapes":3,"wear":{"who":"snowman","coat":"candy","hat":"cone","ski":"gold"}}');
-  expect(s.wear).toEqual({ who: 'snowman', coat: 'candy', hat: 'cone', ski: 'gold' });
+  expect(s.wear).toEqual({ who: 'snowman', coat: 'candy', hat: 'cone', ski: 'gold', neck: 'own' });
   expect(s.shown).toEqual(expect.arrayContaining(['who-snowman', 'hat-cone', 'ski-gold', 'hat-propeller']));
   expect(s.shown).not.toContain('ski-bread'); // new, so it gets unwrapped
   expect(s.out).toBe(3);
@@ -452,4 +457,106 @@ test('other people run into things too', () => {
   run(sim, 0.2);
   expect(sim.crowd.people[0].mood).toBe('down');
   expect(sim.crowd.people[0].knock?.into).toBe(o);
+});
+
+test('ski jump links are their own kind, checked just as carefully', () => {
+  for (const c of [{ seed: 0, score: 0 }, { seed: 4294967295, score: 98765 }]) {
+    expect(fromJumpHash(toJumpHash(c))).toEqual(c);
+    expect(fromHash(toJumpHash(c))).toBeNull();
+    expect(fromJumpHash(toHash(c))).toBeNull();
+  }
+  for (const bad of ['', '#j=', `#j=${RAMP}.zzzzzzz.1`, `#j=${RAMP}.5.3<script>`, `#j=${RAMP}.5`]) expect(fromJumpHash(bad)).toBeNull();
+  expect(fromJumpHash('#j=9999.5.3')).toBe('old');
+});
+
+test('each stage keeps its own record, over all laps', () => {
+  const v = new Visits();
+  v.hunt();
+  v.escape();
+  v.gate(1, 3000);
+  v.hunt();
+  v.gate(2, 7000); // points count for the stage they were made in
+  v.gate(3, 7500);
+  v.gate(4, 9000);
+  v.hunt();
+  v.caught(9400);
+  const s = parse(null);
+  record(s, { score: 9400, metres: 7300, combo: 2, escapes: 1 }, tally(), v);
+  expect(s.stages).toEqual([{ best: 3000, out: 1, caught: 1 }, { best: 4000, out: 0, caught: 0 }, { best: 500, out: 0, caught: 0 }, { best: 1500, out: 0, caught: 0 }]);
+  const again = new Visits();
+  again.caught(3500);
+  record(s, { score: 3500, metres: 900, combo: 1, escapes: 0 }, tally(), again);
+  expect(s.stages[0]).toEqual({ best: 3500, out: 1, caught: 2 });
+  expect(parse(JSON.stringify(s)).stages).toEqual(s.stages);
+});
+
+test('stage records add up in real runs', () => {
+  let out = 0;
+  for (const seed of seeds.slice(0, 8)) {
+    const sim = new Sim(seed);
+    const v = new Visits();
+    while (sim.time < 400 && sim.state !== 'caught') {
+      sim.step(drive(sim, { tuck: true, tricks: true }));
+      for (const e of sim.events.splice(0)) {
+        if (e.type === 'hunt') v.hunt();
+        else if (e.type === 'escape') v.escape();
+        else if (e.type === 'gate') v.gate(e.level, sim.score);
+        else if (e.type === 'caught') v.caught(sim.score);
+      }
+    }
+    expect(v.stages.reduce((n, s) => n + s.out, 0)).toBe(sim.escapes);
+    expect(v.stages.reduce((n, s) => n + s.caught, 0)).toBe(sim.state === 'caught' ? 1 : 0);
+    if (sim.state === 'caught' && sim.level < 4) expect(v.stages.reduce((n, s) => n + s.best, 0)).toBe(sim.score);
+    // An escape at the gate belongs to the stage he was hunting in.
+    v.stages.forEach((s, i) => i > sim.level && expect(s.out).toBe(0));
+    out += sim.escapes;
+  }
+  expect(out).toBeGreaterThan(4);
+});
+
+test('damaged stage records are repaired', () => {
+  const none = { best: 0, out: 0, caught: 0 };
+  for (const stages of [undefined, null, 'x', {}, [null, 5], [{ best: -4, out: 'a', caught: null }]]) expect(parse(JSON.stringify({ stages })).stages).toEqual([none, none, none, none]);
+  expect(parse(JSON.stringify({ stages: [{ best: 12.7, out: 2 }, {}, {}, {}, { best: 9 }] })).stages).toEqual([{ best: 12, out: 2, caught: 0 }, none, none, none]);
+  const [a, b] = [parse(null), parse(null)];
+  a.stages[0].best = 5;
+  expect(b.stages[0].best).toBe(0);
+});
+
+test('the flag moves steadily down the trail map, once per lap', () => {
+  const down = Array.from({ length: 73 }, (_, i) => downTo(Math.min(i * 100, 7199)));
+  down.forEach((z, i) => i && expect(z).toBeGreaterThan(down[i - 1]));
+  expect(downTo(ZONE)).toBeCloseTo(-14);
+  expect(downTo(ZONE * 3)).toBeCloseTo(18);
+});
+
+test('the picture of the skier catches up after the START sign without ever sliding back', () => {
+  expect(behind(0)).toBe(1);
+  expect(behind(CATCH)).toBe(0);
+  for (const keys of [{}, { tuck: true }, { brake: true }]) {
+    const sim = new Sim(5);
+    let last = -7.6;
+    let hit = 0;
+    while (sim.time < CATCH + 0.5) {
+      sim.step({ ...NONE, ...keys });
+      const y = sim.y - 7.6 * behind(sim.time);
+      expect(y).toBeGreaterThanOrEqual(last);
+      if (!hit && y > -2.45) hit = sim.time;
+      last = y;
+    }
+    // Through the sign in under a second, whatever you do, and before anything can be hit
+    expect(hit).toBeGreaterThan(0.4);
+    expect(hit).toBeLessThan(1);
+    expect(sim.y).toBeLessThan(28);
+  }
+});
+
+test('a run that is stopped at the lodge keeps its points, and nobody caught anybody', () => {
+  const v = new Visits();
+  v.gate(1, 2000);
+  v.stop(2600);
+  const s = parse(null);
+  record(s, { score: 2600, metres: 2000, combo: 1, escapes: 0 }, tally(), v);
+  expect([s.best, s.runs, s.caught]).toEqual([2600, 1, 0]);
+  expect(s.stages.map((a) => [a.best, a.caught])).toEqual([[2000, 0], [600, 0], [0, 0], [0, 0]]);
 });

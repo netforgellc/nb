@@ -2,7 +2,7 @@
 // thumps and music are made here, from noise and simple waves.
 import { Music, type Tune } from './music';
 
-const CLIPS = ['roar_0', 'roar_1', 'roar_2', 'far', 'bark_0', 'bark_1', 'munch', 'burp', 'grumble', 'squirrel'] as const;
+const CLIPS = ['roar_0', 'roar_1', 'roar_2', 'far', 'bark_0', 'bark_1', 'munch', 'burp', 'grumble', 'squirrel', 'crowd', 'cheer', 'gasp', 'bells'] as const;
 export type Clip = (typeof CLIPS)[number];
 export interface Scene {
   playing: boolean;
@@ -14,6 +14,8 @@ export interface Scene {
   near: number;
   tune: Tune;
   zone: number;
+  /** 0 to 1: how loud the people watching are. */
+  crowd?: number;
 }
 
 export function noiseOf(c: BaseAudioContext): AudioBuffer {
@@ -32,6 +34,7 @@ export class Sound {
   private carve!: { gain: GainNode; tone: BiquadFilterNode };
   private music!: Music;
   private clips = new Map<Clip, AudioBuffer>();
+  private people: GainNode | null = null;
   private stepAt = 0;
   private effects = 0.8;
   private tunes = 0.6;
@@ -124,6 +127,19 @@ export class Sound {
       this.stepAt = t + 0.24;
       this.thump(0.12 + s.near * 0.6, 75);
     }
+    if (s.crowd && !this.people && this.clips.has('crowd')) {
+      const src = c.createBufferSource();
+      src.buffer = this.clips.get('crowd')!;
+      src.loop = true;
+      // The recording repeats after 9 seconds, and starts again at the end, so that the join can't be heard.
+      src.loopStart = 0.5;
+      src.loopEnd = 9.5;
+      this.people = c.createGain();
+      this.people.gain.value = 0;
+      src.connect(this.people).connect(this.fx);
+      src.start(0, 0.5);
+    }
+    this.people?.gain.setTargetAtTime(s.playing ? (s.crowd ?? 0) : 0, t, 0.25);
     this.music.plan(t + 0.25, s.tune, s.zone, s.near);
   }
 
@@ -163,10 +179,10 @@ export class Sound {
     });
   }
 
-  thump(power: number, freq = 110): void {
+  thump(power: number, freq = 110, wait = 0): void {
     const c = this.ctx;
     if (!c) return;
-    const t = c.currentTime;
+    const t = c.currentTime + wait;
     const src = c.createBufferSource();
     src.buffer = this.noise;
     const f = c.createBiquadFilter();

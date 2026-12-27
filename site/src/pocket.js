@@ -1,4 +1,5 @@
-import { GAMES } from './games.js';
+import { GAMES, isNew } from './games.js';
+import { cartWidth, restAt, stretch } from './row.js';
 import { sfx, isMuted, toggleMute } from './sound.js';
 import { Crt } from './crt.js';
 import { Player, wait, calm, isDusty, markClean } from './player.js';
@@ -50,7 +51,6 @@ async function bootSequence({ crt, player, game, dirty, sfx, wait }) {
 const $ = (s) => document.querySelector(s),
   dev = $('#dev'),
   crtEl = $('#crt');
-document.body.style.setProperty('--n', GAMES.length);
 // circuit board seen through the plastic
 {
   let s = '',
@@ -164,14 +164,79 @@ const carts = GAMES.map((g) => {
   a.className = 'cart' + (isDusty(g) ? ' dusty' : '');
   a.href = `/${g.slug}/`;
   a.style.cssText = colors(g);
-  a.setAttribute('aria-label', `${g.name.join(' ')}. ${g.tag}`);
-  a.innerHTML = `<span class="face">${face(g)}</span>`;
+  a.setAttribute('aria-label', `${g.name.join(' ')}. ${isNew(g) ? 'New. ' : ''}${g.tag}`);
+  a.innerHTML = `<span class="face">${face(g)}</span>${isNew(g) ? '<b class="new">New</b>' : ''}`;
   a.draggable = false;
   $('#carts').append(a);
   const o = { a, g, x: 0, y: 0, r: 0, dirty: isDusty(g) };
   wire(o);
   return o;
 });
+/** Shrink titles that are too long for their label. Everything scales with the cartridge, so once is enough. */
+function fitTitles() {
+  for (const { a } of carts) {
+    const nm = a.querySelector('.nm'),
+      text = document.createRange();
+    nm.style.removeProperty('--fit');
+    text.selectNodeContents(nm);
+    const room = nm.clientWidth - 2 * parseFloat(getComputedStyle(nm).paddingLeft),
+      wide = text.getBoundingClientRect().width;
+    if (wide > room) nm.style.setProperty('--fit', ((room / wide) * 0.98).toFixed(3));
+  }
+}
+fitTitles();
+document.fonts.ready.then(fitTitles); // the real font is wider than the stand-in
+// ---------- the sliding row ----------
+const strip = $('#carts');
+const row = { x: 0, max: 0, step: 1, run: 0 };
+/** Slide the row. A cartridge sitting in the slot stays where it is. */
+function slide(x) {
+  row.x = x;
+  strip.style.transform = `translateX(${-stretch(x, row.max)}px)`;
+  if (current && !busy) {
+    Object.assign(current, slot(current, SEATED(current)));
+    put(current);
+  }
+}
+function halt() {
+  cancelAnimationFrame(row.run);
+  row.run = 0;
+}
+/** Glide to `x`. */
+function glide(x, ms = 320) {
+  halt();
+  if (calm.matches || Math.abs(x - row.x) < 1) return void slide(x);
+  const from = row.x,
+    t0 = performance.now();
+  row.run = requestAnimationFrame(function step(n) {
+    const k = Math.max(0, Math.min(1, (n - t0) / ms));
+    row.run = k < 1 ? requestAnimationFrame(step) : 0;
+    slide(from + (x - from) * (1 - (1 - k) ** 3));
+  });
+}
+/** Bring a cartridge fully into view. */
+function reveal(o) {
+  const left = o.a.offsetLeft - strip.offsetLeft - parseFloat(getComputedStyle(strip).paddingLeft),
+    end = o.a.offsetLeft + o.a.offsetWidth + 12 - innerWidth;
+  if (left < row.x) glide(Math.min(left, row.max));
+  else if (end > row.x) glide(Math.min(row.max, Math.ceil(end / row.step) * row.step));
+}
+/** Size the cartridges for this window, and see how far the row can slide. */
+function fitRow() {
+  halt();
+  const { style } = document.body;
+  style.removeProperty('--cw');
+  const css = getComputedStyle(strip),
+    gap = parseFloat(css.columnGap),
+    pad = parseFloat(css.paddingLeft);
+  const wide = cartWidth(carts[0].a.offsetWidth, gap, innerWidth - pad, carts.length);
+  if (Math.abs(wide - carts[0].a.offsetWidth) > 0.5) style.setProperty('--cw', `${wide}px`);
+  // Not offsetWidth, which is rounded: over 20 cartridges that adds up
+  row.step = parseFloat(getComputedStyle(carts[0].a).width) + gap;
+  row.max = Math.max(0, carts.length * row.step - gap + 2 * pad - innerWidth);
+  strip.classList.toggle('slides', row.max > 0);
+  slide(restAt(row.x, row.step, row.max));
+}
 const put = (o) => {
   o.a.style.transform = `translate(${o.x}px,${o.y}px) rotate(${o.r}deg)`;
 };
@@ -238,19 +303,34 @@ async function zoom(on) {
   const rig = $('#rig');
   if (!on) {
     if (!document.body.classList.contains('play')) return;
-    document.body.classList.remove('play');
+    regrow(() => document.body.classList.remove('play'));
     rig.style.transform = '';
     return wait(calm.matches ? 0 : 570);
   }
+  regrow(() => document.body.classList.add('play'));
   const o = current,
     peek = o.a.offsetHeight - SEATED(o) - 14 + 4,
     top = dev.offsetTop,
     h = dev.offsetHeight + peek + 44;
   const k = Math.max(1, Math.min((innerHeight - 8) / h, (innerWidth - 12) / dev.offsetWidth));
-  document.body.classList.add('play');
   $('#full').disabled = false;
   rig.style.transform = `translateY(${8 + peek * k - top * k}px) scale(${k})`;
 }
+/** Make a change that resizes the screen, and let it grow or shrink into place. */
+function regrow(change) {
+  const lens = $('.lens'),
+    was = lens.offsetWidth;
+  change();
+  const now = lens.offsetWidth;
+  grown?.cancel();
+  if (was !== now && !calm.matches) {
+    // Started after this frame's measurements, which need the final size
+    queueMicrotask(() => {
+      grown = lens.animate([{ width: `${was}px` }, { width: `${now}px` }], { duration: 550, easing: 'cubic-bezier(0.3, 0.8, 0.3, 1)' });
+    });
+  }
+}
+let grown = null;
 async function run(o) {
   document.body.classList.add('on');
   cap(o.g.help.map((h) => h.join(': ')).join('   ·   '));
@@ -304,7 +384,11 @@ const guard =
 const insert = guard(async (o) => {
   if (o === current) return;
   if (current) await ejectNow();
+  halt();
+  slide(Math.max(0, Math.min(row.max, row.x)));
   current = o;
+  reveal(o);
+  if (row.run) await wait(330);
   sfx.lift();
   document.body.style.setProperty('--mat', o.g.desk);
   document.body.style.setProperty('--dev', o.g.handheld);
@@ -363,12 +447,19 @@ function wire(o) {
     if (o === current) return void eject();
     a.setPointerCapture(e.pointerId);
     d = { x: e.clientX, y: e.clientY, lx: e.clientX, moved: false, near: false };
+    if (swipe) d = null; // this touch slides the row, or another finger already does
   });
   a.addEventListener('pointermove', (e) => {
     if (!d) return;
     const x = e.clientX - d.x,
       y = e.clientY - d.y;
     if (!d.moved && Math.hypot(x, y) < 7) return;
+    // Sideways slides the row. Up or down picks the cartridge up.
+    if (!d.moved && row.max && Math.abs(x) > Math.abs(y)) {
+      startSwipe(e, d.x);
+      d = null;
+      return;
+    }
     if (!d.moved) {
       d.moved = true;
       a.classList.add('held');
@@ -413,6 +504,81 @@ function wire(o) {
     if (!busy && !d && !current) cap();
   });
 }
+// Swiping. It starts on a cartridge (see wire) or anywhere else along the row.
+let swipe = null;
+function startSwipe(e, x0 = e.clientX) {
+  halt();
+  strip.setPointerCapture(e.pointerId);
+  swipe = { id: e.pointerId, from: row.x + x0, x: e.clientX, t: e.timeStamp, v: 0 };
+  slide(swipe.from - e.clientX);
+}
+strip.addEventListener(
+  'pointerdown',
+  (e) => {
+    seen();
+    if (busy || !row.max || swipe) return;
+    // Touching a row that is still moving catches it. It should not insert whatever was under the finger.
+    if (row.run || e.target === strip) startSwipe(e);
+  },
+  true,
+);
+strip.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== swipe?.id) return;
+  const ms = Math.max(1, e.timeStamp - swipe.t);
+  swipe.v = swipe.v * 0.4 + ((swipe.x - e.clientX) / ms) * 0.6;
+  Object.assign(swipe, { x: e.clientX, t: e.timeStamp });
+  slide(swipe.from - e.clientX);
+});
+for (const t of ['pointerup', 'pointercancel'])
+  strip.addEventListener(t, (e) => {
+    if (e.pointerId !== swipe?.id) return;
+    // A finger that stopped before letting go does not throw the row
+    const v = e.timeStamp - swipe.t > 80 ? 0 : swipe.v;
+    swipe = null;
+    glide(restAt(row.x + v * 260, row.step, row.max), 260 + Math.min(340, Math.abs(v) * 200));
+  });
+let wheeled = 0;
+strip.addEventListener(
+  'wheel',
+  (e) => {
+    if (busy || !row.max) return;
+    e.preventDefault();
+    seen();
+    halt();
+    slide(Math.max(0, Math.min(row.max, row.x + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY))));
+    clearTimeout(wheeled);
+    wheeled = setTimeout(() => !busy && glide(restAt(row.x, row.step, row.max)), 160);
+  },
+  { passive: false },
+);
+// Tab moves along the cartridges. Browsers also scroll the page to what has focus, so put that back.
+strip.addEventListener('focusin', (e) => {
+  const o = carts.find((c) => c.a === e.target);
+  if (!o || busy || swipe || !o.a.matches(':focus-visible')) return;
+  document.documentElement.scrollLeft = document.body.scrollLeft = 0;
+  reveal(o);
+});
+/** The first visit gets a small nudge, to show that the row slides. */
+let hint = 0;
+function seen() {
+  clearTimeout(hint);
+  try {
+    localStorage.setItem('nb-row', '1');
+  } catch {}
+}
+function nudge() {
+  try {
+    if (localStorage.getItem('nb-row')) return;
+  } catch {}
+  if (!row.max || calm.matches) return;
+  hint = setTimeout(async () => {
+    if (busy || current) return;
+    glide(Math.min(row.max, row.step * 0.55), 420);
+    await wait(520);
+    if (!busy && !swipe && row.x) glide(0, 480);
+    seen();
+  }, 1100);
+}
 player.onExit = eject;
 $('#eject').onclick = eject;
 $('#blow').onclick = blow;
@@ -430,11 +596,13 @@ addEventListener('keydown', (e) => {
   const o = carts[+e.key - 1];
   if (o) {
     e.preventDefault();
+    seen();
     insert(o);
   }
 });
 /** Put the seated cartridge and the zoom right after the window changes size. */
 function relayout() {
+  if (!busy && !document.body.classList.contains('full')) fitRow();
   if (!current || busy || document.body.classList.contains('full')) return;
   const p = document.body.classList.contains('play'),
     rig = $('#rig');
@@ -470,7 +638,9 @@ document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && !document.body.classList.contains('fill')) setFull(false);
 });
 cap();
+fitRow();
 // Handy in the browser's dev tools: __nb.insert(0) plays the first cartridge.
 window.__nb = { insert: (i) => insert(carts[i]), crt, player, blow, eject };
 const link = carts.find((o) => '#' + o.g.slug === location.hash);
 if (link) insert(link);
+else nudge();

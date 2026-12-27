@@ -42,7 +42,7 @@ export class Room {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(28, 1, 1, 60);
   private things = new Map<string, Thing>();
-  private groups: Record<'ski' | 'coat' | 'hat' | 'fire', THREE.Group>;
+  private groups: Record<'ski' | 'coat' | 'hat' | 'fire' | 'prize', THREE.Group>;
   private me!: Skier;
   private meAt = new THREE.Vector3(0, 0, 2.4);
   private facing = 0;
@@ -87,11 +87,11 @@ export class Room {
     key_.position.set(-5, 9, 11);
     key_.castShadow = true;
     key_.shadow.mapSize.set(2048, 2048);
-    Object.assign(key_.shadow.camera, { left: -13, right: 18, top: 7, bottom: -7, near: 1, far: 32 });
+    Object.assign(key_.shadow.camera, { left: -13, right: 20, top: 7, bottom: -7, near: 1, far: 32 });
     key_.shadow.bias = -0.0006;
     key_.shadow.normalBias = 0.04;
     s.add(key_, this.glow);
-    for (let x = -12; x <= 16; x += 4) {
+    for (let x = -12; x <= 24; x += 4) {
       for (const y of [0, 5.005]) s.add(at(model('room_wall'), x, y, 0));
       s.add(at(model('room_floor'), x, 0, 0), at(model('room_beam'), x, 5.1, 0.35), at(model('lights'), x, 4.95, 0.75));
     }
@@ -101,7 +101,12 @@ export class Room {
       s.add(g);
       return g;
     };
-    this.groups = { ski: group('rack'), coat: group('rail'), hat: group('shelf'), fire: group('fireplace') };
+    this.groups = { ski: group('rack'), coat: group('rail'), hat: group('shelf'), fire: group('fireplace'), prize: group('stand') };
+    // On a shelf of its own, high enough to be seen over whoever stands in front
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.09, 0.75), new THREE.MeshLambertMaterial({ color: 0x8a5230 }));
+    board.position.y = -0.045;
+    board.castShadow = board.receiveShadow = true;
+    this.groups.prize.add(board);
     this.groups.coat.add(at(model('window'), 0, -2.05, 0)); // moved in `arrange`
     const mirror = model('mirror');
     const glass = new Reflector(new THREE.PlaneGeometry(0.82, 1.94), { textureWidth: 384, textureHeight: 768, clipBias: 0.002, color: 0xc8d4e0 });
@@ -214,7 +219,7 @@ export class Room {
     this.things.clear();
     const row: Record<string, number> = { ski: 0, coat: 0, hat: 0 };
     for (const item of ITEMS) {
-      if (item.slot === 'hat' && item.id === 'own') continue;
+      if ((item.slot === 'hat' || item.slot === 'neck') && item.id === 'own') continue;
       const home = new THREE.Group();
       let body: THREE.Object3D;
       let friend: Skier | undefined;
@@ -229,9 +234,15 @@ export class Room {
         half = [0.48, 0.95];
         this.groups.fire.add(home);
       } else {
-        const n = row[item.slot]++;
+        const n = item.prize ? 0 : row[item.slot]++;
         body = makeThing(item, who);
-        if (item.slot === 'ski') {
+        if (item.prize) {
+          const [x, y, z, up, w, h] = PRIZES[item.id];
+          home.position.set(x, y, z);
+          mid.set(0, up, 0);
+          half = [w, h];
+          body.scale.setScalar(SIZES[item.slot]);
+        } else if (item.slot === 'ski') {
           home.position.set(-1.12 + n * 0.56, 0.98, 0.24);
           body.rotation.set(Math.PI / 2 + 0.05, 0, Math.PI, 'ZYX');
           body.scale.setScalar(0.92);
@@ -248,7 +259,7 @@ export class Room {
           half = [0.34, 0.36];
           body.scale.setScalar(0.82);
         }
-        this.groups[item.slot].add(home);
+        this.groups[item.prize ? 'prize' : (item.slot as 'ski')].add(home);
       }
       home.add(body);
       const button = document.createElement('button');
@@ -327,7 +338,7 @@ export class Room {
       this.dress();
       if (old && old !== from) old.pop = 0.3;
       const where = this.me.root.position.clone();
-      this.burst(where.setY({ hat: 1.9, coat: 1.2, ski: 0.2, who: 1 }[slot]), 14, 1.6);
+      this.burst(where.setY({ hat: 1.9, coat: 1.2, ski: 0.2, who: 1, neck: 1.4 }[slot]), 14, 1.6);
       this.act = { name: from ? (id === 'own' ? 'hop' : id) : 'shrug', t: 0 };
       if (from) this.noise.chime([12, 16]);
       this.react(this.act.name);
@@ -358,7 +369,7 @@ export class Room {
     t.body.position.set(0, 0, 0);
     if (t.item.slot === 'ski') t.body.rotation.set(Math.PI / 2 + 0.05, 0, Math.PI, 'ZYX');
     else t.body.rotation.set(0, 0, 0);
-    t.body.scale.setScalar({ ski: 0.92, coat: 0.88, hat: 0.82, who: 1 }[t.item.slot]);
+    t.body.scale.setScalar(SIZES[t.item.slot]);
   }
 
   private become(item: Item): void {
@@ -379,6 +390,8 @@ export class Room {
     if (name === 'crown') this.noise.chime([12, 12, 19]);
     if (name === 'bread') this.noise.play('munch', 0.7, 1.1);
     if (name === 'gold') this.noise.chime([31, 36]);
+    if (name === 'medal') this.noise.chime([12, 16, 19, 24, 19, 24]);
+    if (name === 'daredevil') this.noise.play('bark_0', 0.2, 1.4);
   }
 
   // ---------- unwrapping ----------
@@ -424,13 +437,15 @@ export class Room {
       coat.position.set(0, 3.1, 0);
       hat.position.set(4.3, 2.75, 0);
       fire.position.set(9.6, 0, 0);
-      this.stops = [-4.4, 0, 4.3, 7.5, 9.15, 11.8, 14.4];
-      this.ends = [-4.6, 14.6];
+      this.groups.prize.position.set(17.1, 2.0, 0.42);
+      this.stops = [-4.4, 0, 4.3, 7.5, 9.15, 11.8, 14.4, 17.1];
+      this.ends = [-4.6, 17.2];
     } else {
       ski.position.set(-4.25, 0.7, 0);
       coat.position.set(0, 3.0, 0);
       hat.position.set(0, 3.72, 0);
       fire.position.set(3.25, 0, 0);
+      this.groups.prize.position.set(5.12, 1.75, 0.42);
       this.stops = [0];
       this.ends = [0, 0];
     }
@@ -551,7 +566,7 @@ export class Room {
   }
   private get flightTo(): number {
     const slot = [...this.things.values()].find((t) => t.body === this.flying?.o)?.item.slot;
-    return slot === 'hat' ? 1.95 : slot === 'coat' ? 1.75 : 0.5;
+    return slot === 'hat' ? 1.95 : slot === 'coat' ? 1.75 : slot === 'neck' ? 1.6 : 0.5;
   }
 
   /** You: strolling along as the room is swiped, looking at things, and enjoying your clothes. */
@@ -651,6 +666,40 @@ export class Room {
       p.fold += hold(t, 0.1, 1.3) * 0.5;
       if (Math.random() < dt * 25) this.burst(this.meAt.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.15, Math.random() * 1.2 - 0.2)), 1, 0.4, { color: 0xffe25a, fall: -0.5, r: 0.06 });
     }
+    let [blow, lift] = [0.08, 0.08];
+    if (name === 'cape' && t < 2.8) {
+      // Up, up and away, as far as the ceiling allows
+      const k = hold(t, 0.25, 2.5, 0.45);
+      p.up = k * (0.75 + 0.07 * Math.sin(t * 7));
+      p.lean = k * 1.35;
+      p.armX = [-1.95 * k, -1.95 * k];
+      p.armZ = [-0.12, 0.12];
+      p.nod -= k * 0.8;
+      root.position.x += Math.sin(span(t, 0.3, 2.5) * Math.PI * 2) * 0.35;
+      root.rotation.y += k * 1.1; // from the side, so the cape shows
+      blow = 0.08 + k * 0.6;
+      lift = 0.08 + k * 0.16; // lying flat, it trails along the back
+      if (t > 2.5 && t - dt <= 2.5) this.noise.thump(0.5, 80);
+    } else if (name === 'medal' && t < 2.4) {
+      // Holds it up for the cameras, and takes a bite to see if it is real
+      const k = hold(t, 0.15, 2.3);
+      p.armX = [0.1, -1.1 * k + 0.1];
+      p.armZ = [-0.12 - 0.9 * k, 0.12 - 0.35 * k];
+      p.nod += Math.max(0, Math.sin(t * 9)) * 0.22 * k;
+      if (Math.random() < dt * 22 * k) this.burst(this.meAt.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.9, 1.2 + Math.random() * 0.7, 0.5)), 1, 0.3, { color: 0xffe25a, fall: 0, r: 0.07, long: 0.4 });
+    } else if (name === 'daredevil' && t < 1.9) {
+      // Bangs on it to show how safe it is. Rather too hard.
+      const k = hold(t, 0.1, 1.15);
+      const knock = Math.max(0, Math.sin(t * 13)) * k;
+      p.armX[1] += -1.9 * k + knock * 0.35;
+      p.armZ[1] -= 0.25 * k;
+      p.nod += knock * 0.22;
+      const dizzy = hold(t, 1.15, 1.9);
+      p.roll += Math.sin(t * 9) * 0.22 * dizzy;
+      p.turn += Math.sin(t * 7) * 0.5 * dizzy;
+      for (const s of [0.24, 0.72]) if (t > s && t - dt <= s) this.noise.thump(0.4, 320);
+    }
+    this.me.cape?.flow(now, lift, blow);
     root.position.y += p.up;
     body.position.set(0, 0.95 - p.dip, 0);
     body.rotation.set(p.lean, 0, p.roll);
@@ -765,6 +814,11 @@ export class Room {
   }
 }
 
+/** How large things are in the room, next to when they are worn. */
+const SIZES: Record<Slot, number> = { ski: 0.92, coat: 0.88, hat: 0.82, who: 1, neck: 0.9 };
+/** On the stand: across, up and out; then the middle of what can be tapped, and half its size. */
+const PRIZES: Record<string, number[]> = { daredevil: [0, 1.76, 0, 0.05, 0.33, 0.26], cape: [-0.4, 1.5, 0.08, -0.45, 0.3, 0.5], medal: [0.4, 1.52, 0.1, -0.22, 0.24, 0.32] };
+
 /** Where friends hang out, measured from the fireplace: with the whole room in view, and spread out for swiping. */
 type Spots = Record<'penguin' | 'snowman' | 'hotdog' | 'imp' | 'seat1' | 'seat2' | 'table', [number, number, number]>;
 const WIDE: Spots = {
@@ -792,7 +846,7 @@ function at(o: THREE.Group, x: number, y: number, z: number): THREE.Group {
 }
 
 /** Friends indoors have put their poles down: leaves out everything beyond the hands. */
-function hidePoles(arm: THREE.Object3D): void {
+export function hidePoles(arm: THREE.Object3D): void {
   arm.traverse((m) => {
     if (!(m instanceof THREE.Mesh)) return;
     const g = (m.geometry as THREE.BufferGeometry).clone();

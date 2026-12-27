@@ -94,4 +94,5 @@ Using Claude, ChatGPT, Copilot, Cursor or similar is encouraged. A few tips:
   `games/hot-diggity-dog/tools/make-sounds.ts` and run `npm run sounds`, or record your own chomp
   and swap the `.wav` in `public/audio/`. Make sure you have the rights to any sounds you add.
 - Read a game's `SPEC.md` or `PLAN.md`. They list features that were planned but never built.
+- Got an idea for a whole new game? Add it to [IDEAS.md](IDEAS.md).
 - Play a game, find something annoying, fix it.

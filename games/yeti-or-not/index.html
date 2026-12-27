@@ -23,32 +23,47 @@
       <button class="jump">Jump</button>
     </div>
     <div id="room" hidden><button id="out" data-open="main">‹ Done</button></div>
+    <div id="camp" hidden>
+      <button data-spot="start" id="start">Start</button>
+      <button data-spot="note" id="note">Forget the challenge</button>
+      <button data-spot="jump" id="sjump">Ski jump</button>
+      <button data-spot="map" data-open="map">Trail map</button>
+      <button data-spot="door" data-open="wardrobe">Wardrobe</button>
+      <button data-spot="me" data-open="wardrobe" tabindex="-1" aria-hidden="true"></button>
+      <nav class="tags">
+        <button data-open="settings">Settings</button>
+        <button data-open="help">How to play</button>
+        <button id="quit" hidden>Back to the console</button>
+      </nav>
+    </div>
+    <div id="glare"></div>
+    <div id="trail" hidden><button id="down">‹ Back</button></div>
     <div id="card">
+      <div class="hang">
+      <i class="left"></i><i class="right"></i>
       <div class="sign">
         <h1>Yeti or Not</h1>
         <div data-page="main">
-          <p id="info"></p>
+          <b id="big" hidden></b>
+          <p id="info">Loading…</p>
           <div id="result" class="rows" hidden></div>
           <p id="towards" hidden></p>
           <div id="towardsbar" hidden><i></i></div>
-          <button id="go" disabled>Loading…</button>
-          <button id="share" hidden>Challenge a friend</button>
+          <button id="go" disabled hidden>Start</button>
+          <div class="pair">
+            <button id="leap">Ski jump</button>
+            <button id="share" hidden>Challenge a friend</button>
+          </div>
           <input id="link" aria-label="Challenge link" readonly hidden />
           <button id="other" hidden>New mountain</button>
-          <div class="pair">
+          <div class="pair more">
             <button data-open="wardrobe">Wardrobe</button>
             <button data-open="map">Trail map</button>
             <button data-open="settings">Settings</button>
             <button data-open="help">How to play</button>
-            <button id="lodge" hidden>To the lodge</button>
+            <button id="lodge">To the lodge</button>
             <button id="exit" hidden>Back to the console</button>
           </div>
-        </div>
-        <div data-page="map" hidden>
-          <div id="records" class="rows"></div>
-          <label class="line">Practice from <select id="from"></select></label>
-          <p class="fine">Practice runs aren’t saved. Choose “The top” for a real one.</p>
-          <button data-open="main">Done</button>
         </div>
         <div data-page="settings" hidden>
           <label class="line">Music <input id="music" type="range" min="0" max="1" step="0.05" /></label>
@@ -65,6 +80,7 @@
           <div id="how" class="rows"></div>
           <button data-open="main">Done</button>
         </div>
+      </div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
