@@ -130,7 +130,7 @@ One at a time, from about the second minute. **[assumed]** Each has its own soun
 
 **Tears, from the start.** Patches of the board break up into magenta, cyan and black blocks. The changed rule applies
 only inside, and the best fruit grows there. The first opens after 20 seconds, and
-from 90 seconds on two can be open at once, each for 25 seconds. Ice and dark tears are guarded by two skulls. New ones
+from 90 seconds on two can be open at once, each for 25 seconds. All but wrap tears are guarded by two skulls. New ones
 wait while the whole board is glitching. **[assumed]**
 
 **Whole-board glitches, from minute 2 [assumed]** (first planned for minute 3, which many runs would hardly have reached)**.** A three-second warning names the rule, then the whole board
@@ -140,11 +140,14 @@ follows it for about 20 seconds.
 |---|---|---|
 | Ice | Everything slides, robot and enemies | Yes |
 | Wrap | The walls sink. Drive off one edge and come out on the other. The line, shots and enemies do too, and the hopper arrow takes the short way | A linked pair: drive into one and come out of the other, line and all. (Joined edges round one tear would have trapped you inside) |
-| Low battery | Dark except for a circle round you, the open hopper and glowing eyes | Yes, inside it |
-| Rewind | Skulls and visitors go back along the paths they just took, for 2.5 seconds at a time, then on again. Dots show the way back. You don't rewind | Enemies that enter are sent back out, so it is a refuge |
+| Low battery | Dark except for a circle round you, the open hopper and glowing eyes. The eyes always show, whichever way a skull faces, also while it rises | Yes, inside it |
+| Tilt | The board tips like a tray, another way every 5 seconds. Robot, enemies and loose fruit slide downhill, and fruit heaps up against walls and parts. The line stays on your path | A pit: everything inside slides to the middle |
 
 The whole-board glitches come in a shuffled order, so all four appear before one repeats. **[assumed]** After about
 minute 7, two may overlap. **[assumed]**
+
+**Dropped:** Rewind (skulls running back along their paths) was built and played. The maintainer found that it added
+little, and chose Tilt instead.
 
 **Practice:** the start card offers each glitch on its own, soon and often. Practice runs don't count for records.
 
@@ -233,7 +236,6 @@ faster than three a second, with or without the setting.
   comes from the seed only.
 - The robot's path is stored as points, and each fruit sits at a fixed distance along it. Wrap and tears must keep that
   distance right across a jump.
-- Rewind keeps the last few seconds of enemy positions in a fixed-size buffer.
 - Models are made in Blender by script into one GLB. Fruit, skulls and board parts are instanced.
 - **Targets to measure:** 60 fps on the maintainer's iPhone with 60 fruit, 40 skulls and one visitor. First load under 4 MB.
 - **Cartridge:** update the entry in `site/src/games.js` (tag, keys, help, `fill`) and the label art. Remove the notes

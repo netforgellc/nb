@@ -20,7 +20,7 @@ function quiet(n: number, seed = 1): Sim {
   return sim;
 }
 const skullAt = (sim: Sim, x: number, y: number) => {
-  const s = { id: 5000, x, y, vx: 0, vy: 0, rise: 0, stun: 0, hunting: false, turn: 0, past: [], tape: 0, back: 0 };
+  const s = { id: 5000, x, y, vx: 0, vy: 0, rise: 0, stun: 0, hunting: false, turn: 0 };
   sim.skulls.push(s);
   return s;
 };
@@ -190,7 +190,7 @@ describe('glitches', () => {
       const g = new Glitches(rngFrom(seed), null);
       const board = makeBoard(rngFrom(seed));
       const seen: [string, Rule, number][] = [];
-      for (let t = 0; t < 330; t += T.step) g.step(T.step, t, board, board.start, (e) => e.is !== 'tear' && seen.push([e.is, e.rule, t]));
+      for (let t = 0; t < 330; t += T.step) g.step(T.step, t, board, board.start, (e) => e.is !== 'tear' && e.is !== 'tip' && seen.push([e.is, e.rule, t]));
       expect(seen.slice(0, 3).map((e) => e[0])).toEqual(['warn', 'glitch', 'calm']);
       expect(seen[0][2]).toBeGreaterThanOrEqual(G.boardFrom);
       expect(seen[1][2] - seen[0][2]).toBeCloseTo(G.boardWarn, 1);
@@ -283,33 +283,59 @@ describe('glitches', () => {
     run(sim, 1, RIGHT);
     expect(sim.line.every((f) => Math.abs(f.y - 10) < 0.5)).toBe(true);
   });
-  it('runs skulls back along the path they took', () => {
-    const sim = quiet(0);
-    sim.board.parts.length = 0;
-    Object.assign(sim.robot, { x: -20, y: -20 });
-    const s = skullAt(sim, 10, 5);
-    const path: [number, number][] = [];
-    for (let t = 0; t < 3; t += T.step) {
-      sim.step(STILL);
-      path.push([s.x, s.y]);
-    }
-    force(sim, 'rewind');
-    run(sim, T.tapeTurn - 1);
-    for (let t = 0; t < 0.4; t += T.step) {
-      sim.step(STILL);
-      expect(Math.min(...path.map(([x, y]) => Math.hypot(s.x - x, s.y - y)))).toBeLessThan(0.15);
-    }
-    const [x, y] = path[path.length - 1];
-    expect(Math.hypot(s.x - x, s.y - y)).toBeGreaterThan(1);
-  });
-  it('sends a hunting skull back out of a rewind tear', () => {
+  it('slides the robot, skulls and loose fruit downhill, but never off the board', () => {
     const sim = quiet(0);
     sim.board.parts.length = 0;
     Object.assign(sim.robot, { x: 0, y: 0 });
-    sim.glitches.tears.push(tear('rewind', 0, 0));
-    skullAt(sim, 8.5, 0);
-    run(sim, 20);
-    expect(sim.over).toBeNull();
+    const s = skullAt(sim, 14, 8);
+    for (let i = 0; i < 12; i++) sim.fruit.push({ ...fruit(i), x: -20 + i * 3, y: -9, wait: 0 });
+    force(sim, 'tilt');
+    run(sim, 1);
+    const way = { ...sim.glitches.slope };
+    expect(Math.hypot(way.x, way.y)).toBeGreaterThan(0.9);
+    const before = [sim.robot, s, sim.fruit[0]].map((p) => ({ x: p.x, y: p.y }));
+    run(sim, 1);
+    [sim.robot, s, sim.fruit[0]].forEach((p, i) => expect((p.x - before[i].x) * way.x + (p.y - before[i].y) * way.y, `thing ${i}`).toBeGreaterThan(1));
+    for (let i = 0; i < 30; i++) {
+      sim.clock = 60;
+      sim.robot.safe = 2;
+      run(sim, 1);
+      for (const p of [sim.robot, ...sim.skulls, ...sim.fruit]) {
+        expect(Math.abs(p.x)).toBeLessThanOrEqual(HALF_W);
+        expect(Math.abs(p.y)).toBeLessThanOrEqual(HALF_H);
+      }
+    }
+  });
+  it('tips another way every few seconds, at least a quarter turn, and ends level', () => {
+    const sim = quiet(0);
+    force(sim, 'tilt');
+    let last: number | null = null;
+    let tips = 0;
+    for (let i = 0; i < 6; i++) {
+      sim.clock = 60;
+      sim.robot.safe = 99;
+      run(sim, G.tipEvery - (i ? 0 : 0.1));
+      const a = Math.atan2(sim.glitches.slope.y, sim.glitches.slope.x);
+      if (last !== null) expect(Math.abs(Math.atan2(Math.sin(a - last), Math.cos(a - last)))).toBeGreaterThan(1.4);
+      last = a;
+      tips++;
+    }
+    expect(tips).toBe(6);
+    expect(is(sim, 'tip')).toHaveLength(6);
+    sim.glitches.board = [];
+    run(sim, 3);
+    expect(sim.glitches.slope).toEqual({ x: 0, y: 0 });
+  });
+  it('gathers things in the middle of a pit, and a robot with a long line can still climb out', () => {
+    const sim = quiet(30);
+    sim.board.parts.length = 0;
+    Object.assign(sim.robot, { x: 0, y: 0 });
+    sim.glitches.tears.push(tear('tilt', 0, 0));
+    for (let i = 0; i < 6; i++) sim.fruit.push({ ...fruit(i), x: Math.cos(i) * 5, y: Math.sin(i) * 5, wait: 99 });
+    run(sim, 4);
+    for (const f of sim.fruit.filter((f) => f.id < 6)) expect(Math.hypot(f.x, f.y)).toBeLessThan(2.5);
+    run(sim, 3, RIGHT);
+    expect(sim.robot.x).toBeGreaterThan(G.tearR);
   });
   it('stocks a tear with good fruit and raises no skull near the robot', () => {
     const sim = new Sim(5);

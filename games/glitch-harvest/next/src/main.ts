@@ -32,13 +32,13 @@ const NAMES: Record<Rule, [string, string]> = {
   ice: ['Ice', 'Everything slides'],
   wrap: ['Wrap', 'The edges of the board are joined'],
   dark: ['Low battery', 'Watch for the eyes'],
-  rewind: ['Rewind', 'Skulls keep running backwards'],
+  tilt: ['Tilt', 'Everything slides downhill'],
 };
 const TEARS: Record<Rule, string> = {
   ice: 'Ice tear: good fruit, but you slide',
   wrap: 'Linked tears: in one, out of the other',
   dark: 'Dark tear: good fruit, watch for eyes',
-  rewind: 'Rewind tear: skulls get sent back out',
+  tilt: 'Pit: everything slides to the middle',
 };
 
 // ---------- the numbers and marks on the screen ----------
@@ -56,7 +56,7 @@ const threats = Array.from({ length: 5 }, () => make('arrow threat', '<span>➤<
 const tears = Array.from({ length: 4 }, () => make('arrow tear', '<span>◆</span><b></b>'));
 const rules = Array.from({ length: 2 }, () => {
   const e = document.createElement('div');
-  e.innerHTML = '<span></span><i></i>';
+  e.innerHTML = '<span></span><b>➤</b><i></i>';
   $('rules').append(e);
   return e;
 });
@@ -117,6 +117,11 @@ function hud(dt: number): void {
     if (!g) return;
     e.style.color = TINT[g.rule];
     text(e.firstElementChild!, g.warn > 0 ? `${NAMES[g.rule][0]} in ${Math.ceil(g.warn)}` : NAMES[g.rule][0]);
+    // Which way is down.
+    const b = e.children[1] as HTMLElement;
+    const { slope } = sim.glitches;
+    b.hidden = g.rule !== 'tilt' || g.warn > 0;
+    b.style.transform = `rotate(${Math.atan2(slope.y, slope.x)}rad)`;
     (e.lastElementChild as HTMLElement).style.transform = `scaleX(${g.warn > 0 ? 1 - g.warn / G.boardWarn : g.left / G.boardLife})`;
   });
   if (ripFor > 0) {
@@ -184,6 +189,7 @@ function tell(e: Event): void {
     case 'glitch':
       rip();
       return beep(90, 700, 0.3, 0.14, 'sawtooth');
+    case 'tip': return beep(150, 75, 0.45, 0.12, 'sawtooth');
     case 'calm': return beep(700, 350, 0.2, 0.08);
     case 'over': return beep(330, 55, 0.9, 0.18, 'sawtooth');
   }

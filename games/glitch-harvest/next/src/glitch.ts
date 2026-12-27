@@ -1,8 +1,8 @@
 // When glitches come and go: tears in the board, and glitches that take over all of it.
 import { HALF_H, HALF_W, pushOut, type Board, type Point, type Rng } from './board';
 
-export type Rule = 'ice' | 'wrap' | 'dark' | 'rewind';
-export const RULES: Rule[] = ['ice', 'wrap', 'dark', 'rewind'];
+export type Rule = 'ice' | 'wrap' | 'dark' | 'tilt';
+export const RULES: Rule[] = ['ice', 'wrap', 'dark', 'tilt'];
 
 export const G = {
   tearFrom: 20, // the first tear
@@ -18,15 +18,20 @@ export const G = {
   boardWait: 25,
   boardWaitLeast: 14,
   twoFrom: 420, // two at once
+  tipEvery: 5, // the board tips another way this often
+  tipEase: 3.5, // and takes about a second to do it
 };
 
 export interface Tear extends Point { id: number; rule: Rule; r: number; age: number; left: number; /** The other end of a wrap tear. */ mate: Tear | null }
 export interface Glitch { rule: Rule; /** Seconds until it starts. */ warn: number; left: number }
-export type GlitchEvent = { is: 'tear'; tear: Tear } | { is: 'warn'; rule: Rule } | { is: 'glitch'; rule: Rule } | { is: 'calm'; rule: Rule };
+export type GlitchEvent = { is: 'tear'; tear: Tear } | { is: 'warn'; rule: Rule } | { is: 'glitch'; rule: Rule } | { is: 'calm'; rule: Rule } | { is: 'tip' };
 
 export class Glitches {
   tears: Tear[] = [];
   board: Glitch[] = [];
+  /** Which way is downhill on the whole board, and how steep: 0 is level and 1 is full tilt. */
+  slope: Point = { x: 0, y: 0 };
+  private tip = { x: 0, y: 0, way: 0, wait: 0 };
   private tearWait = 0;
   private boardWait = 0;
   private bags: Record<'tear' | 'board', Rule[]> = { tear: [], board: [] };
@@ -52,6 +57,39 @@ export class Glitches {
     return this.on(rule) || this.tears.some((t) => t.rule === rule && t.age > G.tearOpens && Math.hypot(t.x - p.x, t.y - p.y) < t.r);
   }
 
+  /** Downhill here. A tilt tear is a pit: everything in it slides to the middle. */
+  downhill(p: Point): Point {
+    let { x, y } = this.slope;
+    for (const t of this.tears) {
+      if (t.rule !== 'tilt' || t.age < G.tearOpens) continue;
+      const d = Math.hypot(t.x - p.x, t.y - p.y);
+      if (d >= t.r || d < 1e-6) continue;
+      // Level at the very bottom, so things come to rest there.
+      const k = Math.min(1, d / 1.5) / d;
+      x += (t.x - p.x) * k;
+      y += (t.y - p.y) * k;
+    }
+    return { x, y };
+  }
+
+  private lean(dt: number, tell: (e: GlitchEvent) => void): void {
+    const t = this.tip;
+    if (this.on('tilt')) {
+      t.wait -= dt;
+      if (t.wait <= 0) {
+        // Eight ways, and always at least a quarter turn from the last.
+        t.way = (t.way + 2 + Math.floor(this.rng() * 5)) % 8;
+        [t.x, t.y] = [Math.cos((t.way * Math.PI) / 4), Math.sin((t.way * Math.PI) / 4)];
+        t.wait = G.tipEvery;
+        tell({ is: 'tip' });
+      }
+    } else t.x = t.y = t.wait = 0;
+    const k = 1 - Math.exp(-G.tipEase * dt);
+    this.slope.x += (t.x - this.slope.x) * k;
+    this.slope.y += (t.y - this.slope.y) * k;
+    if (Math.hypot(this.slope.x, this.slope.y) < 0.01 && !t.x && !t.y) this.slope.x = this.slope.y = 0;
+  }
+
   step(dt: number, time: number, board: Board, robot: Point, tell: (e: GlitchEvent) => void): void {
     for (const t of this.tears) {
       t.age += dt;
@@ -66,6 +104,7 @@ export class Glitches {
       } else g.left -= dt;
     }
     for (const g of this.board.filter((g) => g.left <= 0)) tell({ is: 'calm', rule: g.rule });
+    this.lean(dt, tell);
     const busy = this.board.length > 0;
     this.board = this.board.filter((g) => g.left > 0);
 

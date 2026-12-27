@@ -28,8 +28,8 @@ const s = new THREE.Vector3();
 const up = new THREE.Vector3(0, 1, 0);
 
 /** What each rule looks like, in a tear and on the whole board. */
-export const TINT: Record<Rule, string> = { ice: '#bfeaff', wrap: '#00e5ff', dark: '#ffe08a', rewind: '#c79bff' };
-const RULE_NO: Record<Rule, number> = { ice: 0, wrap: 1, dark: 2, rewind: 3 };
+export const TINT: Record<Rule, string> = { ice: '#bfeaff', wrap: '#00e5ff', dark: '#ffe08a', tilt: '#ffa53a' };
+const RULE_NO: Record<Rule, number> = { ice: 0, wrap: 1, dark: 2, tilt: 3 };
 
 /** A set of the same shape, refilled every frame. */
 class Swarm {
@@ -105,10 +105,39 @@ const tearMaterial = () =>
         if (uRule < .5) { inside = mix(uTint, vec3(1.), step(.86, fract((vAt.x + vAt.y) * .35 + n * .03))); a = .55; }
         else if (uRule < 1.5) { inside = mix(vec3(.02, 0., .08), uTint, step(.55, fract(r * 1.1 - uTime * .7))); a = .92; }
         else if (uRule < 2.5) { inside = vec3(.01, .01, .02); a = .6; }
-        else { inside = uTint * (.35 + .65 * step(.5, fract(vAt.y * 1.2 - uTime * .6))); a = .45; }
+        else {
+          // A pit: arrowheads creeping towards the middle, darker the deeper.
+          float turn = atan(vAt.y, vAt.x) * 10. / 6.28318;
+          float bent = r + abs(fract(turn) - .5) * 1.3;
+          inside = mix(vec3(.10, .03, 0.), uTint, step(.62, fract(bent * .7 + uTime * .8)) * .85);
+          a = .55 + .35 * (1. - r / uR);
+        }
         vec3 block = slow < .3 ? vec3(1., .17, .84) : slow < .55 ? vec3(0., .94, 1.) : slow < .92 ? vec3(.05, .02, .12) : vec3(1.);
         float edge = step(.5, rim);
         gl_FragColor = vec4(mix(inside, block, edge), mix(a, .95, edge));
+        #include <colorspace_fragment>
+      }`,
+  });
+
+/** Arrowheads sliding downhill, drawn over the whole board while it is tilted. */
+const flowMaterial = () =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { uWay: { value: new THREE.Vector2(1, 0) }, uMuch: { value: 0 }, uGone: { value: 0 }, uTint: { value: new THREE.Color(TINT.tilt) } },
+    vertexShader: 'varying vec2 vAt; void main() { vAt = (modelMatrix * vec4(position, 1.)).xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `
+      varying vec2 vAt;
+      uniform vec2 uWay;
+      uniform float uMuch, uGone;
+      uniform vec3 uTint;
+      void main() {
+        float along = dot(vAt, uWay) - uGone;
+        float side = dot(vAt, vec2(-uWay.y, uWay.x));
+        float lane = fract(side / 5.) - .5;
+        float head = fract((along + abs(lane) * 3.2) / 4.);
+        float on = step(.8, head) * step(abs(lane), .26);
+        gl_FragColor = vec4(uTint, on * uMuch * .34);
         #include <colorspace_fragment>
       }`,
   });
@@ -124,9 +153,11 @@ export class View {
   /** Copies of the board beyond the edges, for when they are joined. */
   private copies: THREE.Object3D[] = [];
   private frost: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private flow: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private flowed = 0;
   private tears: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
   /** How strongly each whole-board glitch shows, easing in and out. */
-  private much: Record<Rule, number> = { ice: 0, wrap: 0, dark: 0, rewind: 0 };
+  private much: Record<Rule, number> = { ice: 0, wrap: 0, dark: 0, tilt: 0 };
   /** Fewer moving blocks and no picture tearing. */
   calm = false;
   private pads: THREE.Mesh[] = [];
@@ -194,11 +225,14 @@ export class View {
     this.cone = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.2, 4).rotateX(Math.PI), lit('#b4ff39', 0.8));
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.2, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff4d5e', transparent: true, depthTest: false }));
     this.scene.add(this.cone, this.ring);
-    // One sheet over everything in view, for ice and rewind.
+    // A sheet over everything in view, for ice.
     this.frost = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
     this.frost.position.y = 0.015;
     this.frost.renderOrder = 1;
     this.scene.add(this.frost);
+    this.flow = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), flowMaterial());
+    this.flow.renderOrder = 1;
+    this.scene.add(this.flow);
     for (let i = 0; i < 4; i++) {
       const t = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), tearMaterial());
       t.renderOrder = 2;
@@ -234,7 +268,7 @@ export class View {
     this.world.clear();
     this.rim.clear();
     this.copies.forEach((c) => c.removeFromParent());
-    this.much = { ice: 0, wrap: 0, dark: 0, rewind: 0 };
+    this.much = { ice: 0, wrap: 0, dark: 0, tilt: 0 };
     this.pads = [];
     this.hopperMats = [];
     this.flying = [];
@@ -375,8 +409,12 @@ export class View {
     this.focus.z += (fz - this.focus.z) * k;
     this.shake = Math.max(0, this.shake - dt * 1.2);
     const [jx, jz] = [(Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake];
-    this.camera.position.set(this.focus.x + jx, Math.sin(PITCH) * this.away, this.focus.z + Math.cos(PITCH) * this.away + jz);
+    // The board tips: really the camera does, by up to about 7 degrees.
+    const tip = this.calm ? 0 : 0.12;
+    const pitch = PITCH + sim.glitches.slope.y * tip;
+    this.camera.position.set(this.focus.x + jx, Math.sin(pitch) * this.away, this.focus.z + Math.cos(pitch) * this.away + jz);
     this.camera.lookAt(this.focus.x + jx, 0, this.focus.z + jz);
+    this.camera.rotateZ(sim.glitches.slope.x * tip);
     this.camera.updateMatrixWorld();
 
     Swarm.near = sim.loop ? this.focus : null;
@@ -405,11 +443,11 @@ export class View {
       const out = 1 - Math.max(0, a.rise) / T.skullRise;
       if (out < 1) this.shades.add(a.x, 0.045, a.y, 1.1);
       const to = sim.delta(a, r);
-      const face = a.stun > 0 ? t * 8 : a.hunting ? Math.atan2(to.y, to.x) : Math.atan2(a.vy, a.vx) + (a.back > 0 ? Math.PI : 0);
+      const face = a.stun > 0 ? t * 8 : a.hunting ? Math.atan2(to.y, to.x) : Math.atan2(a.vy, a.vx);
       const y = 0.9 * out - 0.6 * (1 - out) + Math.sin(t * 4 + a.id) * 0.08;
       const [cx, cz] = [Math.cos(face), Math.sin(face)];
       const unlit = this.much.dark > 0.5 || sim.glitches.at('dark', a);
-      const look = a.stun > 0 ? GRAY : a.back > 0 ? VIOLET : BONE;
+      const look = a.stun > 0 ? GRAY : BONE;
       this.shades.add(a.x, 0.04, a.y, 0.6 * out);
       this.heads.add(a.x, y, a.y, 1, 1, -face, look);
       this.jaws.add(a.x, y - 0.45, a.y, 1, 1, -face, look);
@@ -421,9 +459,6 @@ export class View {
         for (const e of [-1, 1]) this.glints.add(a.x + 0.25 * e + cx * 0.22, y + 0.12, a.y + cz * 0.22, wide * (0.3 + 0.7 * out), undefined, 0, color);
       } else for (const e of [-1, 1]) this.eyes.add(a.x + cx * 0.5 - cz * 0.24 * e, y + 0.12, a.y + cz * 0.5 + cx * 0.24 * e, a.hunting ? 1.25 : 1, undefined, 0, a.hunting ? RED : BLACK);
     }
-
-    // During a rewind, dots show where each skull is about to go.
-    for (const a of sim.skulls) if (a.back > 0 || this.much.rewind > 0.5) for (let i = a.past.length - 1, n = 0; i >= 0 && n < 7; i -= 5, n++) this.bits.add(a.past[i].x, 0.15, a.past[i].y, 1 - n * 0.09, 0.4, 0, VIOLET);
 
     this.flying = this.flying.filter((b) => {
       b.vy -= 18 * dt;
@@ -480,13 +515,24 @@ export class View {
       c.position.set(i === 1 ? 0 : sx, 0, i === 0 ? 0 : sz);
     });
 
-    const cold = much.ice >= much.rewind;
-    this.frost.material.color.set(cold ? '#9fdcff' : '#8a4dff');
-    this.frost.material.opacity = cold ? much.ice * 0.42 : much.rewind * 0.26;
+    this.frost.material.color.set('#9fdcff');
+    this.frost.material.opacity = much.ice * 0.42;
     // On a dark board a pale sheet of ice would glow.
     this.frost.material.opacity *= 1 - much.dark * 0.85;
     this.frost.visible = this.frost.material.opacity > 0.01;
     this.frost.position.set(this.focus.x, 0.015, this.focus.z);
+
+    const { slope } = sim.glitches;
+    const steep = Math.hypot(slope.x, slope.y);
+    this.flow.visible = steep > 0.05;
+    if (this.flow.visible) {
+      const u = this.flow.material.uniforms;
+      u.uWay.value.set(slope.x / steep, slope.y / steep);
+      u.uMuch.value = steep * (1 - much.dark * 0.7);
+      this.flowed = (this.flowed + dt * T.slideFruit * steep * 0.6) % 4;
+      u.uGone.value = this.flowed;
+      this.flow.position.set(this.focus.x, 0.018, this.focus.z);
+    }
 
     shade.uDark.value = much.dark;
     const h = this.near(sim.board.hoppers[sim.open].x, sim.board.hoppers[sim.open].y);
@@ -546,7 +592,6 @@ export class View {
   }
 }
 const BONE = new THREE.Color('#f6f0dc');
-const VIOLET = new THREE.Color('#b98aff');
 const BLOCKS = ['#ff2bd6', '#00f0ff', '#1a0f2e'].map((c) => new THREE.Color(c));
 const GRAY = new THREE.Color('#7d8791');
 const RED = new THREE.Color('#ff2038');
