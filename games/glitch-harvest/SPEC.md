@@ -155,22 +155,31 @@ little, and chose Tilt instead.
 
 ## 9. Upgrades
 
-After every third delivery **[assumed]** the game pauses and offers three upgrade chips. They last for this run.
-All of these are **[assumed]**:
+After every third delivery the game pauses and offers three upgrade chips. They last for this run. How good they are
+depends on the fruit those three deliveries brought in together, so that many tiny loads don't pay (agreed with the
+maintainer; without tiers, loads of 3 scored nearly as much as loads of 12). The count so far is under the score, in the
+color of the tier it has reached. Numbers and effects are **[assumed]**:
 
-| Chip | Effect | Most |
+| Tier | Fruit in three deliveries | What it offers |
 |---|---|---|
-| Magnet | Fruit joins from further away | 3 |
-| Motor | A long line slows you less | 3 |
-| Double throw | One fruit makes two shots | 1 |
-| Clock crystal | One more second for every 4 fruit delivered | 3 |
-| Tough stems | The first tail hit after each delivery does not cut the line | 1 |
-| Glue | Scattered fruit lies there twice as long | 2 |
-| Spring arm | Shots fly faster and further | 2 |
-| Refund | A throw that hits has a 1 in 3 chance of giving the fruit back | 2 |
-| Tread grip | You slide less on ice and slopes | 1 |
+| Copper | Under 15 | Copper chips |
+| Silver | 15 to 35 | Copper and silver chips, at least one silver |
+| Gold | 36 or more | All chips, at least one gold, and chips that stack count double |
 
-An offer never holds a chip that is already at its most. When too few are left, it is filled with 500 points or 10 seconds.
+| Chip | Tier | Effect | Most |
+|---|---|---|---|
+| Magnet | Copper | Fruit joins from further away | 3 |
+| Spring arm | Copper | Shots fly faster and further | 2 |
+| Glue | Copper | Scattered fruit lies there longer | 2 |
+| Tread grip | Copper | You slide less on ice and slopes | 1 |
+| Motor | Silver | A long line slows you less | 3 |
+| Clock crystal | Silver | One more second for every 4 fruit delivered | 3 |
+| Refund | Silver | A throw that hits has a 1 in 3 chance of giving the fruit back | 2 |
+| Double throw | Gold | One fruit makes two shots | 1 |
+| Tough stems | Gold | The first cut after each delivery does nothing | 1 |
+
+An offer never holds a chip that is already at its most. When too few are left, it is filled with points (250, 500 or
+1,500) or seconds (5, 10 or 15).
 
 ## 10. Unlocks
 
@@ -214,8 +223,8 @@ up. Recordings must be free to use and credited. No synthesized voices. Every cu
 
 | Action | Keyboard | Mouse | Touch | Console |
 |---|---|---|---|---|
-| Drive | Arrows or WASD | Towards the pointer while held **[assumed]** | Stick, bottom left | D-pad |
-| Throw | Space | Right button **[assumed]** | Button, bottom right | A |
+| Drive | Arrows or WASD | Towards the pointer while the left button is held | Stick, bottom left | D-pad |
+| Throw | Space | Right button, also while driving | Button, bottom right | A |
 | Pause | Esc or P | Pause button | Pause button | START |
 
 B, L and R stay unused. The first version's boost is gone: speed now depends on the line. **[assumed]**

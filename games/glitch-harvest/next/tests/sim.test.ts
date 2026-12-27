@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HALF_H, HALF_W, makeBoard, pushOut, rngFrom } from '../src/board';
 import { G, Glitches, RULES, type Rule, type Tear } from '../src/glitch';
 import { FRUIT, KINDS, Sim, T, lineBonus, skullSpeed, type Fruit, type Input, type Kind } from '../src/sim';
-import { CHIPS, deal, none, type Chip } from '../src/chips';
+import { CHIPS, TIERS, deal, none, tierFor, type Chip, type Tier } from '../src/chips';
 import { V, WHO, type Heli, type Snake, type Who, type Yeti } from '../src/visitors';
 import { CLUMSY, IDLE, flood, openCells, play } from './bot';
 
@@ -549,17 +549,43 @@ describe('chips', () => {
     run(sim, 0.1);
     expect(sim.time).toBeGreaterThan(time);
   });
-  it('are three different ones, never one already at its most', () => {
-    const rng = rngFrom(3);
-    const owned = none();
-    for (let i = 0; i < 60; i++) {
-      const offer = deal(owned, rng);
-      const left = Object.keys(CHIPS).some((c) => owned[c as Chip] < CHIPS[c as Chip].most);
-      expect(new Set(offer).size).toBe(left ? 3 : 2);
-      for (const c of offer) if (c in CHIPS) expect(owned[c as Chip]).toBeLessThan(CHIPS[c as Chip].most);
-      if (offer[0] in CHIPS) owned[offer[0] as Chip]++;
+  it('are three different ones, never one already at its most or above the tier', () => {
+    for (const tier of [0, 1, 2] as Tier[]) {
+      const rng = rngFrom(3 + tier);
+      const owned = none();
+      for (let i = 0; i < 60; i++) {
+        const left = Object.values(CHIPS).filter((c, n) => c.tier <= tier && Object.values(owned)[n] < c.most).length;
+        const offer = deal(owned, rng, tier);
+        expect(offer).toHaveLength(left ? 3 : 2);
+        expect(new Set(offer).size).toBe(offer.length);
+        for (const c of offer) {
+          if (!(c in CHIPS)) continue;
+          expect(owned[c as Chip]).toBeLessThan(CHIPS[c as Chip].most);
+          expect(CHIPS[c as Chip].tier).toBeLessThanOrEqual(tier);
+        }
+        if (!i) expect(CHIPS[offer[0] as Chip].tier).toBe(tier);
+        if (offer[0] in CHIPS) owned[offer[0] as Chip]++;
+      }
+      expect(deal(owned, rng, tier)).toEqual(['points', 'seconds']);
     }
-    expect(deal(owned, rng).slice(-2)).toEqual(['points', 'seconds']);
+  });
+  it('get better with the fruit of the last three deliveries', () => {
+    expect([3, 14, 15, 35, 36, 90].map(tierFor)).toEqual([0, 0, 1, 1, 2, 2]);
+    for (const [each, tier] of [[3, 0], [6, 1], [12, 2]]) {
+      const sim = quiet(0);
+      for (let i = 0; i < 3; i++) {
+        for (let n = 0; n < each; n++) sim.line.push(fruit(i * 100 + n));
+        Object.assign(sim.robot, sim.board.hoppers[sim.open]);
+        run(sim, 1.2);
+      }
+      expect(sim.tier, `${each} each`).toBe(tier);
+      expect(sim.haul).toBe(0);
+      Object.assign(sim, { offer: ['magnet', 'points', 'seconds'] });
+      const score = sim.score;
+      sim.choose(tier === 0 ? 1 : 0);
+      if (tier === 0) expect(sim.score - score).toBe(TIERS[0].points);
+      else expect(sim.owned.magnet).toBe(tier);
+    }
   });
   it('each do what they say', () => {
     // Magnet

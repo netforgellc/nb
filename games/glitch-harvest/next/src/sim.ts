@@ -1,6 +1,6 @@
 // The rules of a run. No drawing code: the same seed and the same steering always give the same run.
 import { HALF_H, HALF_W, PAD_R, clearLine, makeBoard, pushOut, rngFrom, wrapX, wrapY, type Board, type Point, type Rng } from './board';
-import { EVERY, deal, none, type Offer, type Owned } from './chips';
+import { EVERY, TIERS, deal, none, tierFor, worth, type Offer, type Owned, type Tier } from './chips';
 import { G, Glitches, RULES, type GlitchEvent, type Rule, type Tear } from './glitch';
 import { Trail } from './trail';
 import { Visitors, type Mark, type VisitorEvent, type Who } from './visitors';
@@ -111,6 +111,9 @@ export class Sim {
   owned: Owned = none();
   /** Three chips to choose from. The game stands still until one is chosen. */
   offer: Offer[] | null = null;
+  /** Fruit brought in since the last chips, and how good that makes the next ones. */
+  haul = 0;
+  tier: Tier = 0;
   private due = false;
   /** Tough stems: whether the next cut is still free. */
   private stems = false;
@@ -542,6 +545,7 @@ export class Sim {
       this.feed = { hopper: this.open, items, bonus, next: 0, count: 0 };
       this.robot.safe = Math.max(this.robot.safe, 1.2);
       this.deliveries++;
+      this.haul += n;
       this.due ||= this.deliveries % EVERY === 0;
       this.stems = this.owned.stems > 0;
       const points = Math.round(items.reduce((a, f) => a + FRUIT[f.kind].value, 0) * bonus);
@@ -567,7 +571,9 @@ export class Sim {
       // The chips wait until the last fruit is in.
       if (this.due) {
         this.due = false;
-        this.offer = deal(this.owned, this.luck);
+        this.tier = tierFor(this.haul);
+        this.haul = 0;
+        this.offer = deal(this.owned, this.luck, this.tier);
         this.events.push({ is: 'offer' });
       }
       return;
@@ -583,10 +589,10 @@ export class Sim {
     const pick = this.offer?.[i];
     if (!pick) return;
     this.offer = null;
-    if (pick === 'points') this.score += 500;
-    else if (pick === 'seconds') this.clock = Math.min(T.clockMax, this.clock + 10);
+    if (pick === 'points') this.score += TIERS[this.tier].points;
+    else if (pick === 'seconds') this.clock = Math.min(T.clockMax, this.clock + TIERS[this.tier].seconds);
     else {
-      this.owned[pick]++;
+      this.owned[pick] += worth(pick, this.tier, this.owned);
       if (pick === 'stems') this.stems = true;
     }
     this.robot.safe = Math.max(this.robot.safe, 1);

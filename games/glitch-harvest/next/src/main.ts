@@ -2,7 +2,7 @@
 import './style.css';
 import { beep, mute, note, wake } from './beeps';
 import { Controls } from './input';
-import { CHIPS, type Chip, type Offer } from './chips';
+import { CHIPS, EVERY, TIERS, tierFor, worth, type Chip, type Offer } from './chips';
 import { Sim, T, lineBonus, type Event, type Practice } from './sim';
 import { WHO, type Who } from './visitors';
 import { G, RULES, type Rule } from './glitch';
@@ -109,6 +109,11 @@ function hud(dt: number): void {
   ($('clock').lastElementChild as HTMLElement).style.transform = `scaleX(${sim.clock / T.clockMax})`;
   $('clock').classList.toggle('low', sim.clock <= 10);
   text($('score'), Math.round(sim.score).toLocaleString('en-US'));
+  // How far the next upgrade is, and how good it will be so far.
+  const done = sim.deliveries % EVERY;
+  $('next').hidden = !sim.deliveries;
+  text($('next'), `${'●'.repeat(done)}${'○'.repeat(EVERY - done)} ${sim.haul} fruit`);
+  $('next').style.color = METAL[tierFor(sim.haul)];
   $('throw').classList.toggle('none', !sim.line.length);
   const h = sim.board.hoppers[sim.open];
   arrow(home, h.x, h.y, `${Math.round(sim.dist(h, r))} m`);
@@ -257,7 +262,7 @@ function card(title: string, info: string, rows: [string, string][], go: string)
 }
 
 // ---------- upgrades ----------
-const EXTRA: Record<'points' | 'seconds', [string, string]> = { points: ['500 points', 'Straight onto your score'], seconds: ['10 seconds', 'Straight onto the clock'] };
+const METAL = ['#e08a4a', '#d5dde6', '#ffd23a'];
 /** Seconds until a pick counts, so that a throw pressed at the wrong moment doesn't choose. */
 let offerWait = 0;
 function showOffer(offer: Offer[]): void {
@@ -265,10 +270,12 @@ function showOffer(offer: Offer[]): void {
   controls.live = false;
   $('offer').replaceChildren(
     ...offer.map((o, i) => {
+      const tier = TIERS[sim.tier];
       const b = document.createElement('button');
       const chip = o in CHIPS ? CHIPS[o as Chip] : null;
-      const [name, what] = chip ? [chip.name, chip.what] : EXTRA[o as 'points' | 'seconds'];
-      for (const [tag, words] of [['b', name], ['span', what], ['small', chip && chip.most > 1 ? `${sim.owned[o as Chip]} of ${chip.most} so far` : '']]) {
+      const [name, what] = chip ? [chip.name, chip.what] : o === 'points' ? [`${tier.points} points`, 'Straight onto your score'] : [`${tier.seconds} seconds`, 'Straight onto the clock'];
+      const n = chip ? worth(o as Chip, sim.tier, sim.owned) : 1;
+      for (const [tag, words] of [['b', n > 1 ? `${name} ×${n}` : name], ['span', what], ['small', chip && chip.most > 1 ? `${sim.owned[o as Chip]} of ${chip.most} so far` : '']]) {
         const e = document.createElement(tag);
         e.textContent = words;
         if (words) b.append(e);
@@ -277,6 +284,11 @@ function showOffer(offer: Offer[]): void {
       return b;
     }),
   );
+  const name = TIERS[sim.tier].name;
+  text($('chips').querySelector('h1')!, `${name} upgrade`);
+  const next = TIERS[sim.tier + 1];
+  text($('why'), next ? `Bring ${next.from} fruit in ${EVERY} deliveries for ${next.name.toLowerCase()}` : 'Your haul was big enough for the best');
+  $('chips').style.setProperty('--metal', METAL[sim.tier]);
   $('chips').hidden = false;
   document.body.classList.add('choosing');
   $('chips').classList.add('wait');

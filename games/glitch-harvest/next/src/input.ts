@@ -14,7 +14,8 @@ export class Controls {
   private thrower: number | null = null;
   private middle = { x: 0, y: 0 };
   private push = { x: 0, y: 0 };
-  private mouse = { x: 0, y: 0, drive: false, toss: false };
+  /** `on` while a press that began on the board lasts. */
+  private mouse = { x: 0, y: 0, on: false, drive: false, toss: false };
   /** Off while a card is open. */
   live = false;
 
@@ -39,9 +40,8 @@ export class Controls {
       e.preventDefault();
       if (e.pointerType === 'mouse') {
         touch(false);
-        Object.assign(this.mouse, { x: e.clientX, y: e.clientY });
-        if (e.button === 2) this.mouse.toss = this.tapped = true;
-        else this.mouse.drive = true;
+        this.mouse.on = true;
+        this.buttons(e);
         return;
       }
       touch(true);
@@ -62,18 +62,32 @@ export class Controls {
       }
     });
     addEventListener('pointermove', (e) => {
-      if (e.pointerType === 'mouse') Object.assign(this.mouse, { x: e.clientX, y: e.clientY });
+      if (e.pointerType === 'mouse') this.buttons(e);
       else if (e.pointerId === this.finger) this.slide(e);
     });
     for (const n of ['pointerup', 'pointercancel'] as const)
       addEventListener(n, (e) => {
         if (e.pointerType === 'mouse') {
-          if (e.button === 2) this.mouse.toss = false;
-          else this.mouse.drive = false;
+          this.buttons(e);
+          this.mouse.on = false;
         }
         if (e.pointerId === this.thrower) this.thrower = null;
         if (e.pointerId === this.finger) this.letGo();
       });
+  }
+
+  /**
+   * Browsers send one pointerdown for the first mouse button and one pointerup for the last. A second button
+   * pressed or let go in between only shows up as a pointermove, so read which buttons are down every time.
+   */
+  private buttons(e: PointerEvent): void {
+    const m = this.mouse;
+    [m.x, m.y] = [e.clientX, e.clientY];
+    if (!m.on) return;
+    m.drive = (e.buttons & 1) > 0;
+    const toss = (e.buttons & 2) > 0;
+    if (toss && !m.toss) this.tapped = true;
+    m.toss = toss;
   }
 
   private slide(e: PointerEvent): void {
@@ -98,7 +112,7 @@ export class Controls {
     this.keys.clear();
     this.letGo();
     this.thrower = null;
-    this.tapped = this.mouse.drive = this.mouse.toss = false;
+    this.tapped = this.mouse.on = this.mouse.drive = this.mouse.toss = false;
   }
 
   /** `robot` is where the robot is on the screen, for driving towards the mouse. */
