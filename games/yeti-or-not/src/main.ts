@@ -5,6 +5,8 @@ import { Controls, way } from './input';
 import { ice, level, ZONES, type Obstacle } from './mountain';
 import { Sim, STEP, T, type Event, type Input } from './sim';
 import { load, record, store, tally } from './save';
+import { Jump, measure, type JumpEvent } from './jump';
+import { JumpView } from './jumpview';
 import { Room } from './room';
 import { Sound } from './sound';
 import { loadModels } from './models';
@@ -30,6 +32,10 @@ let count = tally();
 type Mode = 'ready' | 'play' | 'pause' | 'over';
 let mode: Mode = 'ready';
 let sim = new Sim(1);
+/** The ski jump, while that is what is being played. Its scene is made the first time. */
+let jump: Jump | null = null;
+let hall: JumpView | null = null;
+let bestJump = 0;
 /** The mountain and score a friend sent, until a new mountain is asked for. */
 let challenge: Challenge | null = null;
 let beaten = false;
@@ -108,6 +114,7 @@ function open(to: Page): void {
     room.leave();
     store(save);
     view.dress(save.wear);
+    if (jump) hall!.wear(save.wear);
   }
   page = to;
   $('#card').hidden = to === 'wardrobe';
@@ -129,7 +136,7 @@ function open(to: Page): void {
     ]);
   }
   if (to === 'help')
-    rows('#how', controls.touch
+    rows('#how', jump ? jumpHelp() : controls.touch
       ? [
           ['Left circle', 'Ski the way you push it. Down is faster, up brakes'],
           ['In the air', 'Push the circle again: sideways to spin, up or down to flip'],
@@ -159,7 +166,8 @@ function show(to: Mode): void {
   if (to === 'play') return;
   $('#go').textContent = { ready: 'Start', pause: 'Resume', over: 'Again', play: '' }[to];
   $('#result').hidden = to !== 'over';
-  $('#lodge').hidden = to !== 'over';
+  $('#lodge').hidden = to !== 'over' && !jump;
+  $('#leap').hidden = to !== 'ready' && to !== 'over';
   $('#share').hidden = to !== 'over' || practice;
   $('#link').hidden = true;
   $('#other').hidden = !challenge || to === 'pause';
@@ -207,8 +215,133 @@ function go(): void {
   (document.activeElement as HTMLElement | null)?.blur();
 }
 
+// ---------- the ski jump ----------
+const jumpHelp = (): [string, string][] =>
+  controls.touch
+    ? [
+        ['On the ramp', 'Hold the circle down to go faster'],
+        ['Jump', 'Press it as late as you can, on the red line'],
+        ['In the air', 'Push the circle: sideways to spin, up or down to flip'],
+        ['Grabs', 'Hold Grab and push the circle. Four ways, four grabs'],
+        ['Superman', 'Tap Grab twice and hold. You glide further, but let go in good time'],
+      ]
+    : [
+        ['On the ramp', 'Hold ↓, or point below the skier, to go faster'],
+        ['Jump', 'Space or click, as late as you can, on the red line'],
+        ['In the air', 'Arrow keys: ← → spin, ↑ ↓ flip. Or hold the mouse button beside, above or below'],
+        ['Grabs', 'Hold Space or the right button and push a way. Four ways, four grabs'],
+        ['Superman', 'Tap Space or the right button twice and hold. You glide further, but let go in good time'],
+      ];
+
+function leap(): void {
+  sound.start();
+  if (!hall) hall = new JumpView(view.renderer);
+  hall.steady = view.steady;
+  hall.wear(save.wear);
+  again();
+  show('play');
+  (document.activeElement as HTMLElement | null)?.blur();
+}
+/** Back to the top of the ramp. */
+function again(): void {
+  jump = new Jump();
+  hall!.reset(jump);
+  say(controls.touch ? 'Tap Jump to go' : 'Space or click to go', 60);
+}
+
+function reactJump(e: JumpEvent, j: Jump): void {
+  switch (e.type) {
+    case 'go':
+      return say(controls.touch ? 'Hold the circle down!' : controls.mouse.on ? 'Point down to tuck!' : 'Hold ↓ to tuck!', 1.8);
+    case 'off':
+      hall!.burst(j, 14, 3);
+      sound.thump(0.5 + Math.max(0, e.how) * 0.4, 100);
+      if (e.how > 0.95) sound.chime([12, 19]);
+      return say(e.how < 0 ? 'Forgot to jump!' : e.how > 0.95 ? 'Perfect!' : e.how > 0.6 ? 'Good jump' : e.how > 0.25 ? 'A bit early' : 'Too early', 1);
+    case 'did':
+      sound.chime([24]);
+      return say(e.trick + '!', 0.9);
+    case 'land':
+      hall!.burst(j, 40, 5);
+      sound.thump(0.7, 90);
+      hall!.hit(0.4);
+      return result(j);
+    case 'wobble':
+      hall!.burst(j, 40, 6);
+      sound.thump(0.8, 80);
+      hall!.hit(0.6);
+      return result(j, 'Wobble! ');
+    case 'crash':
+      hall!.burst(j, 60, 8);
+      sound.thump(1, 60);
+      hall!.hit(1);
+      return say(`Crash at ${e.metres} m!`, 2);
+    case 'rest':
+      return say(`Bounced ${e.bounced} m! +${e.bounced}`, 60);
+  }
+}
+function result(j: Jump, first = ''): void {
+  const best = j.score > bestJump;
+  bestJump = Math.max(bestJump, j.score);
+  say(`${first}${j.metres} m\n${j.tricks.names.join(' + ') || 'No tricks'}\n${number(j.score)} points${best ? ', best so far!' : ''}`, 60);
+}
+
+function steerJump(j: Jump): Partial<Input> {
+  if (controls.touch) return controls.steer();
+  const m = controls.mouse;
+  if (!m.on) return {};
+  const me = hall!.project(j);
+  if (j.state === 'air') return m.held && m.inAir ? { [way(m.x - me.x, m.y - me.y)]: true } : {};
+  return { tuck: m.y > me.y };
+}
+function tickJump(seconds: number): void {
+  const j = jump!;
+  controls.fly(j.state === 'air');
+  const push = steerJump(j);
+  for (const q of ['#aim', '#stick']) $(q).classList.toggle('fast', !!push.tuck && j.state === 'run');
+  for (let t = 0; t < seconds; t += STEP) {
+    const i = controls.read();
+    // Once you are down, a press goes straight back to the top.
+    const over = j.state === 'done' || ((j.state === 'land' || j.state === 'down') && j.since > 1.2);
+    if (over && i.jump && !pressing) {
+      pressing = true;
+      return again();
+    }
+    // The press that started this jump must be let go before it can start the run.
+    if (!i.jump) pressing = false;
+    if (pressing && j.state === 'gate') i.jump = false;
+    j.step((j.state === 'air') === controls.flying ? { ...i, ...push, jump: i.jump, grab: i.grab } : i);
+  }
+  for (const e of j.events.splice(0)) reactJump(e, j);
+}
+let pressing = false;
+
+function hudJump(j: Jump): void {
+  const flying = j.state === 'air';
+  const past = j.state === 'land' || j.state === 'down' || j.state === 'done';
+  $('#score b').textContent = `${past ? j.metres : flying ? Math.round(measure(j.y)) : 0} m`;
+  $('#score small').textContent = flying ? `${Math.round(j.above)} m up` : `${Math.round(j.speed * 3.6)} km/h`;
+  $('#goal').hidden = !bestJump;
+  $('#goal').textContent = `Best ${number(bestJump)}`;
+  const label = flying ? 'Grab' : j.state === 'gate' ? 'Go' : past ? 'Again' : 'Jump';
+  if ($('.jump').textContent !== label) $('.jump').textContent = label;
+  $('#combo').hidden = $('#him').hidden = true;
+  $('#edge').style.opacity = '0';
+  if (performance.now() > sayUntil) $('#say').classList.remove('on');
+  sound.update({
+    playing: mode === 'play',
+    speed: flying ? 17 + Math.abs(j.vz) * 0.4 : j.speed,
+    slide: j.state === 'run' || j.state === 'land' ? 1.5 : 0,
+    ice: j.state === 'run' ? 0.7 : 0,
+    near: 0,
+    tune: 'calm',
+    zone: 3,
+  });
+}
+
 /** Back to the top, beside the lodge. */
 function home(): void {
+  jump = null;
   from.value = '0';
   fresh();
   show('ready');
@@ -402,6 +535,7 @@ function tick(seconds: number): void {
 }
 
 function hud(): void {
+  if (jump) return hudJump(jump);
   $('#score b').textContent = number(sim.score);
   $('#score small').textContent = `${Math.max(0, Math.floor(sim.y))} m · ${Math.round(sim.speed * 3.6)} km/h`;
   const goal = $('#goal');
@@ -452,7 +586,13 @@ function frame(now: number): void {
   const real = Math.max(0, (now - last) / 1000);
   last = now;
   const dt = Math.min(real, 0.05);
-  if (mode === 'play') {
+  if (jump && mode === 'play') {
+    // Slow motion at the top of the flight
+    left += dt * jump.pace;
+    const whole = Math.floor(left / STEP);
+    left -= whole * STEP;
+    tickJump((whole - 0.5) * STEP);
+  } else if (mode === 'play') {
     frames++;
     played += real;
     if (sim.state === 'caught') {
@@ -476,12 +616,13 @@ function frame(now: number): void {
     shownFrames = 0;
   }
   document.body.classList.toggle('touch', controls.touch);
-  document.body.classList.toggle('dark', view.dark);
+  document.body.classList.toggle('dark', !!jump || view.dark);
   const pointing = mode === 'play' && controls.mouse.on && !controls.touch;
   document.body.classList.toggle('mouse', pointing);
   $('#aim').hidden = !pointing;
   $('#aim').style.transform = `translate(${controls.mouse.x}px, ${controls.mouse.y}px)`;
   if (room.active) room.draw(dt);
+  else if (jump) hall!.draw(jump, mode === 'play' ? dt * jump.pace : 0);
   else view.draw(sim, mode === 'pause' || (freeze > 0 && mode === 'play') ? 0 : dt);
   hud();
 }
@@ -490,6 +631,7 @@ function frame(now: number): void {
 function apply(): void {
   sound.volume(save.effects, save.music);
   view.steady = save.steady;
+  if (hall) hall.steady = view.steady;
   controls.lefty = save.lefty;
   document.body.classList.toggle('big', save.big);
   document.body.classList.toggle('lefty', save.lefty);
@@ -519,6 +661,7 @@ from.onchange = () => mode === 'ready' && (fresh(), open('map'));
 $('#go').onclick = () => go();
 $('#menu').onclick = () => show('pause');
 $('#share').onclick = () => void share();
+$('#leap').onclick = () => leap();
 $('#lodge').onclick = () => home();
 $('#other').onclick = () => {
   history.replaceState(null, '', location.pathname + location.search);
@@ -584,5 +727,8 @@ Object.assign(window, {
     room,
     save,
     tick,
+    get jump() { return jump; },
+    get hall() { return hall; },
+    tickJump,
   },
 });

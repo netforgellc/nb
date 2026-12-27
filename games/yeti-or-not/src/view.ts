@@ -25,7 +25,7 @@ const CHAIRS = 8;
 const ease = (dt: number, rate: number) => 1 - Math.exp(-rate * dt);
 
 /** Faint clumps and dimples. On plain white snow nothing seems to move, however fast you go. */
-function snowPicture(): THREE.Texture {
+export function snowPicture(): THREE.Texture {
   const size = 512;
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -429,6 +429,9 @@ export class View {
     return !this.ending || this.ending.over;
   }
 
+  get steady(): boolean {
+    return this.calm;
+  }
   /** For people who get dizzy: no shaking. */
   set steady(on: boolean) {
     this.calm = on || matchMedia('(prefers-reduced-motion: reduce)').matches;

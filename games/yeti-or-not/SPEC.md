@@ -303,7 +303,7 @@ escape every hunt up to the limit; landing angles are judged correctly; bad link
 
 ### Later
 
-- **Ski jump:** a trick mode of its own. Agreed, not built yet: see section 17.
+- **Ski jump:** a trick mode of its own. A plain test version is playable: see section 17.
 - **Trail map:** make it a picture of the mountain with its stages, instead of rows of numbers.
 
 ## 15. Main risks
@@ -319,7 +319,8 @@ different stats, avalanches, machines, wild animals, choosing your own route bet
 
 ## 17. Ski jump mode
 
-**Status:** design agreed with the maintainer, not built. One huge jump off a giant ramp at a floodlit night
+**Status:** design agreed with the maintainer. Step 1, the plain test version, is built and waiting to be played: rules in
+`src/jump.ts`, drawing in `src/jumpview.ts`. One huge jump off a giant ramp at a floodlit night
 event: speed down the run-in, take off, 6 to 8 seconds of tricks, land. About 20 seconds, then back to the top.
 
 **Rules to hold on to**
