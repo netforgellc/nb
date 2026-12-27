@@ -17,6 +17,7 @@
       <div id="state">
         <div class="bar"><i id="hp"></i></div>
         <div class="load"><span>Gun <b id="gun"></b></span><span>Rockets <b id="rockets"></b></span><span id="lives" title="Helicopters left"></span></div>
+        <div id="alert" hidden></div>
       </div>
       <div id="right">
         <button id="menu" aria-label="Pause">II</button>
@@ -24,6 +25,7 @@
         <ul id="goals"></ul>
       </div>
       <p id="say" aria-live="polite"></p>
+      <div id="news" role="status" hidden></div>
       <output id="fps" hidden></output>
       <div id="sticks">
         <div id="fly"><i></i></div>
@@ -49,6 +51,12 @@
         <div id="result" hidden></div>
         <div id="how">
           <p id="job"></p>
+          <div id="tabs" role="tablist">
+            <button type="button" role="tab" id="tabParts" aria-controls="parts" aria-selected="true">Targets</button>
+            <button type="button" role="tab" id="tabKeys" aria-controls="keys" aria-selected="false">Controls</button>
+          </div>
+          <ul id="parts" role="tabpanel"></ul>
+          <div id="keys" role="tabpanel">
           <dl class="keys">
             <dt>Fly</dt><dd>W A S D or arrows</dd>
             <dt>Aim</dt><dd>Mouse</dd>
@@ -66,10 +74,11 @@
             <dt>Repair</dt><dd>Let go over your pad</dd>
             <dt>Map</dt><dd>Tap the small map</dd>
           </dl>
+          </div>
         </div>
         <button id="go" disabled>Loading</button>
         <button id="again" hidden>Start again from base</button>
-        <label><input type="checkbox" id="guards" /> Guards see you and shoot</label>
+        <label><input type="checkbox" id="quiet" /> Enemies leave me alone</label>
         <label><input type="checkbox" id="soft" /> Less screen shake and flashing</label>
         <label><input type="checkbox" id="rate" /> Show frame rate</label>
         <label class="vol">Sound <input type="range" id="vol" min="0" max="1" step="0.05" value="0.8" /></label>

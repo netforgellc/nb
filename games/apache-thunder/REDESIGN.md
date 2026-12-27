@@ -1,7 +1,8 @@
 # Apache Thunder: redesign plan
 
 **Status:** design agreed with the maintainer. Step 1, the proof, passed: flying feels good, threats are easy to spot,
-and it ran at 60 fps on the maintainer's iPhone. Step 2, the map maker, is playable in [`next/`](next/) and waits for a verdict.
+and it ran at 60 fps on the maintainer's iPhone. Step 2, the map maker, passed too.
+Step 3, the enemy network, is playable in [`next/`](next/) and waits for a verdict.
 The live game is still the 2D version described in [`SPEC.md`](SPEC.md); the site build ignores `next/`. This file replaces `SPEC.md`, `IMPLEMENTATION_PLAN.md` and `ART_REQUEST.md` when the new version ships.
 
 **Look:** [`docs/style-A.jpg`](docs/style-A.jpg), a Blender concept render, not a screenshot. Its pink fire is a render flaw;
@@ -296,6 +297,20 @@ posts have a track only to the foot of their hill; every base has a rock table o
 does not hide you. Maps have places, buildings and guards, but no moving traffic, missions or enemy network yet. The five
 objectives are chosen and checked, but not shown. The same seed should give the same map on every device; that has only been
 tested on one kind of browser.
+
+**Step 3 as built** (`src/network.ts`): about 19 vehicles drive the roads: convoys, fuel trucks, patrols and civilian cars.
+Differences from section 5:
+
+- Power: the first zone is in daylight, so instead of going dark, big guns are cranked by hand (slower and wilder) and
+  missile locks take nearly twice as long. In a scripted test this cut damage near a base by about 40%. Darkness comes with
+  the night zone.
+- Command posts, added: hunter helicopters only come while one of the two still stands.
+- Alert levels go up after 1, 3 and 5 of the network's parts are out, bridges and SAM sites included.
+- Destroyed patrols are not replaced. New ones only come with a new alert level, from barracks that still stand.
+- Hitting civilians is counted and scolded; it will cost cash in step 4.
+- Aim assist never picks civilian cars.
+
+The generator also builds high bridges over gorges now, so some seeds give a different map than in step 2.
 
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.

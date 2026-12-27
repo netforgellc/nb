@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "maps": "esbuild tools/maps.ts --bundle --platform=node --outfile=node_modules/.cache/maps.cjs --log-level=error && node node_modules/.cache/maps.cjs",
+    "roads": "esbuild tools/roads.ts --bundle --platform=node --outfile=node_modules/.cache/roads.cjs --log-level=error && node node_modules/.cache/roads.cjs",
     "flights": "esbuild tests/report.ts --bundle --platform=node --outfile=node_modules/.cache/flights.cjs --log-level=error && node node_modules/.cache/flights.cjs"
   },
   "dependencies": {

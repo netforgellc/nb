@@ -385,7 +385,7 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
   const land = new Land(draft);
   for (const s of sites) {
     if (['home', 'town'].includes(s.kind)) continue;
-    for (let k = 0; k < 7 && exposure(land, s) > EXPOSED * 0.7; k++) {
+    for (let k = 0; k < 16 && exposure(land, s) > EXPOSED * (k < 7 ? 0.7 : 0.9); k++) {
       // Rock between the base and open ground, but not in front of the gate
       for (let q = 0; q < 24; q++) {
         const way = r() * 6.28;
@@ -396,6 +396,9 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
       }
     }
   }
+
+  // Hopeless cases stop here, before the slow part
+  for (const s of sites) if (!['home', 'town'].includes(s.kind) && exposure(land, s) > EXPOSED * 1.5) throw new Error('no hidden way in');
 
   // ---------- where the crew came down: a hollow in the rocks ----------
   const crashAt = best(300, 22, 170, [700, 2150], (p) => {
@@ -426,23 +429,28 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
       }
   // Places where a bridge would fit: a straight stretch of river with low banks
   const shortcuts = new Map<number, Shortcut[]>();
-  const spans: { mid: Spot; yaw: number; half: number; used: boolean; from: number; to: number }[] = [];
+  const spans: { mid: Spot; y: number; yaw: number; half: number; used: boolean; from: number; to: number }[] = [];
+  /** `hard` also takes bends and high banks, for land that is cut off otherwise. */
+  const findSpans = (hard: boolean) => {
   for (const [i, l] of rivers.entries()) {
     const line = new Line(l);
-    for (let s = 60; s < line.length - 60; s += 18) {
+    for (let s = 60; s < line.length - 60; s += hard ? 7 : 18) {
       const [a, p, b] = [line.place(s - 22), line.place(s), line.place(s + 22)];
       const way = Math.atan2(b.x - a.x, b.z - a.z);
       const bend = Math.hypot((a.x + b.x) / 2 - p.x, (a.z + b.z) / 2 - p.z);
-      if (bend > 3.5 || dry(p) < 90) continue;
+      if (bend > (hard ? 8 : 3.5) || dry(p) < 90) continue;
       const w = i ? mix(4, 6, s / line.length) : mix(5.5, 13, s / line.length);
       const half = w + 10;
       const [nx, nz] = [Math.cos(way), -Math.sin(way)];
       const end = (k: number, d: number) => ({ x: p.x + nx * k * d, z: p.z + nz * k * d });
       const ends = [end(-1, half + 24), end(-1, half + 6), end(1, half + 6), end(1, half + 24)];
-      if (ends.some((e) => !Number.isFinite(base[grid.at(e)]) || height(e) < 3 || height(e) > 11 || bank.at(e) < half - w - 1 || Math.max(Math.abs(e.x), Math.abs(e.z)) > HALF - 40)) continue;
+      if (ends.some((e) => !Number.isFinite(base[grid.at(e)]) || height(e) < 3 || height(e) > (hard ? 27 : 11) || bank.at(e) < half - w - 1 || Math.max(Math.abs(e.x), Math.abs(e.z)) > HALF - 40)) continue;
+      // Over a gorge it sits as high as the banks
+      const tall = (height(ends[1]) + height(ends[2])) / 2;
+      if (hard && Math.abs(height(ends[1]) - height(ends[2])) > 7) continue;
       const [from, to] = [grid.at(ends[0]), grid.at(ends[3])];
-      spans.push({ mid: p, yaw: Math.atan2(-nz, nx), half, used: false, from, to });
-      const c = 210;
+      spans.push({ mid: p, y: hard && tall > 9 ? tall : DECK, yaw: Math.atan2(-nz, nx), half, used: false, from, to });
+      const c = hard ? 420 : 210;
       const add = (x: number, y: number, through: Spot[]) => {
         if (!shortcuts.has(x)) shortcuts.set(x, []);
         shortcuts.get(x)!.push({ to: y, cost: c, through });
@@ -452,6 +460,9 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
       add(to, from, [...across].reverse());
     }
   }
+  };
+  findSpans(false);
+  let hard = false;
   const roads: Road[] = [];
   const onNet = new Uint8Array(grid.size);
   const bridges: Bridge[] = [];
@@ -491,7 +502,7 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
         const s = spans.find((b) => (b.from === k && b.to === found.nodes[i - 1]) || (b.to === k && b.from === found.nodes[i - 1]));
         if (s && !s.used) {
           s.used = true;
-          bridges.push({ ...s.mid, y: DECK, yaw: s.yaw, half: s.half });
+          bridges.push({ ...s.mid, y: s.y, yaw: s.yaw, half: s.half });
         }
         return;
       }
@@ -541,7 +552,14 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
   }
   const connect = (s: Site, kind: Road['kind']) => {
     if (s.kind === 'town' && onNet[grid.at(s)]) return;
-    if (!lay(kind, grid.route(start(s), (k) => onNet[k] === 1, base, shortcuts), s.kind === 'town' ? [{ x: s.x, z: s.z }] : gate(s), 'net')) throw new Error('no road');
+    const seek = () => grid.route(start(s), (k) => onNet[k] === 1, base, shortcuts);
+    let way = seek();
+    if (!way && !hard) {
+      findSpans(true);
+      hard = true;
+      way = seek();
+    }
+    if (!lay(kind, way, s.kind === 'town' ? [{ x: s.x, z: s.z }] : gate(s), 'net')) throw new Error('no road');
   };
   const order = (kinds: SiteKind[]) => sites.filter((s) => kinds.includes(s.kind)).sort((a, b) => dry(a) - dry(b));
   for (const s of [home, port, ...order(['town']).slice(1), ...order(['base', 'depot', 'power'])]) connect(s, 'road');
@@ -609,7 +627,7 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
     const pins: [number, number][] = [];
     at.forEach((p, i) => {
       const b = bridges.find((q) => flat(q, p) < q.half + 5);
-      if (b) pins.push([i, DECK]);
+      if (b) pins.push([i, b.y]);
       const s = sites.find((q) => block(q) && q.kind !== 'radar' && q.kind !== 'mast' && flat(q, p) < Math.max(q.w, q.d) + 4);
       if (s) pins.push([i, s.y]);
     });

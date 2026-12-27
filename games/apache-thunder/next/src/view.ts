@@ -17,11 +17,12 @@ interface Body {
   tip?: THREE.Object3D;
   legs?: THREE.Object3D[];
   load?: THREE.Object3D[];
+  spin?: THREE.Object3D[];
   dead?: boolean;
   shake: number;
 }
 const WRECKS: Partial<Record<Kind, [string, number]>> = {
-  tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9], power: ['rubble', 2.6], warehouse: ['rubble', 2.4], mast: ['rubble', 1.2],
+  tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9], power: ['rubble', 2.6], warehouse: ['rubble', 2.4], mast: ['rubble', 1.2], tanker: ['lorry_wreck', 2], car: ['pickup_wreck', 0.8], hind: ['hind_wreck', 1.6],
 };
 const RUBBLE: Partial<Record<Kind, [number, number, number]>> = { radar: [0.85, 1.2, 1], command: [1.5, 1.5, 1.35], barracks: [1.25, 1, 0.85], power: [1.35, 1.3, 1.15], warehouse: [1.85, 1.1, 1.5], mast: [0.6, 0.8, 0.6] };
 
@@ -187,6 +188,7 @@ export class View {
     const root = new THREE.Group();
     root.add(model(names[f.kind] ?? f.kind));
     const b: Body = { root, shake: 0 };
+    if (f.kind === 'bridge') root.clear();
     const joint = (name: string, x: number, y: number, z: number, on: THREE.Object3D = root) => {
       const j = model(name);
       j.position.set(x, y, z);
@@ -209,6 +211,13 @@ export class View {
       b.top = joint('sam_top', 0, 1.25, 0);
       b.tip = joint('sam_rail', 0, 1.2, 0, b.top);
       b.load = [-0.6, 0.6].map((x) => joint('sam_missile', x, 0.42, 0.8, b.tip));
+    }
+    if (f.kind === 'hind') {
+      b.spin = [joint('rotor', 0, 2.75, 0.3), joint('tail_rotor', -0.4, 2.7, -9.4)];
+      const disc = new THREE.Mesh(this.disc.geometry, this.disc.material);
+      disc.position.set(0, 2.85, 0.3);
+      disc.renderOrder = 8;
+      root.add(disc);
     }
     if (f.kind === 'tower') {
       const man = model('trooper');
@@ -233,6 +242,7 @@ export class View {
       const high = e.y - sim.land.floor(e.x, e.z) > 6;
       fx.boom(e.x, e.y, e.z, e.size, !high);
       this.jolt = Math.min(1.6, this.jolt + e.size * clamp(1.15 - flat(e, sim.me) / 95) * 0.8);
+      if (e.what === 'bridge') for (let i = -1; i <= 1; i += 2) fx.boom(e.x + i * 9, e.y - 2, e.z + i * 4, 1.4, false);
       const w = e.what && e.what in WRECKS ? WRECKS[e.what as Kind]! : null;
       if (w) fx.burn(e.x, sim.land.floor(e.x, e.z), e.z, w[1]);
       if (e.what === 'me') fx.burn(e.x, sim.land.floor(e.x, e.z), e.z, 1.6);
@@ -297,7 +307,7 @@ export class View {
       const back = [at.x - Math.sin(yaw) * 2.5, at.z - Math.cos(yaw) * 2.5];
       if (me.state === 'falling') fx.trail(back[0], at.y + 0.6, back[1], 2.2, 1, 0.75);
       else if (me.hp < 55 && Math.random() < 1.2 - me.hp / 60) fx.trail(back[0], at.y + 0.6, back[1], 0.7 + (55 - me.hp) / 38, 0.35 + (55 - me.hp) / 80, me.hp < 22 && Math.random() < 0.4 ? 0.7 : 0);
-      for (const f of sim.foes) if (f.alive && f.moving > 0.3 && f.line && flat(f, me) < 160) fx.dust(f.x - Math.sin(f.yaw) * 3, f.z - Math.cos(f.yaw) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 1.7, 0.3 * f.moving);
+      for (const f of sim.foes) if (f.alive && f.moving > 0.3 && f.line && !land.onBridge(f.x, f.z) && flat(f, me) < 160) fx.dust(f.x - Math.sin(f.yaw) * 3, f.z - Math.cos(f.yaw) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 1.9, (sim.zone.mission ? 0.3 : 0.11) * f.moving);
     }
 
     // ---------- the winch ----------
@@ -312,7 +322,13 @@ export class View {
     this.men.forEach((m, i) => this.stand(m, sim.crew[i], this.time.value + i));
 
     // ---------- everyone else ----------
+    this.ground?.sync(land);
     sim.foes.forEach((f, i) => {
+      if (f.away) {
+        if (this.bodies[i]) this.scene.remove(this.bodies[i]!.root);
+        this.bodies[i] = null;
+        return;
+      }
       if (!this.bodies[i]) {
         if (flat(f, me) > 180) return;
         this.bodies[i] = this.build(f);
@@ -387,7 +403,8 @@ export class View {
   private pose(b: Body, f: Foe, sim: Sim, dt: number): void {
     const away = flat(f, sim.me) > 190;
     b.root.visible = !away;
-    if (!f.alive && !b.dead) this.wreck(b, f);
+    const falling = f.kind === 'hind' && !f.alive && !f.down;
+    if (!f.alive && !b.dead && !falling) this.wreck(b, f);
     if (away) {
       // Far behind you: thrown away, and made again if you come back
       if (flat(f, sim.me) > 260 && f.alive) {
@@ -408,8 +425,19 @@ export class View {
     b.shake = f.hurt < 0.12 ? 1 : 0;
     b.root.position.set(f.x + b.shake * Math.sin(f.hurt * 200) * 0.06, f.y, f.z);
     b.root.rotation.y = f.yaw;
+    if (b.spin) {
+      b.spin[0].rotation.y = this.spin * 0.9;
+      b.spin[1].rotation.x = this.spin * 1.6;
+      // Nose down with speed, and leaning into turns
+      const [s, c] = [Math.sin(f.yaw), Math.cos(f.yaw)];
+      const [ahead, side] = [(f.vx ?? 0) * s + (f.vz ?? 0) * c, (f.vx ?? 0) * c - (f.vz ?? 0) * s];
+      b.root.rotation.set(falling ? 0.5 : ahead * 0.009, f.yaw, falling ? 0.4 : -side * 0.012, 'YXZ');
+      if (falling && Math.random() < 0.6) this.fx.trail(f.x, f.y + 1.5, f.z, 2, 1, 0.75);
+      else if (f.hp < 60 && Math.random() < 0.3) this.fx.trail(f.x, f.y + 1.5, f.z, 1, 0.8, 0);
+      return;
+    }
     if (f.kind === 'trooper') return this.stride(b, f.moving || +(f.mode === 'search'), this.time.value + f.id);
-    if (f.kind === 'radar') b.top!.rotation.y += dt * 1.1;
+    if (f.kind === 'radar') b.top!.rotation.y += dt * (sim.net?.power === false ? 0.3 : 1.1);
     else if (b.top) b.top.rotation.y = f.aim - f.yaw;
     if (b.tip) b.tip.rotation.x = -f.tilt;
     if (b.load) b.load.forEach((m, i) => (m.visible = f.wait < 3.5 - i * 1.5));

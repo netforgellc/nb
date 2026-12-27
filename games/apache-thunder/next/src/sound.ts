@@ -7,6 +7,7 @@ export class Sound {
   private hiss!: AudioBuffer;
   private rotor!: { thump: GainNode; whine: OscillatorNode; whineGain: GainNode; beat: OscillatorNode; wash: GainNode };
   private winch!: GainNode;
+  private wail!: { gain: GainNode; pitch: OscillatorNode };
   private lockAt = 0;
   volume = 0.8;
 
@@ -61,6 +62,21 @@ export class Sound {
     this.winch.gain.value = 0;
     motor.connect(this.filter('bandpass', 900, 1.2)).connect(this.winch).connect(this.out);
     motor.start();
+    // An alarm siren: a horn that winds up and down
+    const pitch = c.createOscillator();
+    pitch.type = 'sawtooth';
+    pitch.frequency.value = 480;
+    const sway = c.createOscillator();
+    sway.frequency.value = 0.21;
+    const deep2 = c.createGain();
+    deep2.gain.value = 130;
+    sway.connect(deep2).connect(pitch.frequency);
+    const gain = c.createGain();
+    gain.gain.value = 0;
+    pitch.connect(this.filter('bandpass', 850, 1.4)).connect(gain).connect(this.out);
+    pitch.start();
+    sway.start();
+    this.wail = { gain, pitch };
   }
   private loop(): AudioBufferSourceNode {
     const s = this.c!.createBufferSource();
@@ -148,7 +164,7 @@ export class Sound {
   }
 
   /** Every frame. `lock` is how close a missile site is to firing, `chased` when one is in the air. */
-  steady(run: { on: number; speed: number; push: number; lock: number; chased: boolean; winch: boolean; hp: number }): void {
+  steady(run: { on: number; speed: number; push: number; lock: number; chased: boolean; winch: boolean; hp: number; siren: number }): void {
     const c = this.c;
     if (!c) return;
     const t = c.currentTime;
@@ -159,6 +175,7 @@ export class Sound {
     r.whine.frequency.setTargetAtTime((560 + run.push * 90) * (0.4 + 0.6 * run.on) * hurt, t, 0.3);
     r.whineGain.gain.setTargetAtTime(0.011 * run.on, t, 0.3);
     r.wash.gain.setTargetAtTime((0.018 + run.speed * 0.0011) * run.on, t, 0.2);
+    this.wail.gain.gain.setTargetAtTime(0.05 * clamp(1.05 - run.siren / 260) ** 1.5, t, 0.5);
     this.winch.gain.setTargetAtTime(run.winch ? 0.06 : 0, t, 0.05);
     // The warning beeps faster as the lock closes in, and turns into a steady trill when one is coming
     if ((run.chased || run.lock > 0.02) && t > this.lockAt) {

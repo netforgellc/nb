@@ -1,6 +1,7 @@
 // Everything written or drawn over the picture.
 import { SPECS, type Sim } from './sim';
 import type { View } from './view';
+import { LEVELS, type Network, type Role } from './network';
 import { clamp, flat, type Point, type Spot } from './util';
 import type { Site, SiteKind } from './zone';
 
@@ -10,11 +11,14 @@ const TEAL = '#8fe3dc';
 const GOLD = '#ffd062';
 /** The small map shows this many meters. */
 const MAP = 700;
+const PARTS: Record<Role, string> = { radar: '#cfa4ff', fuel: '#ff9a3a', power: '#ffe04a', mast: '#9fc0ff', command: RED, barracks: '#ff9a7a', bridge: '#d9cdb4', sam: '#ff5f9a' };
 const COLORS: Record<SiteKind, string> = { home: TEAL, town: '#fff', crash: TEAL, landmark: '#d9cdb4', checkpoint: '#ffb27a', base: RED, port: RED, prison: '#ff9a7a', depot: '#ff9a3a', power: '#ffe04a', sam: '#ff5f9a', radar: '#cfa4ff', mast: '#9fc0ff' };
 
 export class Hud {
   private pen: CanvasRenderingContext2D;
   private small: CanvasRenderingContext2D;
+  private news: { title: string; words: string }[] = [];
+  private fresh = 0;
   private queue: { words: string; keep: number; old: number }[] = [];
   private left = 0;
   private sting = 0;
@@ -30,6 +34,9 @@ export class Hud {
     this.base = base;
     this.shown = '';
     this.queue = [];
+    this.news = [];
+    this.fresh = 0;
+    $('news').hidden = true;
     this.left = this.sting = 0;
     $('say').textContent = '';
   }
@@ -37,6 +44,10 @@ export class Hud {
   say(words: string, keep: number, now: boolean): void {
     if (now) [this.queue, this.left] = [[], 0];
     if ($('say').textContent !== words) this.queue.push({ words, keep, old: 0 });
+  }
+  /** What something you destroyed has done to them. */
+  cut(title: string, words: string): void {
+    this.news.push({ title, words });
   }
   ouch(harm: number, x: number, z: number): void {
     this.sting = Math.min(1, this.sting + 0.18 + harm * 0.02);
@@ -53,12 +64,23 @@ export class Hud {
       $('say').textContent = next?.words ?? '';
       if (next) this.left = next.keep;
     }
+    this.fresh -= dt;
+    if (this.fresh <= 0) {
+      const n = this.news.shift();
+      $('news').hidden = !n;
+      if (n) {
+        this.fresh = 5;
+        $('news').innerHTML = '<b></b><span></span>';
+        $('news').firstElementChild!.textContent = n.title;
+        $('news').lastElementChild!.textContent = n.words;
+      }
+    }
     this.sting = Math.max(0, this.sting - dt * 1.7);
     $('sting').style.opacity = String(this.sting * 0.75);
     $('storm').style.opacity = String(me.storm * 0.8);
     $('hp').style.width = `${me.hp}%`;
     $('hp').className = me.hp < 35 ? 'low' : '';
-    const text = [Math.floor(me.gun), Math.floor(me.rockets), me.lives, sim.goals.radar, sim.goals.command, sim.goals.crew, sim.crew.filter((a) => a.state === 'aboard').length, sim.zone.mission ? '' : where(sim)].join();
+    const text = [Math.floor(me.gun), Math.floor(me.rockets), me.lives, sim.goals.radar, sim.goals.command, sim.goals.crew, sim.crew.filter((a) => a.state === 'aboard').length, sim.zone.mission ? '' : where(sim), sim.net?.level, sim.peace].join();
     if (text !== this.shown) {
       this.shown = text;
       $('gun').textContent = String(Math.floor(me.gun));
@@ -66,6 +88,8 @@ export class Hud {
       $('gun').parentElement!.classList.toggle('low', me.gun < 90);
       $('rockets').parentElement!.classList.toggle('low', me.rockets < 6);
       $('lives').textContent = sim.zone.mission ? '\u25C6'.repeat(Math.max(0, me.lives)) : '';
+      $('alert').hidden = !sim.net || sim.peace;
+      if (sim.net) $('alert').innerHTML = `Alert <i>${[1, 2, 3, 4].map((l) => `<u class="${l <= sim.net!.level ? 'on' : ''}"></u>`).join('')}</i> ${LEVELS[sim.net.level]}`;
       const g = sim.goals;
       const row = (state: string, words: string, extra = false) => `<li class="${state}${extra ? ' extra' : ''}">${words}</li>`;
       const got = sim.crew.filter((a) => a.state === 'aboard').length;
@@ -92,12 +116,12 @@ export class Hud {
     // A thin marker, only on what is aiming at you or under your crosshair
     for (const f of sim.foes) {
       if (!f.alive) continue;
-      const danger = SPECS[f.kind].range > 0 && f.sees && (f.kind !== 'trooper' || flat(f, me) < 60);
+      const danger = SPECS[f.kind].range > 0 && f.sees && f.kind !== 'bridge' && (f.kind !== 'trooper' || flat(f, me) < 60);
       const mine = f === sim.target;
       if (!danger && !mine) continue;
       const s = this.view.toScreen({ x: f.x, y: f.y + SPECS[f.kind].tall * 0.5, z: f.z });
       if (!s.on) {
-        if (f.kind === 'sam' || f.kind === 'tank' || f.kind === 'flak') this.arrow(f, RED, k);
+        if (f.kind === 'sam' || f.kind === 'tank' || f.kind === 'flak' || f.kind === 'hind') this.arrow(f, RED, f.kind === 'hind' ? k * 1.4 : k);
         continue;
       }
       this.corners(s.x, s.y, (f.kind === 'trooper' ? 11 : 12 + SPECS[f.kind].r * 4.2) * k, mine ? GOLD : RED, mine ? 1 : 0.35 + f.sure * 0.55, k);
@@ -280,12 +304,17 @@ export class Hud {
       p.lineWidth = 2;
       p.setLineDash([5, 5]);
       p.beginPath();
-      p.arc(x, y, ((sim.goals.radar === 'open' ? 185 : 70) / MAP) * S, 0, 7);
+      p.arc(x, y, ((sim.blind(sam) ? 70 : 185) / MAP) * S, 0, 7);
       p.stroke();
       p.setLineDash([]);
     }
     for (const f of sim.foes) if (f.alive && SPECS[f.kind].range && (f.mode !== 'calm' || flat(f, me) < 120)) dot(f, f.kind === 'trooper' ? 1.6 : 3.4, RED);
-    for (const s of sim.zone.sites) if (s.kind !== 'landmark' && flat(s, me) < MAP) dot(s, s.kind === 'home' ? 6 : 4.5, COLORS[s.kind]);
+    if (sim.net) for (const f of sim.net.traffic) if (f.alive && f.trip && flat(f, me) < MAP) dot(f, 2.2, f.trip.job === 'civil' ? '#fff' : f.trip.fuel <= 0 ? '#8a7a68' : '#ffb04a');
+    for (const f of sim.foes) if (f.kind === 'hind' && f.alive) dot(f, 6, RED);
+    const out = (i: number) => !!sim.net && sim.net.parts.some((q) => q.site === i) && sim.net.parts.every((q) => q.site !== i || q.down);
+    sim.zone.sites.forEach((s, i) => {
+      if (s.kind !== 'landmark' && flat(s, me) < MAP) dot(s, s.kind === 'home' ? 6 : 4.5, out(i) ? '#6b5a48' : COLORS[s.kind]);
+    });
     const [x, y] = at(sim.me);
     p.save();
     p.translate(x, y);
@@ -341,6 +370,7 @@ export function bigMap(c: HTMLCanvasElement, base: HTMLCanvasElement, sim: Sim):
     p.stroke();
     p.fill();
   };
+  if (sim.net) links(p, at, u, sim, sim.net);
   list.forEach(mark);
   for (const s of list) {
     const w = p.measureText(s.name).width;
@@ -352,6 +382,19 @@ export function bigMap(c: HTMLCanvasElement, base: HTMLCanvasElement, sim: Sim):
     p.fillStyle = COLORS[s.kind];
     p.strokeText(s.name, x, y + 4 * u);
     p.fillText(s.name, x, y + 4 * u);
+  }
+  // What is out of action gets a cross
+  p.strokeStyle = '#fff';
+  p.lineWidth = 2 * u;
+  for (const q of sim.net?.parts ?? []) {
+    if (!q.down) continue;
+    const [x, y, r] = [at(q.x), at(q.z), 5 * u];
+    p.beginPath();
+    p.moveTo(x - r, y - r);
+    p.lineTo(x + r, y + r);
+    p.moveTo(x + r, y - r);
+    p.lineTo(x - r, y + r);
+    p.stroke();
   }
   const me = sim.me;
   p.save();
@@ -370,4 +413,58 @@ export function bigMap(c: HTMLCanvasElement, base: HTMLCanvasElement, sim: Sim):
   p.stroke();
   p.fill();
   p.restore();
+}
+
+/** Radars to the missiles they guide, how far those reach, and who is on the roads. */
+function links(p: CanvasRenderingContext2D, at: (v: number) => number, u: number, sim: Sim, net: Network): void {
+  const m = at(1) - at(0);
+  for (const f of sim.foes) {
+    if (f.kind !== 'sam' || !f.alive) continue;
+    const blind = sim.blind(f);
+    p.fillStyle = blind ? 'rgba(255,95,154,.10)' : 'rgba(255,70,60,.20)';
+    p.strokeStyle = 'rgba(255,90,70,.75)';
+    p.lineWidth = 1.2 * u;
+    p.beginPath();
+    p.arc(at(f.x), at(f.z), (blind ? 70 : 185) * m, 0, 7);
+    p.fill();
+    p.stroke();
+    const g = net.guides.get(f.id);
+    if (!g || g.down) continue;
+    p.strokeStyle = PARTS.radar;
+    p.lineWidth = 1.6 * u;
+    p.setLineDash([5 * u, 4 * u]);
+    p.beginPath();
+    p.moveTo(at(g.x), at(g.z));
+    p.lineTo(at(f.x), at(f.z));
+    p.stroke();
+    p.setLineDash([]);
+  }
+  p.lineWidth = 1.5 * u;
+  p.strokeStyle = 'rgba(20,13,6,.8)';
+  for (const f of net.traffic) {
+    if (!f.alive || !f.trip) continue;
+    p.fillStyle = f.trip.job === 'civil' ? '#fff' : f.trip.fuel <= 0 ? '#8a7a68' : '#ffb04a';
+    p.beginPath();
+    p.arc(at(f.x), at(f.z), 1.9 * u, 0, 7);
+    p.stroke();
+    p.fill();
+  }
+  p.lineWidth = 3 * u;
+}
+
+/** The enemy's parts and what each one does, for the pause card. */
+export function partList(el: HTMLElement, sim: Sim): void {
+  el.replaceChildren();
+  if (!sim.net) return;
+  const order: Role[] = ['radar', 'power', 'fuel', 'mast', 'barracks', 'command', 'sam', 'bridge'];
+  for (const q of [...sim.net.parts].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))) {
+    const li = document.createElement('li');
+    li.className = q.down ? 'down' : '';
+    const [dot, name, does] = [document.createElement('i'), document.createElement('b'), document.createElement('span')];
+    dot.style.background = PARTS[q.role];
+    name.textContent = q.name;
+    does.textContent = q.down ? 'Out of action' : q.does;
+    li.append(dot, name, does);
+    el.append(li);
+  }
 }

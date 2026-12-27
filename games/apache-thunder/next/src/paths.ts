@@ -157,8 +157,8 @@ export class RoadNet {
     });
     return k;
   }
-  /** Distances by road from one place to all others. Infinity where no road goes. */
-  from(start: number): { far: Float64Array; back: Int32Array } {
+  /** Distances by road from one place to all others. Infinity where no road goes, or where `shut` says so. */
+  from(start: number, shut?: (k: number) => boolean): { far: Float64Array; back: Int32Array } {
     const far = new Float64Array(this.spots.length).fill(Infinity);
     const back = new Int32Array(this.spots.length).fill(-1);
     far[start] = 0;
@@ -168,7 +168,7 @@ export class RoadNet {
       const next: number[] = [];
       for (const k of now)
         for (const [q, d] of this.links[k])
-          if (far[k] + d < far[q] - 1e-6) {
+          if (far[k] + d < far[q] - 1e-6 && !shut?.(q)) {
             far[q] = far[k] + d;
             back[q] = k;
             next.push(q);

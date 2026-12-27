@@ -1,5 +1,5 @@
 import { drawMap } from './ground';
-import { bigMap, Hud } from './hud';
+import { bigMap, Hud, partList } from './hud';
 import { Controls } from './input';
 import { IDLE, Sim, STEP, type Command, type Happening } from './sim';
 import { Sound } from './sound';
@@ -10,7 +10,7 @@ import type { Zone } from './zone';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const KEY = 'apache-thunder.next';
-const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { soft?: boolean; rate?: boolean; vol?: number; guards?: boolean; seed?: string };
+const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { soft?: boolean; rate?: boolean; vol?: number; quiet?: boolean; seed?: string };
 const query = new URLSearchParams(location.search);
 /** With ?test the page can be driven step by step, for pictures and checks on machines without a graphics card. */
 const test = query.has('test');
@@ -48,6 +48,7 @@ function react(e: Happening): void {
     sound.hit(e.harm);
   } else if (e.k === 'say') hud.say(e.words, e.keep, e.now);
   else if (e.k === 'aboard' || e.k === 'home') sound.ping(true);
+  else if (e.k === 'cut') hud.cut(e.title, e.words);
   else if (e.k === 'empty') sound.click();
   else if (e.k === 'fall') slow = 0.35;
   else if (e.k === 'end') setTimeout(finish, sim.over === 'won' ? 2600 : 1800);
@@ -75,7 +76,7 @@ function tick(dt: number): void {
   const lock = sim.foes.reduce((a, f) => (f.kind === 'sam' && f.alive ? Math.max(a, f.lock) : a), 0);
   sound.steady({
     on: playing && m.state !== 'gone' ? (m.state === 'parked' ? 0.5 : 1) : 0, speed: Math.hypot(m.vx, m.vz), push: Math.hypot(command.x, command.z), lock: playing ? lock : 0,
-    chased: playing && m.state === 'flying' && sim.shots.some((s) => s.kind === 'sam'), winch: playing && m.cable > 0.02 && (m.cable < 0.97 || sim.crew.some((a) => a.state === 'lift')), hp: m.hp,
+    chased: playing && m.state === 'flying' && sim.shots.some((s) => s.kind === 'sam'), winch: playing && m.cable > 0.02 && (m.cable < 0.97 || sim.crew.some((a) => a.state === 'lift')), hp: m.hp, siren: playing && sim.net ? sim.net.siren() : 9999,
   });
 }
 
@@ -110,7 +111,8 @@ function show(kind: 'pause' | 'end'): void {
   showMap();
   $('result').hidden = kind !== 'end';
   $('go').textContent = kind === 'end' ? 'Play again' : 'Resume';
-  $('go').focus();
+  $('go').focus({ preventScroll: true });
+  $('side').scrollTop = 0;
 }
 function finish(): void {
   const s = sim.score;
@@ -131,9 +133,18 @@ function title(): void {
   const { zone } = sim;
   const towns = zone.sites.filter((s) => s.kind === 'town').length;
   $('tag').textContent = zone.mission ? 'The step 1 mission' : `${zone.name}, ${towns} towns, ${zone.sites.filter((s) => s.kind === 'checkpoint').length} checkpoints`;
-  $('job').textContent = zone.mission ? 'Destroy the command post and winch up two downed airmen. Take out the radar first and the missiles go half blind.' : 'Free flight: look round and try things. Pick a spot on the map to jump there.';
+  $('job').textContent = zone.mission ? 'Destroy the command post and winch up two downed airmen. Take out the radar first and the missiles go half blind.' : 'Their targets lean on each other: break one and another gets weaker. Pick a spot on the map to jump there.';
 }
-const showMap = () => bigMap($<HTMLCanvasElement>('big'), chart, sim);
+const showMap = () => {
+  bigMap($<HTMLCanvasElement>('big'), chart, sim);
+  partList($('parts'), sim);
+};
+function tab(parts: boolean): void {
+  $('parts').hidden = !parts;
+  $('keys').hidden = parts;
+  $('tabParts').ariaSelected = String(parts);
+  $('tabKeys').ariaSelected = String(!parts);
+}
 
 /** Asks for a map. A second request replaces the first. */
 let worker: Worker | null = null;
@@ -184,12 +195,14 @@ async function enter(words: string): Promise<void> {
       history.replaceState(null, '', `?${query}`);
       keep();
     }
-    $('seeds').hidden = $('guards').parentElement!.hidden = mission;
+    $('seeds').hidden = $('quiet').parentElement!.hidden = $('tabs').hidden = mission;
+    tab(!mission);
     $('wait').hidden = true;
     showMap();
     b.disabled = false;
     b.textContent = 'Fly';
-    b.focus();
+    b.focus({ preventScroll: true });
+    $('side').scrollTop = 0;
     tick(0.001);
   } catch (e) {
     $('wait').textContent = 'That map could not be made. Try another.';
@@ -211,6 +224,8 @@ function go(): void {
 }
 
 $('go').onclick = go;
+$('tabParts').onclick = () => tab(true);
+$('tabKeys').onclick = () => tab(false);
 $('again').onclick = () => {
   restart();
   go();
@@ -246,9 +261,9 @@ addEventListener('resize', () => {
 });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-const keep = () => localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, vol: +$<HTMLInputElement>('vol').value, guards: $<HTMLInputElement>('guards').checked, seed: $<HTMLInputElement>('seed').value }));
+const keep = () => localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, vol: +$<HTMLInputElement>('vol').value, quiet: $<HTMLInputElement>('quiet').checked, seed: $<HTMLInputElement>('seed').value }));
 function options(): void {
-  if (sim) sim.peace = !sim.zone.mission && !$<HTMLInputElement>('guards').checked;
+  if (sim) sim.peace = !sim.zone.mission && $<HTMLInputElement>('quiet').checked;
   view.calm = $<HTMLInputElement>('soft').checked;
   document.body.classList.toggle('soft', view.calm);
   $('fps').hidden = !$<HTMLInputElement>('rate').checked;
@@ -256,9 +271,9 @@ function options(): void {
 }
 $<HTMLInputElement>('soft').checked = saved.soft ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
 $<HTMLInputElement>('rate').checked = saved.rate ?? false;
-$<HTMLInputElement>('guards').checked = saved.guards ?? false;
+$<HTMLInputElement>('quiet').checked = saved.quiet ?? false;
 $<HTMLInputElement>('vol').value = String(clamp(saved.vol ?? 0.8));
-for (const id of ['soft', 'rate', 'vol', 'guards']) $(id).oninput = () => (options(), keep());
+for (const id of ['soft', 'rate', 'vol', 'quiet']) $(id).oninput = () => (options(), keep());
 
 options();
 void enter(query.get('seed') || saved.seed || anySeed()).then(() => {

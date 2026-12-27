@@ -71,12 +71,15 @@ export class Land {
   readonly side: number;
   readonly cell: number;
   readonly edge: number;
+  /** Bridges can be brought down. */
+  readonly bridges: (Bridge & { down: boolean })[];
   /** Solid things, by the squares they touch, so that looking one up stays quick on a big map. */
   private squares = new Map<number, Block[]>();
   private tallest = 60;
 
   constructor(readonly zone: Zone) {
     ({ h: this.h, half: this.half, side: this.side, cell: this.cell, edge: this.edge } = zone);
+    this.bridges = zone.bridges.map((b) => ({ ...b, down: false }));
     // Copies, because buildings that are blown up get lower
     for (const b of zone.blocks) this.add({ ...b });
   }
@@ -114,7 +117,8 @@ export class Land {
   }
 
   onBridge(x: number, z: number, wide = 4): Bridge | null {
-    for (const b of this.zone.bridges) {
+    for (const b of this.bridges) {
+      if (b.down) continue;
       const [dx, dz] = [x - b.x, z - b.z];
       if (Math.abs(dx) > b.half + wide || Math.abs(dz) > b.half + wide) continue;
       const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];

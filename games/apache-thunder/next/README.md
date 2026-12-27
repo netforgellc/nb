@@ -8,6 +8,8 @@ folder above.
 - `npm run maps -- 100 1`: makes maps from seeds 1 to 100 and counts what fails. Add a folder to save the first 12, and draw
   them with `tools/sheet.py`
 - Add `?seed=anything` to the address for a certain map, or `?proof` for the step 1 mission
+- `npm run roads -- 8 1`: watches traffic on maps 1 to 8 for ten minutes each and reports anything stuck or off the road
+- `src/network.ts` is the enemy network: traffic, what depends on what, alarms, alert levels and hunters
 - `src/coast.ts` makes the maps, from the bases in `src/sites.ts`; `src/check.ts` says what a good map is
 - `src/land.ts` is the ground, `src/sim.ts` the rules (no drawing), `src/view.ts`, `src/ground.ts` and `src/fx.ts` the picture
 - `tools/models.py` builds `public/models.glb` in Blender

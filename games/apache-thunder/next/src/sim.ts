@@ -1,6 +1,7 @@
 // The rules. Runs without a screen, in steps of 1/60 second, and always the same way for the same inputs.
 // It never touches the drawing: it lists what happened in `events`, and the picture and sound react to that.
 import { Land, Line } from './land';
+import { Network, type Trip } from './network';
 import { clamp, ease, flat, mix, rng, towards, turn, type Point, type Spot } from './util';
 import type { Block, Zone } from './zone';
 
@@ -26,7 +27,7 @@ export interface Command {
 }
 export const IDLE: Command = { x: 0, z: 0, at: null, way: null, auto: false, gun: false, rocket: false };
 
-export type Kind = 'tank' | 'pickup' | 'trooper' | 'flak' | 'sam' | 'radar' | 'command' | 'barracks' | 'fuel' | 'tower' | 'tent' | 'lorry' | 'power' | 'mast' | 'warehouse';
+export type Kind = 'tank' | 'pickup' | 'trooper' | 'flak' | 'sam' | 'radar' | 'command' | 'barracks' | 'fuel' | 'tower' | 'tent' | 'lorry' | 'power' | 'mast' | 'warehouse' | 'tanker' | 'car' | 'bridge' | 'hind';
 export type Mode = 'calm' | 'fight' | 'search';
 
 interface Spec {
@@ -59,7 +60,11 @@ export const SPECS: Record<Kind, Spec> = {
   warehouse: thing(150, 9, 5.6, 0.6, 2.2),
   tower: thing(26, 1.8, 7.5, 1, 0.7),
   tent: thing(16, 3, 2.7, 1, 0.5),
-  lorry: thing(40, 3.2, 3, 1, 1.2),
+  lorry: { ...thing(40, 3.2, 3, 1, 1.2), speed: 12 },
+  tanker: { ...thing(36, 3.4, 3.4, 1, 2.3), speed: 11 },
+  car: { ...thing(18, 2.3, 1.5, 1, 0.9), speed: 13 },
+  bridge: thing(260, 6, 0.9, 0.12, 2.4),
+  hind: { hp: 120, r: 3.8, tall: 3, soft: 0.7, sees: 165, range: 105, eye: 0, speed: 34, boom: 1.8 },
 };
 
 export interface Foe extends Point {
@@ -94,6 +99,16 @@ export interface Foe extends Point {
   block?: Block;
   /** Seconds since you last hurt it, for its marker. */
   hurt: number;
+  /** Which of the zone's sites it guards, or -1. */
+  site: number;
+  /** Where it is driving. */
+  trip?: Trip;
+  /** Helicopters: speed, and whether the wreck has come down. */
+  vx?: number;
+  vz?: number;
+  down?: boolean;
+  /** Left the map. Not destroyed, just not here. */
+  away?: boolean;
 }
 export type ShotKind = 'gun' | 'mg' | 'shell' | 'rocket' | 'sam';
 export interface Shot extends Point {
@@ -115,6 +130,9 @@ export type Happening =
   | { k: 'fire'; x: number; y: number; z: number; yaw: number; what: ShotKind; mine: boolean }
   | { k: 'ouch'; harm: number; x: number; z: number }
   | { k: 'say'; words: string; keep: number; now: boolean }
+  | { k: 'cut'; title: string; words: string }
+  | { k: 'alarm'; x: number; z: number }
+  | { k: 'level' | 'hunt' }
   | { k: 'lock' | 'launch' | 'aboard' | 'home' | 'landed' | 'lift' | 'fall' | 'fresh' | 'empty' | 'end' };
 
 export class Sim {
@@ -138,11 +156,13 @@ export class Sim {
   /** How things stand. A goal that fails still lets the mission end. */
   goals = { radar: 'open', command: 'open', crew: 'open' } as Record<'radar' | 'command' | 'crew', 'open' | 'done' | 'lost'>;
   over: '' | 'won' | 'lost' = '';
-  score = { kills: 0, hits: 0, shots: 0, harm: {} as Record<string, number>, deaths: [] as string[] };
+  score = { civilians: 0, kills: 0, hits: 0, shots: 0, harm: {} as Record<string, number>, deaths: [] as string[] };
   private said = new Set<string>();
   private lastHarm: string = '';
   private dry = -99;
 
+  /** What ties the enemy together, on generated maps. */
+  net: Network | null = null;
   readonly home: Spot;
   /** Nobody looks for you or shoots. */
   peace = false;
@@ -152,13 +172,14 @@ export class Sim {
     this.home = zone.home;
     Object.assign(this.me, { ...zone.home, y: this.land.floor(zone.home.x, zone.home.z) + 1.6 });
     this.place();
+    if (!zone.mission) this.net = new Network(this);
   }
 
   // ---------- who is where ----------
-  private foe(kind: Kind, x: number, z: number, yaw = 0, more: Partial<Foe> = {}): Foe {
+  foe(kind: Kind, x: number, z: number, yaw = 0, more: Partial<Foe> = {}): Foe {
     const f: Foe = {
       id: this.foes.length, kind, x, z, y: this.land.floor(x, z), yaw, aim: yaw, tilt: 0, hp: SPECS[kind].hp, alive: true, gone: 0, mode: 'calm', sure: 0, sees: false, last: { x, z }, forget: 0,
-      wait: this.r() * 2, burst: 0, lock: 0, moving: 0, home: { x, z }, s: 0, lane: 0, beat: [0, 0], dir: 1, hurt: 99, ...more,
+      wait: this.r() * 2, burst: 0, lock: 0, moving: 0, home: { x, z }, s: 0, lane: 0, beat: [0, 0], dir: 1, hurt: 99, site: -1, ...more,
     };
     this.foes.push(f);
     return f;
@@ -180,13 +201,15 @@ export class Sim {
     for (const c of this.zone.crew) this.crew.push({ ...c, y: this.land.floor(c.x, c.z), state: 'wait', t: 0, yaw: 0.6, moving: 0 });
   }
   /** Puts a vehicle on its road, on the right-hand side. */
-  private seat(f: Foe): void {
+  seat(f: Foe): void {
     const p = f.line!.place(f.s);
-    [f.x, f.z] = [p.x - Math.cos(p.yaw) * f.lane, p.z + Math.sin(p.yaw) * f.lane];
+    // Traffic turns smoothly, and swings across the road as it does
+    const yaw = f.trip ? f.yaw : p.yaw;
+    [f.x, f.z] = [p.x - Math.cos(yaw) * f.lane, p.z + Math.sin(yaw) * f.lane];
     f.y = this.land.floor(f.x, f.z);
   }
 
-  private say(words: string, keep = 3.5, once = true, now = false): void {
+  say(words: string, keep = 3.5, once = true, now = false): void {
     if (once && this.said.has(words)) return;
     this.said.add(words);
     this.events.push({ k: 'say', words, keep, now });
@@ -199,7 +222,8 @@ export class Sim {
     this.fly(c, dt);
     if (this.me.state === 'flying') this.shoot(c, dt);
     this.winch(c, dt);
-    for (const f of this.foes) this.think(f, dt);
+    for (let i = 0; i < this.foes.length; i++) this.think(this.foes[i], dt);
+    this.net?.step(dt);
     this.move(dt);
     this.judge();
   }
@@ -314,8 +338,10 @@ export class Sim {
     const me = this.me;
     Object.assign(me, { x: this.home.x, y: this.land.floor(this.home.x, this.home.z) + 1.6, z: this.home.z, vx: 0, vy: 0, vz: 0, ax: 0, az: 0, hp: 100, yaw: 0.9, state: 'parked', clock: 0, gun: GUN_ROUNDS, rockets: ROCKETS, cable: 0, calm: 9 });
     for (const f of this.foes) [f.mode, f.sure, f.lock] = ['calm', 0, 0];
+    this.net?.calm();
     this.events.push({ k: 'fresh' });
-    this.say(me.lives === 2 ? 'New helicopter. Try to bring this one back.' : 'Last one. The army is asking about the other two.', 4);
+    if (!this.zone.mission) this.say('New helicopter. Same war.', 3.5, false);
+    else this.say(me.lives === 2 ? 'New helicopter. Try to bring this one back.' : 'Last one. The army is asking about the other two.', 4);
   }
 
   // ---------- your weapons ----------
@@ -324,7 +350,8 @@ export class Sim {
     const me = this.me;
     let [best, found]: [number, Foe | null] = [1, null];
     for (const f of this.foes) {
-      if (!f.alive) continue;
+      // Never civilians
+      if (!f.alive || f.kind === 'car') continue;
       const far = flat(f, me);
       if (far > 135) continue;
       let miss: number;
@@ -362,7 +389,7 @@ export class Sim {
       // Moving targets are led for you
       const t = far / fast;
       const lead = f && f.moving ? f.moving * SPECS[f.kind].speed * t : 0;
-      const [tx, tz] = [at.x + Math.sin(f?.yaw ?? 0) * lead, at.z + Math.cos(f?.yaw ?? 0) * lead];
+      const [tx, tz] = f?.vx !== undefined ? [at.x + f.vx * t, at.z + (f.vz ?? 0) * t] : [at.x + Math.sin(f?.yaw ?? 0) * lead, at.z + Math.cos(f?.yaw ?? 0) * lead];
       far = Math.hypot(tx - o.x, at.y - o.y, tz - o.z) || 1;
       const j = () => (this.r() - 0.5) * 2 * spread;
       const [x, y, z] = [(tx - o.x) / far + j(), (at.y - o.y) / far + j() * 0.6, (tz - o.z) / far + j()];
@@ -467,22 +494,26 @@ export class Sim {
     f.hurt += dt;
     if (!f.alive) {
       f.gone += dt;
+      if (f.kind === 'hind' && !f.down && !f.away) this.drop(f, dt);
       return;
     }
     const spec = SPECS[f.kind];
     f.moving = 0;
-    if (!spec.range) return;
     const me = this.me;
-    const radar = this.goals.radar === 'open';
+    if (!spec.range) {
+      if (f.trip) this.net!.drive(f, flat(f, me), dt);
+      return;
+    }
     // Without the radar, the missile site only sees what flies right up to it
-    const blind = f.kind === 'sam' && !radar;
+    const blind = this.blind(f);
+    const weak = this.net?.power === false;
     const far = flat(f, me);
     if (((this.t * 60) | 0) % 9 === f.id % 9) {
       const sight = blind ? 70 : spec.sees;
       f.sees = !this.peace && me.state === 'flying' && far < sight && this.land.clear({ x: f.x, y: f.y + spec.eye, z: f.z }, me);
       if (f.sees) {
         f.last = { x: me.x, z: me.z };
-        f.forget = 9;
+        f.forget = f.kind === 'hind' ? 16 : 9;
         // Shouts to the others
         if (f.sure >= 1) for (const o of this.foes) if (o.alive && o.mode === 'calm' && flat(o, f) < 60) [o.mode, o.last, o.forget] = ['search', { ...f.last }, 9];
       }
@@ -492,11 +523,31 @@ export class Sim {
     f.mode = f.sees && f.sure >= 1 ? 'fight' : f.forget > 0 ? 'search' : 'calm';
     if (f.mode === 'fight') this.say('They see us. Put a hill between us and them.', 3.5, true, true);
     const want = f.mode === 'calm' ? (f.line || f.kind === 'trooper' ? f.yaw : f.home === f ? f.yaw : f.aim + 0.25 * dt) : Math.atan2(f.last.x - f.x, f.last.z - f.z);
-    f.aim = towards(f.aim, want, (f.kind === 'tank' ? 1.3 : 2.4) * dt);
+    f.aim = towards(f.aim, want, (f.kind === 'tank' ? 1.3 : weak && f.kind === 'flak' ? 0.7 : 2.4) * dt);
     f.tilt = mix(f.tilt, f.mode === 'fight' ? Math.atan2(me.y - f.y - 2, Math.max(8, far)) : f.kind === 'sam' ? 0.5 : 0.05, ease(4, dt));
-    if (f.line) this.drive(f, far, dt);
+    if (f.kind === 'hind') this.net!.fly(f, far, dt);
+    else if (f.trip) this.net!.drive(f, far, dt);
+    else if (f.line) this.drive(f, far, dt);
     else if (f.kind === 'trooper') this.march(f, far, dt);
     this.attack(f, far, blind, dt);
+  }
+
+  /** A missile site that has lost its radar. */
+  blind(f: Foe): boolean {
+    return f.kind === 'sam' && (this.net ? this.net.blind(f) : this.goals.radar !== 'open');
+  }
+  /** A helicopter coming down. */
+  private drop(f: Foe, dt: number): void {
+    f.tilt -= 9 * dt;
+    f.yaw += 4.5 * dt;
+    f.x += (f.vx ?? 0) * dt;
+    f.z += (f.vz ?? 0) * dt;
+    f.y += f.tilt * dt;
+    const floor = this.land.top(f.x, f.z);
+    if (f.y > floor + 0.8) return;
+    [f.y, f.down] = [floor, true];
+    this.boom(f.x, f.y + 1, f.z, 1.9, 'hind');
+    this.splash(f.x, f.y, f.z, 8, 40);
   }
 
   private drive(f: Foe, far: number, dt: number): void {
@@ -547,7 +598,7 @@ export class Sim {
       // You hear the lock build, and hiding breaks it
       const on = f.mode === 'fight' && far < (blind ? 70 : spec.range) && f.wait <= 0;
       if (on && f.lock === 0) this.events.push({ k: 'lock' });
-      f.lock = clamp(f.lock + (on ? dt / (blind ? 3 : 1.9) : -dt * 1.5));
+      f.lock = clamp(f.lock + (on ? dt / ((blind ? 3 : 1.9) * (this.net?.power === false ? 1.8 : 1)) : -dt * 1.5));
       if (f.lock >= 1) {
         [f.lock, f.wait] = [0, 7];
         const [s, k] = [Math.sin(f.aim), Math.cos(f.aim)];
@@ -564,18 +615,21 @@ export class Sim {
       pickup: { kind: 'mg', fast: 105, harm: 3, off: 0.055, high: 2, fwd: 1, many: 6, gap: 0.1, rest: 1.7 },
       flak: { kind: 'mg', fast: 135, harm: 4, off: 0.05, high: 1.5, fwd: 2.4, many: 9, gap: 0.075, rest: 1.5 },
       trooper: { kind: 'mg', fast: 110, harm: 1.3, off: 0.075, high: 1.3, fwd: 0.7, many: 2, gap: 0.13, rest: 1.5 },
-    }[f.kind as 'tank' | 'pickup' | 'flak' | 'trooper'];
+      hind: { kind: 'mg', fast: 140, harm: 3.5, off: 0.05, high: -0.9, fwd: 6, many: 12, gap: 0.075, rest: 2.1 },
+    }[f.kind as 'hind' | 'tank' | 'pickup' | 'flak' | 'trooper'];
     const o = { x: f.x + Math.sin(f.aim) * gun.fwd, y: f.y + gun.high, z: f.z + Math.cos(f.aim) * gun.fwd };
     const t = far / gun.fast;
     // They lead you, but not perfectly: speed and turns make them miss
     const lead = 0.7 + this.r() * 0.35;
+    // Cranked by hand, the big guns are slow and wild
+    const hand = f.kind === 'flak' && this.net?.power === false;
     const [dx, dy, dz] = [me.x + me.vx * t * lead - o.x, me.y + me.vy * t * 0.5 - o.y, me.z + me.vz * t * lead - o.z];
     const d = Math.hypot(dx, dy, dz);
-    const j = () => (this.r() - 0.5) * 2 * gun.off;
+    const j = () => (this.r() - 0.5) * 2 * gun.off * (hand ? 2 : 1);
     this.shots.push({ ...o, kind: gun.kind as ShotKind, mine: false, vx: (dx / d + j()) * gun.fast, vy: (dy / d + j()) * gun.fast, vz: (dz / d + j()) * gun.fast, life: (spec.range * 1.25) / gun.fast, harm: gun.harm, age: 0, from: f.kind });
     this.events.push({ k: 'fire', ...o, yaw: f.aim, what: gun.kind as ShotKind, mine: false });
     f.burst++;
-    f.wait = f.burst % gun.many ? gun.gap : gun.rest * (0.8 + this.r() * 0.5);
+    f.wait = (f.burst % gun.many ? gun.gap : gun.rest * (0.8 + this.r() * 0.5)) * (hand ? 1.7 : 1);
   }
 
   // ---------- shots and damage ----------
@@ -664,12 +718,22 @@ export class Sim {
     if (f.mode === 'calm') [f.mode, f.last, f.forget] = ['search', { x: this.me.x, z: this.me.z }, 9];
     if (f.hp > 0) return;
     f.alive = false;
-    this.score.kills++;
+    if (f.kind === 'car') this.score.civilians++;
+    else this.score.kills++;
     const spec = SPECS[f.kind];
     if (f.block) f.block.top = f.y + 1.4;
-    if (spec.boom) this.boom(f.x, f.y + 1.2, f.z, spec.boom, f.kind);
-    if (f.kind === 'fuel') this.splash(f.x, f.y, f.z, 17, 75);
+    if (f.kind === 'hind') f.tilt = 2;
+    if (spec.boom) this.boom(f.x, f.y + 1.2, f.z, f.kind === 'hind' ? 0.9 : spec.boom, f.kind === 'hind' ? undefined : f.kind);
+    if (f.kind === 'fuel' || f.kind === 'tanker') this.splash(f.x, f.y, f.z, 17, 75);
     else if (spec.boom > 1) this.splash(f.x, f.y, f.z, 6, 18);
+    if (f.kind === 'car') this.say('That was a civilian! Watch what you are shooting at.', 4, false, true);
+    if (f.kind === 'hind') this.say('Scratch one hunter.', 3, false);
+    if (f.kind === 'fuel') this.say('Fuel. Always shoot the fuel.', 3);
+    if (f.kind === 'tank') this.say('Scratch one tank.', 2.5);
+    if (this.net) {
+      this.net.lost(f);
+      return;
+    }
     if (f.kind === 'radar') {
       if (!this.foes.some((q) => q.kind === 'radar' && q.alive)) this.goals.radar = 'done';
       this.say("Radar's down. Their missiles just went half blind.", 4.5);
@@ -679,8 +743,6 @@ export class Sim {
       this.say('Command post is gone. Somebody is having a bad Monday.', 4.5);
     }
     if (f.kind === 'sam') this.say('SAM site down. I can breathe again.', 3.5);
-    if (f.kind === 'fuel') this.say('Fuel. Always shoot the fuel.', 3);
-    if (f.kind === 'tank') this.say('Scratch one tank.', 2.5);
   }
   private hurt(harm: number, from: Shot): void {
     const me = this.me;
@@ -708,7 +770,7 @@ export class Sim {
     const g = this.goals;
     for (const a of this.crew) if (a.state === 'wait' && flat(this.me, a) < 60 && this.me.state === 'flying') this.say('I see them. Hover over them and I will drop the winch.', 4);
     if (!this.zone.mission) {
-      if (this.t > 1.5) this.say('Free flight. Have a look round, I will keep the coffee level.', 5);
+      if (this.t > 1.5) this.say(this.peace ? 'Free flight. Have a look round, I will keep the coffee level.' : 'Everything out there leans on something else. Find what, and break it.', 5);
       return;
     }
     if (g.crew === 'open' && this.crew.every((a) => a.state === 'home' || a.state === 'lost')) g.crew = this.crew.some((a) => a.state === 'home') ? 'done' : 'lost';

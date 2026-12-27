@@ -159,6 +159,9 @@ export class Ground {
   /** Which props stand in which square. */
   private stand = new Map<number, Map<string, number[]>>();
   private readonly index: THREE.BufferAttribute[] = [];
+  private bridges: { whole: THREE.Object3D[]; broken: THREE.Object3D }[] = [];
+  /** The road's surface on each bridge. */
+  private decks = new Map<number, THREE.Object3D[]>();
 
   constructor(private land: Land, pic: Pictures, time: { value: number }) {
     const { zone, side } = land;
@@ -182,17 +185,40 @@ export class Ground {
         else s.set(name, [i]);
       }
     for (const r of zone.roads) if (r.kind === 'road') this.makeRoad(new Line(r.points));
-    for (const q of zone.bridges) {
-      const b = model('bridge');
-      b.position.set(q.x, q.y, q.z);
-      b.rotation.y = q.yaw;
-      b.scale.x = q.half / 23;
-      this.group.add(b);
-    }
+    const concrete = new THREE.MeshStandardMaterial({ color: 0x7d7465, roughness: 0.95, envMapIntensity: 0.4 });
+    zone.bridges.forEach((q, i) => {
+      const [whole, broken] = ['bridge', 'bridge_down'].map((name) => {
+        const b = model(name);
+        b.position.set(q.x, q.y, q.z);
+        b.rotation.y = q.yaw;
+        b.scale.x = q.half / 23;
+        // Over a gorge the piers go all the way down
+        if (q.y > 7) for (const x of [-8, 8]) {
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(1.8, q.y, 6.6), concrete);
+          pier.position.set(x, -9 - q.y / 2, 0);
+          pier.castShadow = pier.receiveShadow = true;
+          b.add(pier);
+        }
+        this.group.add(b);
+        return b;
+      });
+      broken.visible = false;
+      this.bridges[i] = { whole: [whole, ...(this.decks.get(i) ?? [])], broken };
+    });
     this.group.add(makePad(land));
   }
   private key(x: number, z: number): number {
     return Math.floor((x + this.land.half) / this.size + 500) * 1000 + Math.floor((z + this.land.half) / this.size + 500);
+  }
+
+  /** Shows which bridges still stand. */
+  sync(land: Land): void {
+    land.bridges.forEach((b, i) => {
+      const { whole, broken } = this.bridges[i];
+      if (broken.visible === b.down) return;
+      broken.visible = b.down;
+      for (const o of whole) o.visible = !b.down;
+    });
   }
 
   /** Makes what is near. `all` makes everything at once, for a start or a jump; otherwise a little per frame. */
@@ -316,9 +342,17 @@ export class Ground {
     // In lengths of 100 m, so that those out of view cost nothing
     for (let from = 0; from < n; from += 50) {
       const [pos, uv, nor, idx, fade]: number[][] = [[], [], [], [], []];
+      const over = new Map<number, number[]>();
+      let was = -1;
       for (let i = from; i <= Math.min(n, from + 50); i++) {
         const p = line.place(i * 2);
-        const deck = land.onBridge(p.x, p.z, 9)?.y ?? -9;
+        const on = land.onBridge(p.x, p.z, 9);
+        const deck = on?.y ?? -9;
+        const now = on ? land.bridges.indexOf(on as (typeof land.bridges)[0]) : -1;
+        // Both ends of a piece must be on the bridge for it to fall with it
+        if (now >= 0 && now === was && !over.has(now)) over.set(now, []);
+        const list = now >= 0 && now === was ? over.get(now)! : idx;
+        was = now;
         for (const a of across) {
           const [x, z] = [p.x - Math.cos(p.yaw) * a, p.z + Math.sin(p.yaw) * a];
           pos.push(x, Math.max(land.floor(x, z), deck) + 0.09, z);
@@ -328,7 +362,7 @@ export class Ground {
         }
         if (i > from) for (let k = 0; k < 3; k++) {
           const b = (i - from) * 4 + k;
-          idx.push(b - 4, b - 3, b, b, b - 3, b + 1);
+          list.push(b - 4, b - 3, b, b, b - 3, b + 1);
         }
       }
       const geo = new THREE.BufferGeometry();
@@ -340,6 +374,15 @@ export class Ground {
       const m = new THREE.Mesh(geo, this.road);
       m.receiveShadow = true;
       this.group.add(m);
+      for (const [i, l] of over) {
+        const top = new THREE.BufferGeometry();
+        for (const [name, a] of Object.entries(geo.attributes)) top.setAttribute(name, a);
+        top.setIndex(l);
+        const d = new THREE.Mesh(top, this.road);
+        d.receiveShadow = true;
+        this.group.add(d);
+        this.decks.set(i, [...(this.decks.get(i) ?? []), d]);
+      }
     }
   }
   /** Frees everything, before another map is shown. */
