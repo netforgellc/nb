@@ -1,7 +1,0 @@
-import { defineConfig } from 'vite';
-
-export default defineConfig({
-  base: process.env.BASE_PATH ?? '/apache-thunder/',
-  server: { port: 5176 },
-  build: { target: 'es2022', chunkSizeWarningLimit: 900 },
-});
