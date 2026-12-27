@@ -164,6 +164,13 @@ export class Sound {
     else this.play('boom_big', Math.min(1.1, 0.62 + size * 0.17) * near, pan, clamp(1.14 - size * 0.12, 0.72, 1.1), late);
     if (size > 0.5) this.play('boom_far', 0.55 * away * Math.min(1, size), pan, 1, late);
   }
+  /** Something breaks. Trees and fences make no sound of their own. */
+  crumble(size: number, far: number, pan: number): void {
+    const near = clamp(1.05 - far / 150) ** 1.4;
+    if (size < 2) return;
+    if (size < 6) this.play('boom_small', 0.2 * near, pan, 1.5);
+    else this.play('boom_far', 0.75 * near, pan, 1.25);
+  }
   gun(mine: boolean, far: number, pan: number): void {
     const c = this.c;
     if (mine) {

@@ -361,6 +361,20 @@ helicopter change pitch every time. Your gun is one running loop of single round
 warnings bypass the compressor and push the rest down. Music is calm in the air and changes to its driving part while anyone fights you, during a
 town's defense and in the warship's chase; it has its own volume control.
 
+**After release 1: shells, swinging loads, and everything breaks** (agreed with the maintainer)
+
+- **Shells:** every round from your gun throws out a case that falls, bounces and lies there for about 20 seconds, then fades.
+  Silent until the maintainer has picked a recording.
+- **Loads:** a carried crate is a pendulum. It tugs clearly in hard turns and stops, and flying smoothly calms it. It bumps off
+  things without damage to either. The winch upgrade doesn't change the swing.
+- **Everything built can be leveled**, and so can trees and bushes. Rocks, cliffs and your own base can't. Toughness goes by size: the
+  gun shreds fences, crates, tents and trees; walls and houses take a long burst or a few rockets; big buildings more.
+- Enemy fire destroys things too. Wrecking a house in a town costs money, unless the enemy did it. Enemy property pays a little.
+- Big explosions do damage all around, also to you if you are low and close. Barrels, fuel and ammunition set each other off.
+- What is leveled stays leveled for the campaign, after a crash and after a reload.
+- As built: rounds fired at an enemy pass low walls and only damage them, so cover works as it did before. With nobody to shoot
+  at, the thumb's aim finds enemy walls and crates, never houses. The scripted campaigns take as long as they did before.
+
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.
 

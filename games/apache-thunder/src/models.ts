@@ -83,7 +83,7 @@ export function model(name: string, only?: THREE.Material): THREE.Group {
   return g;
 }
 /** Many copies, drawn at once, in squares so that those out of view cost nothing. */
-export function many(name: string, at: THREE.Matrix4[], shadow = true, square = 130): THREE.Group {
+export function many(name: string, at: THREE.Matrix4[], shadow = true, square = 130, tint?: THREE.Color): THREE.Group {
   const cells = new Map<string, THREE.Matrix4[]>();
   for (const m of at) {
     const k = `${Math.floor(m.elements[12] / square)},${Math.floor(m.elements[14] / square)}`;
@@ -95,6 +95,7 @@ export function many(name: string, at: THREE.Matrix4[], shadow = true, square = 
     for (const p of partsOf(name)) {
       const m = new THREE.InstancedMesh(p.geometry, looks[p.look], list.length);
       list.forEach((a, i) => m.setMatrixAt(i, a.clone().multiply(p.matrix)));
+      if (tint) for (let i = 0; i < list.length; i++) m.setColorAt(i, tint);
       m.computeBoundingSphere();
       m.castShadow = shadow;
       m.receiveShadow = true;

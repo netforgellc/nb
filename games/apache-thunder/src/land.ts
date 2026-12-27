@@ -1,6 +1,7 @@
 // The ground everything stands on. One height grid answers everything: what is drawn, what blocks sight, what stops a
 // shot and how high the helicopter flies. x grows to the right, z towards the camera, in meters.
 import { clamp, flat, mix, type Point, type Spot } from './util';
+import { Scenery } from './scenery';
 import type { Block, Bridge, Zone } from './zone';
 
 export const WATER = 0;
@@ -76,6 +77,8 @@ export class Land {
   /** Solid things, by the squares they touch, so that looking one up stays quick on a big map. */
   /** Solid things that move: the parts of a ship. */
   moving: Block[] = [];
+  /** Walls, houses, trees and the like. */
+  readonly things: Scenery;
   private squares = new Map<number, Block[]>();
   private tallest = 60;
 
@@ -83,7 +86,9 @@ export class Land {
     ({ h: this.h, half: this.half, side: this.side, cell: this.cell, edge: this.edge } = zone);
     this.bridges = zone.bridges.map((b) => ({ ...b, down: false }));
     // Copies, because buildings that are blown up get lower
-    for (const b of zone.blocks) this.add({ ...b });
+    const blocks = zone.blocks.map((b) => ({ ...b }));
+    for (const b of blocks) this.add(b);
+    this.things = new Scenery(zone, blocks);
   }
 
   add(b: Block): void {
@@ -163,6 +168,15 @@ export class Land {
     return true;
   }
 
+  /** What the crosshair is on: the ground, a building, or anything else that stands there. */
+  under(from: Point, way: Point): Point {
+    const end = this.hit(from, way);
+    // Things are at most 20 m tall, so only the last stretch matters
+    const long = Math.min(120, 22 / Math.max(0.2, -way.y));
+    const start = { x: end.x - way.x * long, y: end.y - way.y * long, z: end.z - way.z * long };
+    const h = this.things.along(start, end).find((q) => !q.t.make.light);
+    return h ? { x: mix(start.x, end.x, h.at), y: mix(start.y, end.y, h.at), z: mix(start.z, end.z, h.at) } : end;
+  }
   /** The first solid point along a line from the camera. */
   hit(from: Point, way: Point, far = 600): Point {
     let last = 0;

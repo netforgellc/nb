@@ -55,6 +55,14 @@ export const LINES = {
     'That was some poor fella\u2019s car! My mama would tan your hide.',
     'Civilian! They\u2019re the ones not shootin\u2019. It\u2019s a real good clue.',
   ],
+  property: [
+    'That was somebody\u2019s house! That comes outta our pay.',
+    'Easy! Folks live here! Well. They did.',
+    'That ain\u2019t a target, that\u2019s a mortgage!',
+    'Now you\u2019ve gone and redecorated. That\u2019s on our bill.',
+    'Lord have mercy, that was somebody\u2019s kitchen!',
+    'You break it, we bought it. And you broke it.',
+  ],
   flares: ['Flares! He shook that one off. Hit him again!', 'Slicker than a greased hog, ain\u2019t he? Hit him again!'],
   // ---------- the enemy ----------
   radar: ['Radar\u2019s down. Their missiles just went half blind.', 'Radar\u2019s down. Now they couldn\u2019t find their own behind with both hands.', 'No more radar. They\u2019re blinder than a mole in a coal sack.'],

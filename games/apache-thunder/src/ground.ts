@@ -4,6 +4,7 @@ import { asset } from './asset';
 import * as THREE from 'three';
 import { Line, type Land } from './land';
 import { many, model } from './models';
+import { Scenery, tips, type Thing } from './scenery';
 import { clamp, rng } from './util';
 
 export interface Pictures {
@@ -25,6 +26,8 @@ export async function loadPictures(): Promise<Pictures> {
 }
 
 /** Squares of this many cells. */
+/** Turns the grey heap into mud brick. */
+const MUD = new THREE.Color(2.1, 1.45, 0.88);
 const N = 40;
 /** How far from the middle of the picture things are made, and thrown away. */
 const NEAR = 235;
@@ -147,6 +150,18 @@ interface Square {
   x: number;
   z: number;
   group: THREE.Group;
+  /** The copies of each model in it, and what is left of the broken ones. */
+  props: Map<string, THREE.Group>;
+}
+/** How a fallen pole or palm lies: along the ground, whichever way that slopes. `part` is how far it has come. */
+export function lying(land: Land, t: Thing, part = 1): THREE.Matrix4 {
+  const a = tips(t);
+  const [x, z] = [Math.sin(a), Math.cos(a)];
+  const long = t.make.tall * t.size * 0.8;
+  const flat = Math.PI / 2 - Math.atan2(Math.max(0, land.height(t.x + x * long, t.z + z * long)) - t.y, long) - 0.02;
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(z, 0, -x), flat * part);
+  q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.yaw));
+  return new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.y + (t.make.stuff === 'metal' ? t.make.w * 0.7 : 0.15) * part, t.z), q, new THREE.Vector3().setScalar(t.size));
 }
 
 export class Ground {
@@ -159,6 +174,9 @@ export class Ground {
   private textures: THREE.DataTexture[];
   /** Which props stand in which square. */
   private stand = new Map<number, Map<string, number[]>>();
+  /** Still falling, so not lying there yet. */
+  readonly falling = new Set<number>();
+  private stale = new Map<number, Set<string>>();
   private readonly index: THREE.BufferAttribute[] = [];
   private bridges: { whole: THREE.Object3D[]; broken: THREE.Object3D }[] = [];
   /** The road's surface on each bridge. */
@@ -222,8 +240,36 @@ export class Ground {
     });
   }
 
+  /** Something fell: its square is drawn again without it. */
+  broke(t: Thing): void {
+    const k = this.key(t.x, t.z);
+    if (!this.squares.has(k)) return;
+    let s = this.stale.get(k);
+    if (!s) this.stale.set(k, (s = new Set()));
+    s.add(t.name);
+  }
+  private freshen(): void {
+    for (const [k, names] of this.stale) {
+      const s = this.squares.get(k);
+      if (!s) continue;
+      for (const name of names) {
+        const old = s.props.get(name);
+        if (old) {
+          s.group.remove(old);
+          old.traverse((o) => o instanceof THREE.InstancedMesh && o.dispose());
+        }
+        const g = this.makeProps(name, this.stand.get(k)!.get(name)!);
+        s.group.add(g);
+        s.props.set(name, g);
+        g.updateMatrixWorld(true);
+      }
+    }
+    this.stale.clear();
+  }
+
   /** Makes what is near. `all` makes everything at once, for a start or a jump; otherwise a little per frame. */
   update(x: number, z: number, all = false): void {
+    this.freshen();
     const { size, squares } = this;
     const half = this.land.half;
     for (const [k, s] of squares)
@@ -250,19 +296,50 @@ export class Ground {
     for (const [, i, j, k] of want.slice(0, n)) {
       const group = new THREE.Group();
       this.makeSquare(group, i * N, j * N);
-      for (const [name, l] of this.stand.get(k) ?? []) group.add(this.makeProps(name, l));
+      const props = new Map<string, THREE.Group>();
+      for (const [name, l] of this.stand.get(k) ?? []) {
+        const g = this.makeProps(name, l);
+        props.set(name, g);
+        group.add(g);
+      }
       group.updateMatrixWorld(true);
       group.matrixWorldAutoUpdate = false;
-      squares.set(k, { x: (i + 0.5) * size - half, z: (j + 0.5) * size - half, group });
+      squares.set(k, { x: (i + 0.5) * size - half, z: (j + 0.5) * size - half, group, props });
       this.group.add(group);
     }
   }
 
   private makeProps(name: string, l: number[]): THREE.Group {
-    const at = this.land.zone.props[name];
+    const { things, zone } = this.land;
+    const at = zone.props[name];
+    const ids = things.ids[name];
     const up = new THREE.Vector3(0, 1, 0);
     const q = new THREE.Quaternion();
-    return many(name, l.map((i) => new THREE.Matrix4().compose(new THREE.Vector3(at[i], at[i + 1], at[i + 2]), q.setFromAxisAngle(up, at[i + 3]), new THREE.Vector3(at[i + 4], at[i + 4], at[i + 4]))), true, 1e6);
+    const whole: THREE.Matrix4[] = [];
+    const rest = new Map<string, THREE.Matrix4[]>();
+    const leave = (what: string, m: THREE.Matrix4) => rest.set(what, [...(rest.get(what) ?? []), m]);
+    for (const i of l) {
+      const id = ids?.[i / 5] ?? -1;
+      if (id < 0 || things.stands(id)) {
+        whole.push(new THREE.Matrix4().compose(new THREE.Vector3(at[i], at[i + 1], at[i + 2]), q.setFromAxisAngle(up, at[i + 3]), new THREE.Vector3(at[i + 4], at[i + 4], at[i + 4])));
+        continue;
+      }
+      const t = things.things[id];
+      if (t.make.rest === 'none' || this.falling.has(id)) continue;
+      if (t.make.rest === 'tip') {
+        leave(name, lying(this.land, t));
+        continue;
+      }
+      const heap = t.make.rest === 'heap';
+      const m = heap ? Scenery.middle(t) : t;
+      // Heaps are turned by half now and then, so that a row of them doesn't look stamped
+      q.setFromAxisAngle(up, t.yaw + (heap && id % 2 ? Math.PI : 0));
+      leave(heap ? (t.make.stuff === 'adobe' ? 'adobe' : 'rubble') : t.make.rest, new THREE.Matrix4().compose(new THREE.Vector3(m.x, t.y - 0.05, m.z), q, heap ? new THREE.Vector3(...Scenery.heap(t)) : new THREE.Vector3(1, 1, 1)));
+    }
+    const g = new THREE.Group();
+    if (whole.length) g.add(many(name, whole, true, 1e6));
+    for (const [what, list] of rest) g.add(many(what === 'adobe' ? 'rubble' : what, list, true, 1e6, what === 'adobe' ? MUD : undefined));
+    return g;
   }
 
   /** One square of ground, and of water if there is any. Past the edge of the map the last heights carry on. */
