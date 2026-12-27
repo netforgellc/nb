@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { GAMES } from './games.js';
+import { GAMES, isNew } from './games.js';
+import { RACK, drawerRows, drawerSpot } from './row.js';
 import { sfx, isMuted, toggleMute } from './sound.js';
 import { Crt } from './crt.js';
 import { Player, wait, calm, isDusty, markClean } from './player.js';
@@ -121,16 +122,17 @@ const wood = (base, dark, seed) =>
     c.fillStyle = dark;
     for (let k = 1; k < 4; k++) c.fillRect(0, (k * h) / 4, w, 3);
   });
+const DESK = 4.1; // the front edge of the desk
 const tableTex = wood('#8a5a34', '#2c1507', 3);
 tableTex.wrapS = tableTex.wrapT = THREE.RepeatWrapping;
-tableTex.repeat.set(2, 1.2);
+tableTex.repeat.set(2, 0.95);
 add(
   scene,
-  new THREE.BoxGeometry(30, 0.5, 13),
+  new THREE.BoxGeometry(30, 0.26, 10.2),
   mat('#ffffff', 0.5, 0, { map: tableTex }),
   0,
-  -0.25,
-  0.4,
+  -0.13,
+  DESK - 5.1,
   false,
 );
 const wallTex = canvasTex(512, 512, (c, w, h) => {
@@ -514,7 +516,8 @@ const img = (src) =>
     i.onerror = () => r(null);
     i.src = src;
   });
-const RACK_W = GAMES.length * 1.32 + 0.3;
+const RACKED = Math.min(RACK, GAMES.length);
+const RACK_W = RACKED * 1.32 + 0.3;
 const HW = 1.12,
   HH = 1.24,
   SEAT = 0.42 - 0.16; // seated height of the cartridge base
@@ -550,6 +553,17 @@ const cartGeo = new THREE.ExtrudeGeometry(shape, {
   curveSegments: 8,
 });
 cartGeo.translate(0, 0, -0.075);
+const newTex = canvasTex(256, 128, (c, w, h) => {
+  c.fillStyle = '#ffe03a';
+  c.beginPath();
+  rr(c, 4, 4, w - 8, h - 8, 18);
+  c.fill();
+  c.fillStyle = '#b3141c';
+  c.font = '900 84px Archivo';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('NEW', w / 2, h / 2 + 5);
+});
 const carts = await Promise.all(
   GAMES.map(async (g, i) => {
     const o = new THREE.Group(),
@@ -616,9 +630,17 @@ const carts = await Promise.all(
       false,
     );
     back.rotation.y = Math.PI;
-    const home = { p: V((i - (GAMES.length - 1) / 2) * 1.32, 0.13, 3.42), r: V(-0.2, 0, 0) };
+    if (isNew(g)) {
+      const s = new THREE.PlaneGeometry(0.36, 0.18);
+      add(o, s, mat('#ffffff', 0.5, 0, { map: newTex, transparent: true }), 0.37, 1.1, 0.107, false).rotation.z = -0.16;
+    }
+    // The copy that lies in the drawer
+    const twin = o.clone();
+    const racked = i < RACKED;
+    const home = { p: V((i - (RACKED - 1) / 2) * 1.32, 0.13, 3.42), r: V(-0.2, 0, 0) };
     o.position.copy(home.p);
     o.rotation.x = home.r.x;
+    o.visible = racked;
     scene.add(o);
     o.traverse((n) => {
       n.userData.cart = o;
@@ -630,9 +652,14 @@ const carts = await Promise.all(
       dusty: isDusty(g),
       target: home.p.clone(),
       vel: V(0, 0, 0),
-      free: true,
+      free: racked,
+      racked,
+      twin,
       lab,
     };
+    twin.traverse((n) => {
+      n.userData.twin = o;
+    });
     return o;
   }),
 );
@@ -644,6 +671,71 @@ scene.add(rack);
   add(rack, box(RACK_W, 0.12, 0.62, 0.03), m, 0, 0.06, 3.4);
   add(rack, box(RACK_W, 0.24, 0.09, 0.03), m, 0, 0.13, 3.68);
   add(rack, box(RACK_W, 0.5, 0.08, 0.03), m, 0, 0.27, 3.13);
+}
+
+// ---------- the drawer: every game, newest first ----------
+const PITCH = 1.24, // from one row to the next
+  LEAN = 0.95, // how far the cartridges lean back, so their labels face up
+  ROWS = drawerRows(GAMES.length),
+  DEEP = ROWS * PITCH + 0.45,
+  WIDE = RACK * 1.3 + 0.35,
+  TALL = 1.3,
+  BASE = -0.3 - TALL;
+const drawer = new THREE.Group(),
+  inside = new THREE.Group();
+drawer.position.z = DESK - 0.06;
+drawer.add(inside);
+scene.add(drawer);
+{
+  const front = mat('#ffffff', 0.45, 0, { map: wood('#7a4a28', '#241005', 7) }),
+    lining = mat('#5b3a22', 0.85),
+    felt = mat('#24453d', 1),
+    brass = mat('#c99b4a', 0.32, 0.85),
+    dark = mat('#3a2114', 0.8);
+  // The desk around it, and the floor
+  add(scene, new THREE.BoxGeometry(30, 7, 0.1), dark, 0, BASE - 3.56, DESK - 0.3, false);
+  for (const s of [-1, 1])
+    add(scene, new THREE.BoxGeometry(12, TALL + 0.1, 0.1), dark, s * (WIDE / 2 + 6.06), BASE + TALL / 2, DESK - 0.3, false);
+  add(scene, new THREE.PlaneGeometry(60, 40), mat('#1d140e', 1), 0, -7, 12, false).rotation.x = -Math.PI / 2;
+
+  const face = new THREE.Group();
+  drawer.add(face);
+  add(face, box(WIDE + 0.24, TALL, 0.12, 0.04), front, 0, BASE + TALL / 2, 0);
+  // Two cup handles under brass label frames. They sit to the sides, because the caption is in the middle.
+  for (const [x, text] of [
+    [-3.4, 'ALL GAMES'],
+    [3.4, 'NEWEST FIRST'],
+  ]) {
+    add(face, box(1.9, 0.38, 0.04, 0.03), brass, x, BASE + TALL - 0.27, 0.07);
+    add(face, new THREE.PlaneGeometry(1.76, 0.27), mat('#efe3c6', 0.9), x, BASE + TALL - 0.27, 0.0925, false);
+    decal(face, text, 1.7, 0.27, '#2a1a10', x, BASE + TALL - 0.275, 0.095, null, 54);
+    const cup = add(face, new THREE.SphereGeometry(0.3, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), brass, x, BASE + TALL - 0.79, 0.06);
+    cup.scale.set(1.5, 0.75, 0.62);
+  }
+  face.traverse((n) => {
+    n.userData.hit = 'drawer';
+  });
+
+  add(inside, new THREE.BoxGeometry(WIDE, 0.06, DEEP), felt, 0, BASE + 0.08, -DEEP / 2);
+  for (const s of [-1, 1]) add(inside, new THREE.BoxGeometry(0.1, TALL - 0.25, DEEP), lining, s * (WIDE / 2), BASE + TALL / 2 - 0.07, -DEEP / 2);
+  add(inside, new THREE.BoxGeometry(WIDE, TALL - 0.25, 0.08), lining, 0, BASE + TALL / 2 - 0.07, -DEEP);
+  for (let r = 0; r < ROWS; r++) add(inside, box(WIDE - 0.12, 0.16, 0.07, 0.02), lining, 0, BASE + 0.18, -DEEP + (r + 1) * PITCH + 0.2);
+  carts.forEach((o, i) => {
+    const { column, row } = drawerSpot(i),
+      { twin } = o.userData;
+    twin.position.set((column - (RACK - 1) / 2) * 1.3, BASE + 0.15, -DEEP + (row + 1) * PITCH + 0.05);
+    twin.rotation.x = -LEAN;
+    twin.userData.rest = twin.position.clone();
+    inside.add(twin);
+  });
+  inside.visible = false;
+}
+/** Slide the drawer. 0 is shut, 1 is all the way out. */
+let out = 0;
+function pull(k) {
+  out = k;
+  drawer.position.z = DESK - 0.06 + k * (DEEP + 0.1);
+  inside.visible = k > 0.001;
 }
 
 // ---------- dust ----------
@@ -684,9 +776,11 @@ function views() {
       const half = Math.tan((fov * Math.PI) / 360);
       return Math.max(h / 2 / half, w / 2 / (half * a));
     };
-  const d = fit(Math.max(a > 1 ? 8.6 : 7.1, RACK_W + 0.2), 7.2) + 0.6,
+  const d = fit(Math.max(a > 1 ? 8.6 : 7.1, RACK_W + 0.2), 8.1) + 0.6,
     dir = V(0, 0.46, 1).normalize(),
-    look = V(0, 1.42, 0.5);
+    look = V(0, 0.98, 0.5);
+  const over = V(0, 0.84, 0.54).normalize(),
+    bottom = V(0, BASE + 0.45, DESK + DEEP / 2);
   // Wide lens up close, so the camera sits in front of the console and nothing blocks the picture.
   // Tall phones can't get that close; they look down over the top of the cartridge instead.
   const near = a > 1,
@@ -698,6 +792,12 @@ function views() {
       pos: V(SC.x, SC.y + (near ? -0.1 : 1.5), SC.z + dp),
       look: V(SC.x, SC.y - (near ? 0.13 : 0.5), SC.z),
       fov: pf,
+    },
+    // Tipped down over the open drawer
+    drawer: {
+      pos: bottom.clone().addScaledVector(over, fit(WIDE + 0.9, DEEP + 1.5) + 0.7),
+      look: bottom,
+      fov: 34,
     },
     // So close that the picture covers the whole window
     dive: {
@@ -711,11 +811,11 @@ function views() {
 function clearRack() {
   const show = cam.aspect > 1 || view.pos.y > 4.6 || !tight;
   rack.visible = show;
-  for (const o of carts) o.visible = show || o === current;
+  for (const o of carts) o.visible = (show && o.userData.racked) || o === current;
 }
 async function go(name, ms = 1100) {
   spot = name;
-  tight = name !== 'sofa';
+  tight = name === 'play' || name === 'dive';
   const to = views()[name],
     p0 = view.pos.clone(),
     l0 = view.look.clone(),
@@ -752,7 +852,7 @@ const cap = (
   b = 'Pick a cartridge',
   s = matchMedia('(pointer: coarse)').matches
     ? 'Drag it into the console, or just tap it'
-    : 'Drag it into the console, click it, or press its number',
+    : 'Drag it into the console, click it, or press its number. D opens the drawer',
 ) => {
   $('#cap b').textContent = b;
   $('#cap span').textContent = s;
@@ -896,12 +996,50 @@ const guard =
       wake();
     }
   };
+/** Bring a cartridge up out of the drawer, which may be shut. */
+async function takeOut(o) {
+  const { twin } = o.userData;
+  if (out < 1) {
+    sfx.slide();
+    await tween(320, (k) => pull(Math.max(out, k * 0.42)));
+    const x = twin.position.x * 0.5;
+    o.position.set(x, BASE + 0.2, DESK + 0.75);
+    o.rotation.set(-0.5, 0, 0);
+  } else {
+    twin.getWorldPosition(o.position);
+    twin.getWorldQuaternion(o.quaternion);
+  }
+  twin.visible = false;
+  o.visible = true;
+  o.userData.free = false;
+  sfx.lift();
+  await fly(o, V(o.position.x * 0.8, 1.1, DESK + 0.8), [-0.3, 0, 0], 380);
+}
+/** Slide the drawer shut. */
+async function shutDrawer(ms = 420) {
+  if (!out) return;
+  const from = out;
+  sfx.slide();
+  await tween(ms, (k) => pull(from * (1 - k)));
+  sfx.drop();
+}
+/** Put a cartridge that is not on the rack back into the drawer. */
+async function putAway(o) {
+  sfx.slide();
+  await Promise.all([tween(420, (k) => pull(k * 0.42)), fly(o, V(0, 0.9, DESK + 0.8), [-0.4, 0, 0], 560, 0.5)]);
+  await fly(o, V(0, BASE + 0.2, DESK + 0.75), [-0.5, 0, 0], 260);
+  o.visible = false;
+  o.userData.twin.visible = true;
+  await shutDrawer(300);
+}
 async function home(o) {
+  if (!o.userData.racked) return putAway(o);
   const h = o.userData.home;
   await fly(o, h.p, [h.r.x, 0, 0], 520, 0.6);
   sfx.drop();
   o.userData.target.copy(h.p);
   o.userData.free = true;
+  o.userData.twin.visible = true;
 }
 async function ejectNow(back = true) {
   if (!current) return;
@@ -914,6 +1052,12 @@ async function ejectNow(back = true) {
   tvIdle();
 }
 const insert = guard(async (o) => {
+  const reach = spot === 'drawer';
+  hoverTwin = null;
+  if (reach) {
+    if (o === current) return closeUp();
+    if (current) await closeUp();
+  }
   if (o === current)
     return power
       ? go('play', 700).then(() => {
@@ -922,14 +1066,36 @@ const insert = guard(async (o) => {
         })
       : (poke(btn.power), boot());
   if (current) await ejectNow();
-  sfx.lift();
   current = o;
   cap(o.userData.game.name.join(' '), o.userData.game.tag);
   history.replaceState(null, '', '#' + o.userData.game.slug);
-  await seat(o);
+  if (out === 1 || !o.userData.racked) {
+    await takeOut(o);
+    await Promise.all([shutDrawer(), reach && go('sofa', 700), seat(o)]);
+  } else {
+    sfx.lift();
+    o.userData.twin.visible = false;
+    await seat(o);
+  }
   await wait(140);
   poke(btn.power);
   await boot();
+});
+async function closeUp() {
+  hoverTwin = null;
+  await Promise.all([shutDrawer(500), go('sofa', 700)]);
+  if (current) cap(current.userData.game.name.join(' '), 'Click the TV to sit closer');
+  else cap();
+}
+const openUp = guard(async () => {
+  if (spot === 'drawer') return closeUp();
+  if (spot !== 'sofa') return;
+  hover = null;
+  peeking = false;
+  sfx.slide();
+  const from = out;
+  cap('All games', 'Pick one with the mouse or the arrow keys. Esc closes the drawer');
+  await Promise.all([tween(700, (k) => pull(from + (1 - from) * k), ease.out), go('drawer', 800)]);
 });
 const eject = guard(async () => {
   poke(btn.eject);
@@ -987,6 +1153,9 @@ const blow = guard(async () => {
 });
 const lean = guard(async () => {
   setPlaying(false);
+  // The keyboard belongs to the room again
+  document.activeElement?.blur();
+  window.focus();
   await go('sofa', 800);
   cap(current.userData.game.name.join(' '), 'Click the TV to sit closer');
 });
@@ -997,7 +1166,24 @@ const ray = new THREE.Raycaster(),
   plane = new THREE.Plane(),
   hitP = V(0, 0, 0);
 let drag = null,
-  hover = null;
+  hover = null,
+  hoverTwin = null, // the cartridge you are pointing at in the drawer
+  peeking = false; // pointing at the shut drawer
+function point(o) {
+  if (o === hoverTwin) return;
+  hoverTwin = o;
+  if (o) {
+    sfx.tick();
+    cap(o.userData.game.name.join(' '), o.userData.game.tag);
+  } else cap('All games', 'Pick one with the mouse or the arrow keys. Esc closes the drawer');
+  wake();
+}
+/** Arrow keys in the drawer. Cartridges that are out are skipped. */
+function step(by) {
+  const at = hoverTwin ? carts.indexOf(hoverTwin) : by > 0 ? -by : carts.length;
+  for (let i = at + by; i >= 0 && i < carts.length; i += Math.sign(by))
+    if (carts[i].userData.twin.visible) return point(carts[i]);
+}
 const aim = (e) => {
   m2.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
   ray.setFromCamera(m2, cam);
@@ -1007,6 +1193,7 @@ function pick(e) {
   for (const h of ray.intersectObjects(scene.children, true)) {
     let n = h.object;
     while (n) {
+      if (n.userData.twin) return { twin: n.userData.twin };
       if (n.userData.cart) return { cart: n.userData.cart };
       if (n.userData.hit) return { hit: n.userData.hit };
       n = n.parent;
@@ -1017,7 +1204,9 @@ function pick(e) {
 }
 stage.addEventListener('pointerdown', (e) => {
   if (busy || e.button) return;
-  const { cart, hit } = pick(e);
+  const { cart, hit, twin } = pick(e);
+  if (spot === 'drawer') return void (twin ? insert(twin) : openUp());
+  if (hit === 'drawer') return void openUp();
   if (hit === 'power') return void powerBtn();
   if (hit === 'eject') return void eject();
   if (hit === 'reset') return void reset();
@@ -1072,9 +1261,19 @@ stage.addEventListener('pointermove', (e) => {
     return;
   }
   if (e.pointerType === 'touch') return;
-  const { cart, hit } = busy ? {} : pick(e);
-  stage.style.cursor = cart ? 'grab' : hit ? 'pointer' : '';
+  const { cart = null, hit, twin } = busy ? {} : pick(e);
   leaning = m2.x;
+  if (spot === 'drawer') {
+    stage.style.cursor = twin || !busy ? 'pointer' : '';
+    if (!busy) point(twin ?? null);
+    return void wake();
+  }
+  stage.style.cursor = cart ? 'grab' : hit ? 'pointer' : '';
+  if (peeking !== (hit === 'drawer')) {
+    peeking = !peeking;
+    if (peeking) cap('The drawer', `Every game is in here: ${GAMES.length} so far`);
+    else if (!cart && !current) cap();
+  }
   if (cart !== hover) {
     hover = cart;
     if (cart && cart !== current) {
@@ -1101,8 +1300,17 @@ stage.addEventListener('pointerup', up);
 stage.addEventListener('pointercancel', up);
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const o = carts[+e.key - 1];
-  if (o && !document.body.classList.contains('playing')) {
+  if (document.body.classList.contains('playing')) return;
+  if (spot === 'drawer') {
+    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -RACK, ArrowDown: RACK }[e.key];
+    if (by && !busy) step(by);
+    if (e.key === 'Enter' && hoverTwin && !$('#alt').contains(document.activeElement)) insert(hoverTwin);
+    if (by || e.key === 'Escape') e.preventDefault();
+  }
+  if (e.repeat) return;
+  if (e.key.toLowerCase() === 'd' || (e.key === 'Escape' && spot === 'drawer')) return void openUp();
+  const o = +e.key <= RACKED && carts[+e.key - 1];
+  if (o) {
     e.preventDefault();
     insert(o);
   }
@@ -1137,6 +1345,12 @@ for (const o of carts) {
     insert(o);
   };
   $('#alt').append(a);
+}
+{
+  const b = document.createElement('button');
+  b.textContent = 'Open or close the drawer';
+  b.onclick = openUp;
+  $('#alt').append(b);
 }
 
 // ---------- loop: sleeps whenever nothing is moving, so the game gets the whole GPU ----------
@@ -1188,6 +1402,22 @@ function frame(now) {
     );
     o.quaternion.slerp(qT.setFromEuler(e0), 1 - Math.exp(-14 * dt));
   }
+  // Pointing at the shut drawer slides it out a little. In the open one, cartridges rise to meet you.
+  if (spot === 'sofa' && !busy) {
+    const to = peeking ? 0.07 : 0;
+    if (Math.abs(to - out) > 0.0005) pull(out + (to - out) * (1 - Math.exp(-12 * dt)));
+    else if (out !== to) pull(to);
+  }
+  if (inside.visible)
+    for (const o of carts) {
+      const { twin } = o.userData,
+        up = o === hoverTwin ? 1 : 0,
+        k = calm.matches ? 1 : 1 - Math.exp(-14 * dt),
+        { rest } = twin.userData;
+      twin.position.y += (rest.y + up * 0.3 - twin.position.y) * k;
+      twin.position.z += (rest.z + up * 0.12 - twin.position.z) * k;
+      twin.rotation.x += (-LEAN + up * 0.2 - twin.rotation.x) * k;
+    }
   if (dustT < 1.4) {
     dustT += dt;
     for (let i = 0; i < N; i++) {
@@ -1224,6 +1454,6 @@ resize();
 tvIdle();
 cap();
 wake(); // Handy in the browser's dev tools: __nb.insert(0) plays the first cartridge.
-window.__nb = { insert: (i) => insert(carts[i]), crt, player, blow, eject, carts, cam, slotPos };
+window.__nb = { insert: (i) => insert(carts[i]), crt, player, blow, eject, carts, cam, slotPos, openUp, spot: () => spot, out: () => out, busy: () => busy };
 const link = carts.find((o) => '#' + o.userData.game.slug === location.hash);
 if (link) insert(link);

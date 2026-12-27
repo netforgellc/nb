@@ -1,4 +1,4 @@
-// The sums behind the handheld's sliding row of cartridges. No page in here, so it can be tested.
+// The sums behind the handheld's sliding row and the living room's drawer. No page in here, so it can be tested.
 
 /**
  * How wide to make the cartridges. If they all fit, as wide as wanted. If not, a little narrower or
@@ -12,6 +12,14 @@ export function cartWidth(want, gap, room, count) {
   if (part >= 0.35 && part <= 0.65) return want;
   return (room + gap) / (Math.floor(showing) + 0.5) - gap;
 }
+
+// ---------- the living room ----------
+/** How many of the newest games stand on the rack. The drawer holds all of them. */
+export const RACK = 7;
+/** Rows in the drawer. There is always a spare one, or some space, so it looks ready for more. */
+export const drawerRows = (count) => Math.max(2, Math.ceil(count / RACK));
+/** Column and row of a game in the drawer. Newest at the back left, which is the top left on screen. */
+export const drawerSpot = (i) => ({ column: i % RACK, row: Math.floor(i / RACK) });
 
 /** Where the row comes to rest: a cartridge at the left edge, or the very end. */
 export function restAt(x, step, max) {

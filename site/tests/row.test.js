@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GAMES, isNew } from '../src/games.js';
-import { cartWidth, restAt, stretch } from '../src/row.js';
+import { cartWidth, drawerRows, drawerSpot, RACK, restAt, stretch } from '../src/row.js';
 
 test('cartridges keep their size when they all fit', () => {
   assert.equal(cartWidth(100, 10, 430, 4), 100);
@@ -30,6 +30,14 @@ test('pulling past the end gives a little', () => {
   assert.equal(stretch(200, 450), 200);
   assert.ok(stretch(-500, 450) < 0 && stretch(-500, 450) > -60);
   assert.ok(stretch(950, 450) > 450 && stretch(950, 450) < 510);
+});
+
+test('every game has its own place in the drawer', () => {
+  for (const count of [1, 7, 8, 20, 50]) {
+    const spots = Array.from({ length: count }, (_, i) => drawerSpot(i));
+    assert.equal(new Set(spots.map((s) => `${s.column} ${s.row}`)).size, count);
+    for (const s of spots) assert.ok(s.column < RACK && s.row < drawerRows(count));
+  }
 });
 
 test('a NEW sticker lasts a month', () => {
