@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GAMES, isNew } from '../src/games.js';
-import { cartWidth, restAt, stretch } from '../src/row.js';
+import { CASE, cartWidth, caseSpot, hasCase, RACK, restAt, stretch } from '../src/row.js';
 
 test('cartridges keep their size when they all fit', () => {
   assert.equal(cartWidth(100, 10, 430, 4), 100);
@@ -30,6 +30,19 @@ test('pulling past the end gives a little', () => {
   assert.equal(stretch(200, 450), 200);
   assert.ok(stretch(-500, 450) < 0 && stretch(-500, 450) > -60);
   assert.ok(stretch(950, 450) > 450 && stretch(950, 450) < 510);
+});
+
+test('the carry case arrives with the first game that does not fit on the rack', () => {
+  assert.equal(hasCase(RACK), false);
+  assert.equal(hasCase(RACK + 1), true);
+});
+
+test('every game has its own place in the case', () => {
+  const holds = CASE.ACROSS * CASE.ROWS;
+  assert.ok(GAMES.length <= holds, `The case holds ${holds}. Make it bigger in src/case.js first.`);
+  const spots = Array.from({ length: holds }, (_, i) => caseSpot(i));
+  assert.equal(new Set(spots.map((s) => `${s.column} ${s.row}`)).size, holds);
+  for (const s of spots) assert.ok(s.column < CASE.ACROSS && s.row < CASE.ROWS);
 });
 
 test('a NEW sticker lasts a month', () => {

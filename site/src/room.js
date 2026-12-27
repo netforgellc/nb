@@ -3,6 +3,8 @@ import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GAMES, isNew } from './games.js';
+import { SCALE, SIZE, makeCase } from './case.js';
+import { CASE, RACK, hasCase } from './row.js';
 import { sfx, isMuted, toggleMute } from './sound.js';
 import { Crt } from './crt.js';
 import { Player, wait, calm, isDusty, markClean } from './player.js';
@@ -482,9 +484,9 @@ const padBtn = {};
     new THREE.TubeGeometry(
       new THREE.CatmullRomCurve3([
         V(-1.2, 0.25, -0.3),
-        V(-1.6, 0.05, -0.8),
-        V(-3, 0.05, -1),
-        V(-3.3, 0.06, -2.2),
+        V(-1.5, 0.05, -0.75),
+        V(-1.95, 0.05, -0.85),
+        V(-2.05, 0.06, -1.7),
         V(-2.6, 0.3, -3.8),
       ]),
       60,
@@ -514,7 +516,9 @@ const img = (src) =>
     i.onerror = () => r(null);
     i.src = src;
   });
-const RACK_W = GAMES.length * 1.32 + 0.3;
+const CASED = hasCase(GAMES.length);
+const RACKED = Math.min(RACK, GAMES.length);
+const RACK_W = RACKED * 1.32 + 0.3;
 const HW = 1.12,
   HH = 1.24,
   SEAT = 0.42 - 0.16; // seated height of the cartridge base
@@ -631,9 +635,12 @@ const carts = await Promise.all(
       const s = new THREE.PlaneGeometry(0.36, 0.18);
       add(o, s, mat('#ffffff', 0.5, 0, { map: newTex, transparent: true }), 0.37, 1.1, 0.107, false).rotation.z = -0.16;
     }
-    const home = { p: V((i - (GAMES.length - 1) / 2) * 1.32, 0.13, 3.42), r: V(-0.2, 0, 0) };
+    const twin = o.clone(); // the copy that lies in the case
+    const racked = i < RACKED;
+    const home = { p: V((i - (RACKED - 1) / 2) * 1.32, 0.13, 3.42), r: V(-0.2, 0, 0) };
     o.position.copy(home.p);
     o.rotation.x = home.r.x;
+    o.visible = racked;
     scene.add(o);
     o.traverse((n) => {
       n.userData.cart = o;
@@ -645,9 +652,14 @@ const carts = await Promise.all(
       dusty: isDusty(g),
       target: home.p.clone(),
       vel: V(0, 0, 0),
-      free: true,
+      free: racked,
+      racked,
+      twin,
       lab,
     };
+    twin.traverse((n) => {
+      n.userData.twin = o;
+    });
     return o;
   }),
 );
@@ -659,6 +671,24 @@ scene.add(rack);
   add(rack, box(RACK_W, 0.12, 0.62, 0.03), m, 0, 0.06, 3.4);
   add(rack, box(RACK_W, 0.24, 0.09, 0.03), m, 0, 0.13, 3.68);
   add(rack, box(RACK_W, 0.5, 0.08, 0.03), m, 0, 0.27, 3.13);
+}
+
+// ---------- the carry case: every game, newest first ----------
+let kit = null,
+  opened = 0; // 0 is shut, 1 is flat on the desk
+if (CASED) {
+  const stickers = ['yeti-or-not', 'skyburst', 'hot-diggity-dog'];
+  const art = await Promise.all(stickers.map(async (s) => [s, await img(`art/${s}.svg`)]));
+  kit = makeCase({ mat, add, box, rr, canvasTex, art: Object.fromEntries(art) });
+  kit.group.position.set(-6.45, 0, -1.45);
+  kit.group.rotation.y = 0.16;
+  kit.group.userData.hit = 'case';
+  carts.forEach((o, i) => kit.hold(o.userData.twin, i));
+  scene.add(kit.group);
+}
+function openLid(k) {
+  opened = k;
+  kit.open(k);
 }
 
 // ---------- dust ----------
@@ -714,6 +744,14 @@ function views() {
       look: V(SC.x, SC.y - (near ? 0.13 : 0.5), SC.z),
       fov: pf,
     },
+    // Looking down into the open case
+    ...(kit && {
+      case: {
+        pos: kit.group.localToWorld(V(0, 0.3, 0).addScaledVector(V(0, 0.84, 0.54).normalize(), fit(SIZE.W + 0.9, SIZE.D + 1.5) + 0.6)),
+        look: kit.group.localToWorld(V(0, 0.3, 0.1)),
+        fov: 34,
+      },
+    }),
     // So close that the picture covers the whole window
     dive: {
       pos: V(SC.x, SC.y, SC.z + (0.94 * Math.min(SH, SW / a)) / 2 / Math.tan((pf * Math.PI) / 360)),
@@ -726,11 +764,11 @@ function views() {
 function clearRack() {
   const show = cam.aspect > 1 || view.pos.y > 4.6 || !tight;
   rack.visible = show;
-  for (const o of carts) o.visible = show || o === current;
+  for (const o of carts) o.visible = (show && o.userData.racked) || o === current;
 }
 async function go(name, ms = 1100) {
   spot = name;
-  tight = name !== 'sofa';
+  tight = name === 'play' || name === 'dive';
   const to = views()[name],
     p0 = view.pos.clone(),
     l0 = view.look.clone(),
@@ -767,11 +805,18 @@ const cap = (
   b = 'Pick a cartridge',
   s = matchMedia('(pointer: coarse)').matches
     ? 'Drag it into the console, or just tap it'
-    : 'Drag it into the console, click it, or press its number',
+    : 'Drag it into the console, click it, or press its number' + (CASED ? '. C opens the case' : ''),
 ) => {
   $('#cap b').textContent = b;
   $('#cap span').textContent = s;
 };
+const capCase = () =>
+  cap(
+    'All games',
+    matchMedia('(pointer: coarse)').matches
+      ? 'Tap one to play it. Tap outside the case to close it'
+      : 'Pick one with the mouse or the arrow keys. Esc closes the case',
+  );
 function tvIdle() {
   crt.set(idle[idleCh]);
   setGlow(['#5a78ff', '#ffffff', '#c8d4e0'][idleCh], 5);
@@ -911,12 +956,57 @@ const guard =
       wake();
     }
   };
+/** Swing the lid to k. */
+async function lid(k, ms) {
+  const from = opened;
+  if (from === k) return;
+  if (k > from) sfx.latch();
+  sfx.slide();
+  await tween(ms, (t) => openLid(from + (k - from) * t));
+  if (!k) sfx.latch();
+}
+const overCase = () => kit.group.localToWorld(V(kit.middle.x, 2.3, 1));
+/** Bring a cartridge up out of the case, which may be shut. */
+async function takeOut(o) {
+  const { twin } = o.userData;
+  if (opened < 1) {
+    await lid(0.55, 420);
+    kit.group.localToWorld(o.position.copy(kit.middle));
+    o.rotation.set(-1.3, kit.group.rotation.y, 0);
+  } else {
+    twin.getWorldPosition(o.position);
+    twin.getWorldQuaternion(o.quaternion);
+  }
+  o.scale.setScalar(SCALE);
+  twin.visible = false;
+  o.visible = true;
+  sfx.lift();
+  await Promise.all([
+    fly(o, overCase(), [-0.4, 0, 0], 420),
+    tween(420, (k) => o.scale.setScalar(SCALE + (1 - SCALE) * k)),
+  ]);
+}
+/** Put a cartridge that is not on the rack back into the case. */
+async function putAway(o) {
+  await Promise.all([lid(0.55, 520), fly(o, overCase(), [-0.4, 0, 0], 620, 0.6)]);
+  await Promise.all([
+    fly(o, kit.group.localToWorld(kit.middle.clone()), [-1.3, kit.group.rotation.y, 0], 300),
+    tween(300, (k) => o.scale.setScalar(1 - (1 - SCALE) * k)),
+  ]);
+  sfx.drop();
+  o.visible = false;
+  o.scale.setScalar(1);
+  o.userData.twin.visible = true;
+  await lid(0, 360);
+}
 async function home(o) {
+  if (!o.userData.racked) return putAway(o);
   const h = o.userData.home;
   await fly(o, h.p, [h.r.x, 0, 0], 520, 0.6);
   sfx.drop();
   o.userData.target.copy(h.p);
   o.userData.free = true;
+  o.userData.twin.visible = true;
 }
 async function ejectNow(back = true) {
   if (!current) return;
@@ -929,6 +1019,10 @@ async function ejectNow(back = true) {
   tvIdle();
 }
 const insert = guard(async (o) => {
+  const reach = spot === 'case';
+  point(null, true);
+  if (reach && o === current) return closeCase();
+  if (reach && current) await closeCase();
   if (o === current)
     return power
       ? go('play', 700).then(() => {
@@ -937,14 +1031,35 @@ const insert = guard(async (o) => {
         })
       : (poke(btn.power), boot());
   if (current) await ejectNow();
-  sfx.lift();
   current = o;
   cap(o.userData.game.name.join(' '), o.userData.game.tag);
   history.replaceState(null, '', '#' + o.userData.game.slug);
-  await seat(o);
+  if (opened === 1 || !o.userData.racked) {
+    await takeOut(o);
+    await Promise.all([lid(0, 480), reach && go('sofa', 750), seat(o)]);
+  } else {
+    sfx.lift();
+    o.userData.twin.visible = false;
+    await seat(o);
+  }
   await wait(140);
   poke(btn.power);
   await boot();
+});
+async function closeCase() {
+  point(null, true);
+  await Promise.all([lid(0, 600), go('sofa', 750)]);
+  if (current) cap(current.userData.game.name.join(' '), 'Click the TV to sit closer');
+  else cap();
+}
+/** Open the case, or close it. */
+const toggleCase = guard(async () => {
+  if (spot === 'case') return closeCase();
+  if (!kit || spot !== 'sofa') return;
+  hover = null;
+  peeking = false;
+  capCase();
+  await Promise.all([lid(1, 850), go('case', 900)]);
 });
 const eject = guard(async () => {
   poke(btn.eject);
@@ -1015,16 +1130,41 @@ const ray = new THREE.Raycaster(),
   plane = new THREE.Plane(),
   hitP = V(0, 0, 0);
 let drag = null,
-  hover = null;
+  hover = null,
+  inCase = null, // the cartridge you are pointing at in the case
+  peeking = false, // pointing at the shut case
+  popped = 0, // how far its latches are open
+  shake = 9; // seconds since they popped
+function point(o, quiet = false) {
+  if (o === inCase) return;
+  inCase = o;
+  if (!quiet) {
+    if (o) {
+      sfx.tick();
+      cap(o.userData.game.name.join(' '), o.userData.game.tag);
+    } else capCase();
+  }
+  wake();
+}
+/** Arrow keys in the case. Cartridges that are out are skipped. */
+function step(by) {
+  const at = inCase ? carts.indexOf(inCase) : by > 0 ? -by : carts.length;
+  for (let i = at + by; i >= 0 && i < carts.length; i += Math.sign(by))
+    if (carts[i].userData.twin.visible) return point(carts[i]);
+}
 const aim = (e) => {
   m2.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
   ray.setFromCamera(m2, cam);
 };
+/** Three.js also finds hidden things under the pointer. */
+const shown = (n) => !n || (n.visible && shown(n.parent));
 function pick(e) {
   aim(e);
   for (const h of ray.intersectObjects(scene.children, true)) {
     let n = h.object;
+    if (!shown(n)) continue;
     while (n) {
+      if (n.userData.twin) return { twin: n.userData.twin };
       if (n.userData.cart) return { cart: n.userData.cart };
       if (n.userData.hit) return { hit: n.userData.hit };
       n = n.parent;
@@ -1035,7 +1175,13 @@ function pick(e) {
 }
 stage.addEventListener('pointerdown', (e) => {
   if (busy || e.button) return;
-  const { cart, hit } = pick(e);
+  const { cart, hit, twin } = pick(e);
+  if (spot === 'case') {
+    if (twin) insert(twin);
+    else if (hit !== 'case') toggleCase();
+    return;
+  }
+  if (hit === 'case') return void toggleCase();
   if (hit === 'power') return void powerBtn();
   if (hit === 'eject') return void eject();
   if (hit === 'reset') return void reset();
@@ -1090,9 +1236,23 @@ stage.addEventListener('pointermove', (e) => {
     return;
   }
   if (e.pointerType === 'touch') return;
-  const { cart, hit } = busy ? {} : pick(e);
-  stage.style.cursor = cart ? 'grab' : hit ? 'pointer' : '';
+  const { cart = null, hit, twin = null } = busy ? {} : pick(e);
   leaning = m2.x;
+  if (spot === 'case') {
+    stage.style.cursor = twin || (!busy && hit !== 'case') ? 'pointer' : '';
+    if (!busy) point(twin);
+    return void wake();
+  }
+  stage.style.cursor = cart ? 'grab' : hit ? 'pointer' : '';
+  if (peeking !== (hit === 'case')) {
+    peeking = !peeking;
+    if (peeking) {
+      shake = 0;
+      sfx.latch();
+      cap('Cartridge case', `All ${GAMES.length} games are in here. Click to open`);
+    } else if (current) cap(current.userData.game.name.join(' '), current.userData.game.tag);
+    else if (!cart) cap();
+  }
   if (cart !== hover) {
     hover = cart;
     if (cart && cart !== current) {
@@ -1119,8 +1279,17 @@ stage.addEventListener('pointerup', up);
 stage.addEventListener('pointercancel', up);
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const o = carts[+e.key - 1];
-  if (o && !document.body.classList.contains('playing')) {
+  if (document.body.classList.contains('playing')) return;
+  if (spot === 'case') {
+    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -CASE.ACROSS, ArrowDown: CASE.ACROSS }[e.key];
+    if (by && !busy) step(by);
+    if (e.key === 'Enter' && inCase && !$('#alt').contains(document.activeElement)) insert(inCase);
+    if (by || e.key === 'Escape') e.preventDefault();
+  }
+  if (e.repeat) return;
+  if (e.key.toLowerCase() === 'c' || (e.key === 'Escape' && spot === 'case')) return void toggleCase();
+  const o = +e.key <= RACKED && carts[+e.key - 1];
+  if (o) {
     e.preventDefault();
     insert(o);
   }
@@ -1155,6 +1324,12 @@ for (const o of carts) {
     insert(o);
   };
   $('#alt').append(a);
+}
+if (CASED) {
+  const b = document.createElement('button');
+  b.textContent = 'Open or close the cartridge case';
+  b.onclick = toggleCase;
+  $('#alt').append(b);
 }
 
 // ---------- loop: sleeps whenever nothing is moving, so the game gets the whole GPU ----------
@@ -1206,6 +1381,24 @@ function frame(now) {
     );
     o.quaternion.slerp(qT.setFromEuler(e0), 1 - Math.exp(-14 * dt));
   }
+  if (kit) {
+    // Point at the shut case and its latches pop, with a little wiggle
+    const pop = peeking || opened > 0 ? 1 : 0;
+    popped = calm.matches ? pop : popped + (pop - popped) * (1 - Math.exp(-22 * dt));
+    kit.pop(popped);
+    shake += dt;
+    const w = calm.matches || shake > 0.7 ? 0 : Math.sin(shake * 38) * Math.exp(-6 * shake);
+    kit.group.rotation.y = 0.16 + w * 0.022;
+    kit.group.position.y = Math.abs(w) * 0.05;
+    // In the open case, the one you point at rises to meet you
+    if (opened)
+      for (const o of carts) {
+        const { twin } = o.userData,
+          up = o === inCase ? 1 : 0,
+          was = twin.userData.up ?? 0;
+        kit.raise(twin, calm.matches ? up : was + (up - was) * (1 - Math.exp(-14 * dt)));
+      }
+  }
   if (dustT < 1.4) {
     dustT += dt;
     for (let i = 0; i < N; i++) {
@@ -1242,6 +1435,6 @@ resize();
 tvIdle();
 cap();
 wake(); // Handy in the browser's dev tools: __nb.insert(0) plays the first cartridge.
-window.__nb = { insert: (i) => insert(carts[i]), crt, player, blow, eject, carts, cam, slotPos };
+window.__nb = { insert: (i) => insert(carts[i]), crt, player, blow, eject, carts, cam, slotPos, toggleCase, spot: () => spot, opened: () => opened, busy: () => busy };
 const link = carts.find((o) => '#' + o.userData.game.slug === location.hash);
 if (link) insert(link);

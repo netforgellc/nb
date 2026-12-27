@@ -69,6 +69,12 @@ export const sfx = {
   slide() {
     noise(0.26, { f: 900, f2: 2300, q: 0.8, g: 0.22, attack: 0.05 });
   },
+  latch() {
+    for (const at of [0, 0.055]) {
+      noise(0.018, { f: 3000, q: 1.5, g: 0.3, at });
+      tone(900, 0.03, { type: 'triangle', f2: 620, g: 0.05, at });
+    }
+  },
   clunk() {
     noise(0.04, { f: 2400, g: 0.5 });
     noise(0.09, { type: 'lowpass', f: 500, g: 0.7, at: 0.012 });
