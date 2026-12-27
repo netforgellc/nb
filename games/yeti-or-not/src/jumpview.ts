@@ -404,7 +404,7 @@ export class JumpView {
   /** The ramp shakes the picture, hardly at all at first and more the faster you go. In the air all is still. */
   private rattle(j: Jump): void {
     if (this.steady || j.state !== 'run') return;
-    const k = clamp((j.speed - 6) / 22, 0, 1) ** 1.7 * (1 + j.pressure * 0.35);
+    const k = 0.55 * clamp((j.speed - 6) / 22, 0, 1) ** 1.3; // levels off, so that top speed isn't a blur
     const t = this.time;
     this.camera.rotateX(k * 0.0042 * (Math.sin(t * 61) + 0.7 * Math.sin(t * 97 + 1)));
     this.camera.rotateY(k * 0.0024 * (Math.sin(t * 53 + 2) + 0.7 * Math.sin(t * 83)));
