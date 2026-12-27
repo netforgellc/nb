@@ -19,7 +19,7 @@ export const T = {
   clock: 60,
   clockMax: 90,
   perFruitSeconds: 2,
-  fade: 480, // after this many seconds a fruit is worth half the time
+  fade: 320, // after this many seconds a fruit is worth half the time
   safe: 1.5,
   scatterLife: 5,
   scatterWait: 0.45,
@@ -239,6 +239,10 @@ export class Sim {
     }
     const warped = this.through(r);
     if (warped) this.events.push({ is: 'warp', x: r.x, y: r.y });
+    if (len > 0.1) {
+      const want = Math.atan2(input.y, input.x);
+      r.face += Math.atan2(Math.sin(want - r.face), Math.cos(want - r.face)) * (1 - Math.exp(-14 * dt));
+    }
     this.trail.go(r, warped || Math.hypot(r.x - from.x, r.y - from.y) > 5);
     // Fruit that just joined hurries to its place, then follows the path exactly.
     this.line.forEach((f, i) => {

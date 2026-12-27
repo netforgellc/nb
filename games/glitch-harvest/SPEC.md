@@ -101,7 +101,7 @@ Value is shown by size and by how strongly the fruit stands out, so it can be ju
 - **Points:** the values added up, times a line bonus: ×1 for up to 4 fruit, then ×0.25 more per fruit up to ×5 at 20.
   **[assumed]** Two lines of 5 must always be worth clearly less than one of 10.
 - **Clock:** starts at 60 seconds. Each fruit adds 2 seconds, whatever its kind and without the line bonus, up to a
-  maximum of 90 on the clock. The seconds per fruit fall slowly through the run (half after 480 seconds), which is what ends good runs.
+  maximum of 90 on the clock. The seconds per fruit fall slowly through the run (half after 320 seconds), which is what ends good runs.
   **[assumed]**
 - The last 10 seconds tick, and the board's lights fade in from the edges.
 

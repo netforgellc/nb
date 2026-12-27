@@ -140,6 +140,35 @@ describe('the line', () => {
   });
 });
 
+describe('turning', () => {
+  it('faces the way it drives, and throws that way, in all eight directions', () => {
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const go = { x: Math.cos(a), y: Math.sin(a), throw: false };
+      const sim = quiet(3);
+      sim.board.parts.length = 0;
+      // Clear of every pad, or the line would be delivered before it can be thrown.
+      Object.assign(sim.robot, { x: 0, y: 12 });
+      run(sim, 0.5, go);
+      const off = sim.robot.face - a;
+      expect(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))), `direction ${i}`).toBeLessThan(0.05);
+      const s = skullAt(sim, sim.robot.x + go.x * 7, sim.robot.y + go.y * 7);
+      sim.step(go);
+      expect(sim.target, `direction ${i}`).toBe(s);
+      sim.step({ ...go, throw: true });
+      run(sim, 0.5);
+      expect(sim.smashed, `direction ${i}`).toBe(1);
+    }
+  });
+  it('keeps facing the same way when it stops', () => {
+    const sim = quiet(0);
+    run(sim, 0.4, { x: 1, y: 0, throw: false });
+    const { face } = sim.robot;
+    run(sim, 0.5);
+    expect(sim.robot.face).toBe(face);
+  });
+});
+
 describe('throwing', () => {
   it('uses the tail fruit and hits the skull ahead', () => {
     const sim = quiet(3);
