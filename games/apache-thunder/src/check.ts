@@ -40,7 +40,7 @@ export function check(zone: Zone): string[] {
 
   // Every town and base is joined by road. Hilltops have a track to the foot of the hill.
   for (const s of zone.sites) {
-    if (s.kind === 'crash' || s.kind === 'landmark') continue;
+    if (s.kind === 'crash' || s.kind === 'landmark' || s.high) continue;
     const k = net.near(s);
     const most = s.kind === 'radar' || s.kind === 'mast' ? 100 : Math.max(s.w, s.d) + 25;
     if (flat(net.spots[k], s) > most) bad.push(`${s.name}: no road (${Math.round(flat(net.spots[k], s))} m)`);

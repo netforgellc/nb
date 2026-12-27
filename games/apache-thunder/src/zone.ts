@@ -15,6 +15,8 @@ export interface Bridge extends Point {
   yaw: number;
   /** Half its length. */
   half: number;
+  /** Carries the railway instead of a road. */
+  rail?: boolean;
 }
 export interface Road {
   /** Tracks are bare earth. Lanes are too, and only houses use them. */
@@ -29,6 +31,13 @@ export interface Site extends Point {
   /** Half its size, before turning. */
   w: number;
   d: number;
+  /** Up on the rim, where no road goes. */
+  high?: boolean;
+}
+/** The railway: a loop that ends where it starts, with the height of the track at every point. */
+export interface Rail {
+  points: Spot[];
+  y: number[];
 }
 export interface Unit extends Spot {
   kind: Kind;
@@ -61,6 +70,7 @@ export interface Zone {
   more: Uint8Array;
   roads: Road[];
   bridges: Bridge[];
+  rail?: Rail;
   sites: Site[];
   blocks: Block[];
   units: Unit[];

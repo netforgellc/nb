@@ -48,6 +48,33 @@ export class Trace {
         }
     }
   }
+  /** The same as `draw` with `wide`, much faster over a long reach. The coast keeps the old one: its maps must not change by a hair. */
+  sweep(points: (Spot & { v: number })[], reach: number): void {
+    const { far, val } = this;
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = [points[i - 1], points[i]];
+      const [dx, dz, dv] = [b.x - a.x, b.z - a.z, b.v - a.v];
+      const l = 1 / (dx * dx + dz * dz || 1);
+      const r = reach + Math.max(a.v, b.v);
+      const c = (v: number) => clamp(Math.round((v + HALF) / CELL), 0, SIDE - 1);
+      const [i0, i1] = [c(Math.min(a.x, b.x) - r), c(Math.max(a.x, b.x) + r)];
+      for (let j = c(Math.min(a.z, b.z) - r), j1 = c(Math.max(a.z, b.z) + r); j <= j1; j++) {
+        const z = j * CELL - HALF - a.z;
+        for (let q = i0, k = j * SIDE + i0; q <= i1; q++, k++) {
+          const x = q * CELL - HALF - a.x;
+          let t = (x * dx + z * dz) * l;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const v = a.v + dv * t;
+          const [ex, ez] = [x - dx * t, z - dz * t];
+          const most = (far[k] < reach ? far[k] : reach) + v;
+          const d = ex * ex + ez * ez;
+          if (most <= 0 || d >= most * most) continue;
+          far[k] = Math.sqrt(d) - v;
+          val[k] = v;
+        }
+      }
+    }
+  }
   at(p: Spot): number {
     const c = (v: number) => clamp(Math.round((v + HALF) / CELL), 0, SIDE - 1);
     return this.far[c(p.z) * SIDE + c(p.x)];
