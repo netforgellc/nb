@@ -19,7 +19,8 @@ export type Happened =
   | { t: 'wall'; x: number; y: number }
   | { t: 'bat'; x: number; off: number }
   | { t: 'stun'; x: number }
-  | { t: 'score'; x: number; y: number; points: number; count: number; cause: number }
+  | { t: 'streak'; x: number; y: number; count: number; points: number }
+  | { t: 'ended'; count: number; points: number }
   | { t: 'lost' }
   | { t: 'won' }
   | { t: 'over' };
@@ -31,16 +32,21 @@ export class Game {
   balls = 3;
   score = 0;
   batHits = 0;
-  biggest = 0;
+  /** Blocks since the ball last touched the bat, and what they were worth. */
+  streak = 0;
+  worth = 0;
+  best = 0;
+  /** 0 is normal, 1 is as fast as it gets. Every block adds some, and it wears off by itself. */
+  heat = 0;
   time = 0;
   bat = { x: 0, v: 0, stun: 0, safe: 0 };
   ball = { x: 0, y: BAT_Y + 0.5, vx: 0, vy: 0, curve: 0 };
   happened: Happened[] = [];
   /** Where the player wants the bat. */
   want = 0;
-  private hits = 0;
-  private counts = new Map<number, number>();
   private quiet = 0;
+  /** Seconds since the last block broke. */
+  private cold = 9;
   private check = true;
   private due: (Block | Chain)[] = [];
   private stray = 0;
@@ -61,7 +67,7 @@ export class Game {
   }
 
   get speed() {
-    return Math.min(13, 9.5 + this.batHits * 0.09);
+    return Math.min(13.5, 11.5 + this.batHits * 0.05) * (1 + 0.85 * this.heat);
   }
   /** Blocks that still have to come down. */
   get left() {
@@ -75,7 +81,14 @@ export class Game {
     if (this.phase === 'ready') {
       this.ball.x = this.bat.x;
       this.ball.y = BAT_Y + BAT.thick + BALL + 0.02;
-    } else if (this.phase === 'play') this.moveBall(dt);
+    } else if (this.phase === 'play') {
+      this.cold += dt;
+      if (this.cold > 0.7) this.heat = Math.max(0, this.heat - 0.3 * dt);
+      this.pace();
+      // A fast ball takes smaller steps, so it can never skip past anything
+      const parts = Math.ceil((this.speed * dt) / 0.09);
+      for (let i = 0; i < parts && (this.phase as string) === 'play'; i++) this.moveBall(dt / parts);
+    }
     for (const b of stepFalling(this.blocks, this.chains, dt)) this.bump(b.a, b.b, b.speed, b.x, b.y);
     this.tidy(dt);
     if (this.check) this.settle();
@@ -130,13 +143,17 @@ export class Game {
       s = Math.sin(by);
     [o.vx, o.vy] = [o.vx * c - o.vy * s, o.vx * s + o.vy * c];
   }
+  private pace() {
+    const o = this.ball,
+      k = this.speed / (Math.hypot(o.vx, o.vy) || 1);
+    o.vx *= k;
+    o.vy *= k;
+  }
   /** Keep the speed right, and never let the ball fly nearly level. */
   private after(h: Happened) {
     const o = this.ball,
-      v = this.speed,
-      now = Math.hypot(o.vx, o.vy) || 1;
-    o.vx *= v / now;
-    o.vy *= v / now;
+      v = this.speed;
+    this.pace();
     const least = v * 0.27;
     if (Math.abs(o.vy) < least) {
       o.vy = (o.vy < 0 ? -1 : 1) * least;
@@ -150,6 +167,8 @@ export class Game {
       off = Math.max(-1, Math.min(1, (o.x - this.bat.x) / BAT.half)),
       angle = off * WIDEST;
     this.batHits++;
+    if (this.streak) this.happened.push({ t: 'ended', count: this.streak, points: this.worth });
+    this.streak = this.worth = 0;
     o.vx = Math.sin(angle) * this.speed;
     o.vy = Math.cos(angle) * this.speed;
     // Moving the bat as it hits bends the path the same way
@@ -178,16 +197,17 @@ export class Game {
       o.vy -= 2 * v * ny;
       this.quiet = 0;
       this.after({ t: 'hit', kind: 'chain', x: px, y: py, nx, ny });
-      this.hits++;
       this.cut(c, px, py);
       return;
     }
     for (const b of this.blocks) {
       if (b.state === 'gone') continue;
+      const dx = o.x - b.x,
+        dy = o.y - b.y,
+        reach = (b.w + b.h) / 2 + BALL;
+      if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
       const c = Math.cos(b.a),
         s = Math.sin(b.a),
-        dx = o.x - b.x,
-        dy = o.y - b.y,
         lx = dx * c + dy * s,
         ly = -dx * s + dy * c,
         ex = lx - Math.max(-b.w / 2, Math.min(b.w / 2, lx)),
@@ -222,34 +242,33 @@ export class Game {
       this.after({ t: 'hit', kind: b.kind, x: o.x - nx * BALL, y: o.y - ny * BALL, nx, ny, block: b });
       if (b.kind === 'ledge') return;
       this.quiet = 0;
-      this.hits++;
       b.hp--;
       if (b.hp <= 0) {
-        this.points(b, 10);
-        this.smash(b, this.hits, 5);
+        this.count(b);
+        this.smash(b, 5);
       }
       return;
     }
   }
 
-  private points(b: Block, points: number, count = 1, cause = 0) {
+  /** Every block in a streak is worth more than the one before, however it came down. */
+  private count(b: Block) {
+    this.streak++;
+    this.best = Math.max(this.best, this.streak);
+    const points = 10 * this.streak;
     this.score += points;
-    this.happened.push({ t: 'score', x: b.x, y: b.y, points, count, cause });
+    this.worth += points;
+    this.heat = Math.min(1, this.heat + 0.065);
+    this.cold = 0;
+    this.quiet = 0;
+    this.happened.push({ t: 'streak', x: b.x, y: b.y, count: this.streak, points: this.worth });
   }
-  /** Everything that comes down after one hit counts together: ten at once is worth a hundred times ten. */
-  private fell(b: Block, cause: number) {
-    const n = (this.counts.get(cause) ?? 0) + 1;
-    this.counts.set(cause, n);
-    this.biggest = Math.max(this.biggest, n);
-    this.points(b, 10 * (n * n - (n - 1) * (n - 1)), n, cause);
-  }
-  private smash(b: Block, cause: number, speed: number) {
+  private smash(b: Block, speed: number) {
     if (b.state === 'gone') return;
     b.state = 'gone';
-    b.cause = cause;
     this.check = true;
     this.happened.push({ t: 'break', block: b, x: b.x, y: b.y, speed });
-    for (const c of this.chains) if (c.block === b && c.state === 'up') this.cut(c, ...hook(c));
+    for (const c of this.chains) if ((c.block === b || c.from === b) && c.state === 'up') this.cut(c, ...hook(c));
   }
   private cut(c: Chain, x: number, y: number) {
     c.state = 'gone';
@@ -266,24 +285,17 @@ export class Game {
         y = 0;
       for (const b of down) {
         b.state = 'fall';
-        b.cause = this.latest();
         x += b.x / down.length;
         y += b.y / down.length;
-        this.fell(b, b.cause);
+        this.count(b);
       }
       this.happened.push({ t: 'loose', count: down.length, x, y });
     }
     this.due = [
-      ...this.blocks.filter((b) => b.state === 'up' && b.kind !== 'ledge'),
+      ...this.blocks.filter((b) => b.state === 'up' && !b.set && b.kind !== 'ledge'),
       ...this.chains.filter((c) => c.state === 'up'),
     ];
   }
-  /** The newest cause among things that just broke, so chain reactions stay one collapse. */
-  private causing = 0;
-  private latest() {
-    return this.causing || this.hits;
-  }
-
   /** Work out a few at a time how much each piece carries. */
   private weigh(count: number) {
     for (let i = 0; i < count && this.due.length; i++) {
@@ -298,16 +310,13 @@ export class Game {
     if (force > 1.5) this.happened.push({ t: 'land', kind: a.kind, x, y, force });
     if (!b) return;
     if (b.state === 'up' && b.kind !== 'ledge' && this.time > b.safe) {
-      const harm = Math.floor(force / 2);
+      const harm = Math.floor(force / 2.2);
       if (harm > 0) {
         b.safe = this.time + 0.2;
         b.hp -= harm;
         if (b.hp <= 0) {
-          this.fell(b, a.cause);
-          this.causing = a.cause;
-          this.smash(b, a.cause, speed);
-          this.settle();
-          this.causing = 0;
+          this.count(b);
+          this.smash(b, speed);
         }
       }
     }
@@ -315,7 +324,7 @@ export class Game {
     if (this.time > a.safe && speed > 5) {
       a.safe = this.time + 0.2;
       a.hp -= Math.floor(speed / 3);
-      if (a.hp <= 0) this.smash(a, a.cause, speed);
+      if (a.hp <= 0) this.smash(a, speed);
     }
   }
 
@@ -333,7 +342,7 @@ export class Game {
       const tied = this.chains.some((c) => c.block === b && c.state === 'up');
       if (b.state === 'fall' && (b.still > 0.45 || b.fell > (tied ? 2.6 : 7))) {
         if (tied) for (const c of this.chains) c.block === b && c.state === 'up' && this.cut(c, ...hook(c));
-        else this.smash(b, b.cause, 2);
+        else this.smash(b, 2);
         b.still = 0;
         b.fell = 0;
       }
@@ -343,13 +352,12 @@ export class Game {
     if (!left.length) {
       this.phase = 'won';
       this.happened.push({ t: 'won' });
-    } else if (left.length <= 5 && left.every((b) => b.state === 'up' && b.carries === 0)) {
-      // The last few strays give up by themselves
+    } else if (left.length <= 10 && this.cold > 3) {
+      // The last few strays give up if you can't get at them
       this.stray += dt;
-      if (this.stray > 0.5) {
-        this.stray = 0.2;
-        this.hits++;
-        this.smash(left[0], this.hits, 2);
+      if (this.stray > 0.4) {
+        this.stray = 0;
+        this.smash(left[0], 2);
       }
     } else this.stray = 0;
   }
@@ -357,8 +365,8 @@ export class Game {
   private strikeBat(b: Block) {
     const plate: Block = { ...b, x: this.bat.x, y: BAT_Y, w: BAT.half * 2, h: BAT.thick * 2, a: 0, state: 'up' };
     if (!meet(b, plate)) return;
-    const big = b.w * b.h > 0.24;
-    this.smash(b, b.cause, 6);
+    const big = b.w * b.h > 0.3;
+    this.smash(b, 6);
     if (!big || this.bat.safe > 0) return;
     this.bat.stun = 0.5;
     this.bat.safe = 2;
@@ -367,6 +375,8 @@ export class Game {
 
   private lose() {
     this.balls--;
+    if (this.streak) this.happened.push({ t: 'ended', count: this.streak, points: this.worth });
+    this.streak = this.worth = this.heat = 0;
     this.happened.push({ t: 'lost' });
     this.phase = this.balls > 0 ? 'ready' : 'over';
     if (this.phase === 'over') this.happened.push({ t: 'over' });
@@ -376,7 +386,7 @@ export class Game {
   landing(): { x: number; w: number; in: number }[] {
     const out = [];
     for (const b of this.blocks) {
-      if (b.state !== 'fall' || b.w * b.h <= 0.24 || b.y < BAT_Y) continue;
+      if (b.state !== 'fall' || b.w * b.h <= 0.3 || b.y < BAT_Y) continue;
       const drop = b.y - BAT_Y,
         t = (b.vy + Math.sqrt(Math.max(0, b.vy * b.vy + 2 * GRAVITY * drop))) / GRAVITY;
       const x = b.x + b.vx * t;

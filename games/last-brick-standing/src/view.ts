@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { Effects } from './effects';
 import { HALF, hook } from './fall';
 import { BALL, BAT, BAT_Y, TOP, type Game, type Happened } from './game';
-import { blockMesh, iron, linkShape, noise, tex, type Cracks } from './pieces';
+import { Blocks, iron, linkShape, noise, tex } from './pieces';
 import { HITS, type Block } from './structure';
 
 /** 0 is for weak phones, 1 for phones, 2 for computers. */
@@ -25,7 +25,9 @@ export class View {
   steady = false;
   private composer?: EffectComposer;
   private fx: Effects;
-  private shown = new Map<Block, { mesh: THREE.Mesh; cracks: Cracks; shake: number }>();
+  private blocks?: Blocks;
+  private feel = new Map<Block, { shake: number; cracks: number }>();
+  private flash = 0;
   private links: THREE.InstancedMesh;
   private ball: THREE.Mesh;
   private light: THREE.PointLight;
@@ -38,7 +40,6 @@ export class View {
   private trickle = 0;
   private time = 0;
   private tugs = new Map<number, number>();
-  private field = new THREE.Group();
   private shade = 8; // how far to the sides shadows reach
 
   constructor(
@@ -57,7 +58,7 @@ export class View {
     room.dispose();
     this.scene.background = new THREE.Color('#07070a');
     this.fx = new Effects(quality < 2);
-    this.scene.add(this.field, this.fx.group);
+    this.scene.add(this.fx.group);
     this.hall();
     this.lights();
 
@@ -208,7 +209,8 @@ export class View {
           gl_FragColor = vec4(mix(vec3(3.4, 1.0, 0.16), vec3(5.0, 2.9, 0.9), f * (1.0 - y)) * f, f);
         }`,
     });
-    for (const x of [-9.2, 0, 9.2]) {
+    // None behind the field, where a flame could be taken for the ball
+    for (const x of [-9.2, 9.2]) {
       const f = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.5), flame);
       f.position.set(x, 6.9, -5.9);
       const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.1, 0.5, 12), iron);
@@ -236,7 +238,9 @@ export class View {
     sun.shadow.bias = -0.0006;
     const cool = new THREE.DirectionalLight('#7fa6ff', 0.7);
     cool.position.set(9, 6, 12);
-    this.scene.add(sun, sun.target, cool);
+    const warm = new THREE.PointLight('#ff8a3a', 34, 16, 1.7);
+    warm.position.set(0, 6, -3.5);
+    this.scene.add(sun, sun.target, cool, warm);
   }
 
   // ---------- size ----------
@@ -260,7 +264,7 @@ export class View {
       this.composer = new EffectComposer(this.gl, new THREE.WebGLRenderTarget(w * px, h * px, { type: THREE.HalfFloatType, samples: 4 }));
       this.composer.setPixelRatio(1);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.composer.addPass(new UnrealBloomPass(new THREE.Vector2((w * px) / 2, (h * px) / 2), 0.42, 0.5, 1));
+      this.composer.addPass(new UnrealBloomPass(new THREE.Vector2((w * px) / 2, (h * px) / 2), 0.36, 0.42, 1));
       this.composer.addPass(new OutputPass());
     }
     this.composer.setSize(w * px, h * px);
@@ -290,17 +294,14 @@ export class View {
 
   // ---------- the game ----------
   start(game: Game) {
-    for (const s of this.shown.values()) {
-      this.field.remove(s.mesh);
-      (s.mesh.material as THREE.Material).dispose();
+    if (this.blocks) {
+      this.scene.remove(this.blocks.group);
+      this.blocks.dispose();
     }
-    this.shown.clear();
     this.tugs.clear();
-    for (const b of game.blocks) {
-      const { mesh, cracks } = blockMesh(b);
-      this.shown.set(b, { mesh, cracks, shake: 0 });
-      this.field.add(mesh);
-    }
+    this.feel = new Map(game.blocks.map((b) => [b, { shake: 0, cracks: 0 }]));
+    this.blocks = new Blocks(game.blocks);
+    this.scene.add(this.blocks.group);
   }
 
   show(list: Happened[], game: Game) {
@@ -314,13 +315,13 @@ export class View {
             this.fx.puff(h.x, h.y, wood ? 1 : 2, 0.3, 0.5);
           }
           // Everything near trembles, and what carries a lot trembles most
-          for (const [b, s] of this.shown) if (Math.hypot(b.x - h.x, b.y - h.y) < 3.2) s.shake = Math.max(s.shake, 0.25 + b.carries * 0.09);
+          for (const [b, s] of this.feel) if (Math.hypot(b.x - h.x, b.y - h.y) < (b.set ? 1.1 : 3.2)) s.shake = Math.max(s.shake, 0.3 + b.carries * 0.09);
           for (const c of game.chains) this.tugs.set(c.id, Math.max(this.tugs.get(c.id) ?? 0, 0.3 + c.carries * 0.06));
           break;
         }
         case 'break': {
           const b = h.block,
-            wood = b.kind !== 'stone';
+            wood = b.kind === 'wood' || b.kind === 'post' || b.kind === 'beam';
           this.fx.shatter(wood, b.x, b.y, b.w, b.h, b.a, b.vx, b.vy, h.speed);
           break;
         }
@@ -331,7 +332,14 @@ export class View {
           break;
         }
         case 'loose':
-          for (const s of this.shown.values()) s.shake = Math.max(s.shake, Math.min(1, h.count * 0.08));
+          for (const s of this.feel.values()) s.shake = Math.max(s.shake, Math.min(1, h.count * 0.08));
+          break;
+        case 'streak':
+          if (h.count % 10 === 0) {
+            this.fx.ring(h.x, h.y, h.count);
+            this.flash = 1;
+            this.jolt = Math.min(1, this.jolt + 0.45);
+          }
           break;
         case 'land':
           this.fx.puff(h.x, h.y, h.force > 6 ? 3 : 1, 0.5 + Math.min(0.8, h.force * 0.06), 0.55);
@@ -359,18 +367,16 @@ export class View {
       one = new THREE.Vector3(1, 1, 1),
       e = new THREE.Euler(),
       tint = new THREE.Color();
-    for (const [b, s] of this.shown) {
-      s.mesh.visible = b.state !== 'gone';
-      if (!s.mesh.visible) continue;
+    this.blocks?.draw((b) => {
+      const s = this.feel.get(b)!;
       s.shake = Math.max(0, s.shake - dt * 1.6);
-      const k = b.state === 'up' && !this.steady ? s.shake * s.shake * 0.035 : 0;
-      s.mesh.position.set(b.x + Math.sin(t * 71 + b.id) * k, b.y + Math.sin(t * 83 + b.id * 2) * k * 0.6, 0);
-      s.mesh.rotation.z = b.a + Math.sin(t * 77 + b.id * 3) * k * 0.4;
-      const hurt = b.kind === 'ledge' ? 0 : 1 - b.hp / HITS[b.kind],
-        strain = b.kind === 'ledge' || b.state === 'fall' ? 0 : b.carries < 3 ? 0 : Math.min(0.62, 0.2 + b.carries * 0.05),
-        to = Math.max(0, hurt > 0 ? 0.35 + hurt * 0.6 : 0, strain);
-      s.cracks.value += (Math.max(to, s.cracks.value) - s.cracks.value) * Math.min(1, dt * 14);
-    }
+      const k = b.state === 'up' && !this.steady ? s.shake * s.shake * 0.035 : 0,
+        hurt = b.kind === 'ledge' ? 0 : 1 - b.hp / HITS[b.kind],
+        strain = b.set || b.state === 'fall' || b.carries < 3 ? 0 : Math.min(0.62, 0.2 + b.carries * 0.05),
+        to = Math.max(hurt > 0 ? 0.35 + hurt * 0.6 : 0, strain, s.cracks);
+      s.cracks += (to - s.cracks) * Math.min(1, dt * 14);
+      return { x: Math.sin(t * 71 + b.id) * k, y: Math.sin(t * 83 + b.id * 2) * k * 0.6, a: Math.sin(t * 77 + b.id * 3) * k * 0.4, cracks: s.cracks };
+    });
 
     let n = 0;
     for (const c of game.chains) {
@@ -413,7 +419,14 @@ export class View {
     this.ball.visible = live;
     this.ball.position.set(o.x, o.y, 0);
     this.light.position.set(o.x, o.y, 1.7);
-    this.light.intensity = live ? (game.phase === 'ready' ? 7 : 25) + Math.sin(t * 23) * 1.5 : Math.max(0, this.light.intensity - dt * 80);
+    // The longer the streak, the hotter the ball: from orange to white
+    const heat = game.heat;
+    this.flash = Math.max(0, this.flash - dt * 3.5);
+    (this.ball.material as THREE.MeshBasicMaterial).color.setRGB(6 + heat * 1, 3.8 + heat * 2.6, 1.7 + heat * 4).multiplyScalar(game.phase === 'ready' ? 0.4 : 1);
+    this.ball.scale.setScalar(1 + this.flash * 0.35);
+    this.light.color.setRGB(1, 0.65 + heat * 0.25, 0.32 + heat * 0.45);
+    this.light.intensity = live ? (game.phase === 'ready' ? 2.5 : 22 + heat * 5 + this.flash * 22) + Math.sin(t * 23) * 1.5 : Math.max(0, this.light.intensity - dt * 80);
+    if (heat > 0.3 && game.phase === 'play' && Math.random() < dt * heat * 45) this.fx.spark(o.x, o.y, -o.vx * 0.03, -o.vy * 0.03, 1);
     this.bat.position.set(game.bat.x, BAT_Y, 0);
     this.bat.rotation.z = -game.bat.v * 0.006;
     const dead = game.bat.stun > 0;
@@ -436,7 +449,7 @@ export class View {
 
     this.torches.forEach((l, i) => (l.intensity = 52 + Math.sin(t * 9 + i * 4) * 6 + Math.sin(t * 23 + i) * 4));
     ((this.flames[0].material as THREE.ShaderMaterial).uniforms.uT as { value: number }).value = t;
-    this.fx.step(dt, live && game.phase === 'play' ? this.ball.position : null, { x: game.bat.x, top: BAT_Y + BAT.thick, half: BAT.half });
+    this.fx.step(dt, live && game.phase === 'play' ? this.ball.position : null, { x: game.bat.x, top: BAT_Y + BAT.thick, half: BAT.half }, heat);
 
     this.jolt = Math.max(0, this.jolt - dt * 2.6);
     const j = this.steady ? 0 : this.jolt * this.jolt * 0.11,

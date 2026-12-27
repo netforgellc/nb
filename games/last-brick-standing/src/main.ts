@@ -25,8 +25,7 @@ function fresh() {
   view.start(game);
   ended = 0;
   held.clear();
-  document.querySelectorAll('.points').forEach((e) => e.remove());
-  tags.clear();
+  showing = 0;
   open(null);
   balls();
   hint();
@@ -37,7 +36,7 @@ function open(card: 'pause' | 'end' | null) {
   $('pause').hidden = !!card;
   if (card === 'pause') {
     $('title').textContent = 'Paused';
-    $('info').textContent = 'Knock out what holds things up. Rusty chains, cracks and trickling dust show what carries the most.';
+    $('info').textContent = 'Get the ball in behind the wall. Every block in a row makes it faster and is worth more.';
     $('go').textContent = 'Resume';
     sound.hush();
   }
@@ -51,7 +50,7 @@ function end() {
   $('info').innerHTML = '';
   const rows: [string, string][] = [
     ['Score', game.score.toLocaleString('en-US')],
-    ['Biggest collapse', `${game.biggest} blocks`],
+    ['Best streak', `${game.best} blocks`],
     ['Bat hits', String(game.batHits)],
     ['Time', `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`],
   ];
@@ -170,25 +169,20 @@ function hint() {
   const t = game.phase !== 'ready' ? '' : game.balls < 3 ? 'Launch again' : touch ? 'Slide to move, tap to launch' : 'Move the mouse, click to launch';
   $('hint').textContent = t;
 }
-/** One label per collapse. It counts up as more comes down. */
-const tags = new Map<number, { el: HTMLElement; total: number; left: number }>();
-function points(x: number, y: number, n: number, count: number, cause: number) {
-  if (!cause) return;
-  let tag = tags.get(cause);
-  if (!tag) {
-    const el = document.createElement('div');
-    el.className = 'points';
-    $('hud').append(el);
-    const [px, py] = view.spot(Math.max(-3, Math.min(3, x)), Math.max(3.5, Math.min(13, y)));
-    el.style.left = `${px}px`;
-    el.style.top = `${py}px`;
-    tag = { el, total: 0, left: 0 };
-    tags.set(cause, tag);
+/** The streak, counting up under the wall. When the ball comes back to the bat, it shows what it was worth. */
+let showing = 0;
+function streak(count: number, points: number, done: boolean) {
+  const el = $('streak');
+  if (count < 5) return;
+  el.innerHTML = done ? `<b>+${points.toLocaleString('en-US')}</b><small>${count} in a row</small>` : `<b>${count}</b><small>in a row</small>`;
+  el.style.setProperty('--big', String(Math.min(1.9, 0.9 + count * 0.022)));
+  el.className = done ? 'done' : count >= 20 ? 'hot' : '';
+  if (!done) {
+    el.getAnimations().forEach((a) => a.cancel());
+    if (!view.steady) el.animate([{ scale: count % 10 ? 1.12 : 1.5 }, { scale: 1 }], { duration: count % 10 ? 140 : 380, easing: 'ease-out' });
   }
-  tag.total += n;
-  tag.left = 1.6;
-  tag.el.innerHTML = `<b>${tag.total.toLocaleString('en-US')}</b>${count > 1 ? `<small>${count} at once</small>` : ''}`;
-  tag.el.style.setProperty('--big', String(Math.min(1.45, 0.8 + count * 0.05)));
+  el.style.top = `${view.spot(0, 4.3)[1]}px`;
+  showing = done ? 1.5 : 9;
 }
 
 // ---------- the loop ----------
@@ -229,20 +223,15 @@ function advance(dt: number) {
   view.show(list, game);
   sound.hear(list);
   for (const h of list) {
-    if (h.t === 'score') points(h.x, h.y, h.points, h.count, h.cause);
+    if (h.t === 'streak') streak(h.count, h.points, false);
+    if (h.t === 'ended') streak(h.count, h.points, true);
     if (h.t === 'lost') {
       balls();
       hint();
     }
   }
-  for (const [cause, t] of tags) {
-    t.left -= dt;
-    t.el.classList.toggle('off', t.left < 0.4);
-    if (t.left < 0) {
-      t.el.remove();
-      tags.delete(cause);
-    }
-  }
+  showing -= dt;
+  $('streak').style.opacity = showing > 0 ? '' : '0';
   $('score').textContent = game.score ? game.score.toLocaleString('en-US') : '';
   if (game.phase === 'won' || game.phase === 'over') {
     ended += dt;

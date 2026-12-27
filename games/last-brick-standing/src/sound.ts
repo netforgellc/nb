@@ -19,7 +19,7 @@ type Name = keyof typeof FILES;
 const MOST: Partial<Record<Name, [number, number]>> = { stoneBreak: [5, 0.04], stoneHit: [6, 0.03], woodHit: [6, 0.03], woodBreak: [5, 0.04], creak: [2, 0.4] };
 
 export class Sound {
-  volume = 0.8;
+  volume = 0; // off until the sounds get their own pass
   private ctx?: AudioContext;
   private out?: GainNode;
   private buffers = new Map<string, AudioBuffer>();
@@ -83,11 +83,11 @@ export class Sound {
       switch (h.t) {
         case 'hit':
           if (h.kind === 'chain') this.play('chain', 0.8, h.x, 1.1);
-          else this.play(h.kind === 'stone' || h.kind === 'ledge' ? 'stoneHit' : 'woodHit', 0.55, h.x);
+          else this.play(h.kind === 'stone' || h.kind === 'hard' || h.kind === 'ledge' ? 'stoneHit' : 'woodHit', 0.55, h.x);
           if (h.block && h.block.carries >= 4 && h.block.state === 'up') this.play('creak', 0.5, h.x);
           break;
         case 'break':
-          this.play(h.block.kind === 'stone' ? 'stoneBreak' : 'woodBreak', 0.35 + Math.min(0.45, h.speed * 0.05), h.x, h.block.w > 2 ? 0.7 : 1);
+          this.play(h.block.kind === 'stone' || h.block.kind === 'hard' ? 'stoneBreak' : 'woodBreak', 0.35 + Math.min(0.45, h.speed * 0.05), h.x, h.block.w > 2 ? 0.7 : 1);
           break;
         case 'cut':
           this.play('chain', 0.9, h.x, 0.9);

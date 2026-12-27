@@ -1,6 +1,6 @@
 // Blocks, what rests on what, and what comes down when a support goes. No drawing in here.
 
-export type Kind = 'stone' | 'wood' | 'post' | 'beam' | 'ledge';
+export type Kind = 'stone' | 'hard' | 'wood' | 'post' | 'beam' | 'ledge';
 
 export interface Block {
   id: number;
@@ -17,12 +17,14 @@ export interface Block {
   va: number;
   hp: number;
   state: 'up' | 'fall' | 'gone';
-  /** The hit that made it fall, so a collapse is counted as one. */
-  cause: number;
+  /** Part of the wall: it stays where it is until it breaks. Everything else needs holding up. */
+  set: boolean;
+  /** A color of its own, if it has one. */
+  tint?: string;
   /** Seconds it has been falling, and lying still. */
   fell: number;
   still: number;
-  /** How much comes down if this goes. Shown as cracks and trembling. */
+  /** How much comes down if this goes. Shown as cracks, rust and trembling. */
   carries: number;
   /** Until when it can't be hurt by another falling piece. */
   safe: number;
@@ -34,6 +36,8 @@ export interface Chain {
   x: number;
   y: number;
   block: Block;
+  /** The part of the wall it hangs from. If that breaks, the chain comes down. */
+  from?: Block;
   /** Where it is fixed on the block, measured from the block's middle. */
   lx: number;
   ly: number;
@@ -43,12 +47,9 @@ export interface Chain {
   carries: number;
 }
 
-export const DENSITY: Record<Kind, number> = { stone: 2.2, wood: 0.9, post: 0.9, beam: 1.2, ledge: 9 };
-/**
- * Hits from the ball. Ordinary blocks are tough and supports are not, so that finding a weak point is
- * worth far more than chipping away. `npm run measure` shows by how much.
- */
-export const HITS: Record<Kind, number> = { stone: 4, wood: 3, post: 1, beam: 12, ledge: Infinity };
+export const DENSITY: Record<Kind, number> = { stone: 2.2, hard: 2.6, wood: 0.9, post: 0.9, beam: 1.2, ledge: 9 };
+/** Hits from the ball. Most blocks break at once, so a ball that gets in behind the wall tears through it. */
+export const HITS: Record<Kind, number> = { stone: 1, hard: 2, wood: 1, post: 1, beam: 4, ledge: Infinity };
 export const massOf = (b: Block) => b.w * b.h * DENSITY[b.kind];
 
 /** How far apart two blocks may be and still count as touching. */
@@ -73,7 +74,7 @@ function restsOn(a: Block, b: Block): [number, number] | null {
  */
 export function unsupported(blocks: Block[], chains: Chain[], without?: Block | Chain): Block[] {
   const up = blocks.filter((b) => b.state === 'up' && b !== without);
-  const fixed = (b: Block) => b.kind === 'ledge';
+  const fixed = (b: Block) => b.set || b.kind === 'ledge';
   const n = up.length;
   const at = new Map(up.map((b, i) => [b, i]));
   const vy = new Float64Array(n),
@@ -95,11 +96,13 @@ export function unsupported(blocks: Block[], chains: Chain[], without?: Block | 
     const k = im[a] + ii[a] * ra * ra + (b < 0 ? 0 : im[b] + ii[b] * rb * rb);
     if (k > 0) joints.push({ a, b, ra, rb, k, push: 0 });
   };
-  for (let i = 0; i < n; i++)
+  for (let i = 0; i < n; i++) {
+    if (fixed(up[i])) continue;
     for (let j = 0; j < n; j++) {
-      const edge = i !== j && !(fixed(up[i]) && fixed(up[j])) && restsOn(up[i], up[j]);
+      const edge = i !== j && restsOn(up[i], up[j]);
       if (edge) for (const x of edge) join(i, j, x);
     }
+  }
   for (const c of chains) {
     const i = c === without || c.state !== 'up' ? undefined : at.get(c.block);
     if (i !== undefined) join(i, -1, c.block.x + c.lx);

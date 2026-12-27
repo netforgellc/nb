@@ -1,4 +1,5 @@
-// The castle test: a hanging platform, a tower on a ledge, and a drawbridge.
+// The castle test, second try: a thick wall with one open shaft up the right side, a room inside it, and a loaded platform
+// hanging in the room.
 import { HITS, type Block, type Chain, type Kind } from './structure';
 
 export interface Level {
@@ -6,61 +7,68 @@ export interface Level {
   chains: Chain[];
 }
 
-export const H = 0.56; // height of a normal block
-const TOP = 15.4; // where the chains hang from
+export const W = 0.75;
+export const H = 0.44;
+const TOP = 14.35; // the top edge of the wall. The space above it is where the ball runs wild.
 
-export function castle(): Level {
+/** One letter per block. s and r are stone, w is wood, H is hard stone, and a dot is empty. */
+const WALL = `
+s.ss.ss.ss.s
+srrssssssrrs
+swwsssssswww
+rr........r.
+ss........s.
+sw........w.
+sw........w.
+ss........s.
+rr........r.
+HHHHHHHHHHH.
+srsswsswssr.
+swwssrrssww.
+HHHHHHHHHHH.
+ss.ss..ss.s.
+ss.ss..ss.s.`;
+
+const KINDS: Record<string, { kind: Kind; tint?: string }> = {
+  s: { kind: 'stone' },
+  r: { kind: 'stone', tint: '#a8694f' },
+  w: { kind: 'wood' },
+  H: { kind: 'hard' },
+};
+
+export function castle(wall = WALL): Level {
   const blocks: Block[] = [],
     chains: Chain[] = [];
-  /** Put a block down by the middle of its bottom edge. */
-  const put = (kind: Kind, x: number, bottom: number, w = 1, h = H, more: Partial<Block> = {}) => {
+  const put = (kind: Kind, x: number, y: number, w: number, h: number, set: boolean, tint?: string) => {
     const b: Block = {
-      id: blocks.length, kind, x, y: bottom + h / 2, w, h, a: 0, vx: 0, vy: 0, va: 0,
-      hp: HITS[kind], state: 'up', cause: 0, fell: 0, still: 0, carries: 0, safe: 0, ...more,
+      id: blocks.length, kind, x, y, w, h, a: 0, vx: 0, vy: 0, va: 0, hp: HITS[kind], state: 'up',
+      set, tint, fell: 0, still: 0, carries: 0, safe: 0,
     };
     blocks.push(b);
     return b;
   };
-  const row = (kinds: string, x: number, bottom: number, w = 1) =>
-    [...kinds].forEach((k, i) => {
-      if (k !== '.') put(k === 'w' ? 'wood' : 'stone', x + i * w, bottom, w);
-    });
+  wall.trim().split('\n').forEach((line, row) =>
+    [...line].forEach((c, i) => {
+      const k = KINDS[c];
+      if (k) put(k.kind, (i - 5.5) * W, TOP - (row + 0.5) * H, W, H, true, k.tint);
+    }),
+  );
 
-  const hang = (block: Block, lx: number) =>
+  // The room inside: a platform on two chains, with a load on it
+  const roof = TOP - 3 * H,
+    top = TOP - 6.4 * H;
+  const beam = put('beam', 0, top - 0.14, 3.9, 0.28, false);
+  const load = (n: number, row: number, kinds: string) => {
+    for (let i = 0; i < n; i++) put(kinds[i % kinds.length] === 'w' ? 'wood' : 'stone', (i - (n - 1) / 2) * W, top + (row + 0.5) * H, W, H, false);
+  };
+  load(4, 0, 'swws');
+  load(3, 1, 'sws');
+  for (const s of [-1, 1]) {
+    const x = s * 1.8,
+      from = blocks.find((b) => b.set && Math.abs(b.x - x) < W / 2 + 0.01 && Math.abs(b.y - roof - H / 2) < 0.1);
     chains.push({
-      id: chains.length, x: block.x + lx, y: TOP, block, lx, ly: block.h / 2,
-      length: TOP - block.y - block.h / 2, hp: 1, state: 'up', carries: 0,
+      id: chains.length, x, y: roof, block: beam, from, lx: x, ly: 0.14, length: roof - top, hp: 1, state: 'up', carries: 0,
     });
-
-  // The drawbridge: one end rests on a ledge, the other hangs from a chain. The gap beside it lets a
-  // good shot through to everything above.
-  put('ledge', -4.05, 4.6, 0.9, 0.5);
-  const bridge = put('beam', -1.35, 5.1, 6.2, 0.36);
-  hang(bridge, 2.9);
-  row('swswss', -4, 5.46);
-  row('ws.wsw', -4, 5.46 + H);
-  row('s..sw', -4, 5.46 + H * 2);
-
-  // The tower: a stone load on two thin posts, on a ledge by the right wall
-  put('ledge', 3.55, 8.0, 1.9, 0.5);
-  put('post', 2.95, 8.5, 0.36, 0.72);
-  put('stone', 4.05, 8.5, 0.5, 0.72);
-  put('stone', 3.5, 9.22, 1.5);
-  put('wood', 3.5, 9.22 + H, 1.3);
-  put('stone', 3.5, 9.22 + H * 2, 1.3);
-  put('wood', 3.5, 9.22 + H * 3, 1.3);
-  put('stone', 3.5, 9.22 + H * 4, 1.1);
-
-  // A counterweight on a single chain, right above the tower
-  const weight = put('stone', 3.5, 13.3, 1.5, 0.8, { hp: 6 });
-  hang(weight, 0);
-
-  // The platform, on two chains
-  const platform = put('beam', -2, 9.7, 4.6, 0.36);
-  row('swws', -3.5, 10.06);
-  row('sss', -3, 10.06 + H);
-  row('ww', -2.5, 10.06 + H * 2);
-  hang(platform, -2.16);
-  hang(platform, 2.16);
+  }
   return { blocks, chains };
 }

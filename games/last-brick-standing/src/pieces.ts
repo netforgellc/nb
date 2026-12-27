@@ -67,40 +67,37 @@ const crackMap = (() => {
   return t;
 })();
 
+const isStone = (k: Kind) => k === 'stone' || k === 'hard' || k === 'ledge';
 const LOOK: Record<Kind, { color: string; map: THREE.Texture; normal: THREE.Texture; bump: number; rough: number }> = {
   stone: { color: '#b3a897', map: tex.stone, normal: tex.stoneN, bump: 1.1, rough: 0.9 },
+  hard: { color: '#77787c', map: tex.stone, normal: tex.stoneN, bump: 1.3, rough: 0.7 },
   ledge: { color: '#8b8071', map: tex.stone, normal: tex.stoneN, bump: 1.2, rough: 0.95 },
   wood: { color: '#f0ac6c', map: tex.wood, normal: tex.woodN, bump: 1, rough: 0.72 },
   post: { color: '#ffb877', map: tex.wood, normal: tex.woodN, bump: 1, rough: 0.72 },
   beam: { color: '#c98a58', map: tex.wood, normal: tex.woodN, bump: 1, rough: 0.7 },
 };
 
-export interface Cracks {
-  value: number;
-}
-/** Every block has its own cracks, but all share one shader. */
-function surface(kind: Kind, id: number, cracks: Cracks) {
+/** One material per kind. Each block brings its own cracks and its own patch of the picture. */
+function surface(kind: Kind) {
   const l = LOOK[kind],
-    hard = kind === 'stone' || kind === 'ledge';
+    hard = isStone(kind);
   const m = new THREE.MeshStandardMaterial({
     map: l.map,
     normalMap: l.normal,
     normalScale: new THREE.Vector2(l.bump, l.bump),
     roughness: l.rough,
-    color: new THREE.Color(l.color).multiplyScalar(0.86 + noise(id + 5) * 0.3),
   });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uCracks = cracks;
     s.uniforms.uCrackMap = { value: crackMap };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 aFace;\nvarying vec2 vFace;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvFace = aFace;');
+      .replace('#include <common>', '#include <common>\nattribute vec2 aFace;\nattribute vec3 aOwn;\nvarying vec2 vFace;\nvarying float vCracks;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvFace = aFace;\nvCracks = aOwn.x;\nvMapUv += aOwn.yz;\nvNormalMapUv += aOwn.yz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uCracks;\nuniform sampler2D uCrackMap;\nvarying vec2 vFace;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uCrackMap;\nvarying vec2 vFace;\nvarying float vCracks;')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        float from = 1.0 - min(uCracks, 0.93);
+        float from = 1.0 - min(vCracks, 0.93);
         ${hard ? '' : '// Wood splits along the grain, with pale edges'}
         float early = texture2D(uCrackMap, ${hard ? 'vFace' : '(vFace - 0.5) * vec2(0.42, 1.25) + 0.62'}).r;
         float open = smoothstep(from, from + 0.08, early);
@@ -112,13 +109,9 @@ function surface(kind: Kind, id: number, cracks: Cracks) {
   return m;
 }
 
-const shapes = new Map<string, THREE.BufferGeometry>();
 function shape(b: Block) {
-  const variant = b.id % 3,
-    key = `${b.w} ${b.h} ${b.kind} ${variant}`;
-  const had = shapes.get(key);
-  if (had) return had;
-  const hard = b.kind === 'stone' || b.kind === 'ledge',
+  const variant = 0,
+    hard = isStone(b.kind),
     g = new RoundedBoxGeometry(b.w - 0.03, b.h - 0.02, b.kind === 'post' ? 0.4 : DEPTH, 2, hard ? 0.05 : 0.03);
   const p = g.attributes.position,
     n = g.attributes.normal,
@@ -149,26 +142,91 @@ function shape(b: Block) {
   }
   g.setAttribute('aFace', new THREE.BufferAttribute(face, 2));
   if (hard) g.computeVertexNormals();
-  shapes.set(key, g);
   return g;
 }
 
 export const iron = new THREE.MeshStandardMaterial({ color: '#6d6a68', roughness: 0.45, metalness: 0.85 });
 
-export function blockMesh(b: Block) {
-  const cracks: Cracks = { value: 0 };
-  const m = new THREE.Mesh(shape(b), surface(b.kind, b.id, cracks));
-  m.castShadow = m.receiveShadow = true;
-  const band = (x: number, y: number, w: number, h: number, d: number) => {
-    const o = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 1, 0.015), iron);
-    o.position.set(x, y, 0);
-    o.castShadow = o.receiveShadow = true;
-    m.add(o);
-  };
-  if (b.kind === 'beam') for (const x of [-0.47, -0.2, 0.2, 0.47]) band(x * b.w, 0, 0.16, b.h + 0.05, DEPTH + 0.06);
-  if (b.kind === 'post') for (const y of [-0.3, 0.3]) band(0, y * b.h, b.w + 0.04, 0.07, 0.45);
-  return { mesh: m, cracks };
+/** Iron bands: where they sit on a block, and their size. */
+function bands(b: Block): [number, number, number, number, number][] {
+  if (b.kind === 'beam') return [-0.47, -0.2, 0.2, 0.47].map((x) => [x * b.w, 0, 0.16, b.h + 0.05, DEPTH + 0.06]);
+  if (b.kind === 'post') return [-0.3, 0.3].map((y) => [0, y * b.h, b.w + 0.04, 0.07, 0.45]);
+  if (b.kind === 'hard') return [-0.36, 0.36].map((x) => [x * b.w, 0, 0.09, b.h - 0.005, DEPTH + 0.05]);
+  return [];
 }
+
+/** Every block of a level, drawn in a handful of batches. */
+export class Blocks {
+  group = new THREE.Group();
+  private sets: { mesh: THREE.InstancedMesh; own: THREE.InstancedBufferAttribute; list: Block[] }[] = [];
+  private iron: THREE.InstancedMesh;
+  private straps: { b: Block; at: [number, number, number, number, number] }[] = [];
+  private one = new THREE.Object3D();
+  private child = new THREE.Matrix4();
+  private m = new THREE.Matrix4();
+  private none = new THREE.Matrix4().makeScale(0, 0, 0);
+
+  constructor(blocks: Block[]) {
+    const kinds = new Map<string, Block[]>();
+    for (const b of blocks) {
+      const key = `${b.kind} ${b.w} ${b.h}`;
+      kinds.set(key, [...(kinds.get(key) ?? []), b]);
+      for (const at of bands(b)) this.straps.push({ b, at });
+    }
+    for (const list of kinds.values()) {
+      const g = shape(list[0]),
+        own = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3),
+        mesh = new THREE.InstancedMesh(g, surface(list[0].kind), list.length);
+      g.setAttribute('aOwn', own);
+      list.forEach((b, i) => {
+        own.setXYZ(i, 0, noise(b.id * 3 + 1), noise(b.id * 3 + 2));
+        mesh.setColorAt(i, new THREE.Color(b.tint ?? LOOK[b.kind].color).multiplyScalar(0.8 + noise(b.id + 5) * 0.38));
+      });
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+      this.sets.push({ mesh, own, list });
+    }
+    this.iron = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), iron, Math.max(1, this.straps.length));
+    this.iron.castShadow = this.iron.receiveShadow = true;
+    this.iron.frustumCulled = false;
+    this.group.add(this.iron);
+  }
+  /** `look` gives each block its trembling (x, y, turn) and its cracks. */
+  draw(look: (b: Block) => { x: number; y: number; a: number; cracks: number }) {
+    const where = new Map<Block, THREE.Matrix4>();
+    for (const s of this.sets) {
+      s.list.forEach((b, i) => {
+        if (b.state === 'gone') return s.mesh.setMatrixAt(i, this.none);
+        const l = look(b);
+        this.one.position.set(b.x + l.x, b.y + l.y, 0);
+        this.one.rotation.z = b.a + l.a;
+        this.one.updateMatrix();
+        s.mesh.setMatrixAt(i, this.one.matrix);
+        s.own.setX(i, l.cracks);
+        if (bandsOn(b.kind)) where.set(b, this.one.matrix.clone());
+      });
+      s.mesh.instanceMatrix.needsUpdate = s.own.needsUpdate = true;
+    }
+    this.straps.forEach(({ b, at }, i) => {
+      const base = where.get(b);
+      if (!base) return this.iron.setMatrixAt(i, this.none);
+      this.child.makeScale(at[2], at[3], at[4]).setPosition(at[0], at[1], 0);
+      this.iron.setMatrixAt(i, this.m.multiplyMatrices(base, this.child));
+    });
+    this.iron.instanceMatrix.needsUpdate = true;
+  }
+  dispose() {
+    for (const s of this.sets) {
+      s.mesh.geometry.dispose();
+      (s.mesh.material as THREE.Material).dispose();
+      s.mesh.dispose();
+    }
+    this.iron.geometry.dispose();
+    this.iron.dispose();
+  }
+}
+const bandsOn = (k: Kind) => k === 'beam' || k === 'post' || k === 'hard';
 
 /** One link of a chain, longer than it is wide, standing up. */
 export const linkShape = (() => {

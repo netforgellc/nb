@@ -1,41 +1,36 @@
 # Last Brick Standing: design
 
-A brick breaker in the tradition of Breakout and Arkanoid, where the walls are real structures.
-Knock out the right support and everything it holds up comes down.
+A brick breaker in the tradition of Breakout and Arkanoid. Get the ball in behind the wall, and it runs
+wild: faster, hotter and worth more with every block, until it finds its way back to you.
 
-**Status:** step 1, the castle test, is built and waiting to be tried. Nothing else is.
+**Status:** step 1, the castle test, is built for the second time and waiting to be tried.
 
-Building it changed a few things:
-
-- **Ordinary blocks are tough, supports are fragile.** At first a player who hit anything cleared the level
-  as fast as one who aimed. Now stone takes 4 hits and wood 3, while a chain or a thin post takes 1.
-  `npm run measure` compares the two: 7 bat hits against 14.
-- **The bridge is a drawbridge** on one chain, with a gap beside it. A bridge from wall to wall blocked
-  every clever shot until it was gone.
-- **Loaded chains turn rusty and tremble,** because a chain can't show cracks.
+**Why there was a second time.** The first test was about knocking out supports so that everything above
+came down. The maintainer found that less fun than the original games' best moment: a good bounce that
+takes out a lot of blocks by itself. To make aiming at supports pay off, ordinary blocks had been made
+tough, which killed exactly that moment. So now the bounce is the game, and collapsing is the bonus.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.
 
 ## The rules behind the rules
 
-1. **One smart hit beats fifty ordinary ones.** Whenever a choice comes up, pick what makes reading the
-   structure pay off.
+1. **The best moment is the ball running wild behind the wall.** Every level has a way in, and whatever
+   gets the ball there sooner, or keeps it there longer, is good.
 2. **The ball always comes first.** No effect, piece of debris or camera move may hide it or make you
    lose it.
-3. **Every material breaks like itself.** You should know what you hit with your eyes shut.
-4. **It fell because of you.** A collapse is always caused by something you can see, never by luck.
+3. **Every material breaks like itself.**
+4. **A collapse is a bonus.** Now and then a rattling ball also brings down something big.
 
 ## One go
 
-1. The camera shows the structure for a moment. You look for what holds it up.
-2. You launch the ball and steer it with the bat.
-3. Blocks crack and break. Loaded pieces creak and wobble, which tells you where to aim.
-4. A support goes. Everything above it comes down and smashes what it lands on, which can set off the
-   next collapse.
-5. You dodge big chunks, catch a power-up, and go for the next weak point.
-6. When only a few stray blocks are left, they fall by themselves. The last collapse plays again in slow
-   motion from a better angle. Then stars, and the next level.
+1. You see a thick wall, and somewhere in it a shaft, a gap or a thin spot.
+2. You aim for the way in, or dig one.
+3. The ball gets in behind. It rattles around by itself, speeds up, glows hotter, and the counter climbs.
+4. Perhaps it cuts a chain or breaks a support, and a whole section comes down and joins the streak.
+5. It drops back out, still fast. You have to catch it.
+6. When only a few blocks are left and you can't get at them, they let go one by one. The last break
+   plays again in slow motion from a better angle. Then stars, and the next level.
 
 A level should take 1 to 3 minutes. **[assumed]**
 
@@ -43,7 +38,8 @@ A level should take 1 to 3 minutes. **[assumed]**
 
 - A tall 3D scene seen almost straight on. The ball and blocks stay in one flat plane, so it reads like
   a classic. Blocks have real depth, and debris tumbles out toward you.
-- 9 units wide and 16 high. A normal block is 1 x 0.55. **[assumed]**
+- 9 units wide and 16 high. A normal block is 0.75 x 0.44, so twelve fit side
+  by side. **[assumed]**
 - **Phones:** upright, with the field filling the screen and a strip under the bat for your thumb, so
   your hand never covers the action.
 - **Computers and sideways phones:** the same tall field in the middle, with the hall around it.
@@ -54,7 +50,8 @@ A level should take 1 to 3 minutes. **[assumed]**
 - Where the ball hits the bat sets its angle, from straight up in the middle to about 60 degrees at the
   ends.
 - Moving the bat as it hits adds a little curve, which fades within a second.
-- The ball speeds up slowly during a level and slows down again after a miss. **[assumed]**
+- **Every block makes the ball faster,** up to nearly double after about 15 in a row. It wears off over a
+  few seconds, not when it touches the bat, so the first return is still fast and tense.
 - It can never get stuck: very flat angles are steepened, and a ball that has hit nothing for 8 seconds
   is nudged. **[assumed]**
 - The ball is the brightest thing in the scene. It lights up what it passes and leaves a short trail.
@@ -62,24 +59,28 @@ A level should take 1 to 3 minutes. **[assumed]**
 **Lives:** three balls per level. Lose the last one and you restart that level, not the game. With
 several balls in play, you only lose a life when the last one drops.
 
-## Structures
+## Walls
 
-Each level mixes three ways of holding things up, so the weak point is somewhere different every time:
+- Dense, filling much of the upper field, with space above them where the ball can run wild.
+- **Each wall has a way in:** an open shaft up one side, a gap, or a thin spot you can dig through.
+- **Hard stone** with iron bands shapes the wall: it shows where not to dig, and keeps the ball in once it
+  is behind.
+- Some walls have rooms inside, with something hanging or standing in them.
+- `npm run measure` plays a wall 60 times with a scripted player and tells how long the streaks get. Five
+  shapes were compared: one open side shaft gave a best streak of 39, a shaft in the middle only 19.
 
-- **Hanging** from chains and beams. Cut a chain and a platform tips, then slides its load off.
-- **Standing** on ledges. Knock out the lower corner and the tower topples toward it.
-- **Bridging** the side walls. Break the middle and both halves drop.
+## Hanging and standing sections
+
+Blocks in the wall stay put until they break. A few things in it need holding up: a platform on chains, a
+tower on posts. These are the bonus.
 
 ### How a collapse works
 
-- Every block knows what it rests on and how much weight it carries. When a support goes, the game
-  works out at once what is no longer held up.
-- Those blocks fall together as one piece, tipping around whatever support is left, and break apart
-  when they land.
-- Standing blocks do not move at all until they lose their support. Nothing slumps by itself.
-- Falling pieces damage what they land on, by weight and height.
-- The ball knocks falling pieces aside without changing course, so a collapse never throws your aim
-  off. **[assumed]**
+- When a chain or a support goes, the game works out at once what is no longer held up.
+- Those blocks fall together, tipping around whatever support is left, and break when they land.
+- Nothing slumps by itself.
+- Falling pieces also break the parts of the wall they land on. It all joins the streak.
+- The ball knocks falling pieces aside without changing course.
 
 ### Reading the strain
 
@@ -92,6 +93,7 @@ No markers and no glowing weak points. Instead, the more a block carries:
 ### Falling on the bat
 
 - Small bits bounce off.
+- It only happens with collapses, so it is rare.
 - A big chunk stuns the bat: for half a second it moves slowly and sparks. **[assumed]**
 - A soft shadow on the bat's line shows where a big chunk will land. **[assumed]**
 - After a stun you can't be stunned again for 1.5 seconds. **[assumed]**
@@ -99,20 +101,21 @@ No markers and no glowing weak points. Instead, the more a block carries:
 
 ### Finishing
 
-A level is won when everything is down. When 5 or fewer blocks are left and nothing rests on them, they
-crack and fall by themselves. **[assumed: the number]**
+A level is won when everything is down. With 10 or fewer blocks left and nothing broken for 3 seconds, one
+lets go by itself, then the next. **[assumed: the numbers]**
 
 ## Materials
 
 Each has its own job in a structure, not only its own look.
 
-| Material | Hits | How it breaks | In a structure |
+| Material | Hits | How it breaks | What it adds |
 |---|---|---|---|
-| **Glass** | 1 | Shatters into shards that ring on the way down | Carries little. Too much weight breaks it by itself |
-| **Wood** | 3 | Splinters along the grain | Bends and creaks long before it goes. Burns |
-| **Stone** | 4 | Cracks, then crumbles with dust | Carries a lot from above, but breaks easily as a bridge |
-| **Ice** | 1 | Cracks jump to the ice next to it | Slippery: what stands on it slides when it tips. Melts |
-| **Steel** | 5 | Dents, rings and throws sparks | Hardly worth hitting. Bring down what it rests on and use it as a hammer |
+| **Glass** | 1 | Shatters into shards that ring on the way down | Goes first: thin spots and windows |
+| **Wood** | 1 | Splinters along the grain | Platforms and posts. Burns |
+| **Stone** | 1 | Crumbles with dust | The body of most walls |
+| **Hard stone** | 2 | Cracks, then crumbles | Iron-banded. Shapes the wall |
+| **Ice** | 1 | Cracks jump to the ice next to it | One hit clears a patch. Melts |
+| **Steel** | 3 | Dents, rings and throws sparks | Rare. Keeps the ball in |
 
 **[assumed: hits and details]**
 
@@ -133,9 +136,9 @@ material, and later worlds mix in the earlier ones.
 
 ### How a world teaches
 
-1. Levels 1 and 2 show the new material by itself, with a weak point you can hardly miss.
-2. Levels 3 to 5 mix it with earlier materials.
-3. Levels 6 and 7 hide the weak point behind something.
+1. Levels 1 and 2 have a wide open way in.
+2. Levels 3 to 5 make you dig it yourself, or hide it.
+3. Levels 6 and 7 combine rooms, hanging sections and hard stone.
 4. Level 8 is the boss. **[assumed]**
 
 ### Bosses
@@ -154,17 +157,17 @@ up, in three stages. Their attacks stun the bat or get in the way, and never cos
 
 ## Power-ups
 
-They change how things break, not how wide your bat is. Each hides in a marked block that you can see
+They feed the rattle. Each hides in a marked block that you can see
 from the start, so reaching it is part of the plan. **[assumed]** It falls when the block breaks, and you
 catch it with the bat.
 
 | Power-up | What it does | Lasts |
 |---|---|---|
-| **Wrecking ball** | A heavy iron ball that ploughs through glass, wood and ice, and breaks stone in one hit | 8 seconds |
-| **Fire ball** | Sets wood alight, melts ice, and softens steel so it bends | 10 seconds |
+| **Wrecking ball** | Ploughs straight through blocks instead of bouncing off | 8 seconds |
+| **Fire ball** | Sets fire to the blocks it hits, and fire spreads to their neighbors | 10 seconds |
 | **Three balls** | Splits every ball in three | Until they drop |
-| **Explosive shots** | The next hits blow up and push the blocks around them | 3 hits |
-| **Magnet** | The bat catches the ball. Slide to aim, then let go | 3 catches |
+| **Explosive shots** | The next hits take the blocks around them too | 3 hits |
+| **Magnet** | The bat catches the ball. Slide to aim for the way in, then let go | 3 catches |
 
 - A new ball type replaces the one before. Three balls and the magnet work together with the others.
 - Each has its own shape as well as its own color.
@@ -173,11 +176,12 @@ catch it with the bat.
 
 ## Score and stars
 
-- A block you break directly: 10 points.
-- A collapse: 10 points per block, times the number of blocks that come down from that one hit. Ten at
-  once is worth 1,000, ten one by one only 100.
-- A collapse that sets off another keeps counting as the same one.
-- The number climbs on screen where the pieces land, not in a corner.
+- **Streaks:** the first block after the bat is worth 10 points, the second 20, the third 30, and so on.
+  Forty in a row is worth 8,200.
+- A collapse adds all its blocks to the streak.
+- The bat ends the streak and shows what it was worth.
+- **How it looks:** the ball goes from orange to white with a longer trail and more sparks, and a counter
+  climbs under the wall. Every tenth block throws a ring of sparks.
 - **Stars:** one for clearing the level, two and three for doing it with few bat hits. Targets are set
   per level.
 
@@ -186,13 +190,11 @@ catch it with the bat.
 ## Endless: the tower
 
 - Opens after the first boss. **[assumed]**
-- New structures from all five materials are lowered in on chains as you clear the old ones. The tower
-  never ends.
-- It gets faster and trickier: weak points further back, more steel, less time between structures.
-- Three lives for the whole run, plus one more for every fifth structure cleared. **[assumed]**
-- Your best height and best single collapse are kept.
-- Structures are put together from hand-made pieces by rules, then checked, so each one stands up and
-  can be brought down. Never plain random blocks.
+- New walls from all five materials are lowered in as you clear the old ones. The tower never ends.
+- It gets faster and trickier: narrower ways in, more hard stone and steel, less time between walls.
+- Three lives for the whole run, plus one more for every fifth wall cleared. **[assumed]**
+- Your best height and best streak are kept.
+- Walls are put together from hand-made pieces by rules, then checked, so each one has a way in. Never plain random blocks.
 
 ## Unlocks
 
@@ -200,7 +202,7 @@ Looks only: they never make the game easier. Around 15 bats, 12 balls and 10 tra
 
 - **With stars:** 120 in all, with something new about every 5.
 - **By silly feats:** for example, win without touching a power-up, get stunned three times in one
-  level, bring down a whole level with one hit, or break a boss with its own ammunition.
+  level, get fifty in a row, or break a boss with its own ammunition.
 - **You choose them in a workshop:** bats hang on the wall and balls sit in a rack. Tap the real thing
   to use it. No panels of buttons.
 
@@ -223,12 +225,14 @@ seconds in slow motion from below or from the side. Any key or tap skips it. **[
 
 ## Sound
 
+- **Status:** the first set of sounds was judged bad and is switched off. They get their own pass once the
+  game plays well.
 - **Real recordings for each material,** with several versions, so that a big collapse doesn't sound
   like one sound repeated. Only free recordings we may use, listed in a credits file.
 - **Creaks and groans** warn you what is under strain. They matter for play, so they come through
   clearly.
-- **Music builds with the collapse:** one calm layer to begin with, more instruments as blocks come
-  down, a full moment for the big one, then calm again. Each world has its own instruments.
+- **Music builds with the streak:** one calm layer to begin with, more instruments as it climbs, then calm
+  again. Each world has its own instruments.
   **[assumed]**
 - Very many sounds at once are thinned out, so the loudest and nearest are heard.
 
@@ -245,10 +249,9 @@ With keys, the bat speeds up the longer you hold, so small corrections stay poss
 
 ## First visit
 
-- No tutorial screen. The first level is a glass tower on one thin stone. The only words are "Slide to
+- No tutorial screen. The first level has a wide shaft right above the bat. The only words are "Slide to
   move, tap to launch". **[assumed]**
-- The first shot, played straight, hits that stone. Everything comes down, and the game has explained
-  itself.
+- The first shot, played straight, goes in behind the wall, and the game has explained itself.
 - Later ideas are taught the same way: a level where the new thing is almost impossible to miss.
 
 ## Menus
@@ -302,10 +305,10 @@ TypeScript, Three.js and Vite, like Skyburst and Yeti or Not. It runs full windo
 
 ### Tests
 
-- Every level stands still at the start, and has at least one support that brings down a quarter of it.
+- Every level stands still at the start. The scripted player's usual best streak in it is at least 25.
 - A scripted player with human reaction time clears every level, over 40 tries each. Its bat hits help
   set the star targets.
-- Knocking out any single block of any level never leaves something floating.
+- Breaking any single block of any level never leaves something floating.
 - The ball never gets stuck and never passes through a block, even at top speed.
 - Every boss can be beaten with no power-ups.
 
@@ -321,11 +324,11 @@ TypeScript, Three.js and Vite, like Skyburst and Yeti or Not. It runs full windo
 
 Each step ends with something to play on a computer and an iPhone.
 
-1. **The proof.** One castle level with a hanging platform, a tower and a drawbridge. Stone and wood break
-   properly, the ball is a light, and the strain can be read. Plain sounds, no menu.
-   - *Is bringing down a support clearly more fun than breaking blocks one by one?*
-   - *Can you tell where the weak point is without being told?*
-   - *Does an iPhone keep up during the biggest collapse?*
+1. **The proof.** One castle wall with a shaft up the side, a room inside it, and a loaded platform hanging
+   in the room. Streaks, speed and heat. No sound, no menu.
+   - *Is it fun when the ball gets in behind the wall, and does it happen often enough?*
+   - *Is the speed exciting but still fair?*
+   - *Does an iPhone keep up?* The first version held 60.
    - **If any answer is no, we fix or rethink that before building more.**
 2. **All the rules.** Five materials, five power-ups, lives, score, stars, falling chunks on the bat.
 3. **The first world, finished.** Eight Glasshouse levels with the Great Dome, final graphics, sound and
@@ -342,8 +345,7 @@ it. **[assumed]**
 
 ## Risks
 
-1. **Reading the strain may be too subtle.** Without markers, players may just hit things at random. If
-   so, make the cracks and trembling stronger before adding any marker.
+1. **Speed.** Nearly double is exciting behind the wall, and may be too much when the ball comes back.
 2. **Big collapses on phones.** Many pieces, dust and a moving light all come at the same moment.
 3. **Losing the ball in the mess.** The realistic look makes this harder than neon would.
 4. **40 hand-made levels and 5 bosses** are most of the work. A level that only looks different is not

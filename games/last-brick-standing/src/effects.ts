@@ -135,7 +135,7 @@ export class Effects {
     this.dust = new Cloud(few ? 60 : 150, new THREE.Color('#a8937a').multiplyScalar(0.55), false);
     this.sparks = new Cloud(few ? 90 : 200, new THREE.Color(9, 4.2, 1.3), true);
     const g = new THREE.BufferGeometry(),
-      T = 20,
+      T = 36,
       index: number[] = [];
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(T * 6), 3));
     const fade = new Float32Array(T * 2);
@@ -150,7 +150,8 @@ export class Effects {
       new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
         vertexShader: 'attribute float aFade; varying float vF; void main() { vF = aFade; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: 'varying float vF; void main() { gl_FragColor = vec4(vec3(2.4, 1.1, 0.35) * vF * vF, 1.0); }',
+        uniforms: { uHeat: { value: 0 } },
+        fragmentShader: 'varying float vF; uniform float uHeat; void main() { gl_FragColor = vec4(mix(vec3(2.4, 1.1, 0.35), vec3(2.6, 2.0, 1.4), uHeat * vF) * vF * vF, 1.0); }',
       }),
     );
     this.trail.frustumCulled = false;
@@ -163,7 +164,7 @@ export class Effects {
   /** A block breaks: pieces where it was, flying on the way it was going. */
   shatter(wood: boolean, x: number, y: number, w: number, h: number, a: number, vx: number, vy: number, force: number) {
     const area = w * h,
-      n = Math.round(Math.min(26, 5 + area * 22) * (this.few ? 0.5 : 1)),
+      n = Math.round(Math.min(24, 4 + area * 26) * (this.few ? 0.5 : 1)),
       c = Math.cos(a),
       s = Math.sin(a),
       kick = 1.2 + Math.min(6, force) * 0.45;
@@ -175,7 +176,7 @@ export class Effects {
       if (wood) this.wood.add(...go, big ? rnd(0.12, 0.2) : rnd(0.05, 0.1));
       else this.stone.add(...go, big ? rnd(0.15, 0.24) : rnd(0.05, 0.11));
     }
-    this.puff(x, y, wood ? 2 : 5, 0.5 + area, wood ? 0.35 : 0.7);
+    this.puff(x, y, wood ? 1 : 2, 0.5 + area, wood ? 0.35 : 0.7);
   }
   puff(x: number, y: number, n: number, size: number, a = 0.6) {
     for (let i = 0; i < (this.few ? Math.ceil(n / 2) : n); i++)
@@ -192,6 +193,14 @@ export class Effects {
       this.sparks.add(x, y, z, (nx + rnd(-0.9, 0.9)) * v, (ny + rnd(-0.9, 0.9)) * v, rnd(0, 3), rnd(0.035, 0.08), rnd(0.2, 0.6), 0, 14);
     }
   }
+  /** Every tenth block in a row. */
+  ring(x: number, y: number, n: number) {
+    for (let i = 0; i < (this.few ? 26 : 54); i++) {
+      const a = (i / (this.few ? 26 : 54)) * Math.PI * 2,
+        v = 5 + n * 0.08 + rnd(-0.6, 0.6);
+      this.sparks.add(x, y, 0.6, Math.cos(a) * v, Math.sin(a) * v, rnd(0, 1), rnd(0.07, 0.13), rnd(0.4, 0.75), 0, 3);
+    }
+  }
   /** A cut chain comes down link by link. */
   chain(x0: number, y0: number, x1: number, y1: number, n: number) {
     for (let i = 0; i < n; i++) {
@@ -199,7 +208,8 @@ export class Effects {
       this.links.add(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, 0, rnd(-1.5, 1.5), rnd(-1, 1.5), rnd(0, 1), 1);
     }
   }
-  step(dt: number, ball: THREE.Vector3 | null, bat: { x: number; top: number; half: number }) {
+  step(dt: number, ball: THREE.Vector3 | null, bat: { x: number; top: number; half: number }, heat = 0) {
+    ((this.trail.material as THREE.ShaderMaterial).uniforms.uHeat as { value: number }).value = heat;
     for (const p of [this.stone, this.wood, this.links]) p.step(dt, bat.x, bat.top, bat.half);
     this.dust.step(dt);
     this.sparks.step(dt);
@@ -210,7 +220,7 @@ export class Effects {
       // Keep the trail the same length whatever the frame rate
       let far = 0,
         i = 1;
-      for (; i < this.past.length && far < 2.2; i++) far += this.past[i].distanceTo(this.past[i - 1]);
+      for (; i < this.past.length && far < 2 + heat * 5; i++) far += this.past[i].distanceTo(this.past[i - 1]);
       this.past.length = i;
     }
     this.trail.visible = this.past.length > 2;
@@ -226,7 +236,7 @@ export class Effects {
         dx = b.x - a.x,
         dy = b.y - a.y,
         d = Math.hypot(dx, dy) || 1,
-        r = 0.18 * (1 - i / (T - 1)),
+        r = (0.18 + heat * 0.05) * (1 - i / (T - 1)),
         x = a.x + dx * k,
         y = a.y + dy * k;
       pos.setXYZ(i * 2, x - (dy / d) * r, y + (dx / d) * r, 0);

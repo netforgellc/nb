@@ -87,7 +87,7 @@ body {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 24%;
+  bottom: 21%;
   margin: 0;
   text-align: center;
   font-size: 18px;
@@ -102,26 +102,30 @@ body {
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 3px #000;
 }
-.points {
+#streak {
   position: fixed;
+  left: 50%;
   transform: translate(-50%, -50%) scale(var(--big, 1));
   text-align: center;
-  color: #ffe2ae;
-  text-shadow: 0 2px 0 #5a2a08, 0 0 14px #ff8a2a;
-  transition: transform 0.12s ease-out, opacity 0.35s;
+  color: #ffd9a0;
+  opacity: 0.85;
+  text-shadow: 0 2px 0 #4a2207, 0 0 14px #ff8a2a99;
+  transition: opacity 0.4s;
 }
-.points b {
+#streak b {
   display: block;
-  font-size: 19px;
+  font-size: 34px;
   font-weight: 900;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
-.points small {
-  font-size: 11px;
+#streak small {
+  font-size: 12px;
   font-weight: 800;
 }
-.points.off {
-  opacity: 0;
+#streak.hot {
+  color: #fff6e4;
+  text-shadow: 0 2px 0 #6a2c08, 0 0 20px #ffb45a;
 }
 #card {
   position: fixed;

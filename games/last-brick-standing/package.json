@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "A brick breaker where knocking out the right support brings the whole thing down",
+  "description": "A brick breaker where the ball gets in behind the wall and runs wild",
   "engines": {
     "node": ">=22.12.0"
   },

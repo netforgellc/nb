@@ -1,28 +1,30 @@
-// How much does aiming at weak points pay off? npm run measure
+// Does the ball get in behind the wall and run wild? npm run measure
 import { Game } from '../src/game';
-import { unsupported } from '../src/structure';
 import { castle } from '../src/level';
 import { play } from '../tests/bot';
 
+// To try another wall: WALL='rows' npm run measure
+const wall = process.env.WALL || undefined;
+
 const mid = (a: number[]) => [...a].sort((p, q) => p - q)[a.length >> 1];
-for (const aim of ['weak', 'any'] as const) {
-  const all = Array.from({ length: 40 }, (_, i) => play(new Game(), i + 1, aim));
-  const won = all.filter((g) => g.phase === 'won');
+for (const aim of ['in', 'any'] as const) {
+  const runs = Array.from({ length: 60 }, (_, i) => {
+    const streaks: number[] = [];
+    const g = play(new Game(castle(wall)), i + 1, aim, 420, (h) => h.t === 'ended' && streaks.push(h.count));
+    if (g.streak) streaks.push(g.streak);
+    const total = streaks.reduce((a, b) => a + b, 0) || 1;
+    return { g, wild: streaks.filter((s) => s >= 10).reduce((a, b) => a + b, 0) / total };
+  });
+  const won = runs.filter((r) => r.g.phase === 'won');
   console.log(
-    aim.padEnd(5),
-    `won ${won.length}/40`,
-    `bat hits ${mid(won.map((g) => g.batHits))}`,
-    `seconds ${Math.round(mid(won.map((g) => g.time)))}`,
-    `score ${mid(won.map((g) => g.score))}`,
-    `biggest collapse ${mid(won.map((g) => g.biggest))}`,
+    aim.padEnd(4),
+    `won ${won.length}/60`,
+    `| balls left ${mid(won.map((r) => r.g.balls))}`,
+    `| seconds ${Math.round(mid(won.map((r) => r.g.time)))}`,
+    `| bat hits ${mid(won.map((r) => r.g.batHits))}`,
+    `| best streak ${mid(runs.map((r) => r.g.best))} (top ${Math.max(...runs.map((r) => r.g.best))})`,
+    `| broken in streaks of 10 or more ${Math.round(mid(runs.map((r) => r.wild)) * 100)}%`,
+    `| score ${mid(won.map((r) => r.g.score))}`,
   );
 }
-const { blocks, chains } = castle();
-console.log('blocks', blocks.length - 1);
-for (const it of [...blocks, ...chains]) {
-  const n = unsupported(blocks, chains, it).length;
-  if (n > 0) console.log('kind' in it ? `${it.kind} ${it.x.toFixed(1)},${it.y.toFixed(1)}` : `chain ${it.x.toFixed(1)}`, 'carries', n);
-}
-const t = performance.now();
-for (let i = 0; i < 200; i++) unsupported(blocks, chains);
-console.log('one support check', ((performance.now() - t) / 200).toFixed(2), 'ms');
+console.log('blocks', castle(wall).blocks.length);
