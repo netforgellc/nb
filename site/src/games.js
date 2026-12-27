@@ -11,6 +11,26 @@
 //   fill            takes over the whole window; the game sends the message 'nb:exit' to leave
 export const GAMES = [
   {
+    slug: 'yeti-or-not',
+    no: 'NB-007',
+    name: ['Yeti', 'or Not'],
+    tag: 'Ski fast, land tricks, and listen for footsteps.',
+    bg: '#16305c',
+    glow: '#a9e4ff',
+    shell: '#3f86c4',
+    desk: '#a8cfe8',
+    handheld: '#2f6aa3',
+    fill: true,
+    keys: { a: 'Space', b: 'KeyE' },
+    pause: 'Escape',
+    help: [
+      ['Ski', 'D-pad'],
+      ['Jump', 'A'],
+      ['Grab', 'B'],
+      ['Pause', 'Start'],
+    ],
+  },
+  {
     slug: 'skyburst',
     no: 'NB-006',
     name: ['Sky', 'burst'],

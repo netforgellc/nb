@@ -2,7 +2,8 @@
 
 **Status:** design agreed with the maintainer. Steps 1 to 5 of the build order are playable: slope, tricks and hunt, art,
 the four zones, and the lodge menu, trail signs, wardrobe, endings, sound, music and challenge links. The maintainer's
-iPhone held 60 frames per second after step 4; step 5 still has to be tried there. No cartridge yet. Run `npm install`
+iPhone held 60 frames per second after step 4; step 5 still has to be measured there. The cartridge
+is in; step 6 (polish) is still open. Run `npm install`
 and `npm run dev` in this folder. Models: `tools/models.py`, run in a background Blender, writes `public/models.glb`.
 Recordings and their licences: `public/sounds/CREDITS.md`.
 
@@ -238,8 +239,7 @@ is let go or changes direction.
 ## 13. Technical approach
 
 - TypeScript, Vite and Three.js, with the game's own lockfile, the same as Skyburst.
-- **Full window** (`fill: true`), in portrait and landscape. This code exists only on the `skyburst/concept`
-  branch today. It must reach `main` first, preferably as its own small pull request.
+- **Full window** (`fill: true`), in portrait and landscape, using the same site code as Skyburst.
 - The game sends `nb:exit` to return to the console.
 - The simulation runs at a fixed time step and is kept separate from drawing. That makes the seeded mountain
   repeatable and lets tests run without a screen.
@@ -251,8 +251,7 @@ is let go or changes direction.
 
 **Cartridge:** an entry in `site/src/games.js`, a link in `site/public/index.html`, and
 `site/public/art/yeti-or-not.svg` showing the happy skier mid-jump with the yeti's huge shadow falling
-across the snow behind. `npm run check` fails for a folder without these, so this branch stays unmerged
-until the first playable step adds them.
+across the snow behind. `npm run check` fails for a folder without these.
 
 ## 14. Build order
 

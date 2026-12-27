@@ -473,7 +473,12 @@ addEventListener('keydown', (e) => {
   if (mode === 'play') return;
   if (e.code.startsWith('Arrow')) return move(e, $('#card'));
   if (e.repeat || (e.code !== 'Space' && e.code !== 'Enter')) return;
-  if ($('#card').contains(document.activeElement) && document.activeElement !== document.body) return; // that button's own press
+  const on = document.activeElement as HTMLElement | null;
+  if (on && on !== document.body && $('#card').contains(on)) {
+    // That button's own press. The console's buttons send made-up key presses, which browsers don't turn into clicks.
+    if (!e.isTrusted) on.click();
+    return;
+  }
   e.preventDefault();
   if (page === 'main') go();
 });
