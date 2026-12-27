@@ -319,7 +319,7 @@ different stats, avalanches, machines, wild animals, choosing your own route bet
 
 ## 17. Ski jump mode
 
-**Status:** design agreed with the maintainer. Steps 1 to 3 are playable: rules in
+**Status:** design agreed with the maintainer. All of it is playable: rules in
 `src/jump.ts`, drawing in `src/jumpview.ts`,
 the event around it in `src/arena.ts`. One huge jump off a giant ramp at a floodlit night
 event: speed down the run-in, take off, 6 to 8 seconds of tricks, land. About 20 seconds, then back to the top.
@@ -379,8 +379,10 @@ cards go up, then back to the skier. A crash is never interrupted.
 - A "Ski jump" button beside Start, open from the beginning. It keeps its own records.
 - **Wind** differs from jump to jump, is shown by a windsock before take-off, and changes only distance. **[assumed]**
 - **Challenge link:** the same three jumps with the same wind, and a score to beat. Checked like the mountain's links.
-- **Wardrobe:** things only the ski jump unlocks: a gold medal, a daredevil helmet with a star, and a cape that
-  suits Superman. What each needs is set from simulated rounds.
+- **Wardrobe:** three things only the ski jump unlocks, on a stand of their own by the fire. The daredevil helmet for
+  5 crashes, the Superman cape for 1,000 m flown as Superman (landed jumps only), and the gold medal for a jump of
+  3,000 points. The cape and the medal go round the neck, so they can be worn with any hat and jacket.
+- **Old links:** raise `RAMP` in `src/challenge.ts` whenever the ramp, the hill or the scoring changes.
 
 ### Build order
 

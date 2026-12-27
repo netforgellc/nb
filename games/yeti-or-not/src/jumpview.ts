@@ -248,6 +248,9 @@ export class JumpView {
     const { root, body, top, head, tail, arms, legs, blades } = this.skier;
     const k = ease(dt, 13);
     const t = this.time;
+    // Lying flat, it already points the way the wind blows.
+    const blow = Math.min(1, (j.state === 'air' ? 26 : j.speed) / 20);
+    this.skier.cape?.flow(t, Math.max(0.08, blow * 0.95 * (1 - j.flat * 0.8) - top.rotation.x * 0.62), blow);
     if (blades) blades.rotation.y += dt * (2 + j.speed * 1.5);
     if (j.state === 'down' || (j.state === 'done' && this.doll)) {
       if (!this.doll) {

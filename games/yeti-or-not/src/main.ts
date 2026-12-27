@@ -1,5 +1,5 @@
 import './style.css';
-import { fromHash, toHash, type Challenge } from './challenge';
+import { fromHash, fromJumpHash, toHash, toJumpHash, type Challenge } from './challenge';
 import { ENDINGS, type EndingName } from './endings';
 import { Controls, way } from './input';
 import { ice, level, ZONES, type Obstacle } from './mountain';
@@ -37,6 +37,10 @@ let sim = new Sim(1);
 let jump: Jump | null = null;
 let hall: JumpView | null = null;
 let round = new Round(1);
+/** A friend's round at the ski jump: the same winds, and a score to beat. */
+let dare: Challenge | null = null;
+/** What could already be worn before this round. */
+let had: Item[] = [];
 /** The judges' marks for the last landing, and how many cards are up. */
 let marks: Marks | null = null;
 let turned = 0;
@@ -172,16 +176,20 @@ function show(to: Mode): void {
   $('#go').textContent = { ready: 'Start', pause: 'Resume', over: 'Again', play: '' }[to];
   $('#result').hidden = to !== 'over';
   $('#lodge').hidden = to !== 'over' && !jump;
-  $('#leap').hidden = to !== 'ready' && (to !== 'over' || !!jump);
-  $('#share').hidden = to !== 'over' || practice || !!jump;
+  $('#leap').hidden = !!dare || (to !== 'ready' && (to !== 'over' || !!jump));
+  if (dare && to === 'ready') $('#go').textContent = 'To the ski jump';
+  $('#share').hidden = to !== 'over' || (jump ? !round.best : practice);
   $('#link').hidden = true;
-  $('#other').hidden = !challenge || to === 'pause' || !!jump;
+  $('#other').hidden = (!challenge && !dare) || to === 'pause' || (!!jump && !dare);
+  $('#other').textContent = dare ? 'Forget the challenge' : 'New mountain';
   $('#towardsbar').hidden = $('#towards').hidden = to !== 'over' || !next(save) || !!jump;
   const speed = save.fps && played > 3 ? ` Average ${Math.round(frames / played)} frames per second.` : '';
   let info = '';
   if (to === 'over' && jump) {
     const top = round.done.findIndex((d) => d.score === round.best);
     info = `Best of ${JUMPS}: ${number(round.best)} points. Your record is ${number(save.jumpBest)}.`;
+    if (dare) info = round.best > dare.score ? `You beat the challenge of ${number(dare.score)}!` : round.best === dare.score ? 'You tied the challenge exactly!' : `${number(dare.score - round.best)} short of the challenge.`;
+    if (opened.length) info = `Unlocked: ${opened.map((i) => i.name).join(', ')}! ${info}`;
     rows('#result', round.done.map((d, i) => [`Jump ${i + 1}${i === top ? ' ★' : ''}`, d.crashed ? `${number(d.score)}. Crashed, bounced ${d.bounced} m` : `${number(d.score)}. ${d.metres} m, ${d.names.join(' + ') || 'no tricks'}`]));
   } else if (to === 'over') {
     info = challenge ? (sim.score > challenge.score ? `You beat the challenge of ${number(challenge.score)}!` : `${number(challenge.score - sim.score + 1)} more would have beaten the challenge.`) : practice ? 'Practice, so this run isn’t saved.' : '';
@@ -202,14 +210,14 @@ function show(to: Mode): void {
       $('#towardsbar i').style.transform = `scaleX(${done(item, save)})`;
     }
   } else if (to === 'ready')
-    info = challenge ? `A friend scored ${number(challenge.score)} on this mountain. Beat it!` : save.runs ? `Best score ${number(save.best)}` : controls.touch ? 'Push the circle where you want to ski.' : 'Ski fast, land tricks, and listen for footsteps.';
+    info = dare ? `A friend scored ${number(dare.score)} at the ski jump. You get the same three winds. Beat it!` : challenge ? `A friend scored ${number(challenge.score)} on this mountain. Beat it!` : save.runs ? `Best score ${number(save.best)}` : controls.touch ? 'Push the circle where you want to ski.' : 'Ski fast, land tricks, and listen for footsteps.';
   $('#info').textContent = info + speed;
   open('main');
 }
 
 function go(): void {
   sound.start();
-  if (jump && mode === 'over') return leap();
+  if ((jump && mode === 'over') || (dare && mode === 'ready')) return leap();
   if (mode !== 'pause') {
     if (mode === 'over' || Number(from.value)) fresh();
     signs();
@@ -248,7 +256,8 @@ const jumpHelp = (): [string, string][] =>
 function leap(): void {
   sound.start();
   newBest = false;
-  round = new Round(Math.floor(Math.random() * 2 ** 32));
+  round = new Round(dare?.seed ?? Math.floor(Math.random() * 2 ** 32));
+  had = ITEMS.filter((i) => isOpen(i, save));
   if (!hall) {
     hall = new JumpView(view.renderer);
     hall.arena.onBang = () => {
@@ -268,7 +277,7 @@ function again(): void {
   jump = round.jump;
   hall!.reset(jump);
   const n = round.done.length + 1;
-  say(`${n === JUMPS ? 'Last jump' : `Jump ${n} of ${JUMPS}`}\n${controls.touch ? 'Tap Jump to go' : 'Space or click to go'}`, 60);
+  say(`${n === 1 && dare ? `Beat ${number(dare.score)}! ` : ''}${n === JUMPS ? 'Last jump' : `Jump ${n} of ${JUMPS}`}\n${controls.touch ? 'Tap Jump to go' : 'Space or click to go'}`, 60);
 }
 /** Which way the wind blows, seen from the top. */
 const windy = (w: number) => (w ? `Wind ${Math.abs(w)} ${w > 0 ? 'behind you ▲' : 'against you ▼'}` : 'No wind');
@@ -279,6 +288,7 @@ function score(j: Jump): void {
   turned = 0;
   const { score: got, metres } = round.done.at(-1)!;
   save.jumpFar = Math.max(save.jumpFar, metres);
+  save.glide += Math.round(j.glided); // only counts if you land it
   const best = got > save.jumpBest;
   if (best) {
     save.jumpBest = got;
@@ -318,6 +328,7 @@ function onward(): void {
   if (round.next()) return again();
   save.rounds++;
   store(save);
+  opened = ITEMS.filter((i) => isOpen(i, save) && !had.includes(i));
   show('over');
 }
 
@@ -367,6 +378,7 @@ function reactJump(e: JumpEvent, j: Jump): void {
       hall!.hit(1);
       hall!.arena.buzz = 0.6;
       sound.play('gasp', 0.6);
+      save.spills++;
       return say(`Crash at ${e.metres} m!`, 2);
     case 'rest': {
       round.mark();
@@ -420,8 +432,8 @@ function hudJump(j: Jump): void {
   const past = j.state === 'land' || j.state === 'down' || j.state === 'done';
   $('#score b').textContent = `${past ? j.metres : flying ? Math.round(measure(j.y)) : 0} m`;
   $('#score small').textContent = j.state === 'gate' ? windy(j.wind) : flying ? `${Math.round(j.above)} m up` : `${Math.round(j.speed * 3.6)} km/h`;
-  $('#goal').hidden = !round.best;
-  $('#goal').textContent = `Best this round ${number(round.best)}`;
+  $('#goal').hidden = !round.best && !dare;
+  $('#goal').textContent = dare ? (round.best > dare.score ? 'Challenge beaten!' : `Beat ${number(dare.score)}`) : `Best this round ${number(round.best)}`;
   const at = past ? j.metres : flying ? Math.round(measure(j.y)) : 0;
   hall!.words = [
     `JUMP ${Math.min(JUMPS, round.done.length + (past && j.state !== 'down' ? 0 : 1))} OF ${JUMPS}`,
@@ -454,8 +466,8 @@ function home(): void {
 }
 
 async function share(): Promise<void> {
-  const url = location.origin + location.pathname + toHash({ seed: sim.mountain.seed, score: sim.score });
-  const text = `I scored ${number(sim.score)} in Yeti or Not. Same mountain, your turn:`;
+  const url = location.origin + location.pathname + (jump ? toJumpHash({ seed: round.seed, score: round.best }) : toHash({ seed: sim.mountain.seed, score: sim.score }));
+  const text = jump ? `I scored ${number(round.best)} at the Yeti or Not ski jump. Same three winds, your turn:` : `I scored ${number(sim.score)} in Yeti or Not. Same mountain, your turn:`;
   try {
     if (navigator.share && controls.touch) return await navigator.share({ text, url });
     await navigator.clipboard.writeText(url);
@@ -473,11 +485,13 @@ async function share(): Promise<void> {
 }
 
 function readLink(): void {
-  const c = fromHash(location.hash);
+  const [c, d] = [fromHash(location.hash), fromJumpHash(location.hash)];
   challenge = c === 'old' ? null : c;
+  dare = d === 'old' ? null : d;
   from.disabled = !!challenge;
   home();
   if (c === 'old') $('#info').textContent = 'That challenge was made for an older version of the mountain, so it can’t be played any more.';
+  if (d === 'old') $('#info').textContent = 'That challenge was made for an older version of the ski jump, so it can’t be played any more.';
 }
 
 const LINES = {

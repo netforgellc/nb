@@ -146,6 +146,8 @@ export class Jump {
   /** How far you tip in the air, in radians. No tricks until you are steady. */
   tip = 0;
   metres = 0;
+  /** Metres flown stretched out. */
+  glided = 0;
   bounced = 0;
   /** What was done in the air. */
   tally = { spins: 0, front: 0, back: 0, stretch: 0, grabs: {} as Partial<Record<Grab, number>> };
@@ -323,6 +325,7 @@ export class Jump {
     if (this.flat > 0.8) {
       if (!this.tally.stretch) this.events.push({ type: 'did', trick: 'Superman' });
       this.tally.stretch += dt;
+      this.glided += this.vy * dt;
     }
 
     this.vy += this.wind * J.wind * dt;

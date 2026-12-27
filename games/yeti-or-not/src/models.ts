@@ -116,6 +116,8 @@ export interface Skier {
   legs: Leg[];
   /** Turns on top of the propeller hat. */
   blades?: THREE.Object3D;
+  /** Streams out behind. Call `flutter` every frame. */
+  cape?: Cape;
   /** A snowman's head isn't fixed on very well. */
   loose?: boolean;
 }
@@ -126,6 +128,59 @@ const SKIS: Record<string, number> = { girl: 0xff7ab0 };
 const HATS: Record<string, [number, number]> = { girl: [0.66, 1.05], boy: [0.64, 1.05], penguin: [0.49, 0.85], snowman: [0.46, 0.8], hotdog: [0.44, 0.72], imp: [0.53, 0.95] };
 
 const TEAL = 0x35c4c4;
+/** Where the neck is on each: its height, how far to the back and to the front, and how wide the shoulders are. */
+const NECKS: Record<string, [number, number, number, number]> = { girl: [0.5, -0.24, 0.27, 1], boy: [0.5, -0.24, 0.27, 1], penguin: [0.42, -0.3, 0.36, 1.05], snowman: [0.42, -0.32, 0.36, 1.05], hotdog: [0.42, -0.3, 0.32, 1], imp: [0.46, -0.32, 0.36, 1.1] };
+
+/** A piece of cloth. The top edge stays put and the rest follows the wind, in waves that grow towards the hem. */
+const [ACROSS, DOWNWARD, LENGTH] = [8, 10, 1.05];
+export class Cape {
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  constructor(private wide = 1) {
+    const g = new THREE.PlaneGeometry(1, 1, ACROSS, DOWNWARD);
+    const c = new Float32Array(g.attributes.position.count * 3);
+    // Red with a gold hem and a star in the middle
+    for (let i = 0; i < c.length / 3; i++) new THREE.Color(Math.floor(i / (ACROSS + 1)) >= DOWNWARD ? 0xffc21f : 0xd8262f).toArray(c, i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    this.mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }));
+    this.mesh.castShadow = true;
+    this.mesh.frustumCulled = false;
+    this.flow(0, 0, 0);
+  }
+  /** `lift` 0 hangs straight down and 1 streams straight out behind. `wind` 0 to 1 sets how much it flaps. */
+  flow(time: number, lift: number, wind: number): void {
+    const p = this.mesh.geometry.attributes.position as THREE.BufferAttribute;
+    const step = LENGTH / DOWNWARD;
+    let [y, z] = [0, 0];
+    for (let j = 0; j <= DOWNWARD; j++) {
+      const t = j / DOWNWARD;
+      const angle = lift * 1.5 * Math.min(1, 0.55 + t) + Math.sin(time * 11 - t * 5.5) * (0.1 + wind * 0.4) * t;
+      if (j) {
+        y -= Math.cos(angle) * step;
+        z -= Math.sin(angle) * step;
+      }
+      const half = this.wide * (0.23 + 0.24 * t ** 0.7);
+      for (let i = 0; i <= ACROSS; i++) {
+        const s = (i / ACROSS) * 2 - 1;
+        // Round the shoulders at the top, folds further down
+        const fold = Math.cos(s * 7) * 0.035 * t + Math.sin(time * 13 + s * 3 - t * 4) * 0.045 * wind * t;
+        const round = s * s * 0.13 * (1 - t);
+        p.setXYZ(j * (ACROSS + 1) + i, s * half, y + fold * Math.sin(angle), z + round - fold * Math.cos(angle));
+      }
+    }
+    p.needsUpdate = true;
+    this.mesh.geometry.computeVertexNormals();
+  }
+}
+
+/** Puts something round the neck of whoever it is. */
+function wearNeck(k: Skier, who: string, id: string): void {
+  const [y, back, front, wide] = NECKS[who] ?? NECKS.boy;
+  if (id === 'cape') {
+    k.cape = new Cape(wide);
+    k.cape.mesh.position.set(0, y, back);
+    k.top.add(k.cape.mesh);
+  } else if (id === 'medal') joint(k.top, 'medal', 0, y - 0.02, front).scale.setScalar(1.15);
+}
 
 function reski(o: THREE.Object3D, who: string, item: Item): void {
   if (item.shape) o.clear().add(...model(item.shape, toy).children);
@@ -138,7 +193,14 @@ export const wearsScarf = (who: string): boolean => !COATS[who];
 /** Something to wear, as it hangs, stands or lies in the wardrobe. */
 export function makeThing(item: Item, who: string): THREE.Group {
   const g = new THREE.Group();
-  if (item.slot === 'hat') {
+  if (item.slot === 'neck') {
+    if (item.id === 'medal') g.add(model('medal', toy));
+    else {
+      const cape = new Cape(0.62);
+      cape.mesh.rotation.y = Math.PI; // the outside towards you
+      g.add(cape.mesh);
+    }
+  } else if (item.slot === 'hat') {
     g.add(model(`hat_${item.id}`, toy));
     if (item.id === 'propeller') joint(g, 'hat_blades', 0, 0.3, 0);
   } else if (item.slot === 'ski') {
@@ -187,6 +249,7 @@ export function makeSkier(who: string, wear?: Wear): Skier {
     else for (const o of [top, k.tail]) dye(o, TEAL, coat);
   }
   if (ski) for (const l of legs) reski(l.ski, who, ski);
+  wearNeck(k, who, wear.neck);
   if (wear.hat !== 'own') {
     const [y, size] = HATS[who] ?? [0.6, 1];
     const hat = joint(k.head, `hat_${wear.hat}`, 0, y, 0.02);

@@ -249,7 +249,7 @@ export class View {
   /** What the yeti is doing with you, once he has you. */
   private ending: Ending | null = null;
   onPlay: (clip: Clip | 'thump', loud?: number, pitch?: number, wait?: number) => void = () => {};
-  private wearing: Wear = { who: 'girl', coat: 'own', hat: 'own', ski: 'own' };
+  private wearing: Wear = { who: 'girl', coat: 'own', hat: 'own', ski: 'own', neck: 'own' };
   private signs: { o: THREE.Group; board: THREE.Mesh }[] = [];
   /** Before the run: 1 shows the lodge and the skier up close, 0 is the normal view. */
   title = false;
@@ -829,6 +829,8 @@ export class View {
     this.flew = air;
     this.squash *= Math.exp(-dt * 7);
 
+    const blow = Math.min(1, sim.speed / 18);
+    this.skier.cape?.flow(t, Math.max(0.05, blow * 0.9 - top.rotation.x * 0.62), blow); // straight back, however far you bend
     if (this.skier.blades) this.skier.blades.rotation.y += dt * (2 + sim.speed * 1.6);
     if (down && !this.doll) {
       const fast = Math.max(6, sim.speed / 0.72);

@@ -1186,6 +1186,47 @@ for y, a, r in ((0.08, 0.35, 0.075), (0.16, -0.7, 0.055), (0.3, 0.1, 0.06), (0.0
     star(m, (math.sin(a) * q, y, math.cos(a) * q), r, (-0.33, a, 0))
 m.ball(0.035, (0.28, 0.69, -0.1), 0xFFE25A, n=8)
 
+# ---------- prizes from the ski jump: a daredevil's helmet, a medal, and the stand they hang on ----------
+# The cape is made in the game, because it has to flutter.
+m = Model("hat_daredevil", 0.35, 0.2)
+SHELL, NAVY, CRIMSON = 0xFFFFFF, 0x24479E, 0xD8262F
+m.lathe([(0.3, -0.24), (0.37, -0.23), (0.385, -0.12), (0.38, 0.02), (0.34, 0.15), (0.26, 0.245), (0.14, 0.3), (0.0, 0.315)], 26, (0, 0, 0), (0, 0, 0), SHELL)
+m.lathe([(0.372, -0.245), (0.398, -0.235), (0.402, -0.19), (0.38, -0.18)], 26, (0, 0, 0), (0, 0, 0), NAVY)
+DOME = [(0.38, -0.12), (0.38, 0.02), (0.34, 0.15), (0.26, 0.245), (0.14, 0.3), (0.0, 0.315)]
+for x, c, w in ((0, NAVY, 0.036), (-0.1, CRIMSON, 0.022), (0.1, CRIMSON, 0.022)):  # stripes from front to back
+    side = []
+    for (r0, y0), (r1, y1) in zip(DOME, DOME[1:]):  # follows the shell
+        for t in (0, 0.25, 0.5, 0.75):
+            r_ = r0 + (r1 - r0) * t
+            if r_ > abs(x) + 0.02:
+                side.append((x, y0 + (y1 - y0) * t + 0.004, math.sqrt(r_ * r_ - x * x) + 0.004))
+    m.pipe(side + [(x, y, -z) for x, y, z in side[::-1]], w, c, "plain", 7)
+star(m, (0, 0.09, 0.415), 0.13, (-0.32, 0, 0))
+for s_ in (-1, 1):
+    star(m, (s_ * 0.386, 0.0, 0.0), 0.11, (0, s_ * math.pi / 2, 0))
+    m.ball(0.035, (s_ * 0.38, -0.2, 0.06), 0xD9A441, n=8)
+m.pipe([(-0.38, -0.12, 0.1), (-0.29, -0.1, 0.3), (0, -0.09, 0.425), (0.29, -0.1, 0.3), (0.38, -0.12, 0.1)], 0.026, NAVY, "plain", 7)  # the peak
+
+m = Model("medal", 0.25, 0.1)  # the origin is the front of the neck
+GOLD = 0xFFC21F
+for s_ in (-1, 1):
+    m.pipe([(s_ * 0.13, 0.03, -0.05), (s_ * 0.105, -0.06, 0.02), (s_ * 0.05, -0.19, 0.045), (0, -0.29, 0.05)], 0.024, CRIMSON, "plain", 6)
+    m.pipe([(s_ * 0.108, 0.03, -0.045), (s_ * 0.083, -0.06, 0.028), (s_ * 0.03, -0.19, 0.052), (0, -0.27, 0.055)], 0.011, 0xFFFFFF, "plain", 5)
+m.cyl(0.115, 0.115, 0.035, (0, -0.39, 0.035), (math.pi / 2, 0, 0), GOLD, n=26)
+m.lathe([(0.1, 0.0), (0.118, 0.008), (0.118, 0.03), (0.1, 0.034)], 26, (0, -0.39, 0.045), (math.pi / 2, 0, 0), 0xE89A10)
+star(m, (0, -0.39, 0.078), 0.075, (0, 0, 0))
+m.ball(0.022, (0, -0.275, 0.055), GOLD, n=8)
+
+m = Model("stand", 0.4, 0.4)  # a helmet goes on top at y = 1.72, a cape on the left arm, a medal on the right
+m.cyl(0.045, 0.036, 1.56, (0, 0.06, 0), (0, 0, 0), 0x8A5230, n=10)
+for k in range(3):
+    a = k / 3 * TAU + 0.5
+    m.pipe([(0, 0.22, 0), (math.cos(a) * 0.2, 0.12, math.sin(a) * 0.2), (math.cos(a) * 0.34, 0.03, math.sin(a) * 0.34)], 0.036, 0x6E3F22, "plain", 7)
+m.ball(0.17, (0, 1.68, 0), 0xE0B27A, n=14, sy=0.9)
+for s_ in (-1, 1):
+    m.pipe([(0, 1.42, 0), (s_ * 0.2, 1.44, 0.02), (s_ * 0.36, 1.47, 0.05), (s_ * 0.4, 1.54, 0.07)], 0.026, 0x8A5230, "plain", 7)
+    m.ball(0.04, (s_ * 0.4, 1.55, 0.07), 0xE0B27A, n=8)
+
 # ---------- two more pairs of skis ----------
 
 
@@ -1465,6 +1506,7 @@ if PREVIEW:
     odd = lambda w, x: [p for p in kid(w, x) if p[0] in obs] + [("boy_ski", x + s * 0.17, 0, 0) for s in (-1, 1)]
     shoot("odd", odd("penguin", -2.4) + odd("snowman", -0.8) + odd("hotdog", 0.8) + odd("imp", 2.4), (0.8, 3, 9), (0, 0.95, 0), 34)
     shoot("hats", [("hat_propeller", -2, 0.3, 0), ("hat_blades", -2, 0.6, 0), ("hat_cone", -0.8, 0.3, 0), ("hat_crown", 0.4, 0.3, 0), ("beanie", 1.6, 0, 0), ("post", 5, -0.4, -4)], (0.5, 3, 8), (0.8, 0.5, 0), 34)
+    shoot("gear", [("hat_daredevil", -0.9, 0.5, 0), ("medal", 0, 0.75, 0), ("stand", 1.1, 0, 0), ("hat_daredevil", 1.1, 1.72, 0), ("medal", 1.5, 1.5, 0.1)], (0.9, 1.9, 7), (0.2, 1.05, 0), 26)
     shoot("new", [("rain_top", -3, 0.95, 0), ("rain_arm_r", -2.75, 1.31, 0.05), ("rain_arm_l", -3.25, 1.31, 0.05), ("girl_head", -3, 1.45, 0.05), ("wool_top", -1.5, 0.95, 0), ("wool_arm_r", -1.25, 1.31, 0.05), ("wool_arm_l", -1.75, 1.31, 0.05), ("boy_head", -1.5, 1.45, 0.05), ("hat_viking", 0, 1.3, 0), ("hat_wizard", 1.3, 1.3, 0), ("banana_ski", 0, 0, 0), ("banana_ski", 0.36, 0, 0), ("bread_ski", 1.2, 0, 0), ("bread_ski", 1.56, 0, 0), ("hang_coat", 2.4, 2, 0), ("hang_rain", 3.1, 2, 0), ("hang_wool", 3.8, 2, 0), ("hang_scarf", 4.4, 2, 0)], (0.8, 3, 9), (0.7, 1.05, 0), 44)
     walls = [("room_wall", x, 0, 0) for x in (-4, 0, 4)] + [("room_floor", x, 0, 0) for x in (-4, 0, 4)]
     shoot("room", walls + [("rack", -4.2, 0.6, 0), ("rail", 0, 3, 0), ("shelf", 0, 3.75, 0), ("fireplace", 4.3, 0, 0), ("window", -2.3, 1.9, 0), ("mirror", 2.4, 0, 1), ("rug", 0, 0, 2), ("table", 5.6, 0, 2.6), ("stool", 2.8, 0, 2.8), ("flame", 4.3, 0.35, 0.3), ("lights", 0, 4.8, 0.3)] + [("hang_" + k, -1.5 + 0.6 * i, 3, 0.1) for i, k in enumerate(("coat", "rain", "wool", "coat", "scarf"))] + [("hat_" + k, -1.4 + 0.7 * i, 3.95, 0.34) for i, k in enumerate(("propeller", "cone", "crown", "viking", "wizard"))] + kid("girl", 0)[:-1], (0, 4, 15), (0, 2.2, 0), 45)

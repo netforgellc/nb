@@ -1,4 +1,4 @@
-import { COUNTS, find, isOpen, ITEMS, key, kept, type Count, type Slot } from './unlocks';
+import { COUNTS, find, isOpen, ITEMS, key, kept, SLOTS, type Count, type Slot } from './unlocks';
 
 // What the game remembers on this device. Saved data can be old, damaged or edited, so every value is checked.
 export interface Save extends Record<Count, number> {
@@ -29,8 +29,8 @@ export interface Save extends Record<Count, number> {
 }
 const KEY = 'yeti-or-not.save';
 const EMPTY: Save = { best: 0, furthest: 0, total: 0, combo: 1, escapes: 0, runs: 0, jumpBest: 0, jumpFar: 0, rounds: 0,
-  trees: 0, lamps: 0, snowmen: 0, saves: 0, crashes: 0, caught: 0, out: 0, flight: 0, shown: [], tried: [],
-  wear: { who: 'girl', coat: 'own', hat: 'own', ski: 'own' }, effects: 0.8, music: 0.6, steady: false, big: false, lefty: false, fps: false,
+  trees: 0, lamps: 0, snowmen: 0, saves: 0, crashes: 0, caught: 0, out: 0, flight: 0, spills: 0, glide: 0, shown: [], tried: [],
+  wear: { who: 'girl', coat: 'own', hat: 'own', ski: 'own', neck: 'own' }, effects: 0.8, music: 0.6, steady: false, big: false, lefty: false, fps: false,
 };
 
 export function parse(text: string | null): Save {
@@ -44,7 +44,7 @@ export function parse(text: string | null): Save {
     if (d?.muted === true) out.effects = out.music = 0; // from before there were two volumes
     for (const k of ['steady', 'big', 'lefty', 'fps'] as const) out[k] = d?.[k] === true;
     if (d?.who === 'boy') out.wear.who = 'boy'; // from before there was a wardrobe
-    for (const slot of ['who', 'coat', 'hat', 'ski'] as const) {
+    for (const slot of SLOTS) {
       const item = find(slot, String(d?.wear?.[slot]));
       if (item && isOpen(item, out)) out.wear[slot] = item.id;
     }
@@ -61,7 +61,7 @@ export function parse(text: string | null): Save {
 
 /** What happened in one run, for the counts. */
 export type Tally = Record<Count, number>;
-export const tally = (): Tally => ({ trees: 0, lamps: 0, snowmen: 0, saves: 0, crashes: 0, caught: 0, out: 0, flight: 0 });
+export const tally = (): Tally => ({ trees: 0, lamps: 0, snowmen: 0, saves: 0, crashes: 0, caught: 0, out: 0, flight: 0, spills: 0, glide: 0 });
 /** Adds a finished run. Returns true if the score is a new best. */
 export function record(s: Save, run: { score: number; metres: number; combo: number; escapes: number }, count = tally()): boolean {
   const best = run.score > s.best;
