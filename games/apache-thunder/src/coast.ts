@@ -3,63 +3,12 @@ import { check, convoy, exposure, EXPOSED } from './check';
 import { Land, Line, rounded } from './land';
 import { Grid, relax, RoadNet, type Shortcut } from './paths';
 import { build, LAYOUTS, SCENERY, turned } from './sites';
+import { CELL, EDGE, HALF, SIDE, Slow, Trace } from './terrain';
 import { clamp, flat, mix, noise, rng, rough, smooth, type Spot } from './util';
 import { openSky, Props, type Block, type Bridge, type Objective, type Road, type Site, type SiteKind, type Unit, type Zone } from './zone';
 
-const HALF = 1200;
-const CELL = 2;
-const SIDE = (HALF * 2) / CELL + 1;
-const EDGE = 1090;
 const DECK = 5.6;
 const Q = Math.PI / 2;
-
-/** Slow-changing noise, worked out every 8 m and filled in between. */
-class Slow {
-  private readonly n = (HALF * 2) / 8 + 2;
-  private readonly v = new Float32Array(this.n * this.n);
-  constructor(f: (x: number, z: number) => number) {
-    for (let j = 0; j < this.n; j++) for (let i = 0; i < this.n; i++) this.v[j * this.n + i] = f(i * 8 - HALF, j * 8 - HALF);
-  }
-  at(x: number, z: number): number {
-    const [u, w] = [clamp((x + HALF) / 8, 0, this.n - 1.001), clamp((z + HALF) / 8, 0, this.n - 1.001)];
-    const [i, j] = [u | 0, w | 0];
-    const [a, b, k] = [u - i, w - j, j * this.n + i];
-    return (this.v[k] * (1 - a) + this.v[k + 1] * a) * (1 - b) + (this.v[k + this.n] * (1 - a) + this.v[k + this.n + 1] * a) * b;
-  }
-}
-
-/** For every cell near a line: how far from it, and a value carried along it. */
-class Trace {
-  readonly far = new Float32Array(SIDE * SIDE).fill(1e9);
-  readonly val = new Float32Array(SIDE * SIDE);
-  /** With `wide`, distances are from the edge of the line, `val` being half its width. */
-  draw(points: (Spot & { v: number })[], reach: number, wide = false): void {
-    const { far, val } = this;
-    for (let i = 1; i < points.length; i++) {
-      const [a, b] = [points[i - 1], points[i]];
-      const [dx, dz] = [b.x - a.x, b.z - a.z];
-      const l = dx * dx + dz * dz || 1;
-      const c = (v: number, up: number) => clamp(Math.round((v + HALF) / CELL) + up, 0, SIDE - 1);
-      const r = Math.ceil(reach / CELL);
-      for (let j = c(Math.min(a.z, b.z), -r); j <= c(Math.max(a.z, b.z), r); j++)
-        for (let q = c(Math.min(a.x, b.x), -r); q <= c(Math.max(a.x, b.x), r); q++) {
-          const [x, z] = [q * CELL - HALF - a.x, j * CELL - HALF - a.z];
-          const t = clamp((x * dx + z * dz) / l);
-          const v = a.v + (b.v - a.v) * t;
-          const d = Math.hypot(x - dx * t, z - dz * t) - (wide ? v : 0);
-          const k = j * SIDE + q;
-          if (d < far[k] && d < reach) {
-            far[k] = d;
-            val[k] = v;
-          }
-        }
-    }
-  }
-  at(p: Spot): number {
-    const c = (v: number) => clamp(Math.round((v + HALF) / CELL), 0, SIDE - 1);
-    return this.far[c(p.z) * SIDE + c(p.x)];
-  }
-}
 
 const SYLLABLES = [['Sa', 'Ka', 'Ma', 'Ta', 'Ru', 'De', 'Ha', 'Zu', 'Bel', 'Or'], ['ra', 'di', 'ma', 'zi', 'lu', 'be', 'no', 'ri'], ['th', 'n', 'sh', 'r', 'm', 'b', 'd', 'k']];
 

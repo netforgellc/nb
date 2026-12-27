@@ -1,5 +1,5 @@
 import { CREW, hire } from './lines';
-import { again, EXPLORE, gear, open as openSave, PLAIN, readAll, write, type Save } from './campaign';
+import { again, EXPLORE, gear, open as openSave, PLAIN, readAll, write, type Save, type ZoneId } from './campaign';
 import { drawMap } from './ground';
 import { hangar } from './hangar';
 import { bigMap, Hud, jobList, partList } from './hud';
@@ -241,11 +241,12 @@ function saves(): void {
   $('old').hidden = l.length < 1 || sim.zone.mission || $<HTMLInputElement>('free').checked;
 }
 
+let zoneId: ZoneId = query.get('zone') === 'canyon' ? 'canyon' : 'coast';
 /** Asks for a map. A second request replaces the first. */
 let worker: Worker | null = null;
 function makeZone(seed: number): Promise<Zone> {
   worker?.terminate();
-  const here = async () => (await import('./coast')).makeCoast(seed);
+  const here = async () => (zoneId === 'canyon' ? (await import('./canyon')).makeCanyon(seed) : (await import('./coast')).makeCoast(seed));
   return new Promise((done, fail) => {
     try {
       worker = new Worker(new URL('./maker.ts', import.meta.url), { type: 'module' });
@@ -261,7 +262,7 @@ function makeZone(seed: number): Promise<Zone> {
     };
     // Where workers are not allowed, the page waits instead
     worker.onerror = () => here().then(done, fail);
-    worker.postMessage(seed);
+    worker.postMessage({ zone: zoneId, seed });
   });
 }
 async function enter(words: string): Promise<void> {
@@ -274,7 +275,7 @@ async function enter(words: string): Promise<void> {
     const mission = query.has('proof');
     const zone = mission ? (await import('./proof')).proof() : await makeZone(seedFrom(words));
     took = performance.now() - t;
-    save = mission || $<HTMLInputElement>('free').checked ? null : openSave(localStorage, 'coast', words);
+    save = mission || $<HTMLInputElement>('free').checked ? null : openSave(localStorage, zoneId, words);
     sim = begin(zone);
     if (!view.fx) await view.load(sim, phone);
     else view.enter(sim);
