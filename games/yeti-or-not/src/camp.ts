@@ -296,7 +296,7 @@ export class Camp {
       s.root.rotation.z = Math.sin(this.time * 9) * 0.035 * s.hot;
     }
     const start = this.place.start;
-    const crash = !title && this.broken < 0 && at.y > start[1] - 0.55 && at.y < start[1] + 4;
+    const crash = !title && this.broken < 0 && at.y > start[1] - 1.35 && at.y < start[1] + 4;
     if (crash) this.smash(at.x - start[0], speed);
     if (this.broken < 0) return false;
     this.broken += dt;

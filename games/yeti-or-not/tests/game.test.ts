@@ -541,12 +541,12 @@ test('the picture of the skier catches up after the START sign without ever slid
       sim.step({ ...NONE, ...keys });
       const y = sim.y - 7.6 * behind(sim.time);
       expect(y).toBeGreaterThanOrEqual(last);
-      if (!hit && y > -1.65) hit = sim.time;
+      if (!hit && y > -2.45) hit = sim.time;
       last = y;
     }
-    // Through the sign in under a second and a tenth, whatever you do, and before anything can be hit
+    // Through the sign in under a second, whatever you do, and before anything can be hit
     expect(hit).toBeGreaterThan(0.4);
-    expect(hit).toBeLessThan(1.1);
+    expect(hit).toBeLessThan(1);
     expect(sim.y).toBeLessThan(28);
   }
 });
