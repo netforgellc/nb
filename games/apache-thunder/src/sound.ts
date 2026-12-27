@@ -4,10 +4,10 @@ import { clamp } from './util';
 
 const LOOPS = {rotor: [0.5, 6.5571], winch: [0.5, 3.0644], siren: [0.5, 15.1324], music_calm: [0.5, 77.2995], music_fight: [0.5, 58.1073]} as const;
 type LoopName = keyof typeof LOOPS;
-type Name = LoopName | 'gun' | 'mg' | 'cannon' | 'rocket' | 'missile' | 'boom_small' | 'boom_big' | 'boom_far' | 'hit' | 'radio' | 'horn' | 'creak';
-const SHOTS: Name[] = ['gun', 'mg', 'cannon', 'rocket', 'missile', 'boom_small', 'boom_big', 'boom_far', 'hit', 'radio', 'horn', 'creak'];
+type Name = LoopName | 'gun' | 'mg' | 'cannon' | 'rocket' | 'missile' | 'boom_small' | 'boom_big' | 'boom_far' | 'hit' | 'radio' | 'horn' | 'creak' | 'case';
+const SHOTS: Name[] = ['gun', 'mg', 'cannon', 'rocket', 'missile', 'boom_small', 'boom_big', 'boom_far', 'hit', 'radio', 'horn', 'creak', 'case'];
 /** How many of the same may sound at once. */
-const MOST: Partial<Record<Name, number>> = { gun: 5, mg: 7, hit: 3, boom_small: 5, boom_big: 4, boom_far: 3 };
+const MOST: Partial<Record<Name, number>> = { gun: 5, mg: 7, hit: 3, boom_small: 5, boom_big: 4, boom_far: 3, case: 6 };
 /** Seconds a fight goes on in the music after the last enemy has lost sight of you. */
 const CALM_AFTER = 7;
 
@@ -163,6 +163,12 @@ export class Sound {
     if (size < 0.85) this.play('boom_small', 0.75 * near * (0.6 + size * 0.5), pan, 1.15 - size * 0.2, late);
     else this.play('boom_big', Math.min(1.1, 0.62 + size * 0.17) * near, pan, clamp(1.14 - size * 0.12, 0.72, 1.1), late);
     if (size > 0.5) this.play('boom_far', 0.55 * away * Math.min(1, size), pan, 1, late);
+  }
+  private dropped = 0;
+  /** An empty case lands. Every other one is enough to hear them all. */
+  shell(far: number, pan: number): void {
+    if (this.dropped++ % 2) return;
+    this.play('case', 0.25 * clamp(1.1 - far / 90), pan, 0.85 + Math.random() * 0.3);
   }
   /** Something breaks. Trees and fences make no sound of their own. */
   crumble(size: number, far: number, pan: number): void {

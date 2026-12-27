@@ -22,5 +22,6 @@ they loop, joined end to start. The beats of `rotor.mp3` were moved onto an even
 | `creak.mp3` | [Creaking Metal.wav](https://freesound.org/people/Soapuel/sounds/489442/) | Soapuel |
 | `music_calm.mp3` | [Electric City (part 1)](https://opengameart.org/content/electric-city) | Tsorthan Grove |
 | `music_fight.mp3` | [Electric City (part 2)](https://opengameart.org/content/electric-city) | Tsorthan Grove |
+| `case.mp3` | [Brass bullet shell casing drop onto concrete, multiple takes](https://freesound.org/people/GrayJoy/sounds/210102/) | GrayJoy |
 
 The missile warning, the pings and the empty click are made in code (`src/sound.ts`).

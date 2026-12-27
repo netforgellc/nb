@@ -278,6 +278,7 @@ async function enter(words: string): Promise<void> {
     sim = begin(zone);
     if (!view.fx) await view.load(sim, phone);
     else view.enter(sim);
+    view.fx.landed = (x, z) => sound.shell(flat({ x, z }, sim.me), (x - sim.me.x) / 90);
     chart = drawMap(sim.land, zone.mission ? 1 : 2);
     hud ??= new Hud(view, () => sound.crackle());
     hud.reset(chart);

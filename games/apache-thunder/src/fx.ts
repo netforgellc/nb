@@ -75,8 +75,10 @@ export class Effects {
   private loose: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; w: THREE.Vector3; s: THREE.Vector3; t: number; c?: number }[] = [];
   /** Empty cases from your gun. */
   private cases: THREE.InstancedMesh;
-  private brass: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; w: THREE.Vector3; t: number; still: boolean }[] = [];
+  private brass: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; w: THREE.Vector3; t: number; still: boolean; hit?: boolean }[] = [];
   private nextCase = 0;
+  /** Called when a case first hits the ground. */
+  landed: (x: number, z: number) => void = () => {};
   private marks: THREE.InstancedMesh;
   private marked = 0;
   /** Fires that keep burning. */
@@ -272,7 +274,13 @@ export class Effects {
             // Into the water, gone
             this.add({ x: b.p.x, y: 0.2, z: b.p.z, vy: 2.5, life: 0.35, size: 0.4, grow: 1.4, a: 0.5, r: 0.75, g: 0.78, b: 0.74, fall: 9 });
             [b.t, b.still] = [LIE + 1.5, true];
-          } else if (b.v.y < -1.6) {
+            return;
+          }
+          if (!b.hit) {
+            b.hit = true;
+            this.landed(b.p.x, b.p.z);
+          }
+          if (b.v.y < -1.6) {
             // Bounces off the slope it lands on
             const s = this.land.slope(b.p.x, b.p.z);
             b.v.set(b.v.x * 0.55 - s.x * 2.2 + this.spread(0.9), -b.v.y * (0.36 + this.r() * 0.16), b.v.z * 0.55 - s.z * 2.2 + this.spread(0.9));

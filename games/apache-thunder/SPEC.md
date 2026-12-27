@@ -364,7 +364,7 @@ town's defense and in the warship's chase; it has its own volume control.
 **After release 1: shells, swinging loads, and everything breaks** (agreed with the maintainer)
 
 - **Shells:** every round from your gun throws out a case that falls, bounces and lies there for about 20 seconds, then fades.
-  Silent until the maintainer has picked a recording.
+  Each sounds as it first hits the ground, with a recording the maintainer picked by ear.
 - **Loads:** a carried crate is a pendulum. It tugs clearly in hard turns and stops, and flying smoothly calms it. It bumps off
   things without damage to either. The winch upgrade doesn't change the swing.
 - **Everything built can be leveled**, and so can trees and bushes. Rocks, cliffs and your own base can't. Toughness goes by size: the
