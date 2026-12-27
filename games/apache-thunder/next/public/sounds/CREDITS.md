@@ -1,7 +1,7 @@
 # Sounds
 
 All recordings are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). They were cut, leveled and, where
-they loop, joined end to start. Thank you to the people who made them.
+they loop, joined end to start. The beats of `rotor.mp3` were moved onto an even rhythm. Thank you to the people who made them.
 
 | File | Recording | By |
 |---|---|---|

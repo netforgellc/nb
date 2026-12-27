@@ -2,6 +2,7 @@
 // It never touches the drawing: it lists what happened in `events`, and the picture and sound react to that.
 import { FUEL, PLAIN, type Gear, type Save } from './campaign';
 import { Land, Line } from './land';
+import { LINES, ONCE, type Topic } from './lines';
 import { Missions } from './missions';
 import { Ship, type Mount } from './ship';
 import { Network, type Trip } from './network';
@@ -294,9 +295,38 @@ export class Sim {
     f.y = this.land.floor(f.x, f.z);
   }
 
+  private wit = rng(Math.floor(Math.random() * 1e9));
+  private left = new Map<Topic, string[]>();
+  private seen = -99;
+  private talked = 0;
+  /** The co-pilot on a topic: another line every time. */
+  radio(topic: Topic, keep = 4, now = false, fill: Record<string, string | number> = {}): void {
+    let l = this.left.get(topic);
+    // The plain line comes first, the rest in any order
+    if (!l) this.left.set(topic, (l = topic === 'idle' ? this.mixed(LINES.idle) : [LINES[topic][0], ...this.mixed(LINES[topic].slice(1))]));
+    if (!l.length) {
+      if (ONCE.includes(topic)) return;
+      l.push(...this.mixed(LINES[topic]));
+    }
+    this.say(l.shift()!.replace(/{(\w+)}/g, (_, k: string) => String(fill[k] ?? '')), keep, false, now);
+  }
+  private once(topic: Topic, keep: number): void {
+    if (!this.left.has(topic)) this.radio(topic, keep);
+  }
+  private mixed(l: readonly string[]): string[] {
+    return l.map((w) => [this.wit(), w] as const).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
+  }
+  /** Something to say when nothing happens. */
+  private idle(): void {
+    if (this.t - this.talked < 50 || this.zone.mission || this.me.state !== 'flying' || this.me.hp < 50 || this.over) return;
+    if (this.foes.some((f) => f.alive && f.mode !== 'calm' && flat(f, this.me) < 260) || this.shots.length || this.crew.some((a) => ['run', 'lift'].includes(a.state))) return;
+    this.radio('idle', 4.5);
+    this.talked = this.t + this.wit() * 35;
+  }
   say(words: string, keep = 3.5, once = true, now = false): void {
     if (once && this.said.has(words)) return;
     this.said.add(words);
+    this.talked = Math.max(this.talked, this.t);
     this.events.push({ k: 'say', words, keep, now });
   }
 
@@ -313,6 +343,7 @@ export class Sim {
     for (let i = 0; i < this.foes.length; i++) this.think(this.foes[i], dt);
     this.net?.step(dt);
     this.ship?.step(dt);
+    if (((this.t * 60) | 0) % 60 === 0) this.idle();
     this.jobs?.step(dt);
     this.move(dt);
     this.judge();
@@ -385,7 +416,7 @@ export class Sim {
       const s = clamp(out / 30) * 60;
       if (Math.abs(me.x) > this.land.edge) wx -= Math.sign(me.x) * s;
       if (Math.abs(me.z) > this.land.edge) wz -= Math.sign(me.z) * s;
-      this.say(land.floor(me.x, me.z) > 0 ? 'Nothing but sand out there. Turning us round.' : 'Nothing but water out there. Turning us round.', 3);
+      this.radio(land.floor(me.x, me.z) > 0 ? 'edge' : 'edgeSea', 3);
     }
     const lifting = this.under;
     if (push < 0.1) {
@@ -449,10 +480,10 @@ export class Sim {
     const was = me.fuel;
     me.fuel = Math.max(0, me.fuel - dt * (me.boost > 0 ? 2.5 : 1));
     const low = this.gear.fuel * 0.25;
-    if (was > low && me.fuel <= low) this.say('Quarter of a tank left. Start thinking about home.', 4, false, true);
-    if (was > 45 && me.fuel <= 45) this.say('Forty-five seconds of fuel. I would like to land with some of it.', 4, false, true);
+    if (was > low && me.fuel <= low) this.radio('lowFuel', 4, true);
+    if (was > 45 && me.fuel <= 45) this.radio('lastFuel', 4, true);
     if (me.fuel > 0) return;
-    if (!me.dry) this.say('Tanks are dry! Get us down on the pad, now!', 4, false, true);
+    if (!me.dry) this.radio('dry', 4, true);
     me.dry += dt;
     if (me.dry > 25) this.crash('fuel');
   }
@@ -464,7 +495,7 @@ export class Sim {
     for (const f of this.foes) [f.mode, f.sure, f.lock] = ['calm', 0, 0];
     this.net?.calm();
     this.events.push({ k: 'fresh' });
-    if (this.jobs) this.say(me.lives > 1 ? `New helicopter. ${me.lives} left, counting this one.` : 'This is the last helicopter. No pressure.', 4, false);
+    if (this.jobs) this.radio(me.lives > 1 ? 'respawn' : 'lastHeli', 4, false, { n: me.lives });
     else if (!this.zone.mission) this.say('New helicopter. Same war.', 3.5, false);
     else this.say(me.lives === 2 ? 'New helicopter. Try to bring this one back.' : 'Last one. The army is asking about the other two.', 4);
   }
@@ -562,7 +593,7 @@ export class Sim {
       } else {
         me.reload = 0.5;
         this.events.push({ k: 'empty' });
-        if (this.t - this.dry > 25) this.say('Out of rockets. Home is that way.', 3, false);
+        if (this.t - this.dry > 25) this.radio('noRockets', 3);
         this.dry = this.t;
       }
     }
@@ -656,7 +687,7 @@ export class Sim {
       if (a.state === 'held' || a.state === 'riding') continue;
       if (a.state === 'aboard' && !flying && me.state !== 'parked') {
         a.state = 'lost';
-        this.say('We lost them. I have no joke for that.', 4);
+        this.radio('lostCrew', 4);
       }
       if (a.state === 'wait') {
         a.y = Math.max(ground, a.y - 12 * dt);
@@ -665,7 +696,7 @@ export class Sim {
           if (seats > 0) [a.state, busy] = ['run', true];
           else if (this.t - this.full > 20) {
             this.full = this.t;
-            this.say('No seats left. Take these home first.', 3.5, false);
+            this.radio('noSeats', 3.5);
           }
         }
       }
@@ -691,7 +722,7 @@ export class Sim {
           this.events.push({ k: 'aboard' });
           const left = this.crew.filter((q) => q.state === 'wait' && flat(q, me) < 60).length;
           const on = this.crew.filter((q) => q.state === 'aboard').length;
-          this.say(left && (this.zone.mission || on < gear.seats) ? ["That's one. Hold her steady.", "Two. Keep her still.", "Three. Nearly there."][Math.min(2, on - 1)] : on >= gear.seats && left ? 'Full. Home, then back for the rest.' : "That's all of them. Take us home.", 3, false);
+          this.radio(left && (this.zone.mission || on < gear.seats) ? (['one', 'two', 'three'] as const)[Math.min(2, on - 1)] : on >= gear.seats && left ? 'full' : 'all', 3);
         }
       }
     }
@@ -736,10 +767,10 @@ export class Sim {
           q.state = 'gone';
           if (q.kind === 'fuel') {
             me.fuel = Math.min(gear.fuel, me.fuel + FUEL * 0.6);
-            this.say('Fuel. Somebody else paid for it.', 3, false);
+            this.radio('refuel', 3);
           } else {
             Object.assign(me, { gun: GUN_ROUNDS, rockets: gear.rockets, missiles: gear.missiles, air: gear.air, flares: gear.flares });
-            this.say('Racks are full again.', 3, false);
+            this.radio('rearm', 3);
           }
           this.events.push({ k: 'aboard' });
           continue;
@@ -772,7 +803,7 @@ export class Sim {
         if (c.drop || jolted || !flying) {
           Object.assign(q, { state: 'fall', vy: 0, rest: 3 });
           this.events.push({ k: 'dropped' });
-          if (jolted) this.say('We lost the load! It is down there somewhere.', 3.5, false, true);
+          if (jolted) this.radio('lostLoad', 3.5, true);
         }
       }
       if (q.state === 'fall') {
@@ -787,7 +818,7 @@ export class Sim {
         if (top <= 0.01) {
           q.state = 'gone';
           this.events.push({ k: 'puff', x: q.x, y: 0, z: q.z, wet: true });
-          this.say('It went into the water. That is that.', 3.5, false);
+          this.radio('sunkLoad', 3.5);
           continue;
         }
         q.y = top;
@@ -849,7 +880,11 @@ export class Sim {
     f.sure = clamp(f.sure + (f.sees ? dt / 0.6 : -dt / 1.6));
     f.forget -= dt;
     f.mode = f.sees && f.sure >= 1 ? 'fight' : f.forget > 0 ? 'search' : 'calm';
-    if (f.mode === 'fight') this.say('They see us. Put a hill between us and them.', 3.5, true, true);
+    if (f.mode === 'fight') {
+      // Not again in every fight
+      if (this.t - this.seen > 45) this.radio('spotted', 3.5, true);
+      this.seen = this.t;
+    }
     const want = f.mode === 'calm' ? (f.line || f.kind === 'trooper' ? f.yaw : f.home === f ? f.yaw : f.aim + 0.25 * dt) : Math.atan2(f.last.x - f.x, f.last.z - f.z);
     f.aim = towards(f.aim, want, (f.kind === 'tank' ? 1.3 : weak && f.kind === 'flak' ? 0.7 : 2.4) * dt);
     f.tilt = mix(f.tilt, f.mode === 'fight' ? Math.atan2(me.y - f.y - 2, Math.max(8, far)) : f.kind === 'sam' ? 0.5 : 0.05, ease(4, dt));
@@ -933,7 +968,7 @@ export class Sim {
         const [s, k] = [Math.sin(f.aim), Math.cos(f.aim)];
         this.shots.push({ x: f.x + s * 2, y: f.y + 4, z: f.z + k * 2, kind: 'sam', mine: false, vx: s * 22, vy: 17, vz: k * 22, life: 7, harm: 42, age: 0, from: 'sam' });
         this.events.push({ k: 'launch' }, { k: 'fire', x: f.x, y: f.y + 3, z: f.z, yaw: f.aim, what: 'sam', mine: false });
-        this.say('Missile! Get behind something solid!', 2.5, false, true);
+        this.radio('missile', 2.5, true);
       }
       return;
     }
@@ -1060,7 +1095,7 @@ export class Sim {
       [s.to, s.life] = [undefined, Math.min(s.life, 1)];
       s.vy -= 26;
       this.events.push({ k: 'flare', x: f.x, y: f.y, z: f.z });
-      this.say('Flares! It shook that one off. Again!', 2.5, true, true);
+      this.radio('flares', 2.5, true);
       return;
     }
     const spec = SPECS[f.kind];
@@ -1132,23 +1167,23 @@ export class Sim {
     if (spec.boom) this.boom(f.x, f.y + 1.2, f.z, f.kind === 'hind' ? 0.9 : spec.boom, f.kind === 'hind' ? undefined : f.kind);
     if (f.kind === 'fuel' || f.kind === 'tanker') this.splash(f.x, f.y, f.z, 17, 75);
     else if (spec.boom > 1) this.splash(f.x, f.y, f.z, 6, 18);
-    if (f.kind === 'car') this.say('That was a civilian! Watch what you are shooting at.', 4, false, true);
-    if (f.kind === 'hind') this.say('Scratch one hunter.', 3, false);
-    if (f.kind === 'fuel') this.say('Fuel. Always shoot the fuel.', 3);
-    if (f.kind === 'tank') this.say('Scratch one tank.', 2.5);
+    if (f.kind === 'car') this.radio('civilian', 4, true);
+    if (f.kind === 'hind') this.radio('hind', 3.5);
+    if (f.kind === 'fuel') this.radio('fuel', 3);
+    if (f.kind === 'tank') this.radio('tank', 3);
     if (this.net) {
       this.net.lost(f);
       return;
     }
     if (f.kind === 'radar') {
       if (!this.foes.some((q) => q.kind === 'radar' && q.alive)) this.goals.radar = 'done';
-      this.say("Radar's down. Their missiles just went half blind.", 4.5);
+      this.radio('radar', 4.5);
     }
     if (f.kind === 'command') {
       this.goals.command = 'done';
-      this.say('Command post is gone. Somebody is having a bad Monday.', 4.5);
+      this.radio('postMore', 4.5);
     }
-    if (f.kind === 'sam') this.say('SAM site down. I can breathe again.', 3.5);
+    if (f.kind === 'sam') this.radio('sam', 3.5);
   }
   private hurt(raw: number, from: Shot): void {
     const me = this.me;
@@ -1166,12 +1201,12 @@ export class Sim {
     this.lastHarm = from.from;
     this.score.harm[from.from] = (this.score.harm[from.from] ?? 0) + harm;
     this.events.push({ k: 'ouch', harm, x: from.x - from.vx, z: from.z - from.vz });
-    if (me.hp < 35) this.say('We are more hole than helicopter. Get us home.', 4, true, true);
+    if (me.hp < 35) this.radio('hurt', 4, true);
     if (me.hp > 0) return;
     if (me.luck) {
       [me.luck, me.hp] = [false, 20];
       this.events.push({ k: 'saved' });
-      this.say('That should have killed us. The plates held. Once.', 4, false, true);
+      this.radio('saved', 4, true);
       return;
     }
     this.crash(this.lastHarm);
@@ -1190,13 +1225,13 @@ export class Sim {
 
   private judge(): void {
     const g = this.goals;
-    if (!this.jobs) for (const a of this.crew) if (a.state === 'wait' && flat(this.me, a) < 60 && this.me.state === 'flying') this.say('I see them. Hover over them and I will drop the winch.', 4);
+    if (!this.jobs) for (const a of this.crew) if (a.state === 'wait' && flat(this.me, a) < 60 && this.me.state === 'flying') this.radio('hover', 4);
     if (this.jobs) {
-      if (this.t > 1.5 && this.jobs.done === 0) this.say('Everything out there leans on something else. Pick a job and I will point.', 5);
+      if (this.t > 1.5 && this.jobs.done === 0) this.once('start', 5);
       return;
     }
     if (!this.zone.mission) {
-      if (this.t > 1.5) this.say(this.peace ? 'Free flight. Have a look round, I will keep the coffee level.' : 'Everything out there leans on something else. Find what, and break it.', 5);
+      if (this.t > 1.5) this.once(this.peace ? 'peace' : 'free', 5);
       return;
     }
     if (g.crew === 'open' && this.crew.every((a) => a.state === 'home' || a.state === 'lost')) g.crew = this.crew.some((a) => a.state === 'home') ? 'done' : 'lost';

@@ -1,7 +1,7 @@
 // Recordings (public/sounds, see CREDITS.md there), and a few warning tones made here. Without its files the game is just quieter.
 import { clamp } from './util';
 
-const LOOPS = {rotor: [0.5, 5.887], winch: [0.5, 3.0644], siren: [0.5, 15.1324], music_calm: [0.5, 77.2995], music_fight: [0.5, 58.1073]} as const;
+const LOOPS = {rotor: [0.5, 6.5571], winch: [0.5, 3.0644], siren: [0.5, 15.1324], music_calm: [0.5, 77.2995], music_fight: [0.5, 58.1073]} as const;
 type LoopName = keyof typeof LOOPS;
 type Name = LoopName | 'gun' | 'mg' | 'cannon' | 'rocket' | 'missile' | 'boom_small' | 'boom_big' | 'boom_far' | 'hit' | 'radio' | 'horn' | 'creak';
 const SHOTS: Name[] = ['gun', 'mg', 'cannon', 'rocket', 'missile', 'boom_small', 'boom_big', 'boom_far', 'hit', 'radio', 'horn', 'creak'];
@@ -38,7 +38,14 @@ export class Sound {
   private lockAt = 0;
   private fightTill = -1;
   private fighting = false;
+  private strain = 0;
   private struck = 0;
+  /** Your gun: a running loop of rounds while it fires, so that no frame can make it stumble. */
+  private burst: Loop | null = null;
+  private firing = -1;
+  private rate = 0.0833;
+  private rounds = new Map<number, AudioBuffer>();
+  private alarm!: GainNode;
   volume = 0.8;
   music = 0.5;
 
@@ -71,6 +78,10 @@ export class Sound {
     this.out.connect(press).connect(soft).connect(c.destination);
     // Past the compressor, or every explosion would push the music down
     this.tune.connect(soft);
+    // Warnings go past the compressor too, or gunfire would push them down
+    this.alarm = c.createGain();
+    this.alarm.gain.value = this.volume;
+    this.alarm.connect(soft);
     this.decode();
   }
   private decode(): void {
@@ -123,7 +134,7 @@ export class Sound {
     s.onended = () => this.busy.set(n, (this.busy.get(n) ?? 1) - 1);
     s.start(c.currentTime + after);
   }
-  private tone(type: OscillatorType, from: number, to: number, loud: number, long: number, after = 0): void {
+  private tone(type: OscillatorType, from: number, to: number, loud: number, long: number, after = 0, bus?: GainNode): void {
     const c = this.c;
     if (!c) return;
     const t = c.currentTime + after;
@@ -134,7 +145,7 @@ export class Sound {
     const g = c.createGain();
     g.gain.setValueAtTime(loud, t);
     g.gain.exponentialRampToValueAtTime(0.0008, t + long);
-    o.connect(g).connect(this.out);
+    o.connect(g).connect(bus ?? this.out);
     o.start(t);
     o.stop(t + long + 0.02);
   }
@@ -150,8 +161,55 @@ export class Sound {
     if (size > 0.5) this.play('boom_far', 0.55 * away * Math.min(1, size), pan, 1, late);
   }
   gun(mine: boolean, far: number, pan: number): void {
-    if (mine) this.play('gun', 0.46, pan);
-    else this.play('mg', 0.6 * clamp(1.05 - far / 170), pan, 1, Math.min(0.4, far / 340));
+    const c = this.c;
+    if (mine) {
+      if (c) this.firing = c.currentTime + 0.13;
+    } else this.play('mg', 0.6 * clamp(1.05 - far / 170), pan, 1, Math.min(0.4, far / 340));
+  }
+  /** `gap` is the time between rounds. */
+  fireRate(gap: number): void {
+    this.rate = gap;
+  }
+  /** Twelve rounds in a circle, each a touch different, their tails running into the next. */
+  private belt(gap: number): AudioBuffer | null {
+    const [c, one] = [this.c!, this.ready.get('gun')];
+    if (!one) return null;
+    let b = this.rounds.get(gap);
+    if (b) return b;
+    const n = Math.round(gap * c.sampleRate) * 12;
+    b = c.createBuffer(1, n, c.sampleRate);
+    const [out, src] = [b.getChannelData(0), one.getChannelData(0)];
+    for (let k = 0; k < 12; k++) {
+      const [rate, loud] = [0.975 + ((k * 7) % 12) * 0.0045, 0.93 + ((k * 5) % 12) * 0.012];
+      for (let i = 0; i * rate < src.length - 1; i++) {
+        const p = i * rate;
+        const q = p | 0;
+        out[(k * (n / 12) + i) % n] += (src[q] + (src[q + 1] - src[q]) * (p - q)) * loud;
+      }
+    }
+    this.rounds.set(gap, b);
+    return b;
+  }
+  private trigger(t: number, playing: boolean): void {
+    const c = this.c!;
+    const on = playing && t < this.firing;
+    if (on && !this.burst) {
+      const b = this.belt(this.rate);
+      if (!b) return;
+      const source = c.createBufferSource();
+      source.buffer = b;
+      source.loop = true;
+      const gain = c.createGain();
+      gain.gain.value = 0.46;
+      source.connect(gain).connect(this.out);
+      source.start();
+      this.burst = { gain, source };
+    } else if (!on && this.burst) {
+      // The last round rings out
+      this.burst.gain.gain.setTargetAtTime(0, t, 0.045);
+      this.burst.source.stop(t + 0.35);
+      this.burst = null;
+    }
   }
   rocket(far: number, pan: number): void {
     this.play('rocket', 0.5 * clamp(1.05 - far / 200), pan);
@@ -166,12 +224,14 @@ export class Sound {
   puff(): void {
     this.play('rocket', 0.26, 0, 1.55);
   }
-  /** Every hit at another pitch, at least two half tones from the last one. Heavy ones are deeper. */
+  /** Every hit at another pitch, at least four half tones from the last one. Heavy ones are deeper. */
   hit(harm: number): void {
-    let step = Math.random() * 11 - 5.5;
-    if (Math.abs(step - this.struck) < 2) step += step > 0 ? -4 : 4;
+    // Mostly around its own pitch, sometimes a high ping
+    const pick = () => (Math.random() < 0.3 ? 6 + Math.random() * 7 : Math.random() * 13 - 7);
+    let step = pick();
+    for (let i = 0; i < 12 && Math.abs(step - this.struck) < 4; i++) step = pick();
     this.struck = step;
-    this.play('hit', clamp(0.3 + harm * 0.025, 0, 0.8), (Math.random() - 0.5) * 0.5, 2 ** (step / 12) * (harm > 12 ? 0.74 : 1));
+    this.play('hit', clamp(0.3 + harm * 0.025, 0, 0.8) * (0.8 + Math.random() * 0.35), (Math.random() - 0.5) * 0.8, 2 ** (step / 12) * (harm > 12 ? 0.74 : 1));
   }
   /** The radio opens. */
   crackle(): void {
@@ -203,15 +263,20 @@ export class Sound {
       l.gain.gain.setTargetAtTime(loud, t, soft);
       l.source.playbackRate.setTargetAtTime(rate, t, 0.25);
     };
+    // Follows how hard you fly, slowly: a restless thumb must not make the rotor hunt
+    this.strain += (Math.min(1, run.speed / 40) - this.strain) * 0.012;
+    this.trigger(t, run.playing);
     const hurt = run.hp < 35 ? 1 + Math.sin(t * 11) * 0.02 : 1;
-    set('rotor', 0.62 * run.on * (0.85 + run.push * 0.15), 0.25, (0.93 + run.push * 0.06 + run.speed * 0.0012) * (0.72 + 0.28 * run.on) * hurt);
+    set('rotor', 0.62 * run.on * (0.88 + this.strain * 0.12), 0.25, (0.96 + this.strain * 0.05) * (0.72 + 0.28 * run.on) * hurt);
     set('winch', run.winch ? 0.2 : 0, 0.06);
     set('siren', 0.3 * clamp(1.05 - run.siren / 260) ** 1.5, 0.5);
     this.score(run, t);
+    // Everything else steps back while a missile is in the air
+    this.out.gain.setTargetAtTime(this.volume * (run.chased ? 0.6 : run.lock > 0.02 ? 0.78 : 1), t, 0.12);
     // The warning beeps faster as the lock closes in, and turns into a steady trill when one is coming
     if ((run.chased || run.lock > 0.02) && t > this.lockAt) {
       this.lockAt = t + (run.chased ? 0.1 : 0.42 - run.lock * 0.28);
-      this.tone('square', run.chased ? 1350 : 900, run.chased ? 1350 : 900, 0.075, run.chased ? 0.055 : 0.08);
+      this.tone('square', run.chased ? 1350 : 900, run.chased ? 1350 : 900, run.chased ? 0.25 : 0.32, run.chased ? 0.07 : 0.1, 0, this.alarm);
     }
   }
   /** Calm music in the air, the driving part from its start when a fight breaks out, and back some seconds after. */
@@ -236,6 +301,7 @@ export class Sound {
     [this.volume, this.music] = [v, music];
     if (!this.c) return;
     this.out.gain.value = v;
+    this.alarm.gain.value = v;
     this.tune.gain.value = music;
   }
   /** Quiet while the page is out of sight. */

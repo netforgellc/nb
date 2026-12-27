@@ -227,7 +227,8 @@ subtitles with a portrait and radio crackle; no recorded speech.
 - No line repeats within a sortie, and none covers the action. Priority: danger, objective, joke.
 - Fictional country and enemy, no real flags, nations or conflicts **[assumed]**. No blood; soldiers dive away or
   tumble, and crews bail out of vehicles **[assumed]**. The arcade is family-friendly.
-- Co-pilot name and personality: to be proposed with sample lines before writing the rest.
+- All lines are in `next/src/lines.ts`, several for each event. In danger the order comes first and the remark second. None is
+  used twice before its set is through, and pure remarks run out. About once a minute of quiet flight brings an idle remark.
 
 ## 10. Look
 
@@ -354,11 +355,12 @@ when four main jobs are done.
 - Shooting its radar half blinds its launcher, as on land. Codes taken from the radio mast make the hatches a third weaker.
 - What was shot off it stays off after a crash and in the saved game. Nothing is saved while it runs.
 - `npm run ships -- 60 1` checks its way out to sea on many maps.
-- The co-pilot has a portrait and the name Mags, both proposals the maintainer has not commented on yet.
+- The co-pilot has a portrait and the name Mags, but the maintainer wants a cooler callsign: choose one from a list.
 
 **Step 5, sound as built** (`src/sound.ts`, `public/sounds/CREDITS.md`): 17 CC0 recordings, each picked by ear by the
 maintainer from three or four. Only the missile warning, pings and the empty click are still made in code. Hits on your
-helicopter change pitch every time. Music is calm in the air and changes to its driving part while anyone fights you, during a
+helicopter change pitch every time. Your gun is one running loop of single rounds, because separate sounds stumbled; missile
+warnings bypass the compressor and push the rest down. Music is calm in the air and changes to its driving part while anyone fights you, during a
 town's defense and in the warship's chase; it has its own volume control.
 
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,

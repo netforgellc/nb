@@ -1,6 +1,7 @@
 // What joins the enemy together: roads with traffic, radars that guide missiles, fuel, power, radio, alarms, and how
 // hard it looks for you. Generated maps have one; the step 1 mission does not.
 import { Line, rounded } from './land';
+import type { Topic } from './lines';
 import { RoadNet } from './paths';
 import { SPECS, type Foe, type Kind, type Sim } from './sim';
 import { clamp, ease, flat, mix, rng, towards, turn, type Spot } from './util';
@@ -309,7 +310,7 @@ export class Network {
     if (t.fuel <= 0 || t.stuck) speed = 0;
     else if (t.fuel < Infinity && t.v > 1) {
       t.fuel -= dt;
-      if (t.fuel <= 0) sim.say("One of their trucks just coasted to a stop. Out of fuel.", 4);
+      if (t.fuel <= 0) sim.radio('dryTruck', 4);
     }
     const p = line.place(f.s);
     // Round what stands still, behind what moves
@@ -369,31 +370,31 @@ export class Network {
     const p = this.parts.find((q) => !q.down && q.foes.includes(f));
     if (!p || p.foes.some((q) => q.alive)) return;
     p.down = true;
-    const cut = (title: string, words: string, line: string) => {
+    const cut = (title: string, words: string, line: Topic) => {
       sim.events.push({ k: 'cut', title, words });
-      sim.say(line, 4.5, false);
+      sim.radio(line, 4.5);
     };
     if (p.role === 'radar') {
       const mine = this.parts.filter((q) => q.role === 'sam' && !q.down && this.guides.get(q.foes[0].id) === p).map((q) => q.name);
-      cut(`${p.name} down`, mine.length ? `${list(mine)}: only dangerous up close now` : 'Hunters lose their eyes here', mine.length ? "Radar's down. Their missiles just went half blind." : "Radar's down. Nobody was using it, but still.");
+      cut(`${p.name} down`, mine.length ? `${list(mine)}: only dangerous up close now` : 'Hunters lose their eyes here', mine.length ? 'radar' : 'spareRadar');
     } else if (p.role === 'fuel') {
       this.fuel = false;
       for (const v of this.traffic) if (v.alive && v.trip && v.trip.job !== 'civil') v.trip.fuel = 35 + this.r() * 100;
-      cut('Fuel depot gone', 'Trucks and tanks run dry within minutes, and no more are sent', 'That was all their fuel. Give it two minutes and watch the roads.');
+      cut('Fuel depot gone', 'Trucks and tanks run dry within minutes, and no more are sent', 'fuelOut');
     } else if (p.role === 'power') {
       this.power = false;
-      cut('Power out', 'Big guns are cranked by hand: slower and wilder. Missiles lock slowly', 'Lights out. They are cranking those guns by hand now.');
+      cut('Power out', 'Big guns are cranked by hand: slower and wilder. Missiles lock slowly', 'power');
     } else if (p.role === 'mast') {
       this.radio = false;
-      cut('Radio mast down', 'Bases can no longer call for help', 'Radio is dead. They can shout for help all they like.');
+      cut('Radio mast down', 'Bases can no longer call for help', 'mast');
     } else if (p.role === 'command') {
       const more = this.has('command');
-      cut(`${p.name} gone`, more ? 'One more command post can still send hunters' : 'No more hunter helicopters', more ? 'Command post is gone. Somebody is having a bad Monday.' : 'That was the last command post. Nobody left to send the hunters.');
-    } else if (p.role === 'barracks') cut(`${p.name} gone`, this.has('barracks') ? 'No more patrols or help from here' : 'No more patrols or help at all', 'Barracks down. Nobody else is coming out of there.');
+      cut(`${p.name} gone`, more ? 'One more command post can still send hunters' : 'No more hunter helicopters', more ? 'postMore' : 'postLast');
+    } else if (p.role === 'barracks') cut(`${p.name} gone`, this.has('barracks') ? 'No more patrols or help from here' : 'No more patrols or help at all', 'barracks');
     else if (p.role === 'bridge') {
       const turned = this.traffic.filter((v) => v.alive && v.trip && v.trip.job !== 'civil').length;
-      cut('Bridge down', turned ? 'Traffic has to find another way' : 'Nothing drives across here again', 'Bridge is in the river. Let them swim.');
-    } else cut(`${p.name} destroyed`, 'This stretch of sky is yours', 'SAM site down. I can breathe again.');
+      cut('Bridge down', turned ? 'Traffic has to find another way' : 'Nothing drives across here again', 'bridge');
+    } else cut(`${p.name} destroyed`, 'This stretch of sky is yours', 'sam');
     this.rise();
   }
   private collapse(f: Foe): void {
@@ -432,7 +433,7 @@ export class Network {
     }
     this.level = to;
     this.sim.events.push({ k: 'level' });
-    this.sim.say(['', '', 'They know we are here. Expect more patrols.', 'They are putting tanks with the convoys now. We are getting popular.', this.has('command') ? 'They will send helicopters after us now. Knock out the command posts and they stop.' : 'They would send helicopters now, if anyone were left to give the order.'][to], 5, false);
+    this.sim.radio(to === 2 ? 'level2' : to === 3 ? 'level3' : this.has('command') ? 'level4' : 'level4None', 5);
   }
   /** One more patrol, from a place with barracks that you are not looking at. */
   private reinforce(): void {
@@ -488,7 +489,7 @@ export class Network {
     if (sim.t - w.called < 90) return;
     w.called = sim.t;
     if (this.radio) w.call = sim.t + 5;
-    else sim.say('They raised the alarm. Nobody outside can hear it.', 3.5, false);
+    else sim.radio('silentAlarm', 3.5);
   }
   /** Trucks from the nearest barracks drive over. */
   private help(i: number): void {
@@ -506,7 +507,7 @@ export class Network {
       f.yaw = f.aim = f.line!.place(f.s).yaw;
       sim.seat(f);
     });
-    if (sent.length) sim.say(`They called for help. Trucks are coming from the ${sim.zone.sites[from].name.toLowerCase()}, ${compass(sim.zone.sites[from], sim.me)} of here.`, 4.5, false);
+    if (sent.length) sim.radio('help', 4.5, false, { place: sim.zone.sites[from].name.toLowerCase(), way: compass(sim.zone.sites[from], sim.me) });
   }
 
   private hunters(): void {
@@ -532,7 +533,7 @@ export class Network {
     void f;
     this.hunt = 0;
     sim.events.push({ k: 'hunt' });
-    sim.say(`Hunter helicopter, coming from the ${compass(p, me)}. Hide, outrun it or fight it.`, 5, false, true);
+    sim.radio('hunter', 5, true, { way: compass(p, me) });
   }
   /** Flies a hunter: straight at you while it knows where you are, round your last place when it doesn't, then home. */
   fly(f: Foe, far: number, dt: number): void {

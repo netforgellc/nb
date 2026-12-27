@@ -131,16 +131,16 @@ export class Ship {
     if (this.stage === 1 && !this.targets.length) {
       this.go(2);
       sim.events.push({ k: 'horn', x: this.x, z: this.z }, { k: 'cut', title: 'It is casting off', words: 'Hit both engine stacks before it reaches open sea' });
-      sim.say('Guns are gone, and she is running for it. Hit the funnels. No funnels, no engines.', 5, false, true);
+      sim.radio('shipRuns', 5, true);
     } else if (this.stage === 2 && !this.targets.length) {
       this.go(3);
       this.salvo = 6;
       sim.events.push({ k: 'cut', title: 'Dead in the water', words: 'Its missile hatches are opening. Put everything into them' });
-      sim.say('She is dead in the water. Hatches opening on the front deck. That is the ammunition. Shoot that.', 5, false, true);
+      sim.radio('shipStops', 5, true);
     } else if (this.stage === 3 && !this.targets.length) {
       this.go(4);
       sim.events.push({ k: 'horn', x: this.x, z: this.z });
-      sim.say('That was the magazine! Get clear, get clear!', 4, false, true);
+      sim.radio('shipBlows', 4, true);
     }
     // Pushed off the quay first, then ahead
     if (this.stage >= 2) this.side = Math.max(0, this.side - dt / 16);
@@ -151,7 +151,7 @@ export class Ship {
         this.escaped++;
         this.back = true;
         sim.events.push({ k: 'cut', title: 'It reached open sea', words: 'Our own ships turned it back. The bonus is gone, the target is not' });
-        sim.say('She got out, and ran into our navy. She is coming back. We get a second go.', 5, false, true);
+        sim.radio('shipBack', 5, true);
       } else if (this.back && this.s <= 60) this.back = false;
     }
     this.s = clamp(this.s + this.v * dt * (this.back ? -1 : 1), 0, this.line.length);
@@ -179,7 +179,7 @@ export class Ship {
       sim.events.push({ k: 'fire', x, y: f.y + 1, z, yaw: this.yaw, what: 'sam', mine: false });
     }
     sim.events.push({ k: 'launch' });
-    sim.say('Two missiles! Turn hard, or put the ship between us!', 2.5, false, true);
+    sim.radio('salvo', 2.5, true);
   }
   private sink(dt: number): void {
     const { sim } = this;

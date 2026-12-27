@@ -1,6 +1,7 @@
 // The things to do in a zone. Every one looks at the world as it is, not at single events, so none can get stuck:
 // a target that is already gone counts as done, and one that can't be won any more ends in failure.
 import { FUEL, type JobSave, type Save } from './campaign';
+import type { Topic } from './lines';
 import { compass, type Part } from './network';
 import { SPECS, type Airman, type Cargo, type Foe, type Kind, type Sim } from './sim';
 import { turned } from './sites';
@@ -242,10 +243,10 @@ export class Missions {
     this.end(j, true);
   }
 
-  private tell(j: Job, words: string, keep = 4, now = false): void {
-    if (j.told.has(words)) return;
-    j.told.add(words);
-    this.sim.say(words, keep, false, now);
+  private tell(j: Job, topic: Topic, keep = 4, now = false): void {
+    if (j.told.has(topic)) return;
+    j.told.add(topic);
+    this.sim.radio(topic, keep, now);
   }
 
   private rescue(j: Job): void {
@@ -261,8 +262,8 @@ export class Missions {
       if (truck && truck.trip && !truck.trip.stuck && net.fuel) {
         j.foes = [truck];
         j.people.slice(2).forEach((a) => (a.state = 'riding'));
-        this.tell(j, 'Two of them are on that truck! Shoot until it stops, then let it be.', 5, true);
-      } else this.tell(j, 'Pen is open. Get over them and I will drop the winch.', 4);
+        this.tell(j, 'truck', 5, true);
+      } else this.tell(j, 'pen', 4);
       for (const a of j.people) if (a.state === 'held') a.state = 'wait';
     }
     const truck = j.foes[0];
@@ -276,10 +277,10 @@ export class Missions {
           Object.assign(a, { ...p, y: sim.land.floor(p.x, p.z), state: 'wait', t: 0 });
         });
         truck.spared = true;
-        this.tell(j, 'It has stopped. They are out. Pick them up.', 4, true);
+        this.tell(j, 'truckStopped', 4, true);
       } else if (!truck.alive || truck.trip?.done) {
         riding.forEach((a) => (a.state = 'lost'));
-        this.tell(j, truck.alive ? 'The truck made it to the base. We lost those two.' : 'They were in that truck.', 4.5, true);
+        this.tell(j, truck.alive ? 'truckAway' : 'truckBurnt', 4.5, true);
         this.dirty = true;
       }
     }
@@ -298,7 +299,7 @@ export class Missions {
     if (c.state === 'slung' && j.main && !j.told.has('up')) {
       j.told.add('up');
       // They want it back
-      this.tell(j, 'Got it. They will not like that. Fly gently and take it home.', 4.5, true);
+      this.tell(j, 'codes', 4.5, true);
       const s = this.site('mast');
       if (s) sim.net!.chase(sim.zone.sites.indexOf(s));
     }
@@ -315,17 +316,17 @@ export class Missions {
       if (!l.some((f) => f.kind === 'staff')) return;
       j.foes = l;
       j.on = true;
-      this.tell(j, sim.net!.fuel ? 'The commander is moving. He is out of the country in a few minutes unless we stop him.' : 'No fuel, no convoy. The commander is sitting in his car at the gate.', 5);
+      this.tell(j, sim.net!.fuel ? 'hunt' : 'huntDry', 5);
     }
     const car = j.foes.find((f) => f.kind === 'staff')!;
     j.spot = { x: car.x, z: car.z };
     if (!car.alive) this.end(j, true);
     else if (car.trip?.done) {
       for (const f of j.foes) if (f.alive) sim.net!.leave(f);
-      this.tell(j, 'He is across the border.', 3.5);
+      this.tell(j, 'huntLost', 3.5);
       this.end(j, false);
     } else if (car.trip && car.trip.v >= 0 && j.foes.some((f) => f.hurt < 1)) {
-      if (!car.trip.haste) this.tell(j, 'He is running for it!', 3, true);
+      if (!car.trip.haste) this.tell(j, 'huntRun', 3, true);
       car.trip.haste = 1.35;
     }
   }
@@ -342,7 +343,7 @@ export class Missions {
       if (this.tracked !== j.id || sim.me.state !== 'flying' || flat(sim.me, j.spot) > 260) return;
       j.on = true;
       j.next = sim.t + 6;
-      this.tell(j, 'They are coming for the town. Three groups, by road. Get between them and the houses.', 5);
+      this.tell(j, 'town', 5);
     }
     j.foes = j.foes.filter((f) => f.alive && !f.away && f.trip && !f.trip.stuck && f.trip.fuel > 0);
     if (j.wave < 3 && (sim.t > j.next || (j.wave > 0 && !j.foes.length && sim.t > j.next - 60))) {
@@ -360,8 +361,8 @@ export class Missions {
         if (ok.length) came.push(compass(from, j.spot));
       });
       j.from = [...new Set(came)].join(' and ');
-      if (came.length) sim.say(`Group ${j.wave} of 3, coming from the ${j.from}.`, 4.5, false, true);
-      else if (j.wave === 3 && !j.foes.length) this.tell(j, 'Nobody left who could attack. That is one way to defend a town.', 5);
+      if (came.length) sim.radio('group', 4.5, true, { n: j.wave, way: j.from });
+      else if (j.wave === 3 && !j.foes.length) this.tell(j, 'noGroups', 5);
     }
     if (j.hp <= 0) this.end(j, false);
     else if (j.wave >= 3 && !j.foes.length) this.end(j, true);
@@ -390,7 +391,7 @@ export class Missions {
         sim.events.push({ k: 'boom', x, y: sim.land.top(x, z) + 0.5, z, size: 0.6, what: 'shell' });
       }
     }
-    if (j.hp < 50) this.tell(j, 'The town is taking a beating down there!', 3.5, true);
+    if (j.hp < 50) this.tell(j, 'townHurt', 3.5, true);
   }
   /** A column on the road, leader first. Without a goal it heads out of the country. */
   private convoy(kinds: Kind[], job: 'run' | 'raid' | 'escape', from: Site, to: Site | null): Foe[] {
@@ -424,7 +425,7 @@ export class Missions {
     if (!this.get('final') && (this.done >= NEED || !open)) {
       this.open();
       this.tracked = 'final';
-      sim.say('That is enough of their network gone. The warship at the port is the last thing holding this coast.', 6, false);
+      sim.radio('final', 6);
     } else if (j.id === this.tracked) this.follow();
   }
   /** A lost objective gives way to another way of hurting them. */
@@ -434,7 +435,7 @@ export class Missions {
     const p = [...net.parts].filter((q) => !q.down && order.includes(q.role) && !this.jobs.some((j) => j.part === q) && !(q.role === 'command' && this.sim.zone.sites[q.site].kind === 'port')).sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0];
     if (!p) return;
     const j = this.substitute(p);
-    this.sim.say(`New plan: ${j.name.charAt(0).toLowerCase()}${j.name.slice(1)}.`, 4.5, false);
+    this.sim.radio('plan', 4.5, false, { job: `${j.name.charAt(0).toLowerCase()}${j.name.slice(1)}` });
   }
   private substitute(p: Part): Job {
     const what = p.role === 'bridge' ? `the ${p.name.charAt(0).toLowerCase()}${p.name.slice(1)}` : p.name.replace(/^SAM/, 'the SAM').replace(/^([A-Z])(?!AM)/, (c) => `the ${c.toLowerCase()}`);
