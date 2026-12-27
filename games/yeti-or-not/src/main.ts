@@ -5,7 +5,7 @@ import { Controls, way } from './input';
 import { ice, level, ZONES, type Obstacle } from './mountain';
 import { Sim, STEP, T, type Event, type Input } from './sim';
 import { load, record, store, tally } from './save';
-import { JUMPS, measure, Round, type Jump, type JumpEvent, type Marks } from './jump';
+import { JUMPS, measure, Round, type Jump, type JumpEvent, type Marks, type Why } from './jump';
 import { SHOW } from './arena';
 import { JumpView } from './jumpview';
 import { Room } from './room';
@@ -182,7 +182,7 @@ function show(to: Mode): void {
   if (to === 'over' && jump) {
     const top = round.done.findIndex((d) => d.score === round.best);
     info = `Best of ${JUMPS}: ${number(round.best)} points. Your record is ${number(save.jumpBest)}.`;
-    rows('#result', round.done.map((d, i) => [`Jump ${i + 1}${i === top ? ' ★' : ''}`, d.crashed ? `${number(d.score)}. Crashed, bounced ${d.score} m` : `${number(d.score)}. ${d.metres} m, ${d.names.join(' + ') || 'no tricks'}`]));
+    rows('#result', round.done.map((d, i) => [`Jump ${i + 1}${i === top ? ' ★' : ''}`, d.crashed ? `${number(d.score)}. Crashed, bounced ${d.bounced} m` : `${number(d.score)}. ${d.metres} m, ${d.names.join(' + ') || 'no tricks'}`]));
   } else if (to === 'over') {
     info = challenge ? (sim.score > challenge.score ? `You beat the challenge of ${number(challenge.score)}!` : `${number(challenge.score - sim.score + 1)} more would have beaten the challenge.`) : practice ? 'Practice, so this run isn’t saved.' : '';
     if (opened.length) info = `Unlocked: ${opened.map((i) => i.name).join(', ')}! It’s waiting in the wardrobe. ${info}`;
@@ -229,16 +229,16 @@ function go(): void {
 const jumpHelp = (): [string, string][] =>
   controls.touch
     ? [
-        ['On the ramp', 'Hold the circle down to go faster'],
-        ['Jump', 'Press it as late as you can, on the red line'],
+        ['On the ramp', 'Hold the circle down to go faster, and a little to the side to keep your balance'],
+        ['Jump', 'Hold it from the yellow lines to load your legs. Let go on the green table'],
         ['In the air', 'Push the circle: sideways to spin, up or down to flip'],
         ['Grabs', 'Hold Grab and push the circle. Four ways, four grabs'],
         ['Superman', 'Tap Grab twice and hold. You glide further, but let go in good time'],
         ['Score', 'Tricks times distance, and the judges like variety. Your best jump of three counts'],
       ]
     : [
-        ['On the ramp', 'Hold ↓, or point below the skier, to go faster'],
-        ['Jump', 'Space or click, as late as you can, on the red line'],
+        ['On the ramp', '↓ goes faster, ← → keep your balance. Or point below the skier, and to the side'],
+        ['Jump', 'Hold Space or the mouse button from the yellow lines to load your legs. Let go on the green table'],
         ['In the air', 'Arrow keys: ← → spin, ↑ ↓ flip. Or hold the mouse button beside, above or below'],
         ['Grabs', 'Hold Space or the right button and push a way. Four ways, four grabs'],
         ['Superman', 'Tap Space or the right button twice and hold. You glide further, but let go in good time'],
@@ -321,19 +321,33 @@ function onward(): void {
   show('over');
 }
 
+/** The first few rounds get told when to do what. */
+const learning = () => save.rounds < 3;
+const TAKEOFF: Record<Why, string> = {
+  perfect: 'Perfect!', good: 'Good jump', none: 'Forgot to jump!', late: 'Too late!', early: 'Too early!', weak: 'Load your legs longer!', tired: 'Held too long: tired legs!', lean: 'Off balance!',
+};
 function reactJump(e: JumpEvent, j: Jump): void {
   switch (e.type) {
     case 'go':
-      return say(controls.touch ? 'Hold the circle down!' : controls.mouse.on ? 'Point down to tuck!' : 'Hold ↓ to tuck!', 1.8);
+      return say(`${controls.touch ? 'Circle down' : controls.mouse.on ? 'Point down' : 'Hold ↓'}, and stay in the track`, learning() ? 3.5 : 1.8);
+    case 'curve':
+      return learning() ? say(`Hold ${controls.touch ? 'Jump' : controls.mouse.on ? 'the button' : 'Space'}!`, 1.6) : undefined;
+    case 'table':
+      return learning() ? say('Let go!', 0.5) : undefined;
     case 'off':
       hall!.burst(j, 14, 3);
-      sound.thump(0.5 + Math.max(0, e.how) * 0.4, 100);
-      if (e.how > 0.95) {
+      sound.thump(0.4 + e.how * 0.5, 100);
+      if (e.why === 'perfect') {
         sound.chime([12, 19]);
         sound.play('cheer', 0.14);
       }
-      hall!.arena.buzz = Math.max(hall!.arena.buzz, 0.6);
-      return say(e.how < 0 ? 'Forgot to jump!' : e.how > 0.95 ? 'Perfect!' : e.how > 0.6 ? 'Good jump' : e.how > 0.25 ? 'A bit early' : 'Too early', 1);
+      hall!.arena.buzz = Math.max(hall!.arena.buzz, 0.3 + e.how * 0.35);
+      return say(TAKEOFF[e.why], 1.1);
+    case 'tip':
+      return say(`${TAKEOFF[j.why === 'good' ? 'lean' : j.why]}\n${e.turn > 0 ? '◀ Push left!' : 'Push right! ▶'}`, 20);
+    case 'steady':
+      sayUntil = 0;
+      return sound.chime([16]);
     case 'did':
       sound.chime([24]);
       return say(e.trick + '!', 0.9);
@@ -356,22 +370,25 @@ function reactJump(e: JumpEvent, j: Jump): void {
       return say(`Crash at ${e.metres} m!`, 2);
     case 'rest': {
       round.mark();
-      if (e.bounced > save.jumpBest) save.jumpBest = e.bounced;
+      save.jumpBest = Math.max(save.jumpBest, j.base);
       store(save);
       hall!.arena.buzz = 0.9;
       sound.play('cheer', 0.3);
-      return say(`Bounced ${e.bounced} m!\n${e.bounced} points`, 60);
+      return say(`Bounced ${e.bounced} m!\n${j.base} points`, 60);
     }
   }
 }
 
+const clampOne = (v: number) => Math.max(-1, Math.min(1, v));
 function steerJump(j: Jump): Partial<Input> {
   if (controls.touch) return controls.steer();
   const m = controls.mouse;
   if (!m.on) return {};
   const me = hall!.project(j);
   if (j.state === 'air') return m.held && m.inAir ? { [way(m.x - me.x, m.y - me.y)]: true } : {};
-  return { tuck: m.y > me.y };
+  // Keep the pointer over the skier to stand straight, and move it to the side to lean that way.
+  const aim = (m.x - me.x) / (innerWidth * 0.14);
+  return { tuck: m.y > me.y, aim: Math.abs(aim) < 0.15 ? 0 : clampOne(aim) };
 }
 function tickJump(seconds: number): void {
   const j = jump!;
@@ -411,7 +428,7 @@ function hudJump(j: Jump): void {
     at ? `${at} m` : j.state === 'gate' ? 'READY?' : `${Math.round(j.speed * 3.6)} km/h`,
     turned > 2 && marks ? `${number(round.done.at(-1)!.score)} POINTS${marks.perfect ? ' ★' : ''}` : j.state === 'down' ? 'OUCH!' : j.tricks.names.at(-1) ?? (round.best ? `BEST ${number(round.best)}` : 'GOOD LUCK'),
   ];
-  const label = flying ? 'Grab' : j.state === 'gate' ? 'Go' : past ? 'Again' : 'Jump';
+  const label = flying ? 'Grab' : j.state === 'gate' ? 'Go' : past ? 'Again' : j.loading ? 'Let go!' : 'Hold';
   if ($('.jump').textContent !== label) $('.jump').textContent = label;
   $('#combo').hidden = $('#him').hidden = true;
   $('#edge').style.opacity = '0';

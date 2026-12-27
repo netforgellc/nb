@@ -12,6 +12,7 @@ const { lerp, clamp, smoothstep } = THREE.MathUtils;
 const ease = (dt: number, rate: number) => 1 - Math.exp(-rate * dt);
 const WIDE = 3; // half the width of the ramp
 const PUFFS = 200;
+const LIT = new THREE.Color(0x7dff9a);
 
 /** Where the camera is: turned from straight behind, raised, how many metres fit top to bottom, and its lens. */
 interface Shot { turn: number; up: number; tall: number; lens: number; ahead: number; lift: number }
@@ -74,9 +75,12 @@ export class JumpView {
       const foot = hill(y);
       if (a - foot > 1.2 && y % 12 === -4) for (const side of [-1, 1]) box(0x8a5230, side * (WIDE - 0.4), (a + foot) / 2 - 0.4, y + 2, 0.45, a - foot, 0.45);
     }
-    // The last stretch: yellow means get ready, red is the lip.
-    for (const [y, long, color] of [[-13, 0.5, 0xffd23f], [-9, 0.5, 0xffd23f], [-5, 0.5, 0xff9a1f], [-1.1, 2.1, 0xff3b30]] as const)
-      box(color, 0, ramp(y) + 0.03, y, WIDE * 2, 0.04, long, steep(y, 'ramp'), true);
+    // Two grooves to stay in. Yellow marks where the curve starts, and the table lights up when it is time to let go.
+    for (const x of [-0.34, 0.34]) s.add(this.sheet(x - 0.1, x + 0.1, 1, J.start - 2, J.table, 200, (_, y) => ramp(y) + 0.025, new THREE.MeshBasicMaterial({ color: 0x9db4e6 })));
+    for (const y of [J.curve, J.curve + 3]) box(0xffd23f, 0, ramp(y) + 0.03, y, WIDE * 2, 0.04, 0.6, steep(y, 'ramp'), true);
+    const table = this.sheet(-WIDE, WIDE, 1, J.table, 0, 4, (_, y) => ramp(y) + 0.04, this.tableLook);
+    s.add(table);
+    box(0xff3b30, 0, ramp(-0.3) + 0.07, -0.3, WIDE * 2, 0.04, 0.6, steep(-0.3, 'ramp'), true);
     // How far: a line across the hill and a number at the far side
     let y = 0;
     for (let m = 40; m <= 400; m += 20) {
@@ -136,6 +140,9 @@ export class JumpView {
     this.arena = new Arena(s, land);
   }
   private stars: THREE.Points;
+  private tableLook = new THREE.MeshBasicMaterial({ color: 0x5a6fae });
+  /** How far to the side of the track the skier has slid, in metres. */
+  private slip = 0;
   private socks: THREE.Group[] = [];
   readonly arena: Arena;
   /** Seconds since a landing that the judges are marking, or -1. */
@@ -185,7 +192,7 @@ export class JumpView {
     this.arena.judge(null);
     this.doll = null;
     this.pitch = steep(j.y, 'ramp');
-    this.squash = this.spring = this.shake = 0;
+    this.squash = this.spring = this.shake = this.slip = 0;
     this.at.set(0, j.h, j.y);
     this.shot = { ...this.want(j) };
     this.skier.root.visible = true;
@@ -208,6 +215,9 @@ export class JumpView {
     this.time += dt;
     this.pose(j, dt);
     this.snow(j, dt);
+    // Dark until you reach the curve, warming up through it, and bright while you are on it
+    const near = j.state === 'run' ? clamp((j.y - J.curve) / (J.table - J.curve), 0, 1) : 0;
+    this.tableLook.color.set(0x5a6fae).lerp(LIT, near ** 3 * 0.5 + (near === 1 ? 0.5 : 0));
     // Points the way the wind blows, and hangs down when there is none.
     this.socks.forEach((o, i) => o.rotation.set(1.35 * (1 - Math.min(1, Math.abs(j.wind) / 3) * 0.95) + Math.sin(this.time * 5 + i) * 0.05, (j.wind < 0 ? Math.PI : 0) + Math.sin(this.time * 2.3 + i) * 0.15, 0, 'YXZ'));
     this.follow(j, dt);
@@ -243,6 +253,7 @@ export class JumpView {
       if (!this.doll) {
         const fast = j.speed * Math.cos(steep(j.y));
         const world = { height: (x: number, y: number) => land(x, y), around: () => {} };
+        this.slip = 0;
         this.doll = new Ragdoll(this.skier, new THREE.Vector3((Math.random() - 0.5) * 2, 5 - fast * Math.tan(steep(j.y)), fast), world, undefined, true);
       }
       if (this.doll.time < 25) this.doll.step(dt, { x: 0, y: j.y, vx: 0, vy: j.speed * Math.cos(steep(j.y)) });
@@ -256,17 +267,24 @@ export class JumpView {
     // Skis along the ramp, then along the flight, then along the hill as it comes up.
     const along = j.state === 'gate' || j.state === 'run' ? steep(j.y, 'ramp') : air ? Math.min(steep(j.y), Math.max(-0.1, Math.atan2(-j.vz, j.vy))) : steep(j.y);
     this.pitch += (along - this.pitch) * ease(dt, air ? 3 : 16);
-    root.position.set(0, j.h, j.y);
+    // From behind, right is the side of smaller x.
+    const ride = j.state === 'run';
+    this.slip += ((ride ? -j.lean * 1.1 : 0) - this.slip) * ease(dt, ride ? 14 : 1.5);
+    root.position.set(this.slip, j.h, j.y);
     root.rotation.order = 'XYZ';
     root.rotation.set(this.pitch * (1 - lie * 0.6), j.spin, 0);
-    if (j.timing >= 0 && j.state === 'run') this.spring = 1; // up out of the crouch, just before the lip
+    // Legs that have held on for too long shake.
+    const tired = ride && j.loading ? clamp((1 - j.load) * 2, 0, 1) * (j.weary ? 1 : 0) : 0;
+    const tilt = ride ? j.lean * 0.75 : j.tip ? j.tip * (1 + 0.18 * Math.sin(t * 9)) : 0;
+    // Up out of the crouch as soon as Jump is let go on the way to the edge, or thrown up by it
+    if ((j.timing >= 0 && j.state === 'run') || (air && j.since < 0.05 && j.power > 0.3)) this.spring = 1;
     this.spring *= Math.exp(-dt * (air ? 4 : 0));
     if ((j.state === 'land') && j.since < 0.05) this.squash = 0.4;
     this.squash *= Math.exp(-dt * 5);
     const wobble = j.wobbling ? Math.sin(t * 22) * 0.35 * Math.min(1, j.wobbling) : 0;
-    const crouch = g ? 0.28 : lie ? 0.02 : air ? 0.12 * (1 - this.spring) : j.state === 'gate' ? 0.3 : j.state === 'run' ? (this.spring ? 0 : j.tucked ? 0.34 : 0.1) : 0.08 + this.squash;
+    const crouch = (tired ? Math.sin(t * 55) * 0.05 * tired : 0) + (g ? 0.28 : lie ? 0.02 : air ? 0.12 * (1 - this.spring) : j.state === 'gate' ? 0.3 : j.state === 'run' ? (this.spring ? 0 : 0.1 + (j.tucked ? 0.2 : 0) + j.load * 0.16 + j.pressure * 0.05) : 0.08 + this.squash);
     body.position.y += (0.95 - crouch - body.position.y) * k;
-    body.rotation.set(j.flip + (lie * Math.PI) / 2, 0, body.rotation.z + (wobble - body.rotation.z) * k);
+    body.rotation.set(j.flip + (lie * Math.PI) / 2, 0, body.rotation.z + (wobble + tilt - body.rotation.z) * k);
 
     // Each grab has its own shape: fold, sideways lean, then for the skis how far up, back, and tilted three ways,
     // then for each arm how far down or up, and out.
@@ -287,6 +305,8 @@ export class JumpView {
       else if (shape) [x, z] = shape.arms[i];
       else if (j.state === 'done') [x, z] = [-2.3 + Math.sin(t * 10 + i * 2) * 0.3, 0];
       else if (j.wobbling) [x, z] = [Math.sin(t * 20 + i * 3) * 0.8, s * 0.8];
+      // Arms out for balance, the more the worse it is
+      else if (Math.abs(tilt) > 0.18) [x, z] = [-0.2 + Math.sin(t * 17 + i * 3) * 0.7 * Math.min(1, Math.abs(tilt)), s * (0.6 + Math.min(0.9, Math.abs(tilt)))];
       else if (air) [x, z] = [-0.35 - this.spring * 0.8, s * (0.6 + Math.sin(t * 9) * 0.08)];
       else if (j.state === 'run' && j.tucked && !this.spring) x = 1.25; // swept back, like the real ones
       else if (j.state === 'gate') x = 0.7;
@@ -333,6 +353,8 @@ export class JumpView {
     if (j.state === 'air') {
       // Enough of the hill in the picture to judge the drop, but never so much that you are a dot.
       const tall = clamp(j.above * 1.1 + 11, upright ? 19 : 15.5, upright ? 33 : 27);
+      // Tipping over is only clear from behind, so the swing waits until you are steady.
+      if (j.tip) return { turn: 0.12, up: 0.4, tall: upright ? 15 : 12, lens: 46, ahead: 2, lift: 0.4 };
       return { turn: 1.3, up: 0.34, tall, lens: 32, ahead: upright ? 1.5 : 4, lift: 1 - Math.min(tall * 0.27, j.above * 0.42) };
     }
     const fallen = j.state === 'down' || !!this.doll;

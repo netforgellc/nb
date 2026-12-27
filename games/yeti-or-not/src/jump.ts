@@ -7,17 +7,25 @@ import { NONE, rotate, STEP, T, toward, turnOf, type Input } from './sim';
 export const J = {
   /** Weaker than on the mountain, for a long flight that isn't sky-high. */
   gravity: 7.5,
-  start: -96,
+  start: -118,
+  /** Where the straight run turns into the curve, and the curve into the flat table. */
+  curve: -50,
+  table: -8,
   /** On the ramp: pull, and drag standing up and tucked. */
-  pull: 14.2,
-  drag: [0.007, 0.0035],
+  pull: 8.05,
+  drag: [0.0055, 0.0025],
   /** The lip stands this far above the snow. */
-  lip: 3.5,
-  /** Upward speed from a jump at the wrong moment and at the perfect one, and what dropping off the end costs. */
-  pop: [0.4, 4.4],
-  dropped: -1.6,
-  /** Seconds before the lip: still perfect, worth nothing, and too early to count as trying. */
-  timing: [0.07, 0.5, 0.8],
+  lip: 3,
+  /** Upward speed from the worst spring and the best. The table points down, so all the height comes from this. */
+  pop: [1, 13.6],
+  /** Seconds of holding: until the legs are fully loaded, until they start to shake, and until they are spent. */
+  load: [0.8, 1.9, 3.2],
+  /** Letting go, in seconds before the edge: still perfect, worth nothing, and too soon to count as trying. */
+  timing: [0.2, 0.55, 0.9],
+  /** Letting go this long after the edge still gives some of the spring. */
+  grace: 0.12,
+  /** Leaning this far still counts as steady. 1 is as far as it goes. */
+  steady: 0.2,
   /** Seconds between the two taps, to stretch out, and to get your feet back under you. */
   twice: 0.35,
   stretch: 0.4,
@@ -31,6 +39,9 @@ export const J = {
 
 export type Grab = 'plain' | 'tail' | 'nose' | 'method' | 'japan';
 export const GRABS: Record<Grab, string> = { plain: 'Grab', tail: 'Tail grab', nose: 'Nose grab', method: 'Method', japan: 'Japan' };
+/** Leaning less than this in the air is nothing to worry about. */
+const TIPPING = 0.2;
+const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const KEYS = ['left', 'right', 'tuck', 'brake', 'jump', 'grab'] as const;
 
 const smooth = (v: number, a: number, b: number) => {
@@ -38,7 +49,15 @@ const smooth = (v: number, a: number, b: number) => {
   return t * t * (3 - 2 * t);
 };
 /** How steeply the ramp and the landing hill fall, in radians. */
-const rampAngle = (y: number) => 0.12 + 0.52 * smooth(y, -98, -80) - 0.74 * smooth(y, -52, -4);
+/*
+ * The ramp follows Letalnica in Planica: 35 degrees, a curve that tightens all the way (radius about 100 m at the
+ * end), and an 8 m table that still points down by 11.25 degrees. Real jumpers have a quarter of a second on it.
+ */
+const [STRAIGHT, TABLE] = [0.611, 0.196];
+const rampAngle = (y: number) => {
+  if (y < J.curve) return 0.15 + (STRAIGHT - 0.15) * smooth(y, J.start - 2, J.start + 8);
+  return STRAIGHT - (STRAIGHT - TABLE) * Math.min(1, (y - J.curve) / (J.table - J.curve)) ** 1.5;
+};
 const hillAngle = (y: number) => (y < 0 ? 0.26 * smooth(y, -5, 0) + 0.3 * (1 - smooth(y, -62, -38)) : 0.26 + 0.3 * smooth(y, 0, 30) - 0.56 * smooth(y, 290, 380));
 
 /** Heights along a slope, added up once from its steepness. */
@@ -65,16 +84,27 @@ export const steep = (y: number, on: 'ramp' | 'hill' = 'hill'): number => (on ==
 export const measure = (y: number): number => Math.hypot(y, hill(y));
 
 export type JumpEvent =
-  | { type: 'go' | 'stretch' | 'stop' }
-  /** Leaving the ramp. `how` is 0 for bad timing to 1 for perfect, or -1 for not jumping at all. */
-  | { type: 'off'; how: number }
+  /** `curve` and `table`: about to need your legs, and time to let go. */
+  | { type: 'go' | 'curve' | 'table' | 'stretch' | 'stop' }
+  /** Leaving the ramp. `how` is 0 to 1, and `why` names whatever cost the most. */
+  | { type: 'off'; how: number; why: Why }
+  /** Tipping over in the air: push the other way. -1 left, 1 right. And upright again. */
+  | { type: 'tip'; turn: number }
+  | { type: 'steady' }
   /** A whole turn, or a grab held long enough to count. */
   | { type: 'did'; trick: string }
   | { type: 'land' | 'wobble' | 'crash'; metres: number }
   | { type: 'rest'; bounced: number };
 
+export type Why = 'perfect' | 'good' | 'none' | 'late' | 'early' | 'weak' | 'tired' | 'lean';
+
 export class Jump {
-  constructor(readonly wind = 0) {}
+  /** `sway` decides how the track pulls at your skis: the same number, the same pull. */
+  constructor(readonly wind = 0, sway = 1) {
+    const random = rng(sway);
+    this.pull = [random() * 6.28, random() * 6.28];
+  }
+  private pull: number[];
   events: JumpEvent[] = [];
   state: 'gate' | 'run' | 'air' | 'land' | 'down' | 'done' = 'gate';
   time = 0;
@@ -97,8 +127,24 @@ export class Jump {
   wobbling = 0;
   /** Came down badly, but stayed up. */
   rough = false;
-  /** Timing of the jump: 0 to 1, or -1 for none. */
+  /** On the ramp: how far you lean, -1 to 1 (right), how hard the curve presses, and how loaded your legs are. */
+  lean = 0;
+  private leaning = 0;
+  pressure = 0;
+  load = 0;
+  loading = false;
+  private loadedFor = 0;
+  /** When you let go: 0 to 1, or -1 for not at all. Then the whole take-off, 0 to 1. */
   timing = -1;
+  power = 0;
+  why: Why = 'none';
+  private late = false;
+  /** Legs that have been bent too long. */
+  get weary(): boolean {
+    return this.loadedFor > J.load[1];
+  }
+  /** How far you tip in the air, in radians. No tricks until you are steady. */
+  tip = 0;
   metres = 0;
   bounced = 0;
   /** What was done in the air. */
@@ -145,24 +191,80 @@ export class Jump {
   }
 
   private run(input: Input, pressed: boolean, dt: number): void {
-    this.tucked = input.tuck;
     const a = rampAngle(this.y);
+    this.tucked = input.tuck || this.loading;
     this.speed = Math.max(3, this.speed + (J.pull * Math.sin(a) - J.drag[this.tucked ? 1 : 0] * this.speed ** 2) * dt);
+    this.balance(input, dt);
     const left = -this.y / this.speed;
-    // Only the first press counts, unless it was so early that it can't have been meant.
-    if (pressed && this.timing < 0 && left < J.timing[2]) this.timing = Math.max(0, Math.min(1, 1 - (left - J.timing[0]) / (J.timing[1] - J.timing[0])));
+    if (pressed && this.timing < 0) {
+      this.loading = true;
+      this.loadedFor = 0;
+    }
+    if (this.loading) {
+      const t = (this.loadedFor += dt);
+      const [full, shaky, spent] = J.load;
+      this.load = t < shaky ? Math.min(1, t / full) : Math.max(0.3, 1 - (0.7 * (t - shaky)) / (spent - shaky));
+      if (!input.jump) {
+        this.loading = false;
+        // Letting go long before the edge only stands you up again.
+        if (left < J.timing[2]) this.timing = clamp(1 - (left - J.timing[0]) / (J.timing[1] - J.timing[0]));
+        else this.load = 0;
+      }
+    }
+    const was = this.y;
     this.y += this.speed * Math.cos(a) * dt;
     this.h = ramp(this.y);
+    for (const [type, at] of [['curve', J.curve], ['table', J.table]] as const) if (was < at && this.y >= at) this.events.push({ type });
     if (this.y < 0) return;
     this.vy = this.speed * Math.cos(a);
-    this.vz = -this.speed * Math.sin(a) + (this.timing < 0 ? J.dropped : J.pop[0] + (J.pop[1] - J.pop[0]) * this.timing);
+    this.vz = -this.speed * Math.sin(a);
     this.stale = { ...input };
     this.tucked = false;
     this.become('air');
-    this.events.push({ type: 'off', how: this.timing });
+    this.late = this.loading;
+    if (!this.late) this.spring();
+  }
+
+  /** The track pulls your skis about, and the harder the curve presses, the more a lean wants to grow. */
+  private balance(input: Input, dt: number): void {
+    const bend = (rampAngle(this.y - 0.5) - rampAngle(this.y + 0.5)) * this.speed ** 2;
+    this.pressure = clamp(bend / 6.5);
+    const go = clamp((this.speed - 6) / 14);
+    const push = input.aim !== undefined ? Math.max(-1, Math.min(1, input.aim * 1.5)) : (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const pull = (Math.sin(this.time * 1.7 + this.pull[0]) + 0.6 * Math.sin(this.time * 3.1 + this.pull[1])) * (0.35 + 0.8 * this.pressure) * go;
+    this.leaning += ((1.1 + 3 * this.pressure) * this.lean * go + pull + push * 3.4 - 1.9 * this.leaning) * dt;
+    this.lean += this.leaning * dt;
+    if (Math.abs(this.lean) < 1) return;
+    this.lean = Math.sign(this.lean);
+    this.leaning = 0;
+  }
+
+  /** Off the edge, with as much height as your legs, your timing and your balance give you. */
+  private spring(): void {
+    const level = clamp(1 - (Math.abs(this.lean) - J.steady) / (1 - J.steady));
+    const timing = Math.max(0, this.timing);
+    this.power = timing * this.load * (0.5 + 0.5 * level);
+    if (this.timing >= 0) this.vz += J.pop[0] + (J.pop[1] - J.pop[0]) * this.power;
+    const costs: [number, Why][] = [[timing, this.late ? 'late' : 'early'], [this.load, this.weary ? 'tired' : 'weak'], [0.5 + 0.5 * level, 'lean']];
+    const [least, worst] = costs.sort((a, b) => a[0] - b[0])[0];
+    const why: Why = this.timing < 0 ? (this.late ? 'late' : 'none') : least > 0.97 ? 'perfect' : least > 0.8 ? 'good' : worst;
+    this.why = why;
+    this.events.push({ type: 'off', how: this.power, why });
+    // Leaving the edge badly tips you over
+    const side = Math.sign(this.lean) || 1;
+    const tip = Math.max((1 - level) * 1.1, (1 - timing * this.load) * 1.05);
+    if (tip < TIPPING) return;
+    this.tip = side * tip;
+    this.events.push({ type: 'tip', turn: side });
   }
 
   private air(input: Input, dt: number): void {
+    if (this.late && (!input.jump || this.since > J.grace)) {
+      // Let go just after the edge: there is little left to push against.
+      this.timing = input.jump ? -1 : 0.55 * (1 - this.since / J.grace);
+      this.spring();
+      this.late = false;
+    }
     // Whatever is still pressed from the ramp does nothing until it is let go.
     const on = { ...NONE };
     const stale = { ...this.stale };
@@ -171,6 +273,17 @@ export class Jump {
       on[k] = input[k] && !stale[k];
     }
     this.stale = stale;
+    if (this.tip) {
+      // Push against it. Do nothing, and you come round slowly by yourself.
+      const against = this.tip > 0 ? on.left : on.right;
+      this.tip = toward(this.tip, 0, (against ? 1.9 : 0.12) * dt);
+      if (Math.abs(this.tip) < TIPPING) {
+        this.tip = 0;
+        this.stale = { ...input }; // the push that saved you is not also a trick
+        this.events.push({ type: 'steady' });
+      }
+      for (const k of KEYS) on[k] = false;
+    }
 
     const grip = on.grab || on.jump;
     if (grip && !this.held) {
@@ -241,12 +354,13 @@ export class Jump {
     this.speed = this.vy * Math.cos(a) - this.vz * Math.sin(a);
     const off = Math.max(turnOf(this.spin), turnOf(this.flip));
     const { metres } = this;
-    if (off > T.wobble || this.flat > 0.5) {
+    if (off > T.wobble || this.flat > 0.5 || Math.abs(this.tip) > 0.65) {
       this.speed *= 0.85;
       this.become('down');
       this.events.push({ type: 'crash', metres });
     } else {
-      const rough = off > T.clean || this.held > 0.2 || this.flat > 0.1;
+      const rough = off > T.clean || this.held > 0.2 || this.flat > 0.1 || this.tip !== 0;
+      this.tip = 0;
       this.rough = rough;
       if (rough) this.wobbling = 1.2;
       this.become('land');
@@ -309,9 +423,9 @@ export class Jump {
     }
     return { names, repeats, points: points * (1 + 0.25 * Math.max(0, names.length - 1)) };
   }
-  /** Tricks times distance, before the judges. A crash is only worth its bounces. */
+  /** Tricks times distance, before the judges. A crash is only worth a few points for its bounces. */
   get base(): number {
-    if (this.state === 'down' || this.bounced) return this.bounced;
+    if (this.state === 'down' || this.bounced) return Math.round(this.bounced / 4);
     return Math.round(((50 + this.tricks.points) * this.metres) / 100);
   }
 }
@@ -329,7 +443,7 @@ export function judge(j: Jump, before: string[] = []): Marks {
   const { names, repeats } = j.tricks;
   const again = names.length > 0 && before.includes(names.join());
   const style = !names.length ? (j.rough ? 1 : 3) : Math.max(1, Math.min(10, 2 + Math.min(5, names.length) + (j.rough ? 0 : 3) - repeats - (again ? 2 : 0)));
-  const perfect = style === 10 && j.timing > 0.95;
+  const perfect = style === 10 && j.power > 0.95;
   // The second judge cares more about the landing, the first about the show.
   const second = Math.max(1, Math.min(10, style + (j.rough ? -1 : names.length && style < 9 ? 1 : 0)));
   const cards: Marks['cards'] = [style, second, perfect ? 10 : Math.min(5, 2 + Math.floor((style * 3) / 10))];
@@ -340,12 +454,14 @@ export const JUMPS = 3;
 /** Three jumps, of which the best one counts. The same seed brings the same winds. */
 export class Round {
   readonly winds: number[];
-  readonly done: { score: number; metres: number; names: string[]; crashed: boolean }[] = [];
+  private sways: number[];
+  readonly done: { score: number; metres: number; names: string[]; crashed: boolean; bounced: number }[] = [];
   jump: Jump;
   constructor(readonly seed: number) {
     const random = rng(seed);
     this.winds = Array.from({ length: JUMPS }, () => Math.round((random() * 2 - 1) * J.gale));
-    this.jump = new Jump(this.winds[0]);
+    this.sways = this.winds.map(() => Math.floor(random() * 1e9));
+    this.jump = new Jump(this.winds[0], this.sways[0]);
   }
   get best(): number {
     return Math.max(0, ...this.done.map((d) => d.score));
@@ -354,13 +470,13 @@ export class Round {
   mark(): Marks {
     const j = this.jump;
     const marks = judge(j, this.done.map((d) => d.names.join()));
-    this.done.push({ score: j.base + marks.bonus, metres: j.metres, names: j.tricks.names, crashed: j.bounced > 0 || j.state === 'down' });
+    this.done.push({ score: j.base + marks.bonus, metres: j.metres, names: j.tricks.names, crashed: j.bounced > 0 || j.state === 'down', bounced: j.bounced });
     return marks;
   }
   /** The next jump, or false when all have been made. */
   next(): boolean {
     if (this.done.length >= JUMPS) return false;
-    this.jump = new Jump(this.winds[this.done.length]);
+    this.jump = new Jump(this.winds[this.done.length], this.sways[this.done.length]);
     return true;
   }
 }

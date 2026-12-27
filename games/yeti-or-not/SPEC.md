@@ -334,11 +334,19 @@ event: speed down the run-in, take off, 6 to 8 seconds of tricks, land. About 20
 
 | Part | What happens |
 |---|---|
-| Run-in | Tuck for speed: about 99 km/h at the lip, well above anything on the mountain. The camera is behind |
-| Take-off | Press Jump at the lip: the nearer the edge, the higher and further. Too late and you drop off the end |
+| Run-in | Tuck for speed: about 100 km/h at the edge, well above anything on the mountain. The track pulls you off balance, more as the curve presses you down: steer against it. The camera is behind |
+| Take-off | Hold Jump through the curve to load your legs, let go on the table. Too short is weak, too long and the legs tire |
+| Bad take-off | Much less distance, and you tip over in the air. Push the other way to get steady; no tricks until then. The camera stays behind you for it, and a word says what went wrong |
 | Air | The camera swings out to the side and pulls back to show the full height and the hill. (Slow motion at the top was tried and removed) |
 | Landing | The camera comes in low. A shadow on the hill is the only help. The mountain's landing rules: clean, wobble, crash |
 | Crash | Ragdoll all the way down the landing hill, with a few silly points for how far you bounce |
+
+**The ramp follows a real flying hill,** Letalnica in Planica: 35° straight, a curve that tightens to about 100 m
+radius, and an 8 m table that still points *down* by 11.25°, 3 m above the snow. Real jumpers have about 0.3 seconds
+on the table, and feel the curve press them down at roughly 1.5 times their weight until just before it. The hill
+gives no lift, so the height comes from the jumper. (The first ramp curved upwards and launched anybody.) A perfect
+take-off flies about 210 m, a missed one about 90. Sources: the hill's entry on skisprungschanzen.com and the FIS
+Jumping Hills Construction Norm 2018.
 
 ### Tricks
 
