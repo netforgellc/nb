@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { beginnerShape, boarderShape, flat, footprint, makeDog, makeSkier, makeYeti, model, shapes, stand, toy, type Skier, type Wear } from './models';
-import type { Camp } from './camp';
+import { SIGN_FONT, type Camp } from './camp';
 import { copyMood, drift, moodAt } from './mood';
 import { level, rng, ZONE, ZONES } from './mountain';
 import { hidePoles } from './room';
@@ -14,7 +14,7 @@ import { fanShape } from './stands';
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const ease = (dt: number, rate: number) => 1 - Math.exp(-rate * dt);
 const soft = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
-const FONT = `ui-rounded, 'SF Pro Rounded', 'Trebuchet MS', sans-serif`;
+const FONT = SIGN_FONT;
 const FOV = 30;
 const LAP = ZONE * 4;
 
@@ -838,7 +838,7 @@ export class TrailMap {
     this.lapButton.onclick = () => this.showLap((this.lap + 1) % (this.laps() + 1));
     [...ZONES, 'Ski jump'].forEach((_, i) => {
       const b = document.createElement('button');
-      b.className = 'stage';
+      b.className = i === 4 ? 'stage right' : 'stage';
       b.style.setProperty('--run', ABOUT[i]?.color ?? '#b07a00');
       b.onclick = () => this.choose(i);
       this.labels.push(b);
@@ -902,7 +902,7 @@ export class TrailMap {
     this.board.replaceChildren(...rows([['Best score', number(save.best)], ['Best combo', '×' + save.combo], ['Skied', `${(save.total / 1000).toFixed(1)} km`]]));
     this.labels.forEach((b, i) => {
       const name = i === 4 ? 'Ski jump' : this.known(i) ? ZONES[i] : '???';
-      b.textContent = name;
+      b.replaceChildren(Object.assign(document.createElement('span'), { textContent: name }));
       b.setAttribute('aria-label', this.known(i) ? name : `Stage ${i + 1}, not reached yet`);
       b.classList.toggle('lost', !this.known(i));
     });
@@ -913,7 +913,7 @@ export class TrailMap {
     this.board.hidden = this.chosen >= 0;
     for (const b of this.labels) b.hidden = this.chosen >= 0 || this.fly < 1 || this.way < 0;
     this.panel.hidden = this.chosen < 0;
-    this.back.textContent = this.chosen < 0 ? '‹ Done' : '‹ Mountain';
+    this.back.textContent = this.chosen < 0 ? '‹ Back' : '‹ Mountain';
     if (this.chosen >= 0) this.describe(this.chosen);
   }
 
@@ -1243,7 +1243,7 @@ function words(text: string, back: string, front = '#22263a', w = 448, h = 208):
   g.textBaseline = 'middle';
   const lines = text.split('\n');
   let size = (h * 0.72) / lines.length;
-  do g.font = `800 ${size}px ${FONT}`;
+  do g.font = `400 ${size}px ${FONT}`;
   while (lines.some((l) => g.measureText(l).width > w * 0.9) && (size -= 3) > 10);
   lines.forEach((l, i) => g.fillText(l, w / 2, h / 2 + (i - (lines.length - 1) / 2) * size * 1.12 + 3));
   const t = new THREE.CanvasTexture(c);

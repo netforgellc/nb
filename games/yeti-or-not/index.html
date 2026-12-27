@@ -37,26 +37,31 @@
       </nav>
     </div>
     <div id="glare"></div>
-    <div id="trail" hidden><button id="down">‹ Done</button></div>
+    <div id="trail" hidden><button id="down">‹ Back</button></div>
     <div id="card">
+      <div class="hang">
+      <i class="left"></i><i class="right"></i>
       <div class="sign">
         <h1>Yeti or Not</h1>
         <div data-page="main">
+          <b id="big" hidden></b>
           <p id="info">Loading…</p>
           <div id="result" class="rows" hidden></div>
           <p id="towards" hidden></p>
           <div id="towardsbar" hidden><i></i></div>
           <button id="go" disabled hidden>Start</button>
-          <button id="leap">Ski jump</button>
-          <button id="share" hidden>Challenge a friend</button>
+          <div class="pair">
+            <button id="leap">Ski jump</button>
+            <button id="share" hidden>Challenge a friend</button>
+          </div>
           <input id="link" aria-label="Challenge link" readonly hidden />
           <button id="other" hidden>New mountain</button>
-          <div class="pair">
+          <div class="pair more">
             <button data-open="wardrobe">Wardrobe</button>
             <button data-open="map">Trail map</button>
             <button data-open="settings">Settings</button>
             <button data-open="help">How to play</button>
-            <button id="lodge" hidden>To the lodge</button>
+            <button id="lodge">To the lodge</button>
             <button id="exit" hidden>Back to the console</button>
           </div>
         </div>
@@ -75,6 +80,7 @@
           <div id="how" class="rows"></div>
           <button data-open="main">Done</button>
         </div>
+      </div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

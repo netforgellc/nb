@@ -423,9 +423,8 @@ stacked down one slope, with the ski jump and a chairlift at its sides.
 
 ## 19. Signs instead of menus
 
-**Status:** design agreed with the maintainer from mock-ups. The start scene is playable: signs, START, the chairlift, the
-lodge door, challenge notes and wooden cards (`src/camp.ts`). Still to come: the pause sign on ropes, the results board,
-and wood for the trail map and the buttons used while skiing.
+**Status:** design agreed with the maintainer from mock-ups. All of it is playable. The start scene is in
+`src/camp.ts`; boards, planks and arrows are in `src/style.css`.
 
 The white cards and round buttons look like a website lying on a toy mountain. The start card goes away, and what you
 press is a thing in the world. Whatever has to be read is on painted wood, like the lodge and the trail signs.
@@ -443,9 +442,11 @@ press is a thing in the world. Whatever has to be read is on painted wood, like 
 - **Wardrobe:** the camera glides to the lodge door, it swings open, and you are in the room.
 - **A friend's challenge:** the START sign reads "BEAT 4,200", with a note pinned below it. The note also has the way to
   forget the challenge. **[assumed]** For a ski jump challenge the SKI JUMP sign changes instead.
-- **Pause:** a plank sign swings down on two ropes: Resume, Trail map, Wardrobe, Settings, To the lodge.
+- **Pause:** a plank sign swings down on two ropes: Resume, Trail map, Wardrobe, Settings, How to play, To the lodge.
+  A real run that is left for the lodge is saved like any other, without counting as caught.
 - **End of a run:** a wooden results board drops into the snow beside the yeti scene, with Again as the big red plank.
-  Unlocks, the next goal and "Challenge a friend" stay on it. **[assumed]** The ski jump's results use the same board.
+  The camera moves aside so that the scene stays in view. Settings and How to play are not on it, as they are at the
+  lodge. Unlocks, the next goal and "Challenge a friend" are. **[assumed]** The ski jump's results use the same board.
 - **Trail map:** stage names are wooden arrow boards beside the mountain, with a stripe in the color of the run. Stage
   cards, the lap switch and the way back are wood too.
 - **While skiing:** only the pause and Jump buttons and the lettering change. The score stays plain and see-through.

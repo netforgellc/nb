@@ -142,8 +142,9 @@ function rows(host: string, list: [string, string][]): void {
 function layers(): void {
   const lodge = mode === 'ready' && page === 'main';
   $('#card').hidden = mode === 'play' || lodge || page === 'wardrobe' || page === 'map';
+  $('#hud').classList.toggle('still', mode === 'pause');
   $('#camp').hidden = !lodge || riding;
-  $('#hud').hidden = mode === 'ready' || page === 'wardrobe' || page === 'map';
+  $('#hud').hidden = mode === 'ready' || mode === 'over' || page === 'wardrobe' || page === 'map';
 }
 
 /** Paints the signs by the lodge. */
@@ -176,6 +177,7 @@ function open(to: Page): void {
     view.dress(save.wear);
     if (jump) hall!.wear(save.wear);
   }
+  if (to === 'wardrobe' || to === 'map') $('#card').classList.remove('drop');
   if (page === 'map' && to !== 'map') map.leave(mode === 'ready' && to === 'main');
   page = to;
   layers();
@@ -204,6 +206,19 @@ function open(to: Page): void {
         ]);
 }
 
+/** The board comes down again each time: on ropes in a pause, on posts after a run. */
+function drop(to: Mode): void {
+  const board = $('#card');
+  board.dataset.mode = to;
+  board.classList.remove('drop');
+  void board.offsetWidth; // so that it starts from the beginning
+  if (to !== 'pause' && to !== 'over') return;
+  board.classList.add('drop');
+  // Once is enough: otherwise it falls again after every visit to the wardrobe or the map
+  board.addEventListener('animationend', () => board.classList.remove('drop'), { once: true });
+  sound.thump(to === 'over' ? 0.7 : 0.25, to === 'over' ? 110 : 260, 0.3);
+}
+
 function show(to: Mode): void {
   if (page !== 'main') open('main');
   mode = to;
@@ -211,13 +226,15 @@ function show(to: Mode): void {
   controls.live = to === 'play';
   riding = false;
   view.title = to === 'ready';
+  view.results = to === 'over' && !jump;
   layers();
+  drop(to);
   if (to === 'play') return map.active ? map.leave(false) : undefined;
   if (to === 'ready') paintSigns();
   $('#go').hidden = false;
   $('#go').textContent = { ready: 'Start', pause: 'Resume', over: 'Again', play: '' }[to];
   $('#result').hidden = to !== 'over';
-  $('#lodge').hidden = to !== 'over' && !jump;
+  for (const q of ['#card [data-page=main] [data-open=settings]', '#card [data-page=main] [data-open=help]']) $(q).hidden = to === 'over'; // they are at the lodge
   $('#leap').hidden = to !== 'over' || !!jump;
   $('#share').hidden = to !== 'over' || (jump ? !round.best : practice);
   $('#link').hidden = true;
@@ -226,24 +243,26 @@ function show(to: Mode): void {
   $('#towardsbar').hidden = $('#towards').hidden = to !== 'over' || !next(save) || !!jump;
   const speed = save.fps && played > 3 ? ` Average ${Math.round(frames / played)} frames per second.` : '';
   let info = '';
+  let big = '';
   if (to === 'over' && jump) {
     const top = round.done.findIndex((d) => d.score === round.best);
-    info = `Best of ${JUMPS}: ${number(round.best)} points. Your record is ${number(save.jumpBest)}.`;
+    big = number(round.best);
+    info = `Best of ${JUMPS} jumps. Your record is ${number(save.jumpBest)}.`;
     if (dare) info = round.best > dare.score ? `You beat the challenge of ${number(dare.score)}!` : round.best === dare.score ? 'You tied the challenge exactly!' : `${number(dare.score - round.best)} short of the challenge.`;
     if (opened.length) info = `Unlocked: ${opened.map((i) => i.name).join(', ')}! ${info}`;
     rows('#result', round.done.map((d, i) => [`Jump ${i + 1}${i === top ? ' ★' : ''}`, d.crashed ? `${number(d.score)}. Crashed, bounced ${d.bounced} m` : `${number(d.score)}. ${d.metres} m, ${d.names.join(' + ') || 'no tricks'}`]));
   } else if (to === 'over') {
+    big = number(sim.score);
     info = challenge ? (sim.score > challenge.score ? `You beat the challenge of ${number(challenge.score)}!` : `${number(challenge.score - sim.score + 1)} more would have beaten the challenge.`) : practice ? 'Practice, so this run isn’t saved.' : '';
     if (opened.length) info = `Unlocked: ${opened.map((i) => i.name).join(', ')}! It’s waiting in the wardrobe. ${info}`;
     rows('#result', [
-      ['Score', number(sim.score)],
       ['Reached', ZONES[sim.level % 4] + (sim.level > 3 ? `, lap ${Math.floor(sim.level / 4) + 1}` : '')],
       ['Distance', number(sim.y)],
-      ['Tricks', `${number(sim.won.tricks)}, best combo ×${sim.bestCombo}`],
+      ['Tricks', `${number(sim.won.tricks)}${sim.bestCombo > 1 ? ` (×${sim.bestCombo})` : ''}`],
       ['Near misses', number(sim.won.near)],
       ...(sim.won.falls ? [['Crash flights', number(sim.won.falls)] as [string, string]] : []),
-      ['Yeti escapes', `${number(sim.won.yeti)} (${sim.escapes === 1 ? 'once' : sim.escapes + ' times'})`],
-      ['Best score', number(save.best)],
+      ['Yeti escapes', number(sim.won.yeti)],
+      ...(newBest ? [] : [['Best score', number(save.best)] as [string, string]]),
     ]);
     const item = next(save);
     if (item) {
@@ -251,6 +270,9 @@ function show(to: Mode): void {
       $('#towardsbar i').style.transform = `scaleX(${done(item, save)})`;
     }
   }
+  $('#result').classList.toggle('two', !jump);
+  $('#big').textContent = big;
+  $('#big').hidden = !big;
   $('#info').textContent = info + speed;
   open('main');
 }
@@ -512,8 +534,14 @@ function hudJump(j: Jump): void {
   });
 }
 
-/** Back to the top, beside the lodge. */
+/** Back to the top, beside the lodge. A real run that ends here counts like any other. */
 function home(): void {
+  if (mode === 'pause' && !jump && !practice && sim.y > 0) {
+    visits.stop(sim.score);
+    count.out = sim.escapes;
+    record(save, { score: sim.score, metres: Math.floor(sim.y), combo: sim.bestCombo, escapes: sim.escapes }, count, visits);
+    store(save);
+  }
   jump = null;
   from = 0;
   fresh();
@@ -918,6 +946,7 @@ Object.assign(window, {
     get sim() { return sim; },
     get mode() { return mode; },
     frame,
+    endings: Object.keys(ENDINGS),
     show,
     set(seed: number, y: number) {
       sim = new Sim(seed, y);

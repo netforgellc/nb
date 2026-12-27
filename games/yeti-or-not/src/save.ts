@@ -104,6 +104,10 @@ export class Visits {
     this.leave(score);
     this.stages[this.at % 4].caught++;
   }
+  /** Left the mountain, with nobody the wiser. */
+  stop(score: number): void {
+    this.leave(score);
+  }
   private leave(score: number): void {
     const s = this.stages[this.at % 4];
     s.best = Math.max(s.best, score - this.from);

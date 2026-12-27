@@ -550,3 +550,13 @@ test('the picture of the skier catches up after the START sign without ever slid
     expect(sim.y).toBeLessThan(28);
   }
 });
+
+test('a run that is stopped at the lodge keeps its points, and nobody caught anybody', () => {
+  const v = new Visits();
+  v.gate(1, 2000);
+  v.stop(2600);
+  const s = parse(null);
+  record(s, { score: 2600, metres: 2000, combo: 1, escapes: 0 }, tally(), v);
+  expect([s.best, s.runs, s.caught]).toEqual([2600, 1, 0]);
+  expect(s.stages.map((a) => [a.best, a.caught])).toEqual([[2000, 0], [600, 0], [0, 0], [0, 0]]);
+});

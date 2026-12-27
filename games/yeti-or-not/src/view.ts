@@ -8,7 +8,7 @@ import { Ending, type EndingName } from './endings';
 import type { Clip } from './sound';
 import { copyMood, drift, moodAt, type Mood } from './mood';
 import type { Sim } from './sim';
-import { behind, Camp, CATCH, makeChair, type Name } from './camp';
+import { behind, Camp, CATCH, makeChair, SIGN_FONT, type Name } from './camp';
 
 const TRACK = 500;
 const PUFFS = 280;
@@ -267,6 +267,9 @@ export class View {
   private signs: { o: THREE.Group; board: THREE.Mesh }[] = [];
   /** Before the run: 1 shows the lodge and the skier up close, 0 is the normal view. */
   title = false;
+  /** The results board is up: he and you move over, to the left or, on an upright screen, to the top. */
+  results = false;
+  private aside = 0;
   private near = 0;
   private close = 0;
   /** Radians the camera is turned off the fall line. */
@@ -408,7 +411,7 @@ export class View {
       g.textBaseline = 'middle';
       const lines = text.split('\n');
       let size = lines.length > 2 ? 76 : 96;
-      const font = () => (g.font = `800 ${size}px ui-rounded, 'SF Pro Rounded', 'Trebuchet MS', sans-serif`);
+      const font = () => (g.font = `400 ${size}px ${SIGN_FONT}`);
       font();
       while (lines.some((l) => g.measureText(l).width > 480) && size > 30) {
         size -= 4;
@@ -1241,7 +1244,12 @@ export class View {
     const g = new THREE.Vector3(this.focus.x, this.base + sim.z * 0.35, this.focus.z + lead);
     const start = this.camp.frame(this.camera.aspect);
     g.lerp(new THREE.Vector3(start.x, 0, start.z), this.near);
+    this.aside += ((this.results ? 1 : 0) - this.aside) * (dt ? ease(dt, 4) : 0);
     if (this.ending) g.lerp(new THREE.Vector3(this.ending.focus.x, this.h(sim.x, sim.y) + 1.6, this.ending.focus.y + 0.6), this.close);
+    if (this.results) {
+      g.x += upright ? 0 : tall * this.camera.aspect * 0.2 * this.aside;
+      g.z += upright ? (tall / Math.sin(tilt)) * 0.33 * this.aside : 0;
+    }
     this.jolt.multiplyScalar(Math.exp(-dt * 9));
     g.x += this.jolt.x;
     g.z += this.jolt.y;

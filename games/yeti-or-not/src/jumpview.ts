@@ -2,7 +2,7 @@
 // The camera follows from behind on the ramp, then swings out to the side, so that you fly from left to right.
 import * as THREE from 'three';
 import { Arena, SHOW } from './arena';
-import { makeChair } from './camp';
+import { makeChair, SIGN_FONT } from './camp';
 import { Inrun, WIDE } from './inrun';
 import { hill, J, measure, ramp, steep, type Jump, type Marks } from './jump';
 import { flat, makeSkier, shapes, stand, type Skier, type Wear } from './models';
@@ -460,7 +460,7 @@ function words(text: string, big: boolean): THREE.Texture {
   g.roundRect(28, 8, 200, 112, 26);
   g.fill();
   g.fillStyle = big ? '#fff' : '#22263a';
-  g.font = `800 84px ui-rounded, 'SF Pro Rounded', 'Trebuchet MS', sans-serif`;
+  g.font = `400 88px ${SIGN_FONT}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(text, 128, 68);
