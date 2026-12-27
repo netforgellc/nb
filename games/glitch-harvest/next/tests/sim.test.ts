@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { HALF_H, HALF_W, makeBoard, pushOut, rngFrom } from '../src/board';
 import { G, Glitches, RULES, type Rule, type Tear } from '../src/glitch';
 import { FRUIT, KINDS, Sim, T, lineBonus, skullSpeed, type Fruit, type Input, type Kind } from '../src/sim';
+import { CHIPS, deal, none, type Chip } from '../src/chips';
+import { V, WHO, type Heli, type Snake, type Who, type Yeti } from '../src/visitors';
 import { CLUMSY, IDLE, flood, openCells, play } from './bot';
 
 const STILL: Input = { x: 0, y: 0, throw: false };
@@ -353,6 +355,259 @@ describe('glitches', () => {
         }
     }
     expect(tears).toBeGreaterThan(2);
+  });
+});
+
+/** A bare board with only this visitor on it, past its arrival. */
+function meet<K>(who: Who, line: number): { sim: Sim; v: K } {
+  const sim = new Sim(1, who);
+  sim.board.parts.length = 0;
+  sim.fruit = [];
+  Object.assign(sim.robot, { x: 0, y: 8 });
+  for (let i = 0; i < line; i++) sim.line.push(fruit(1000 + i));
+  while (!sim.visitors.now) {
+    sim.step(STILL);
+    sim.skulls = [];
+    sim.fruit = [];
+  }
+  sim.events = [];
+  return { sim, v: sim.visitors.now as K };
+}
+/** Steps without skulls or new fruit getting in the way. */
+const alone = (sim: Sim, seconds: number, input = STILL, each = () => {}) => {
+  for (let t = 0; t < seconds && !sim.over; t += T.step) {
+    sim.clock = 60;
+    sim.skulls = [];
+    sim.step(input);
+    each();
+  }
+};
+
+describe('visitors', () => {
+  it('come one at a time, all four before one repeats', () => {
+    const sim = new Sim(4);
+    const seen: Who[] = [];
+    for (let t = 0; t < 330; t += T.step) {
+      sim.clock = 60;
+      sim.robot.safe = 9;
+      sim.skulls = [];
+      sim.step(STILL);
+      for (const e of sim.events.splice(0)) if (e.is === 'visitor') seen.push(e.who);
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(seen.slice(0, 4)).size).toBe(4);
+  });
+  it('all leave again', () => {
+    for (const who of WHO) {
+      const { sim } = meet(who, 0);
+      alone(sim, 45, STILL, () => (sim.robot.safe = 9));
+      expect(is(sim, 'bye').length, who).toBeGreaterThanOrEqual(1);
+    }
+  });
+  it('yeti eats the line from the tail, one at a time, and never hurts the robot', () => {
+    const { sim, v } = meet<Yeti>('yeti', 6);
+    alone(sim, 14);
+    expect(sim.line.length).toBeLessThan(6);
+    expect(sim.line.map((f) => f.id)).toEqual(sim.line.map((_, i) => 1000 + i));
+    expect(is(sim, 'munch')).toHaveLength(6 - sim.line.length);
+    sim.line = [];
+    Object.assign(v, { x: sim.robot.x + 1, y: sim.robot.y });
+    alone(sim, 3);
+    expect(sim.over).toBeNull();
+  });
+  it('yeti stops for a thrown fruit and leaves after three', () => {
+    const { sim, v } = meet<Yeti>('yeti', 0);
+    alone(sim, V.rise);
+    for (let i = 1; i <= 3; i++) {
+      expect(sim.visitors.struck(v)).toBe(true);
+      expect(v.fed).toBe(i);
+      const at = { x: v.x, y: v.y };
+      alone(sim, 1);
+      expect(Math.hypot(v.x - at.x, v.y - at.y)).toBeLessThan(1);
+    }
+    expect(v.full).toBe(true);
+    expect(sim.fruit.filter((f) => f.kind === 'crown' && f.ttl === Infinity).length).toBeGreaterThanOrEqual(1);
+    alone(sim, 2);
+    expect(sim.visitors.now).toBeNull();
+  });
+  it('can be thrown at like a skull', () => {
+    const { sim, v } = meet<Yeti>('yeti', 3);
+    alone(sim, V.rise + 0.1);
+    Object.assign(v, { x: sim.robot.x, y: sim.robot.y - 7, vx: 0, vy: 0 });
+    sim.robot.face = -Math.PI / 2;
+    sim.step(STILL);
+    expect(sim.target).toBe(v);
+    sim.step({ ...STILL, throw: true });
+    alone(sim, 0.6);
+    expect(v.fed).toBe(1);
+  });
+  it('helicopter shows its line first, smashes skulls on it and spares a robot beside it', () => {
+    const { sim, v } = meet<Heli>('heli', 4);
+    while (v.phase !== 'aim') sim.step(STILL);
+    const from = sim.time;
+    const [l, r] = [v.line, sim.robot];
+    // Step aside, and leave a skull on the line.
+    Object.assign(r, { x: l.x - l.dy * 4, y: l.y + l.dx * 4, vx: 0, vy: 0 });
+    sim.line = [];
+    while (v.phase === 'aim') {
+      sim.skulls = [];
+      sim.step(STILL);
+    }
+    expect(sim.time - from).toBeGreaterThan(1.3);
+    sim.skulls = [];
+    const s = skullAt(sim, l.x + l.dx * 3, l.y + l.dy * 3);
+    s.stun = 9;
+    while (v.phase === 'run') sim.step(STILL);
+    expect(sim.skulls).not.toContain(s);
+    expect(sim.over).toBeNull();
+    // The next pass hits a robot that stays on the line.
+    while (v.phase !== 'aim') sim.step(STILL);
+    sim.skulls = [];
+    sim.line.push(fruit(1));
+    Object.assign(r, { x: v.line.x, y: v.line.y, vx: 0, vy: 0, safe: 0 });
+    while (v.phase !== 'turn') {
+      sim.skulls = [];
+      sim.step(STILL);
+    }
+    expect(is(sim, 'hit')).toHaveLength(1);
+  });
+  it('fireworks give time to leave the marked spot', () => {
+    const { sim, v } = meet<import('../src/visitors').Fireworks>('fireworks', 0);
+    while (!v.marks.length) sim.step(STILL);
+    expect(v.marks[0].left).toBeGreaterThan((V.shellR + T.robotR) / (T.speed * T.slowest) + 0.6);
+    // Leaving any circle straight away is always enough.
+    alone(sim, 25, STILL, () => {
+      const m = v.marks.find((m) => sim.dist(m, sim.robot) < V.shellR + 1);
+      if (m) sim.robot.x += (sim.robot.x >= m.x ? 1 : -1) * T.speed * T.slowest * T.step;
+      sim.robot.x = Math.max(-20, Math.min(20, sim.robot.x));
+    });
+    expect(is(sim, 'burst').length).toBeGreaterThan(5);
+  });
+  it('snake eats loose fruit, blocks the robot, and drops everything when hit', () => {
+    const { sim, v } = meet<Snake>('snake', 0);
+    for (let i = 0; i < 4; i++) sim.fruit.push({ ...fruit(i), x: v.x + 3 + i * 2, y: v.y > 0 ? v.y - 4 : v.y + 4, wait: 0 });
+    alone(sim, 9, STILL, () => (sim.robot.safe = 9));
+    expect(v.carried.length).toBeGreaterThanOrEqual(3);
+    expect(v.segs).toHaveLength(V.snakeLong + v.carried.length);
+    for (let i = 1; i < 6; i++) expect(Math.hypot(v.segs[i].x - v.segs[i - 1].x, v.segs[i].y - v.segs[i - 1].y)).toBeLessThan(V.snakeGap + 0.2);
+    Object.assign(sim.robot, { x: v.segs[4].x + 0.3, y: v.segs[4].y });
+    sim.step(STILL);
+    expect(Math.min(...v.segs.map((s) => sim.dist(s, sim.robot)))).toBeGreaterThan(T.robotR + V.snakeR - 0.35);
+    const n = v.carried.length;
+    const loose = sim.fruit.length;
+    expect(sim.visitors.struck(v.segs[3])).toBe(true);
+    expect(v.carried).toHaveLength(0);
+    expect(sim.fruit.length).toBe(loose + n);
+  });
+});
+
+describe('chips', () => {
+  const own = (sim: Sim, chip: Chip, n = 1) => (sim.owned[chip] = n);
+  it('are offered after every third delivery, and the game waits', () => {
+    const sim = quiet(0);
+    for (let i = 1; i <= 3; i++) {
+      sim.line.push(fruit(i));
+      Object.assign(sim.robot, sim.board.hoppers[sim.open]);
+      run(sim, 0.5);
+      expect(!!sim.offer).toBe(i === 3);
+    }
+    const [time, clock] = [sim.time, sim.clock];
+    run(sim, 1);
+    expect([sim.time, sim.clock]).toEqual([time, clock]);
+    const pick = sim.offer![1] as Chip;
+    sim.choose(1);
+    expect(sim.owned[pick]).toBe(1);
+    run(sim, 0.1);
+    expect(sim.time).toBeGreaterThan(time);
+  });
+  it('are three different ones, never one already at its most', () => {
+    const rng = rngFrom(3);
+    const owned = none();
+    for (let i = 0; i < 60; i++) {
+      const offer = deal(owned, rng);
+      const left = Object.keys(CHIPS).some((c) => owned[c as Chip] < CHIPS[c as Chip].most);
+      expect(new Set(offer).size).toBe(left ? 3 : 2);
+      for (const c of offer) if (c in CHIPS) expect(owned[c as Chip]).toBeLessThan(CHIPS[c as Chip].most);
+      if (offer[0] in CHIPS) owned[offer[0] as Chip]++;
+    }
+    expect(deal(owned, rng).slice(-2)).toEqual(['points', 'seconds']);
+  });
+  it('each do what they say', () => {
+    // Magnet
+    const reach = (n: number) => {
+      const sim = quiet(0);
+      own(sim, 'magnet', n);
+      sim.fruit.push({ ...fruit(1), x: sim.robot.x + 3.5, y: sim.robot.y, wait: 0 });
+      run(sim, 1);
+      return sim.line.length;
+    };
+    expect([reach(0), reach(1)]).toEqual([0, 1]);
+    // Motor
+    const heavy = quiet(16);
+    const slow = heavy.speed;
+    own(heavy, 'motor', 2);
+    expect(heavy.speed).toBeGreaterThan(slow * 1.1);
+    // Double throw
+    const two = quiet(3);
+    own(two, 'double');
+    two.step({ ...STILL, throw: true });
+    expect([two.shots.length, two.line.length]).toEqual([2, 2]);
+    // Clock crystal
+    const time = (n: number) => {
+      const sim = quiet(8);
+      own(sim, 'crystal', n);
+      sim.clock = 20;
+      Object.assign(sim.robot, sim.board.hoppers[sim.open]);
+      run(sim, 1);
+      return sim.clock;
+    };
+    expect(time(1) - time(0)).toBeCloseTo(2, 1);
+    // Tough stems: the first cut is free, the second isn't
+    const tough = quiet(8);
+    Object.assign(tough, { offer: ['stems', 'glue', 'arm'] });
+    tough.choose(0);
+    tough.robot.safe = 0;
+    tough.cutAt(4, tough.line[4]);
+    expect(tough.line).toHaveLength(8);
+    tough.cutAt(4, tough.line[4]);
+    expect(tough.line).toHaveLength(4);
+    // Glue
+    const life = (n: number) => {
+      const sim = quiet(2);
+      own(sim, 'glue', n);
+      sim.hurt();
+      return sim.fruit[0].ttl;
+    };
+    expect(life(1)).toBeGreaterThan(life(0) * 1.5);
+    // Spring arm
+    const far = quiet(2);
+    own(far, 'arm', 2);
+    far.step({ ...STILL, throw: true });
+    expect(Math.hypot(far.shots[0].vx, far.shots[0].vy)).toBeCloseTo(T.throwSpeed * 1.5);
+    // Refund, over many throws
+    const back = quiet(0);
+    own(back, 'refund', 1);
+    for (let i = 0; i < 300; i++) {
+      back.skulls = [];
+      skullAt(back, 5, 5);
+      back.shots = [{ kind: 'crown', x: 5, y: 5, vx: 1, vy: 0, left: 5, target: null }];
+      back.robot.safe = 9;
+      back.clock = 60;
+      back.step(STILL);
+    }
+    expect(is(back, 'refund').length / 300).toBeGreaterThan(0.25);
+    expect(is(back, 'refund').length / 300).toBeLessThan(0.42);
+    // Tread grip
+    const glide = (n: number) => {
+      const sim = quiet(0);
+      sim.board.parts.length = 0;
+      own(sim, 'grip', n);
+      force(sim, 'ice');
+      Object.assign(sim.robot, { x: 0, y: 0, vx: T.speed, vy: 0 });
+      run(sim, 1);
+      return sim.robot.x;
+    };
+    expect(glide(1)).toBeLessThan(glide(0) * 0.75);
   });
 });
 

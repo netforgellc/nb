@@ -2,7 +2,9 @@
 import './style.css';
 import { beep, mute, note, wake } from './beeps';
 import { Controls } from './input';
-import { Sim, T, lineBonus, type Event } from './sim';
+import { CHIPS, type Chip, type Offer } from './chips';
+import { Sim, T, lineBonus, type Event, type Practice } from './sim';
+import { WHO, type Who } from './visitors';
 import { G, RULES, type Rule } from './glitch';
 import { TINT, View } from './view';
 
@@ -14,7 +16,7 @@ const newSeed = () => Number(query.get('seed')) || Math.floor(Math.random() * 1e
 
 let sim = new Sim(newSeed());
 let mode: 'start' | 'play' | 'pause' | 'over' = 'start';
-let practice: Rule | null = null;
+let practice: Practice | null = null;
 let left = 0;
 let ripFor = 0;
 let sayFor = 0;
@@ -34,6 +36,13 @@ const NAMES: Record<Rule, [string, string]> = {
   dark: ['Low battery', 'Watch for the eyes'],
   tilt: ['Tilt', 'Everything slides downhill'],
 };
+const GUESTS: Record<Who, [string, string]> = {
+  yeti: ['Yeti', 'He eats your line. Three throws fill him up'],
+  heli: ['Helicopter', 'Stay off the red strip, or lure skulls onto it'],
+  fireworks: ['Fireworks', 'Get out of the red circles'],
+  snake: ['Hot dog snake', 'It steals fruit. Hit it to make it drop them'],
+};
+const title = (p: Practice) => (p in NAMES ? NAMES[p as Rule] : GUESTS[p as Who])[0];
 const TEARS: Record<Rule, string> = {
   ice: 'Ice tear: good fruit, but you slide',
   wrap: 'Linked tears: in one, out of the other',
@@ -54,6 +63,7 @@ const make = (name: string, html = '') => {
 const home = make('arrow home', '<span>➤</span><b></b>');
 const threats = Array.from({ length: 5 }, () => make('arrow threat', '<span>➤</span>'));
 const tears = Array.from({ length: 4 }, () => make('arrow tear', '<span>◆</span><b></b>'));
+const guest = make('arrow tear guest', '<span>➤</span><b></b>');
 const rules = Array.from({ length: 2 }, () => {
   const e = document.createElement('div');
   e.innerHTML = '<span></span><b>➤</b><i></i>';
@@ -111,6 +121,9 @@ function hud(dt: number): void {
     arrow(e, t.x, t.y, NAMES[t.rule][0]);
     (e.firstElementChild as HTMLElement).style.transform = '';
   });
+  const v = sim.visitors.now;
+  guest.hidden = !v || v.kind === 'fireworks';
+  if (v && v.kind !== 'fireworks') arrow(guest, v.x, v.y, GUESTS[v.kind][0]);
   rules.forEach((e, i) => {
     const g = sim.glitches.board[i];
     e.hidden = !g;
@@ -120,7 +133,8 @@ function hud(dt: number): void {
     // Which way is down.
     const b = e.children[1] as HTMLElement;
     const { slope } = sim.glitches;
-    b.hidden = g.rule !== 'tilt' || g.warn > 0;
+    // Only needed when the camera doesn't tip.
+    b.hidden = g.rule !== 'tilt' || g.warn > 0 || !view.calm;
     b.style.transform = `rotate(${Math.atan2(slope.y, slope.x)}rad)`;
     (e.lastElementChild as HTMLElement).style.transform = `scaleX(${g.warn > 0 ? 1 - g.warn / G.boardWarn : g.left / G.boardLife})`;
   });
@@ -146,7 +160,7 @@ function hud(dt: number): void {
   if ((sayFor -= dt) <= 0) $('say').classList.remove('on');
 }
 
-const met = new Set<Rule>();
+const met = new Set<Practice>();
 /** One short tear across the picture. Never repeats, so it can't flicker. */
 function rip(): void {
   if (view.calm) return;
@@ -191,6 +205,30 @@ function tell(e: Event): void {
       return beep(90, 700, 0.3, 0.14, 'sawtooth');
     case 'tip': return beep(150, 75, 0.45, 0.12, 'sawtooth');
     case 'calm': return beep(700, 350, 0.2, 0.08);
+    case 'visitor':
+      if (!met.has(e.who)) say(GUESTS[e.who][1], 5);
+      else say(`${GUESTS[e.who][0]}!`, 2);
+      met.add(e.who);
+      return beep(140, 420, 0.5, 0.14, 'sawtooth');
+    case 'bye': return;
+    case 'munch':
+      view.burst(e.x, e.y, '#ff8aa0', 6);
+      return beep(180, 120, 0.12, 0.14, 'square');
+    case 'full':
+      pop(r.x, r.y, 'Full! He left a crown', '#cfe4f5');
+      return beep(200, 90, 0.6, 0.12);
+    case 'strafe': return beep(90, 70, 1.3, 0.12, 'square');
+    case 'burst':
+      view.boom(e.x, e.y);
+      return beep(160, 40, 0.45, 0.2, 'square');
+    case 'drop':
+      if (e.n) pop(e.x, e.y, `Dropped ${e.n}`, '#d8ff8a');
+      return beep(500, 200, 0.2, 0.12, 'square');
+    case 'saved':
+      pop(e.x, e.y, 'Tough stems!', '#d8ff8a');
+      return beep(600, 800, 0.12, 0.1);
+    case 'refund': return beep(700, 1000, 0.1, 0.08);
+    case 'offer': return beep(440, 880, 0.35, 0.12);
     case 'over': return beep(330, 55, 0.9, 0.18, 'sawtooth');
   }
 }
@@ -199,7 +237,7 @@ function tell(e: Event): void {
 const touchy = () => document.body.classList.contains('touch');
 const how = (): [string, string][] => [
   ['Drive', touchy() ? 'Left thumb' : 'Arrows, WASD, or hold the mouse button'],
-  ['Throw your last fruit', touchy() ? 'Throw button' : 'Space or right mouse button'],
+  ['Throw last fruit', touchy() ? 'Throw button' : 'Space or right mouse button'],
 ];
 function card(title: string, info: string, rows: [string, string][], go: string): void {
   text($('title'), title);
@@ -218,8 +256,47 @@ function card(title: string, info: string, rows: [string, string][], go: string)
   $('go').focus();
 }
 
+// ---------- upgrades ----------
+const EXTRA: Record<'points' | 'seconds', [string, string]> = { points: ['500 points', 'Straight onto your score'], seconds: ['10 seconds', 'Straight onto the clock'] };
+/** Seconds until a pick counts, so that a throw pressed at the wrong moment doesn't choose. */
+let offerWait = 0;
+function showOffer(offer: Offer[]): void {
+  offerWait = 0.5;
+  controls.live = false;
+  $('offer').replaceChildren(
+    ...offer.map((o, i) => {
+      const b = document.createElement('button');
+      const chip = o in CHIPS ? CHIPS[o as Chip] : null;
+      const [name, what] = chip ? [chip.name, chip.what] : EXTRA[o as 'points' | 'seconds'];
+      for (const [tag, words] of [['b', name], ['span', what], ['small', chip && chip.most > 1 ? `${sim.owned[o as Chip]} of ${chip.most} so far` : '']]) {
+        const e = document.createElement(tag);
+        e.textContent = words;
+        if (words) b.append(e);
+      }
+      b.onclick = () => choose(i);
+      return b;
+    }),
+  );
+  $('chips').hidden = false;
+  document.body.classList.add('choosing');
+  $('chips').classList.add('wait');
+  ($('offer').firstElementChild as HTMLElement).focus();
+}
+function choose(i: number): void {
+  if (offerWait > 0 || !sim.offer?.[i]) return;
+  sim.choose(i);
+  $('chips').hidden = true;
+  document.body.classList.remove('choosing');
+  (document.activeElement as HTMLElement | null)?.blur();
+  controls.live = true;
+  beep(660, 990, 0.15, 0.12);
+}
+const owned = (): [string, string][] => (Object.keys(CHIPS) as Chip[]).filter((c) => sim.owned[c]).map((c) => [CHIPS[c].name, CHIPS[c].most > 1 ? `×${sim.owned[c]}` : '✓']);
+
 function fresh(): void {
   sim = new Sim(newSeed(), practice);
+  $('chips').hidden = true;
+  document.body.classList.remove('choosing');
   met.clear();
   view.build(sim);
   ticked = 0;
@@ -232,12 +309,13 @@ function play(): void {
   mode = 'play';
   $('card').hidden = true;
   (document.activeElement as HTMLElement | null)?.blur();
-  controls.live = true;
+  controls.live = !sim.offer;
+  if (sim.offer) ($('offer').firstElementChild as HTMLElement).focus();
 }
 function pause(): void {
   if (mode !== 'play') return;
   mode = 'pause';
-  card('Paused', '', how(), 'Resume');
+  card('Paused', '', owned().length ? owned() : how(), 'Resume');
 }
 function finish(): void {
   mode = 'over';
@@ -245,7 +323,7 @@ function finish(): void {
   const best = store.best;
   if (score > best && !practice) store.best = score;
   const t = Math.floor(sim.time);
-  card(sim.over === 'clock' ? 'Out of time' : 'Caught with no fruit', practice ? `Practice: ${NAMES[practice][0]}. Not counted.` : score > best && best ? 'A new best!' : '', [
+  card(sim.over === 'clock' ? 'Out of time' : 'Caught with no fruit', practice ? `Practice: ${title(practice)}. Not counted.` : score > best && best ? 'A new best!' : '', [
     ['Score', score.toLocaleString('en-US')],
     ['Best', store.best.toLocaleString('en-US')],
     ['Time', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`],
@@ -255,7 +333,7 @@ function finish(): void {
   ], 'Again');
 }
 
-const begin = (rule: Rule | null) => {
+const begin = (rule: Practice | null) => {
   practice = rule;
   fresh();
   mode = 'start';
@@ -263,9 +341,9 @@ const begin = (rule: Rule | null) => {
 };
 $('go').onclick = () => (mode === 'over' ? begin(null) : play());
 $('again').onclick = () => begin(practice);
-for (const rule of RULES) {
+for (const rule of [...RULES, ...WHO] as Practice[]) {
   const b = document.createElement('button');
-  b.textContent = NAMES[rule][0];
+  b.textContent = title(rule);
   b.onclick = () => begin(rule);
   $('practice').append(b);
 }
@@ -292,9 +370,10 @@ addEventListener('keydown', (e) => {
     else if (mode === 'pause') play();
     return;
   }
-  if ($('card').hidden) return;
+  const box = !$('card').hidden ? $('card') : !$('chips').hidden ? $('chips') : null;
+  if (!box) return;
   // The console's key presses don't click or move the focus by themselves.
-  const all = [...$('card').querySelectorAll<HTMLElement>('button, input')].filter((b) => b.offsetParent);
+  const all = [...box.querySelectorAll<HTMLElement>('button, input')].filter((b) => b.offsetParent);
   const at = all.indexOf(document.activeElement as HTMLElement);
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.code];
   if (step) {
@@ -302,7 +381,7 @@ addEventListener('keydown', (e) => {
     all[(at + step + all.length) % all.length].focus();
   } else if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
     e.preventDefault();
-    (all[at] ?? $('go')).click();
+    (all[at] ?? all[0]).click();
   }
 });
 // Some browsers click a focused button when Space is let go. It has already been pressed above.
@@ -318,6 +397,8 @@ function frame(dt: number, input = controls.read(view.toScreen(sim.robot.x, sim.
       sim.step(input);
     }
     for (const e of sim.events.splice(0)) tell(e);
+    if (sim.offer && $('chips').hidden) showOffer(sim.offer);
+    if (offerWait > 0 && (offerWait -= dt) <= 0) $('chips').classList.remove('wait');
     const s = Math.ceil(sim.clock);
     if (s <= 10 && s !== ticked && !sim.over) beep(s <= 3 ? 1200 : 900, undefined, 0.05, 0.1, 'square');
     ticked = s;
@@ -325,12 +406,12 @@ function frame(dt: number, input = controls.read(view.toScreen(sim.robot.x, sim.
     overFor = sim.over ? overFor + dt : 0;
     if (overFor > 1.1) finish();
   }
-  view.draw(sim, mode === 'pause' ? 0 : dt);
+  view.draw(sim, mode === 'pause' || sim.offer ? 0 : dt);
   hud(dt);
 }
 
 view.build(sim);
-card('Glitch Harvest', 'Rough version. Haul fruit to the open hopper before the clock runs out. Longer lines pay much more. Skulls cut your line, and a hit with no fruit ends the run. Tears in the board hold the best fruit, but break the rules.', how(), 'Start');
+card('Glitch Harvest', 'Haul fruit to the open hopper before the clock runs out. Longer lines pay much more. Skulls cut your line, and a hit with no fruit ends the run.', how(), 'Start');
 
 let last = performance.now();
 const loop = (now: number) => {

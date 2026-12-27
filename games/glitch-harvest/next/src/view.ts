@@ -4,6 +4,7 @@ import { HALF_H, HALF_W, PAD_R, rngFrom, wrapX, wrapY } from './board';
 import { G, type Rule } from './glitch';
 import { dims, shade } from './shade';
 import { T, type Kind, type Sim } from './sim';
+import { V, type Heli } from './visitors';
 
 /** Color, size, and height compared to width. Worth more means bigger. */
 const LOOK: Record<Exclude<Kind, 'crown'>, [string, number, number]> = {
@@ -106,38 +107,14 @@ const tearMaterial = () =>
         else if (uRule < 1.5) { inside = mix(vec3(.02, 0., .08), uTint, step(.55, fract(r * 1.1 - uTime * .7))); a = .92; }
         else if (uRule < 2.5) { inside = vec3(.01, .01, .02); a = .6; }
         else {
-          // A pit: arrowheads creeping towards the middle, darker the deeper.
-          float turn = atan(vAt.y, vAt.x) * 10. / 6.28318;
-          float bent = r + abs(fract(turn) - .5) * 1.3;
-          inside = mix(vec3(.10, .03, 0.), uTint, step(.62, fract(bent * .7 + uTime * .8)) * .85);
-          a = .55 + .35 * (1. - r / uR);
+          // A pit: steps going down, each darker than the last.
+          float deep = 1. - floor(r / uR * 5.) / 5.;
+          inside = mix(uTint * .75, vec3(.06, .02, 0.), deep);
+          a = .55 + .4 * deep;
         }
         vec3 block = slow < .3 ? vec3(1., .17, .84) : slow < .55 ? vec3(0., .94, 1.) : slow < .92 ? vec3(.05, .02, .12) : vec3(1.);
         float edge = step(.5, rim);
         gl_FragColor = vec4(mix(inside, block, edge), mix(a, .95, edge));
-        #include <colorspace_fragment>
-      }`,
-  });
-
-/** Arrowheads sliding downhill, drawn over the whole board while it is tilted. */
-const flowMaterial = () =>
-  new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: { uWay: { value: new THREE.Vector2(1, 0) }, uMuch: { value: 0 }, uGone: { value: 0 }, uTint: { value: new THREE.Color(TINT.tilt) } },
-    vertexShader: 'varying vec2 vAt; void main() { vAt = (modelMatrix * vec4(position, 1.)).xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `
-      varying vec2 vAt;
-      uniform vec2 uWay;
-      uniform float uMuch, uGone;
-      uniform vec3 uTint;
-      void main() {
-        float along = dot(vAt, uWay) - uGone;
-        float side = dot(vAt, vec2(-uWay.y, uWay.x));
-        float lane = fract(side / 5.) - .5;
-        float head = fract((along + abs(lane) * 3.2) / 4.);
-        float on = step(.8, head) * step(abs(lane), .26);
-        gl_FragColor = vec4(uTint, on * uMuch * .34);
         #include <colorspace_fragment>
       }`,
   });
@@ -153,8 +130,6 @@ export class View {
   /** Copies of the board beyond the edges, for when they are joined. */
   private copies: THREE.Object3D[] = [];
   private frost: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  private flow: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  private flowed = 0;
   private tears: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
   /** How strongly each whole-board glitch shows, easing in and out. */
   private much: Record<Rule, number> = { ice: 0, wrap: 0, dark: 0, tilt: 0 };
@@ -174,6 +149,13 @@ export class View {
   private glints: Swarm;
   private halos: Swarm;
   private bits: Swarm;
+  private body: Swarm;
+  private guests: Record<'yeti' | 'heli', THREE.Group>;
+  private rotor = new THREE.Group();
+  private arms: THREE.Mesh[] = [];
+  /** The strip a helicopter is about to strafe. */
+  private strip: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private spots: { rim: THREE.Mesh; fill: THREE.Mesh }[] = [];
   private flying: { x: number; y: number; z: number; vx: number; vy: number; vz: number; left: number; color: THREE.Color }[] = [];
   private colors = Object.fromEntries(Object.entries(LOOK).map(([k, v]) => [k, new THREE.Color(v[0])]));
   private focus = new THREE.Vector3();
@@ -221,7 +203,7 @@ export class View {
     this.glints = new Swarm(this.scene, new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshBasicMaterial({ depthTest: false, transparent: true }), SKULLS * 2);
     this.halos.mesh.renderOrder = 8;
     this.glints.mesh.renderOrder = 9;
-    this.bits = new Swarm(this.scene, new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial(), 420);
+    this.bits = new Swarm(this.scene, new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial(), 900);
     this.cone = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.2, 4).rotateX(Math.PI), lit('#b4ff39', 0.8));
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.2, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff4d5e', transparent: true, depthTest: false }));
     this.scene.add(this.cone, this.ring);
@@ -230,9 +212,6 @@ export class View {
     this.frost.position.y = 0.015;
     this.frost.renderOrder = 1;
     this.scene.add(this.frost);
-    this.flow = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), flowMaterial());
-    this.flow.renderOrder = 1;
-    this.scene.add(this.flow);
     for (let i = 0; i < 4; i++) {
       const t = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), tearMaterial());
       t.renderOrder = 2;
@@ -240,6 +219,57 @@ export class View {
       this.scene.add(t);
     }
     this.shades.mesh.renderOrder = 3;
+    this.body = new Swarm(this.scene, new THREE.SphereGeometry(1, 14, 10), white, 40);
+
+    // Stand-ins for the visitors, all facing +x.
+    const add = (to: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
+      const b = new THREE.Mesh(geo, mat);
+      b.position.set(x, y, z);
+      to.add(b);
+      return b;
+    };
+    const ball = (r: number) => new THREE.SphereGeometry(r, 14, 10);
+    const cube = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+    const [yeti, heli] = [new THREE.Group(), new THREE.Group()];
+    const [fur, blue] = [lit('#dcecff'), lit('#4c86c6')];
+    add(yeti, ball(1), fur, 0, 1.2, 0).scale.y = 1.2;
+    add(yeti, ball(0.72), fur, 0.25, 2.5, 0);
+    add(yeti, ball(0.5), blue, 0.6, 2.45, 0);
+    for (const side of [-1, 1]) {
+      add(yeti, ball(0.12), new THREE.MeshBasicMaterial({ color: '#ffe95a' }), 1.04, 2.62, side * 0.2);
+      add(yeti, cube(0.6, 0.35, 0.5), blue, 0.2, 0.18, side * 0.5);
+      const arm = add(yeti, new THREE.CapsuleGeometry(0.27, 0.9, 4, 8), fur, 0.35, 1.6, side * 1.05);
+      this.arms.push(arm);
+    }
+    const [olive, black] = [lit('#6f7f3c', 0.2), lit('#20242a')];
+    add(heli, ball(0.9), olive, 0, 0, 0).scale.set(1.7, 1, 0.9);
+    add(heli, ball(0.6), lit('#7fd8ff', 0.4), 0.95, 0.15, 0);
+    add(heli, cube(2.6, 0.3, 0.3), olive, -2.2, 0.2, 0);
+    add(heli, cube(0.5, 1, 0.15), olive, -3.4, 0.5, 0);
+    add(heli, cube(0.4, 0.2, 2.4), black, 0.1, -0.5, 0);
+    add(this.rotor, cube(6.4, 0.06, 0.3), black, 0, 1.1, 0);
+    add(this.rotor, cube(0.3, 0.06, 6.4), black, 0, 1.1, 0);
+    heli.add(this.rotor);
+    this.guests = { yeti, heli };
+    this.scene.add(yeti, heli);
+    // Warnings on the ground are never dimmed.
+    const warn = (opacity: number) => new THREE.MeshBasicMaterial({ color: '#ff1030', transparent: true, opacity, depthWrite: false });
+    this.strip = new THREE.Mesh(new THREE.PlaneGeometry(V.heliReach * 2, V.heliWide * 2).rotateX(-Math.PI / 2), warn(0.4));
+    this.strip.renderOrder = 4;
+    this.scene.add(this.strip);
+    for (const side of [-1, 1]) {
+      const edge = new THREE.Mesh(new THREE.PlaneGeometry(V.heliReach * 2, 0.14).rotateX(-Math.PI / 2), warn(1));
+      edge.position.set(0, 0.01, side * V.heliWide);
+      edge.renderOrder = 4;
+      this.strip.add(edge);
+    }
+    for (let i = 0; i < 4; i++) {
+      const rim = new THREE.Mesh(new THREE.RingGeometry(V.shellR - 0.18, V.shellR, 40).rotateX(-Math.PI / 2), warn(1));
+      const fill = new THREE.Mesh(new THREE.CircleGeometry(V.shellR, 40).rotateX(-Math.PI / 2), warn(0.6));
+      rim.renderOrder = fill.renderOrder = 4;
+      this.spots.push({ rim, fill });
+      this.scene.add(rim, fill);
+    }
     this.resize();
   }
 
@@ -367,11 +397,11 @@ export class View {
     return t;
   }
 
-  burst(x: number, y: number, color: string, n: number): void {
+  burst(x: number, y: number, color: string, n: number, fast = 6): void {
     const c = new THREE.Color(color);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.28;
-      const v = 2 + Math.random() * 6;
+      const v = fast / 3 + Math.random() * fast;
       this.flying.push({ x, y: 0.8, z: y, vx: Math.cos(a) * v, vy: 3 + Math.random() * 6, vz: Math.sin(a) * v, left: 0.6 + Math.random() * 0.3, color: c });
     }
   }
@@ -469,7 +499,8 @@ export class View {
       this.bits.add(b.x, b.y, b.z, Math.min(1, b.left * 3), undefined, b.left * 9, b.color);
       return b.left > 0;
     });
-    for (const w of [this.balls, this.crowns, this.shades, this.heads, this.jaws, this.eyes, this.halos, this.glints, this.bits]) w.done();
+    this.visitor(sim, dt);
+    for (const w of [this.body, this.balls, this.crowns, this.shades, this.heads, this.jaws, this.eyes, this.halos, this.glints, this.bits]) w.done();
 
     this.pads.forEach((pad, i) => {
       const on = i === sim.open;
@@ -490,6 +521,90 @@ export class View {
       this.ring.position.set(at.x, 0.06, at.y);
     }
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private visitor(sim: Sim, dt: number): void {
+    const v = sim.visitors.now;
+    const t = this.time;
+    const { yeti, heli } = this.guests;
+    yeti.visible = v?.kind === 'yeti';
+    heli.visible = v?.kind === 'heli';
+    this.strip.visible = v?.kind === 'heli' && v.phase !== 'turn';
+    if (v?.kind === 'yeti') {
+      const at = this.near(v.x, v.y);
+      const out = Math.min(1, v.age / V.rise) * (v.sit && !v.full ? Math.min(1, v.sit) : 1) * (v.full ? Math.min(1, v.sit * 1.5) : 1);
+      const moving = Math.hypot(v.vx, v.vy) > 1;
+      const down = v.sit ? 0.55 : 0;
+      yeti.position.set(at.x, (out - 1) * 3.4 - down + (moving ? Math.abs(Math.sin(t * 8)) * 0.18 : 0), at.y);
+      if (moving) yeti.rotation.y += this.turn(yeti.rotation.y, -Math.atan2(v.vy, v.vx)) * (1 - Math.exp(-8 * dt));
+      yeti.rotation.x = moving ? Math.sin(t * 8) * 0.12 : 0;
+      // Arms out while chasing, to the mouth while eating.
+      this.arms.forEach((arm, i) => {
+        const side = i ? 1 : -1;
+        const eats = v.chew > 0;
+        arm.rotation.z = v.sit ? 0.3 : eats ? -1.9 + Math.sin(t * 14) * 0.2 : -1.3 + Math.sin(t * 8 + i * 3) * 0.25;
+        arm.position.set(eats ? 0.75 : 0.45, eats ? 2 : 1.7, side * (eats ? 0.5 : 1));
+      });
+      this.shades.add(at.x, 0.045, at.y, 1.4 * out);
+    }
+    if (v?.kind === 'heli') this.fly(v, dt);
+    this.spots.forEach(({ rim, fill }, i) => {
+      const m = v?.kind === 'fireworks' ? v.marks[i] : undefined;
+      rim.visible = fill.visible = !!m;
+      if (!m) return;
+      const at = this.near(m.x, m.y);
+      rim.position.set(at.x, 0.06, at.y);
+      fill.position.set(at.x, 0.05, at.y);
+      fill.scale.setScalar(Math.max(0.01, 1 - m.left / V.shellFalls));
+      // The shell comes down in the last moments.
+      if (m.left < 0.7) for (let n = 0; n < 5; n++) this.bits.add(at.x, 0.5 + (m.left + n * 0.03) * 26, at.y, n ? 1.6 - n * 0.25 : 3, undefined, t * 9, n ? GOLD : BONE);
+    });
+    if (v?.kind === 'snake') {
+      const out = v.sink ? 1 - v.sink / 1.2 : Math.min(1, v.age / V.rise);
+      for (let i = v.segs.length - 1; i >= 0; i--) {
+        const s = v.segs[i];
+        const end = i === 0 || i === v.segs.length - 1;
+        this.shades.add(s.x, 0.045, s.y, 0.65 * out);
+        // Bun outside, sausage at both ends and along the top.
+        this.body.add(s.x, 0.5 * out - (1 - out), s.y, (i === 0 ? 0.68 : 0.56) * out, 0.5 * out, 0, end ? SAUSAGE : BUN);
+        const f = v.carried[i - V.snakeLong];
+        if (f) this.fruit(f.kind, s.x, s.y, 0.9 * out, 0.9, t);
+        else if (!end) this.bits.add(s.x, 0.98 * out - (1 - out), s.y, 1.7, 1, -Math.atan2(s.vy, s.vx), i % 2 ? MUSTARD : SAUSAGE);
+      }
+      const [cx, cz] = [Math.cos(v.face), Math.sin(v.face)];
+      for (const e of [-1, 1]) this.eyes.add(v.x + cx * 0.42 - cz * 0.26 * e, 0.9 * out, v.y + cz * 0.42 + cx * 0.26 * e, v.daze ? 0.7 : 1.25, undefined, 0, BLACK);
+    }
+  }
+
+  private turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+  private fly(v: Heli, dt: number): void {
+    const { heli } = this.guests;
+    const l = v.line;
+    const at = this.near(v.x, v.y);
+    heli.position.set(at.x, 5.5, at.y);
+    const want = v.phase === 'turn' && !v.passes ? Math.atan2(v.vy, v.vx) : Math.atan2(l.dy, l.dx);
+    heli.rotation.y += this.turn(heli.rotation.y, -want) * (1 - Math.exp(-7 * dt));
+    this.rotor.rotation.y += dt * 23;
+    this.shades.add(at.x, 0.045, at.y, 1.8);
+    const mid = this.near(l.x, l.y);
+    this.strip.position.set(mid.x, 0.055, mid.y);
+    this.strip.rotation.y = -Math.atan2(l.dy, l.dx);
+    // Brightens steadily until the shots come.
+    this.strip.material.opacity = v.phase === 'aim' ? 0.3 + 0.4 * (1 - v.wait / V.heliAim) : 0.5;
+    if (v.phase === 'run' && dt > 0)
+      for (let n = 0; n < 2; n++) {
+        const side = (Math.random() - 0.5) * V.heliWide * 1.6;
+        this.flying.push({ x: mid.x + l.dx * v.at - l.dy * side, y: 0.2, z: mid.y + l.dy * v.at + l.dx * side, vx: 0, vy: 4 + Math.random() * 4, vz: 0, left: 0.4, color: GOLD });
+      }
+  }
+
+  /** A shell going off: a ball of stars in two colors. */
+  boom(x: number, y: number): void {
+    const colors = ['#ff5a7a', '#ffd23a', '#6ff5ff', '#b4ff39', '#c79bff'].sort(() => Math.random() - 0.5);
+    this.burst(x, y, colors[0], 26, 11);
+    this.burst(x, y, colors[1], 16, 6);
+    this.jolt(0.3);
   }
 
   /** The copy of a place that is nearest to the middle of the picture. The place itself, unless the edges are joined. */
@@ -521,18 +636,6 @@ export class View {
     this.frost.material.opacity *= 1 - much.dark * 0.85;
     this.frost.visible = this.frost.material.opacity > 0.01;
     this.frost.position.set(this.focus.x, 0.015, this.focus.z);
-
-    const { slope } = sim.glitches;
-    const steep = Math.hypot(slope.x, slope.y);
-    this.flow.visible = steep > 0.05;
-    if (this.flow.visible) {
-      const u = this.flow.material.uniforms;
-      u.uWay.value.set(slope.x / steep, slope.y / steep);
-      u.uMuch.value = steep * (1 - much.dark * 0.7);
-      this.flowed = (this.flowed + dt * T.slideFruit * steep * 0.6) % 4;
-      u.uGone.value = this.flowed;
-      this.flow.position.set(this.focus.x, 0.018, this.focus.z);
-    }
 
     shade.uDark.value = much.dark;
     const h = this.near(sim.board.hoppers[sim.open].x, sim.board.hoppers[sim.open].y);
@@ -595,5 +698,6 @@ const BONE = new THREE.Color('#f6f0dc');
 const BLOCKS = ['#ff2bd6', '#00f0ff', '#1a0f2e'].map((c) => new THREE.Color(c));
 const GRAY = new THREE.Color('#7d8791');
 const RED = new THREE.Color('#ff2038');
+const [GOLD, BUN, SAUSAGE, MUSTARD] = ['#ffd23a', '#e0a050', '#b8402a', '#ffd21f'].map((c) => new THREE.Color(c));
 const AMBER = new THREE.Color('#ffb02e');
 const BLACK = new THREE.Color('#160f1c');

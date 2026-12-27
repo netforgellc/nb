@@ -1,10 +1,11 @@
 # Glitch Harvest: redesign concept and spec
 
-**Status:** design agreed with the maintainer. Steps 1 and 2 of the build order are playable with simple
-shapes: the proof, which the maintainer liked and which held 60 fps on their iPhone, and the glitches. The source of the first version is lost, so this is a new game under the old name.
+**Status:** design agreed with the maintainer. Steps 1 to 3 of the build order are playable with simple
+shapes: the proof, which the maintainer liked and which held 60 fps on their iPhone, the glitches, and the visitors and
+upgrades. The last two still wait for the maintainer's verdict. The source of the first version is lost, so this is a new game under the old name.
 It is built in `next/` (`npm install`, `npm run dev`; `npm run balance` prints how scripted players do), and `prebuilt/`
 stays live until the new one is ready. Rules and tuning are in `next/src/sim.ts`, the board in `next/src/board.ts`,
-glitch timing in `next/src/glitch.ts`.
+glitch timing in `next/src/glitch.ts`, visitors in `next/src/visitors.ts`, upgrades in `next/src/chips.ts`.
 
 **Tagline:** "Haul the fruit. Mind the bugs." **[assumed]**
 **Cartridge:** NB-005, as before · **Folder and address:** `games/glitch-harvest/`, `/glitch-harvest/`
@@ -100,7 +101,7 @@ Value is shown by size and by how strongly the fruit stands out, so it can be ju
 - **Points:** the values added up, times a line bonus: ×1 for up to 4 fruit, then ×0.25 more per fruit up to ×5 at 20.
   **[assumed]** Two lines of 5 must always be worth clearly less than one of 10.
 - **Clock:** starts at 60 seconds. Each fruit adds 2 seconds, whatever its kind and without the line bonus, up to a
-  maximum of 90 on the clock. The seconds per fruit fall slowly through the run (half after 320 seconds), which is what ends good runs.
+  maximum of 90 on the clock. The seconds per fruit fall slowly through the run (half after 480 seconds), which is what ends good runs.
   **[assumed]**
 - The last 10 seconds tick, and the board's lights fade in from the edges.
 
@@ -117,14 +118,15 @@ speed grow all through the run, without a point where it stops getting harder.
 
 ### Visitors from other cartridges
 
-One at a time, from about the second minute. **[assumed]** Each has its own sound and an arrow while it is off screen.
+One at a time, the first after 75 seconds, each once in a shuffled order before any comes again. They arrive between
+whole-board glitches but may stay into one. **[assumed]** Each has its own sound, and an arrow while it is off screen.
 
 | Visitor | What it does | How to deal with it |
 |---|---|---|
-| Yeti (Yeti or Not) | Chases you and eats fruit off the tail, one by one | Each throw makes him stop to eat. After three he sits down, full, and leaves **[assumed]** |
-| Helicopter (Apache Thunder) | Flies over and strafes along a line shown on the ground first. Its shots hit skulls too | Lead it over the skulls. It can't be shot down **[assumed]** |
-| Fireworks (Skyburst) | Shells land on marked spots and burst, scattering fruit and skulls | Leave the marked spot, or lure skulls into it |
-| Hot dog snake (Hot Diggity Dog) | A long rival that harvests your fruit and blocks the way | A hit on it drops the fruit it carries, which you can take **[assumed]** |
+| Yeti (Yeti or Not) | Chases the tail and eats fruit off it, one by one, chewing in between. Never hurts the robot | Each throw makes him stop to eat. After three he sits down, full, and leaves a crown as thanks **[assumed]** |
+| Helicopter (Apache Thunder) | Three passes. A red strip shows for 1.7 seconds, then it strafes along it. The strip lies across your way, never straight along it, or a long line could not get clear | Leave the strip, or lead skulls onto it. It can't be shot down **[assumed]** |
+| Fireworks (Skyburst) | 12 shells. Each lands on a red circle after 2 seconds, hits whatever is inside and blows loose fruit about | Leave the circle, or lure skulls into it |
+| Hot dog snake (Hot Diggity Dog) | Harvests loose fruit and carries it on its back. Its body is solid. Never hurts the robot | A hit makes it drop everything it carries **[assumed]** |
 
 ## 8. Glitches
 
@@ -141,7 +143,7 @@ follows it for about 20 seconds.
 | Ice | Everything slides, robot and enemies | Yes |
 | Wrap | The walls sink. Drive off one edge and come out on the other. The line, shots and enemies do too, and the hopper arrow takes the short way | A linked pair: drive into one and come out of the other, line and all. (Joined edges round one tear would have trapped you inside) |
 | Low battery | Dark except for a circle round you, the open hopper and glowing eyes. The eyes always show, whichever way a skull faces, also while it rises | Yes, inside it |
-| Tilt | The board tips like a tray, another way every 5 seconds. Robot, enemies and loose fruit slide downhill, and fruit heaps up against walls and parts. The line stays on your path | A pit: everything inside slides to the middle |
+| Tilt | The board tips like a tray, another way every 5 seconds. Robot, enemies and loose fruit slide downhill, and fruit heaps up against walls and parts. The tipping camera shows the way: arrows on the board were tried and dropped as too much. The line stays on your path | A pit: everything inside slides to the middle |
 
 The whole-board glitches come in a shuffled order, so all four appear before one repeats. **[assumed]** After about
 minute 7, two may overlap. **[assumed]**
@@ -149,7 +151,7 @@ minute 7, two may overlap. **[assumed]**
 **Dropped:** Rewind (skulls running back along their paths) was built and played. The maintainer found that it added
 little, and chose Tilt instead.
 
-**Practice:** the start card offers each glitch on its own, soon and often. Practice runs don't count for records.
+**Practice:** the start card offers each glitch and each visitor on its own, soon and often. Practice runs don't count for records.
 
 ## 9. Upgrades
 
@@ -166,7 +168,7 @@ All of these are **[assumed]**:
 | Glue | Scattered fruit lies there twice as long | 2 |
 | Spring arm | Shots fly faster and further | 2 |
 | Refund | A throw that hits has a 1 in 3 chance of giving the fruit back | 2 |
-| Tread grip | You slide less on ice | 1 |
+| Tread grip | You slide less on ice and slopes | 1 |
 
 An offer never holds a chip that is already at its most. When too few are left, it is filled with 500 points or 10 seconds.
 

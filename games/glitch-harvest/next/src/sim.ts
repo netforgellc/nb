@@ -1,6 +1,9 @@
 // The rules of a run. No drawing code: the same seed and the same steering always give the same run.
 import { HALF_H, HALF_W, PAD_R, clearLine, makeBoard, pushOut, rngFrom, wrapX, wrapY, type Board, type Point, type Rng } from './board';
-import { G, Glitches, type GlitchEvent, type Rule, type Tear } from './glitch';
+import { EVERY, deal, none, type Offer, type Owned } from './chips';
+import { G, Glitches, RULES, type GlitchEvent, type Rule, type Tear } from './glitch';
+import { Trail } from './trail';
+import { Visitors, type Mark, type VisitorEvent, type Who } from './visitors';
 
 /** Everything worth tuning is here. Distances are in robot-sized units, times in seconds. */
 export const T = {
@@ -16,7 +19,7 @@ export const T = {
   clock: 60,
   clockMax: 90,
   perFruitSeconds: 2,
-  fade: 320, // after this many seconds a fruit is worth half the time
+  fade: 480, // after this many seconds a fruit is worth half the time
   safe: 1.5,
   scatterLife: 5,
   scatterWait: 0.45,
@@ -55,7 +58,7 @@ export const KINDS = Object.keys(FRUIT) as Kind[];
 
 export interface Fruit extends Point { id: number; kind: Kind; vx: number; vy: number; age: number; /** Seconds left, for scattered fruit. */ ttl: number; /** Seconds until it can be picked up. */ wait: number }
 export interface Skull extends Point { id: number; vx: number; vy: number; rise: number; stun: number; hunting: boolean; turn: number }
-export interface Shot extends Point { kind: Kind; vx: number; vy: number; left: number; target: Skull | null }
+export interface Shot extends Point { kind: Kind; vx: number; vy: number; left: number; target: Mark | null }
 export interface Feed { hopper: number; items: Fruit[]; bonus: number; next: number; count: number }
 
 export type Event =
@@ -70,6 +73,10 @@ export type Event =
   | { is: 'feed'; i: number }
   | { is: 'warp'; x: number; y: number }
   | GlitchEvent
+  | VisitorEvent
+  | { is: 'saved'; x: number; y: number }
+  | { is: 'refund' }
+  | { is: 'offer' }
   | { is: 'over'; why: 'clock' | 'skull' };
 
 export interface Input { x: number; y: number; throw: boolean }
@@ -79,8 +86,9 @@ export const secondsPerFruit = (t: number) => T.perFruitSeconds / (1 + t / T.fad
 export const skullsWanted = (t: number) => 4 + t * 0.06;
 export const skullSpeed = (t: number) => 3.6 + 4.4 * (1 - 1 / (1 + t / 300));
 
-/** A point on the robot's path. `jump` if it got here from somewhere else at once. */
-type Crumb = Point & { jump?: boolean };
+/** One kind of glitch or visitor to practice. */
+export type Practice = Rule | Who;
+const isRule = (p: Practice | null): p is Rule => RULES.includes(p as Rule);
 
 export class Sim {
   readonly board: Board;
@@ -98,7 +106,15 @@ export class Sim {
   shots: Shot[] = [];
   feed: Feed | null = null;
   open = 0;
-  target: Skull | null = null;
+  target: Mark | null = null;
+  visitors: Visitors;
+  owned: Owned = none();
+  /** Three chips to choose from. The game stands still until one is chosen. */
+  offer: Offer[] | null = null;
+  private due = false;
+  /** Tough stems: whether the next cut is still free. */
+  private stems = false;
+  private luck: Rng;
   deliveries = 0;
   delivered = 0;
   longest = 0;
@@ -107,22 +123,23 @@ export class Sim {
   glitches: Glitches;
   /** True while the edges of the board are joined up. */
   loop = false;
-  /** Where the robot has been, oldest first, one point every CRUMB. */
-  private trail: Crumb[] = [];
+  private trail: Trail;
   private throwWait = 0;
   private held = false;
   private skullWait = 0;
   private fruitWait = 0;
 
   /** A practice run has one kind of glitch, soon and often. */
-  constructor(readonly seed: number, readonly practice: Rule | null = null) {
+  constructor(readonly seed: number, readonly practice: Practice | null = null) {
     this.rng = rngFrom(seed);
     this.board = makeBoard(this.rng);
     // Its own dice, so that glitches don't change what else happens on a seed.
-    this.glitches = new Glitches(rngFrom(seed ^ 0x5f3759df), practice);
+    this.glitches = new Glitches(rngFrom(seed ^ 0x5f3759df), isRule(practice) ? practice : null);
+    this.visitors = new Visitors(this, rngFrom(seed ^ 0x1b873593), isRule(practice) ? null : practice);
+    this.luck = rngFrom(seed ^ 0x2545f491);
     if (practice) this.clock = T.clockMax;
     Object.assign(this.robot, this.board.start);
-    for (let i = 1200; i >= 0; i--) this.trail.push({ x: this.robot.x, y: this.robot.y + i * CRUMB });
+    this.trail = new Trail(this.robot, 0, 1);
     for (let i = 0; i < T.fruitOnBoard; i++) this.grow(3.5);
     for (const f of this.fruit) f.age = 1;
   }
@@ -138,14 +155,14 @@ export class Sim {
   }
 
   /** Keeps something on the board. True if it touched something solid. */
-  private keep(p: Point, r: number): boolean {
+  keep(p: Point, r: number): boolean {
     const hit = pushOut(this.board, p, r, !this.loop);
     if (this.loop) [p.x, p.y] = [wrapX(p.x), wrapY(p.y)];
     return hit;
   }
 
   /** Takes something that reached the middle of a wrap tear out of the other one, still going the same way. */
-  private through(p: Point & { vx: number; vy: number }): boolean {
+  through(p: Point & { vx: number; vy: number }): boolean {
     for (const t of this.glitches.tears) {
       if (!t.mate || t.age < G.tearOpens || Math.hypot(t.x - p.x, t.y - p.y) > T.door) continue;
       const v = Math.hypot(p.vx, p.vy);
@@ -159,21 +176,15 @@ export class Sim {
 
   /** The place on the robot's own path this far behind it. */
   behind(d: number): Point {
-    const at = this.trail.length - 1 - d / CRUMB;
-    const i = Math.max(0, Math.floor(at));
-    const a = this.trail[i];
-    const b = this.trail[Math.min(this.trail.length - 1, i + 1)];
-    const k = Math.max(0, at) - i;
-    if ('jump' in b) return k < 0.5 ? { x: a.x, y: a.y } : { x: b.x, y: b.y };
-    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+    return this.trail.behind(d);
   }
 
   get speed(): number {
-    return T.speed * Math.max(T.slowest, 1 - this.line.length * T.perFruit);
+    return T.speed * Math.max(T.slowest, 1 - this.line.length * T.perFruit * (1 - 0.25 * this.owned.motor));
   }
 
   step(input: Input): void {
-    if (this.over) return;
+    if (this.over || this.offer) return;
     const dt = T.step;
     this.time += dt;
     this.glitches.step(dt, this.time, this.board, this.robot, (e) => {
@@ -184,6 +195,8 @@ export class Sim {
     this.drive(input, dt);
     this.pull(dt);
     this.moveSkulls(dt);
+    this.visitors.step(dt);
+    if (this.over) return;
     this.aim();
     this.throwWait -= dt;
     if (input.throw && !this.held && this.throwWait <= 0) this.toss();
@@ -209,10 +222,11 @@ export class Sim {
     r.safe = Math.max(0, r.safe - dt);
     const len = Math.hypot(input.x, input.y);
     const k = len > 1 ? 1 / len : 1;
-    const ease = 1 - Math.exp(-(this.glitches.at('ice', r) ? T.iceGrip : T.grip) * dt);
+    const ease = 1 - Math.exp(-(this.glitches.at('ice', r) ? T.iceGrip * (1 + this.owned.grip * 1.5) : T.grip) * dt);
     const down = this.glitches.downhill(r);
-    r.vx += (input.x * k * this.speed + down.x * T.slideRobot - r.vx) * ease;
-    r.vy += (input.y * k * this.speed + down.y * T.slideRobot - r.vy) * ease;
+    const slide = T.slideRobot * (1 - 0.5 * this.owned.grip);
+    r.vx += (input.x * k * this.speed + down.x * slide - r.vx) * ease;
+    r.vy += (input.y * k * this.speed + down.y * slide - r.vy) * ease;
     const from = { x: r.x, y: r.y };
     r.x += r.vx * dt;
     r.y += r.vy * dt;
@@ -225,18 +239,7 @@ export class Sim {
     }
     const warped = this.through(r);
     if (warped) this.events.push({ is: 'warp', x: r.x, y: r.y });
-    if (warped || Math.hypot(r.x - from.x, r.y - from.y) > 5) this.trail.push({ x: r.x, y: r.y, jump: true });
-    if (len > 0.1) {
-      const want = Math.atan2(input.y, input.x);
-      r.face += Math.atan2(Math.sin(want - r.face), Math.cos(want - r.face)) * (1 - Math.exp(-14 * dt));
-    }
-    for (;;) {
-      const last = this.trail[this.trail.length - 1];
-      const d = Math.hypot(r.x - last.x, r.y - last.y);
-      if (d < CRUMB) break;
-      this.trail.push({ x: last.x + ((r.x - last.x) / d) * CRUMB, y: last.y + ((r.y - last.y) / d) * CRUMB });
-    }
-    if (this.trail.length > 3000) this.trail.splice(0, 1500);
+    this.trail.go(r, warped || Math.hypot(r.x - from.x, r.y - from.y) > 5);
     // Fruit that just joined hurries to its place, then follows the path exactly.
     this.line.forEach((f, i) => {
       f.age += dt;
@@ -259,13 +262,13 @@ export class Sim {
       if (f.ttl <= 0) return false;
       const to = this.delta(f, r);
       const d = Math.hypot(to.x, to.y);
-      if (!f.wait && d < T.reach) {
+      if (!f.wait && d < T.reach + this.owned.magnet * 0.3) {
         this.line.push(f);
         this.longest = Math.max(this.longest, this.line.length);
         this.events.push({ is: 'pick', kind: f.kind, n: this.line.length });
         return false;
       }
-      if (!f.wait && d < T.magnet) {
+      if (!f.wait && d < T.magnet + this.owned.magnet * 1.1) {
         f.vx = (to.x / d) * 7;
         f.vy = (to.y / d) * 7;
       } else {
@@ -336,13 +339,17 @@ export class Sim {
       s.y += s.vy * dt;
       this.through(s);
       if (this.keep(s, T.skullR) && !s.hunting) s.turn += 2 * dt;
-      // Skulls can't sit on a pad.
-      for (const h of this.board.hoppers) {
-        const g = Math.hypot(h.x - s.x, h.y - s.y);
-        if (g < PAD_R + 0.8 && g > 0) {
-          s.x = h.x + ((s.x - h.x) / g) * (PAD_R + 0.8);
-          s.y = h.y + ((s.y - h.y) / g) * (PAD_R + 0.8);
-        }
+      this.offPads(s);
+    }
+  }
+
+  /** Skulls and visitors can't sit on a pad. */
+  offPads(p: Point): void {
+    for (const h of this.board.hoppers) {
+      const g = Math.hypot(h.x - p.x, h.y - p.y);
+      if (g < PAD_R + 0.8 && g > 0) {
+        p.x = h.x + ((p.x - h.x) / g) * (PAD_R + 0.8);
+        p.y = h.y + ((p.y - h.y) / g) * (PAD_R + 0.8);
       }
     }
   }
@@ -350,19 +357,27 @@ export class Sim {
   /** Picks the nearest skull within 45 degrees of where the robot is heading, with a clear path to it. */
   private aim(): void {
     const r = this.robot;
-    let best = T.throwRange;
+    let best = this.range;
     this.target = null;
-    for (const s of this.skulls) {
-      if (s.rise > 0) continue;
-      // A dazed skull can wait, unless it is the only one.
+    const look = (s: Mark, extra: number) => {
       const to = this.delta(r, s);
-      const d = Math.hypot(to.x, to.y) + (s.stun > 0 ? T.throwRange / 2 : 0);
+      const d = Math.hypot(to.x, to.y) + extra;
       const off = Math.atan2(to.y, to.x) - r.face;
       if (d < best && Math.cos(off) > Math.SQRT1_2 && clearLine(this.board, r, { x: r.x + to.x, y: r.y + to.y })) {
         best = d;
         this.target = s;
       }
-    }
+    };
+    // A dazed skull can wait, unless it is the only one. So can visitors, a little: they don't end the run.
+    for (const s of this.skulls) if (s.rise <= 0) look(s, s.stun > 0 ? T.throwRange / 2 : 0);
+    for (const v of this.visitors.marks()) look(v, 2);
+  }
+
+  private get range(): number {
+    return T.throwRange * (1 + 0.25 * this.owned.arm);
+  }
+  private get throwSpeed(): number {
+    return T.throwSpeed * (1 + 0.25 * this.owned.arm);
   }
 
   private toss(): void {
@@ -374,36 +389,51 @@ export class Sim {
     }
     const r = this.robot;
     const s = this.target;
+    const v = this.throwSpeed;
     let a = r.face;
     if (s) {
       const to = this.delta(r, s);
-      const t = Math.hypot(to.x, to.y) / T.throwSpeed;
+      const t = Math.hypot(to.x, to.y) / v;
       a = Math.atan2(to.y + s.vy * t, to.x + s.vx * t);
     }
-    this.shots.push({ kind: f.kind, x: r.x, y: r.y, vx: Math.cos(a) * T.throwSpeed, vy: Math.sin(a) * T.throwSpeed, left: T.throwRange + 2, target: s });
+    const shoot = (a: number, target: Mark | null) => this.shots.push({ kind: f.kind, x: r.x, y: r.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, left: this.range + 2, target });
+    shoot(a, s);
+    // The second shot goes to one side, and looks for another skull there.
+    if (this.owned.double) {
+      let [b, other, best] = [a + 0.3, null as Mark | null, this.range];
+      for (const o of this.skulls) {
+        const to = this.delta(r, o);
+        const [d, way] = [Math.hypot(to.x, to.y), Math.atan2(to.y, to.x)];
+        if (o !== s && o.rise <= 0 && d < best && Math.cos(way - r.face) > 0.5) [b, other, best] = [way, o, d];
+      }
+      shoot(b, other);
+    }
     this.events.push({ is: 'throw' });
   }
 
   private moveShots(dt: number): void {
     this.shots = this.shots.filter((b) => {
       // A gentle curve towards the marked skull, so a fair throw doesn't just miss.
-      if (b.target && this.skulls.includes(b.target)) {
+      if (b.target && ((this.skulls as Mark[]).includes(b.target) || this.visitors.marks().includes(b.target))) {
         const a = Math.atan2(b.vy, b.vx);
         const to = this.delta(b, b.target);
         const off = Math.atan2(to.y, to.x) - a;
         const turn = Math.max(-4 * dt, Math.min(4 * dt, Math.atan2(Math.sin(off), Math.cos(off))));
-        b.vx = Math.cos(a + turn) * T.throwSpeed;
-        b.vy = Math.sin(a + turn) * T.throwSpeed;
+        b.vx = Math.cos(a + turn) * this.throwSpeed;
+        b.vy = Math.sin(a + turn) * this.throwSpeed;
       }
       b.x += b.vx * dt;
       b.y += b.vy * dt;
-      b.left -= T.throwSpeed * dt;
+      b.left -= this.throwSpeed * dt;
       this.through(b);
       const s = this.skulls.find((q) => q.rise <= 0 && this.dist(q, b) < T.skullR + 0.5);
       if (s) {
-        this.skulls.splice(this.skulls.indexOf(s), 1);
-        this.smashed++;
-        this.events.push({ is: 'smash', x: s.x, y: s.y });
+        this.smash(s);
+        this.payBack(b);
+        return false;
+      }
+      if (this.visitors.struck(b)) {
+        this.payBack(b);
         return false;
       }
       if (b.left <= 0 || this.keep(b, 0.25)) {
@@ -414,6 +444,41 @@ export class Sim {
     });
   }
 
+  /** Refund: some throws that hit give the fruit back, onto the tail. */
+  private payBack(b: Shot): void {
+    if (this.luck() >= this.owned.refund / 3) return;
+    this.line.push({ id: this.ids++, kind: b.kind, x: b.x, y: b.y, vx: 0, vy: 0, age: 1, ttl: Infinity, wait: 0 });
+    this.events.push({ is: 'refund' });
+  }
+
+  smash(s: Skull): void {
+    this.skulls.splice(this.skulls.indexOf(s), 1);
+    this.smashed++;
+    this.events.push({ is: 'smash', x: s.x, y: s.y });
+  }
+
+  /** The robot is hit: the whole line scatters, or the run ends if there is none. */
+  hurt(): void {
+    if (this.robot.safe > 0 || this.over) return;
+    if (!this.line.length) return this.end('skull');
+    this.robot.safe = T.safe;
+    this.events.push({ is: 'hit', n: this.line.length });
+    this.scatter(0);
+  }
+
+  /** The line is touched at this fruit. */
+  cutAt(i: number, p: Point): void {
+    if (this.stems) {
+      this.stems = false;
+      // A moment to get clear, or the next touch would follow at once.
+      this.robot.safe = Math.max(this.robot.safe, 0.8);
+      this.events.push({ is: 'saved', x: p.x, y: p.y });
+      return;
+    }
+    this.events.push({ is: 'cut', x: p.x, y: p.y, n: this.line.length - i });
+    this.scatter(i);
+  }
+
   /** Skulls against the robot and its line. */
   private touch(): void {
     const r = this.robot;
@@ -422,17 +487,13 @@ export class Sim {
       if (s.rise > 0 || s.stun > 0) continue;
       if (this.dist(s, r) < T.robotR + T.skullR) {
         this.stop(s, r);
-        if (!this.line.length) return this.end('skull');
-        r.safe = T.safe;
-        this.events.push({ is: 'hit', n: this.line.length });
-        this.scatter(0);
+        this.hurt();
         return;
       }
       const i = this.line.findIndex((f) => this.dist(s, f) < T.skullR + 0.35);
       if (i < 0) continue;
       this.stop(s, this.line[i]);
-      this.events.push({ is: 'cut', x: s.x, y: s.y, n: this.line.length - i });
-      this.scatter(i);
+      this.cutAt(i, s);
     }
   }
 
@@ -448,11 +509,24 @@ export class Sim {
 
   /** Everything from this place in the line to the tail falls off. */
   private scatter(from: number): void {
-    for (const f of this.line.splice(from)) {
-      const a = this.rng() * Math.PI * 2;
-      const v = 6 + this.rng() * 12;
-      this.fruit.push({ ...f, vx: Math.cos(a) * v, vy: Math.sin(a) * v, ttl: T.scatterLife, wait: T.scatterWait });
-    }
+    for (const f of this.line.splice(from)) this.spill(f, f);
+  }
+
+  /** A crown that stays until it is picked up. */
+  gift(at: Point): void {
+    this.spill({ id: this.ids++, kind: 'crown', x: 0, y: 0, vx: 0, vy: 0, age: 0, ttl: 0, wait: 0 }, at);
+    this.fruit[this.fruit.length - 1].ttl = Infinity;
+  }
+
+  /** Throws a fruit onto the board. It lies there for a while. */
+  spill(f: Fruit, at: Point): void {
+    const a = this.rng() * Math.PI * 2;
+    const v = 6 + this.rng() * 12;
+    this.fruit.push({ ...f, x: at.x, y: at.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, ttl: T.scatterLife * (1 + 0.6 * this.owned.glue), wait: T.scatterWait });
+  }
+
+  private get perFruit(): number {
+    return secondsPerFruit(this.time) + 0.25 * this.owned.crystal;
   }
 
   private deliver(dt: number): void {
@@ -464,8 +538,10 @@ export class Sim {
       this.feed = { hopper: this.open, items, bonus, next: 0, count: 0 };
       this.robot.safe = Math.max(this.robot.safe, 1.2);
       this.deliveries++;
+      this.due ||= this.deliveries % EVERY === 0;
+      this.stems = this.owned.stems > 0;
       const points = Math.round(items.reduce((a, f) => a + FRUIT[f.kind].value, 0) * bonus);
-      this.events.push({ is: 'deliver', n, points, bonus, seconds: n * secondsPerFruit(this.time) });
+      this.events.push({ is: 'deliver', n, points, bonus, seconds: n * this.perFruit });
       const far = this.board.hoppers.map((_, i) => i).filter((i) => i !== this.open && Math.hypot(this.board.hoppers[i].x - h.x, this.board.hoppers[i].y - h.y) >= T.hopperApart);
       this.open = far[Math.floor(this.rng() * far.length)];
     }
@@ -484,12 +560,32 @@ export class Sim {
     const f = feed.items.shift();
     if (!f) {
       this.feed = null;
+      // The chips wait until the last fruit is in.
+      if (this.due) {
+        this.due = false;
+        this.offer = deal(this.owned, this.luck);
+        this.events.push({ is: 'offer' });
+      }
       return;
     }
     this.delivered++;
     this.score += FRUIT[f.kind].value * feed.bonus;
-    this.clock = Math.min(T.clockMax, this.clock + secondsPerFruit(this.time));
+    this.clock = Math.min(T.clockMax, this.clock + this.perFruit);
     this.events.push({ is: 'feed', i: feed.count++ });
+  }
+
+  /** Takes one of the three chips, and the game goes on. */
+  choose(i: number): void {
+    const pick = this.offer?.[i];
+    if (!pick) return;
+    this.offer = null;
+    if (pick === 'points') this.score += 500;
+    else if (pick === 'seconds') this.clock = Math.min(T.clockMax, this.clock + 10);
+    else {
+      this.owned[pick]++;
+      if (pick === 'stems') this.stems = true;
+    }
+    this.robot.safe = Math.max(this.robot.safe, 1);
   }
 
   /** Grows new fruit and raises new skulls. */
@@ -554,5 +650,3 @@ export class Sim {
     this.fruit.push({ id: this.ids++, kind, ...p, vx: 0, vy: 0, age: 0, ttl: Infinity, wait: 0 });
   }
 }
-
-const CRUMB = 0.1;

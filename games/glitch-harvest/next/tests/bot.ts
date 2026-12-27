@@ -1,6 +1,7 @@
 // Scripted players. They find their way with a flood fill and steer round skulls.
 import { HALF_H, HALF_W, makeBoard, pushOut, rngFrom, type Board, type Point } from '../src/board';
-import { FRUIT, Sim, T, type Input } from '../src/sim';
+import { FRUIT, Sim, T, type Input, type Practice, type Skull } from '../src/sim';
+import { V } from '../src/visitors';
 
 export interface Skill { name: string; line: number; react: number; wobble: number; fear: number; throws: boolean }
 export const IDLE: Skill = { name: 'idle', line: 0, react: 1, wobble: 0, fear: 0, throws: false };
@@ -30,16 +31,17 @@ export function flood(open: boolean[], goal: Point): Int16Array {
   return far;
 }
 
-export function play(seed: number, skill: Skill, most = 1200) {
-  const sim = new Sim(seed);
+export function play(seed: number, skill: Skill, most = 1200, practice: Practice | null = null) {
+  const sim = new Sim(seed, practice);
   const rng = rngFrom(seed + 999);
   const open = openCells(makeBoard(rngFrom(seed)));
   const input: Input = { x: 0, y: 0, throw: false };
   let wait = 0;
-  const counts = { cuts: 0, hits: 0, lost: 0, thrown: 0, still: 0 };
+  const counts = { cuts: 0, hits: 0, lost: 0, thrown: 0, still: 0, eaten: 0, visitors: 0 };
   let last = { x: 0, y: 0 };
   let check = 0;
   while (!sim.over && sim.time < most) {
+    if (sim.offer) sim.choose(Math.floor(rng() * 3));
     wait -= T.step;
     if (skill.line && wait <= 0) {
       wait = skill.react * (0.7 + rng() * 0.6);
@@ -74,11 +76,24 @@ export function play(seed: number, skill: Skill, most = 1200) {
         x += (r.x - s.x) * k * 0.6 - (r.y - s.y) * k * 0.3;
         y += (r.y - s.y) * k * 0.6 + (r.x - s.x) * k * 0.3;
       }
+      // Out of the way of marked spots and strips, if it notices.
+      const v = sim.visitors.now;
+      const flee = (px: number, py: number, reach: number) => {
+        const [dx, dy] = [r.x - px, r.y - py];
+        const gap = Math.hypot(dx, dy) || 1;
+        if (gap < reach) [x, y] = [x * 0.3 + dx / gap, y * 0.3 + dy / gap];
+      };
+      if (v?.kind === 'fireworks') for (const m of v.marks) flee(m.x, m.y, V.shellR + skill.fear / 4);
+      if (v?.kind === 'heli' && v.phase !== 'turn') {
+        const l = v.line;
+        const along = (r.x - l.x) * l.dx + (r.y - l.y) * l.dy;
+        flee(l.x + l.dx * along, l.y + l.dy * along, V.heliWide + skill.fear / 2);
+      }
       const a = Math.atan2(y, x) + (rng() - 0.5) * 2 * skill.wobble;
       input.x = Math.cos(a);
       input.y = Math.sin(a);
       const s = sim.target;
-      input.throw = skill.throws && !!s && s.hunting && Math.hypot(s.x - r.x, s.y - r.y) < 8 && !input.throw;
+      input.throw = skill.throws && !!s && ((s as Skull).hunting ?? true) && Math.hypot(s.x - r.x, s.y - r.y) < 8 && !input.throw;
     }
     sim.step(input);
     if ((check += T.step) > 5) {
@@ -87,6 +102,8 @@ export function play(seed: number, skill: Skill, most = 1200) {
       check = 0;
     }
     for (const e of sim.events) {
+      if (e.is === 'munch') counts.eaten++;
+      if (e.is === 'visitor') counts.visitors++;
       if (e.is === 'cut') counts.cuts++, (counts.lost += e.n);
       if (e.is === 'hit') counts.hits++, (counts.lost += e.n);
       if (e.is === 'throw') counts.thrown++;
