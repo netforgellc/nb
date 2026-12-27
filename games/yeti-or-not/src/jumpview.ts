@@ -383,6 +383,7 @@ export class JumpView {
     c.position.x += (Math.random() - 0.5) * jolt;
     c.position.y += (Math.random() - 0.5) * jolt;
     c.lookAt(to);
+    this.rattle(j);
     if (Math.abs(c.fov - s.lens) > 0.01 || c.aspect !== innerWidth / innerHeight) {
       c.fov = s.lens;
       c.aspect = innerWidth / innerHeight;
@@ -399,6 +400,16 @@ export class JumpView {
     this.light.position.set(0, Math.max(this.at.y, hill(under)) + 45, under - 0.01);
   }
   private lean = 0;
+
+  /** The ramp shakes the picture, hardly at all at first and more the faster you go. In the air all is still. */
+  private rattle(j: Jump): void {
+    if (this.steady || j.state !== 'run') return;
+    const k = clamp((j.speed - 6) / 22, 0, 1) ** 1.7 * (1 + j.pressure * 0.35);
+    const t = this.time;
+    this.camera.rotateX(k * 0.0042 * (Math.sin(t * 61) + 0.7 * Math.sin(t * 97 + 1)));
+    this.camera.rotateY(k * 0.0024 * (Math.sin(t * 53 + 2) + 0.7 * Math.sin(t * 83)));
+    this.camera.rotateZ(k * 0.0022 * Math.sin(t * 71 + 4));
+  }
 
   /** Where the skier is on the screen, in pixels. */
   project(j: Jump, up = 1): { x: number; y: number } {

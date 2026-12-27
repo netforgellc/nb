@@ -334,7 +334,7 @@ event: speed down the run-in, take off, 6 to 8 seconds of tricks, land. About 20
 
 | Part | What happens |
 |---|---|
-| Run-in | Tuck for speed: about 100 km/h at the edge, well above anything on the mountain. The track pulls you off balance, more as the curve presses you down: steer against it. The camera is behind |
+| Run-in | Tuck for speed: about 100 km/h at the edge, well above anything on the mountain. The track pulls you off balance, more as the curve presses you down: steer against it. The camera is behind, and shakes a little more the faster you go (not with "No camera shake"). It is still from the moment you leave the edge |
 | Take-off | Hold Jump through the curve to load your legs, let go on the table. Too short is weak, too long and the legs tire |
 | Bad take-off | Much less distance, and you tip over in the air. Push the other way to get steady; no tricks until then. The camera stays behind you for it, and a word says what went wrong |
 | Air | The camera swings out to the side and pulls back to show the full height and the hill. (Slow motion at the top was tried and removed) |
