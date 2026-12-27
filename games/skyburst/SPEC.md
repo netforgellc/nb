@@ -1,7 +1,7 @@
 # Skyburst: game concept and spec
 
 **Status:** approved by the maintainer. Steps 1 (proof), 2 (bench) and 3 (outside) of the build order are
-playable, and so are step 4 (all five types) and step 5 (the world). Of step 6, the request notes, the discovery book, sharing, star placement and the drone are in. Step 7, the launch, is in progress.
+playable, and so are step 4 (all five types) and step 5 (the world). Of step 6, the request notes, the discovery book, sharing, star placement and the drone are in. Step 7, the launch pass, is done too.
 Measured on the maintainer's iPhone after step 1: 60 frames per second, 55 during a Gold Willow.
 **Tagline:** "Build it, light it, and run!"
 **Cartridge:** NB-006 · **Folder and address:** `games/skyburst/`, `/skyburst/`
