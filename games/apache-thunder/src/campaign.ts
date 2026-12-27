@@ -75,6 +75,8 @@ export interface Save {
   lives: number;
   slots: SlotItem[];
   ups: Levels;
+  /** Which walls, houses and trees are gone (`Scenery.store`). */
+  felled?: string;
   /** Which of the map's enemies are gone. */
   dead: number[];
   level: number;
@@ -108,7 +110,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export function readAll(store: Store): Save[] {
   try {
     const l = JSON.parse(store.getItem(KEY) ?? '[]') as Save[];
-    return Array.isArray(l) ? l.filter((s) => s && s.rules === RULES && typeof s.seed === 'string' && Array.isArray(s.dead) && Array.isArray(s.jobs) && Array.isArray(s.slots) && s.slots.length === 4 && s.slots.every((k) => k in SLOTS) && s.ups && Object.keys(none()).every((k) => s.ups[k as UpgradeId] >= 0 && s.ups[k as UpgradeId] <= 3) && s.lives > 0) : [];
+    return Array.isArray(l) ? l.filter((s) => s && s.rules === RULES && typeof s.seed === 'string' && Array.isArray(s.dead) && Array.isArray(s.jobs) && Array.isArray(s.slots) && s.slots.length === 4 && s.slots.every((k) => k in SLOTS) && s.ups && Object.keys(none()).every((k) => s.ups[k as UpgradeId] >= 0 && s.ups[k as UpgradeId] <= 3) && s.lives > 0 && ['string', 'undefined'].includes(typeof s.felled)) : [];
   } catch {
     return [];
   }

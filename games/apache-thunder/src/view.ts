@@ -1,7 +1,8 @@
 // Puts the simulation on the screen.
 import * as THREE from 'three';
 import { Effects } from './fx';
-import { Ground, loadPictures, type Pictures } from './ground';
+import { Ground, loadPictures, lying, type Pictures } from './ground';
+import { Scenery, type Thing } from './scenery';
 import { loadModels, model } from './models';
 import { type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim } from './sim';
 import type { Ship } from './ship';
@@ -45,6 +46,8 @@ export class View {
   /** The warship's hull. Its guns and funnels are bodies of their own, held in place by it. */
   private hull: THREE.Object3D | null = null;
   private loads = new Map<Cargo, THREE.Object3D>();
+  /** Coming down right now: things that tip over, and buildings that sink into their own dust. */
+  private falls: { t: Thing; o: THREE.Object3D; at: number }[] = [];
   /** What hangs on the helicopter: loadout and upgrades. */
   private worn = new THREE.Group();
   private heli = new THREE.Group();
@@ -64,6 +67,8 @@ export class View {
   private was = { x: 0, y: 0, z: 0, yaw: 0 };
   private now = { x: 0, y: 0, z: 0, yaw: 0 };
   private trailing = 0;
+  /** The load's last two places. */
+  private hung = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
   scale = 1;
 
   constructor(private box: HTMLElement) {
@@ -178,8 +183,9 @@ export class View {
   reset(sim: Sim): void {
     for (const b of [...this.bodies, ...this.men]) if (b) this.scene.remove(b.root);
     this.bodies = sim.foes.map(() => null);
-    for (const o of this.loads.values()) this.scene.remove(o);
+    for (const o of [...this.loads.values(), ...this.falls.map((f) => f.o)]) this.scene.remove(o);
     this.loads.clear();
+    this.falls = [];
     if (this.hull) this.scene.remove(this.hull);
     this.hull = sim.ship ? model('warship') : null;
     if (this.hull) this.scene.add(this.hull);
@@ -341,11 +347,17 @@ export class View {
       const aboard = !!sim.ship && e.y > 3 && flat(e, sim.ship) < 48 && sim.land.height(e.x, e.z) < 0;
       if (w?.[1] && !aboard) fx.burn(e.x, sim.land.floor(e.x, e.z), e.z, w[1]);
       if (e.what === 'me') fx.burn(e.x, sim.land.floor(e.x, e.z), e.z, 1.6);
+    } else if (e.k === 'crumble') this.crumble(e.t, sim);
+    else if (e.k === 'bump') {
+      fx.puff(e.x, e.y, e.z, false);
+      this.jolt = Math.min(1.6, this.jolt + 0.12);
     } else if (e.k === 'flare') fx.flares(e.x, e.y, e.z);
     else if (e.k === 'spark') fx.spark(e.x, e.y, e.z, e.hard);
     else if (e.k === 'puff') fx.puff(e.x, e.y, e.z, e.wet);
-    else if (e.k === 'fire') fx.muzzle(e.x, e.y, e.z, e.yaw, { gun: 0.8, mg: 0.9, shell: 2.4, rocket: 1.2, sam: 2.6, guided: 1.6, air: 1.4 }[e.what]);
-    else if (e.k === 'ouch') this.jolt = Math.min(1.6, this.jolt + e.harm * 0.035);
+    else if (e.k === 'fire') {
+      if (e.what === 'gun' && e.mine) fx.shell(e.x - Math.sin(e.yaw) * 1.6, e.y, e.z - Math.cos(e.yaw) * 1.6, e.yaw, sim.me.vx, sim.me.vz);
+      fx.muzzle(e.x, e.y, e.z, e.yaw, { gun: 0.8, mg: 0.9, shell: 2.4, rocket: 1.2, sam: 2.6, guided: 1.6, air: 1.4 }[e.what]);
+    } else if (e.k === 'ouch') this.jolt = Math.min(1.6, this.jolt + e.harm * 0.035);
     else if (e.k === 'landed' || e.k === 'lift') for (let i = 0; i < 16; i++) fx.dust(sim.me.x + Math.sin(i * 0.4) * 5, sim.me.z + Math.cos(i * 0.4) * 5, Math.sin(i * 0.4) * 9, Math.cos(i * 0.4) * 9, 2.4, 0.4);
     else if (e.k === 'fresh') {
       const m = sim.me;
@@ -354,11 +366,55 @@ export class View {
     }
   }
 
+  private crumble(t: Thing, sim: Sim): void {
+    const { make, size } = t;
+    const m = Scenery.middle(t);
+    const tree = make.rest === 'tip' && make.stuff !== 'metal';
+    if (flat(t, sim.me) < 200) {
+      if (!tree) this.fx.crumble(m.x, t.y, m.z, make.w * size, make.d * size, make.tall * size, t.yaw, make.stuff);
+      if (this.falls.length < 26 && (make.rest === 'tip' || (make.rest === 'heap' && make.tall > 2))) {
+        const o = model(t.name);
+        o.matrixAutoUpdate = false;
+        this.scene.add(o);
+        this.falls.push({ t, o, at: 0 });
+        if (make.rest === 'tip') this.ground?.falling.add(t.id);
+      }
+      if (make.tall > 4 && !tree) this.jolt = Math.min(1.6, this.jolt + clamp(1 - flat(t, sim.me) / 90) * 0.35);
+    }
+    this.ground?.broke(t);
+  }
+  private drop(land: Sim['land'], dt: number): void {
+    this.falls = this.falls.filter((f) => {
+      const { t, o } = f;
+      f.at += dt;
+      const tip = t.make.rest === 'tip';
+      const long = tip ? 0.55 + t.make.tall * 0.075 : 0.4 + t.make.tall * 0.09;
+      const k = Math.min(1, f.at / long);
+      // Slow at first, then all at once
+      if (tip) o.matrix.copy(lying(land, t, k ** 2.6));
+      else {
+        const wobble = Math.sin(f.at * 60) * 0.02 * k;
+        o.matrix.compose(new THREE.Vector3(t.x, t.y - k * k * (t.make.tall * t.size + 2.5), t.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(wobble + k * 0.12 * (t.id % 2 ? 1 : -1), t.yaw, wobble)), new THREE.Vector3().setScalar(t.size));
+      }
+      if (k < 1) return true;
+      this.scene.remove(o);
+      if (tip) {
+        const a = Math.atan2(o.matrix.elements[4], o.matrix.elements[6]);
+        for (let i = 1; i < 5; i++) this.fx.dust(t.x + Math.sin(a) * t.make.tall * i * 0.2, t.z + Math.cos(a) * t.make.tall * i * 0.2, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, 1.5, 0.35);
+        this.ground?.falling.delete(t.id);
+        this.ground?.broke(t);
+      }
+      return false;
+    });
+  }
+
   /** Call after every simulation step, so that drawing can fill in between steps. */
   stepped(sim: Sim): void {
     this.was = this.now;
     const m = sim.me;
     this.now = { x: m.x, y: m.y, z: m.z, yaw: m.yaw };
+    const q = sim.cargo.find((c) => c.state === 'slung');
+    if (q) this.hung = [this.hung[1], { x: q.x, y: q.y, z: q.z }];
   }
 
   draw(sim: Sim, dt: number, part: number, aim: Point | null): void {
@@ -410,11 +466,15 @@ export class View {
     const lifted = sim.crew.find((m) => m.state === 'lift');
     const from = at.y - 0.9;
     const floor = land.floor(at.x, at.z);
-    const slung = sim.cargo.find((c) => c.state === 'slung');
-    const end = slung ? slung.y + 2 : lifted ? lifted.y + 2.5 : mix(from - 0.3, floor + 1.7, me.cable);
+    const [h0, h1] = this.hung;
+    const near = flat(h0, h1) < 4 ? part : 1;
+    const slung = sim.cargo.some((c) => c.state === 'slung') ? { x: mix(h0.x, h1.x, near), y: mix(h0.y, h1.y, near), z: mix(h0.z, h1.z, near) } : undefined;
+    // The load hangs straight along its rope
+    const line = slung ? new THREE.Vector3(at.x - slung.x, Math.max(1, from - slung.y), at.z - slung.z).normalize() : UP;
+    const end = slung ? slung.y + line.y * 2 : lifted ? lifted.y + 2.5 : mix(from - 0.3, floor + 1.7, me.cable);
     this.cable.visible = this.hook.visible = (me.cable > 0.02 || !!slung) && !gone;
     this.cable.position.set(at.x, from, at.z);
-    const foot = new THREE.Vector3(slung ? slung.x : at.x, end, slung ? slung.z : at.z);
+    const foot = new THREE.Vector3(slung ? slung.x + line.x * 2 : at.x, end, slung ? slung.z + line.z * 2 : at.z);
     const way = foot.clone().sub(this.cable.position);
     this.cable.scale.y = Math.max(0.1, way.length());
     this.cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), way.normalize());
@@ -429,13 +489,15 @@ export class View {
       }
       if (!o) continue;
       o.visible = here;
-      o.position.set(c.x, c.y, c.z);
-      if (c.state === 'slung') o.rotation.set(clamp(c.vz - me.vz, -9, 9) * 0.03, yaw, -clamp(c.vx - me.vx, -9, 9) * 0.03, 'YXZ');
-      else o.rotation.x = o.rotation.z = 0;
+      if (c.state === 'slung' && slung) o.position.set(slung.x, slung.y, slung.z);
+      else o.position.set(c.x, c.y, c.z);
+      if (c.state === 'slung') o.quaternion.setFromUnitVectors(UP, line).multiply(new THREE.Quaternion().setFromAxisAngle(UP, yaw));
+      else if (c.state !== 'fall') o.rotation.x = o.rotation.z = 0;
     }
     this.men.forEach((m, i) => this.stand(m, sim.crew[i], this.time.value + i));
 
     // ---------- everyone else ----------
+    this.drop(land, dt);
     this.ground?.sync(land);
     if (sim.ship) this.poseShip(sim.ship, dt);
     sim.foes.forEach((f, i) => {

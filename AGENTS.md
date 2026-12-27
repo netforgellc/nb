@@ -15,7 +15,7 @@ repo. Favor small, understandable changes and explain what you did in plain lang
   - `hot-diggity-dog/`: TypeScript, PixiJS 8, Vite. Has unit tests (Vitest), ESLint and Prettier.
     Read `SPEC.md` (design) and `PLAN.md` (architecture and decisions) before larger changes.
   - `apache-thunder/`: TypeScript, Three.js, Vite. A helicopter campaign; read `SPEC.md` first. `src/sim.ts` (rules),
-    `src/coast.ts` (maps), `src/network.ts` (the enemy), `src/missions.ts` and `src/ship.ts` decide what happens and are
+    `src/coast.ts` (maps), `src/network.ts` (the enemy), `src/missions.ts`, `src/scenery.ts` (what breaks) and `src/ship.ts` decide what happens and are
     unit tested. `src/view.ts` and `src/fx.ts` only draw it. Raise `RULES` in `src/campaign.ts` if a change would break
     saved games. Runs full window (`fill`).
   - `scorched-earth/`: plain JavaScript in `js/`, loaded with `<script>` tags. No build, no modules.

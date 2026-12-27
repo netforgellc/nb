@@ -7,11 +7,16 @@ import { Missions } from './missions';
 import { Ship, type Mount } from './ship';
 import { Network, type Trip } from './network';
 import { clamp, ease, flat, mix, rng, towards, turn, type Point, type Spot } from './util';
+import type { Thing } from './scenery';
 import type { Block, Zone } from './zone';
 
 export const STEP = 1 / 60;
 export const TOP_SPEED = 40;
 const CRUISE = 13;
+/** What hangs on the winch: rope length, how fast it swings, and how much of its pull reaches the helicopter. */
+const ROPE = 8.5;
+const GRAVITY = 16;
+const WEIGHT = 0.42;
 export const GUN_ROUNDS = 700;
 
 /** What the player wants, this step. */
@@ -152,6 +157,10 @@ export interface Shot extends Point {
   high?: boolean;
   /** Chasing a flare instead of you. */
   fooled?: boolean;
+  /** Fired at somebody: it finds its way past low walls. */
+  past?: boolean;
+  /** The last thing it went through. */
+  through?: number;
 }
 /** Something the winch can lift. Fuel and ammunition are pulled in; the rest hangs underneath. */
 export interface Cargo extends Point {
@@ -169,6 +178,8 @@ export interface Cargo extends Point {
 export type Airman = Point & { state: 'held' | 'riding' | 'wait' | 'run' | 'lift' | 'aboard' | 'home' | 'lost'; t: number; yaw: number; moving: number };
 export type Happening =
   | { k: 'boom'; x: number; y: number; z: number; size: number; what?: Kind | 'me' | 'rocket' | 'shell' | 'sam' }
+  /** Something that only stood there is gone. */
+  | { k: 'crumble'; x: number; y: number; z: number; t: Thing }
   | { k: 'cash'; n: number; why: string }
   | { k: 'flare'; x: number; y: number; z: number }
   | { k: 'spark'; x: number; y: number; z: number; mine: boolean; hard: boolean }
@@ -177,6 +188,7 @@ export type Happening =
   | { k: 'ouch'; harm: number; x: number; z: number }
   | { k: 'say'; words: string; keep: number; now: boolean }
   | { k: 'cut'; title: string; words: string }
+  | { k: 'bump'; x: number; y: number; z: number }
   | { k: 'alarm'; x: number; z: number }
   | { k: 'horn' | 'creak'; x: number; z: number }
   | { k: 'level' | 'hunt' }
@@ -218,6 +230,11 @@ export class Sim {
   private said = new Set<string>();
   private lastHarm: string = '';
   private dry = -99;
+  /** Explosions still to come: things set each other off a moment later. */
+  private fuses: { at: number; x: number; y: number; z: number; wide: number; harm: number; size: number; bang: boolean; mine: boolean }[] = [];
+  /** With nobody to shoot at: something of theirs. */
+  private mark: Thing | null = null;
+  private scolded = -99;
 
   /** What ties the enemy together, on generated maps. */
   net: Network | null = null;
@@ -237,6 +254,7 @@ export class Sim {
     if (save) {
       this.me.lives = save.lives;
       this.jobs = new Missions(this, save);
+      this.land.things.restore(save.felled ?? '');
     }
   }
   /** Full tanks and full racks. */
@@ -349,6 +367,7 @@ export class Sim {
     if (((this.t * 60) | 0) % 60 === 0) this.idle();
     this.jobs?.step(dt);
     this.move(dt);
+    this.chain();
     this.judge();
   }
 
@@ -374,7 +393,7 @@ export class Sim {
         me.state = 'gone';
         me.clock = 0;
         this.boom(me.x, me.y, me.z, 2.2, 'me');
-        this.splash(me.x, me.y, me.z, 9, 40);
+        this.splash(me.x, me.y, me.z, 9, 40, undefined, false);
         if (me.lives <= 0 && (this.zone.mission || this.jobs)) this.finish('lost');
       }
       return;
@@ -435,12 +454,14 @@ export class Sim {
     const most = push < 0.1 ? 15 : (heavy ? 20 : this.gear.accel) * (me.boost > 0 ? 1.5 : 1);
     const a = Math.min(need * 2.6, most) / (need || 1);
     const [ax, az] = [dx * a, dz * a];
-    me.vx += ax * dt;
-    me.vz += az * dt;
+    // What hangs below pulls back
+    const [px, pz] = slung ? [this.tug.x, this.tug.z] : [0, 0];
+    me.vx += (ax + px) * dt;
+    me.vz += (az + pz) * dt;
     me.x += me.vx * dt;
     me.z += me.vz * dt;
-    me.ax = mix(me.ax, ax + me.vx * 0.22, ease(5, dt));
-    me.az = mix(me.az, az + me.vz * 0.22, ease(5, dt));
+    me.ax = mix(me.ax, ax + px + me.vx * 0.22, ease(5, dt));
+    me.az = mix(me.az, az + pz + me.vz * 0.22, ease(5, dt));
     // Height looks after itself: it climbs only as early as it has to, so it stays low behind cover
     const speed = Math.hypot(me.vx, me.vz);
     // With a load underneath it flies higher
@@ -546,10 +567,15 @@ export class Sim {
 
   private shoot(c: Command, dt: number): void {
     const me = this.me;
-    if (((this.t * 60) | 0) % 6 === 0 || !this.target?.alive) this.target = this.pick(c);
+    if (((this.t * 60) | 0) % 6 === 0 || !this.target?.alive) {
+      this.target = this.pick(c);
+      this.mark = this.target || c.at || !(c.gun || c.rocket) ? null : this.land.things.pick(me, c.way ?? me.yaw);
+    }
     const f = this.target;
+    const { things } = this.land;
     if (f) this.aimAt = { x: f.x, y: this.showing(f, me), z: f.z };
     else if (c.at) this.aimAt = { ...c.at };
+    else if (this.mark && things.stands(this.mark.id)) this.aimAt = things.aim(this.mark);
     else {
       const w = c.way ?? me.yaw;
       const [x, z] = [me.x + Math.sin(w) * 55, me.z + Math.cos(w) * 55];
@@ -569,7 +595,7 @@ export class Sim {
       far = Math.hypot(tx - o.x, at.y - o.y, tz - o.z) || 1;
       const j = () => (this.r() - 0.5) * 2 * spread;
       const [x, y, z] = [(tx - o.x) / far + j(), (at.y - o.y) / far + j() * 0.6, (tz - o.z) / far + j()];
-      this.shots.push({ ...o, kind, mine: true, vx: x * fast, vy: y * fast, vz: z * fast, life: kind === 'gun' ? 0.75 : 2, harm, age: 0, from: 'me' });
+      this.shots.push({ ...o, kind, mine: true, vx: x * fast, vy: y * fast, vz: z * fast, life: kind === 'gun' ? 0.75 : 2, harm, age: 0, from: 'me', past: !!f });
       this.events.push({ k: 'fire', ...o, yaw: me.yaw, what: kind, mine: true });
     };
     // Nothing leaves until the nose has come most of the way round
@@ -734,6 +760,8 @@ export class Sim {
     me.cable = clamp(me.cable + (down ? (lifting ? 0 : dt / 0.9) : -dt / 0.6));
   }
   private full = -99;
+  /** How the load pulls at the helicopter, sideways. */
+  private tug: Spot = { x: 0, z: 0 };
   /** Crates and trucks. True while the cable is needed. */
   private haul(c: Command, flying: boolean, speed: number, busy: boolean, dt: number): boolean {
     const { me, land, gear } = this;
@@ -778,21 +806,11 @@ export class Sim {
           this.events.push({ k: 'aboard' });
           continue;
         }
-        Object.assign(q, { state: 'slung', vx: 0, vz: 0 });
+        Object.assign(q, { state: 'slung', vx: me.vx, vy: 0, vz: me.vz });
         this.events.push({ k: 'hooked' });
       }
       if (q.state === 'slung') {
-        const rope = 8.5;
-        // Swings behind the helicopter like the pendulum it is
-        const [ox, oz] = [q.x - me.x, q.z - me.z];
-        q.vx += (-ox * 1.15 - (q.vx - me.vx) * 0.55) * dt;
-        q.vz += (-oz * 1.15 - (q.vz - me.vz) * 0.55) * dt;
-        q.x += q.vx * dt;
-        q.z += q.vz * dt;
-        const far = flat(q, me);
-        if (far > 6) [q.x, q.z] = [me.x + ((q.x - me.x) * 6) / far, me.z + ((q.z - me.z) * 6) / far];
-        const o = Math.min(far, 6);
-        q.y = mix(q.y, Math.max(land.top(q.x, q.z), me.y - Math.sqrt(rope * rope - o * o) - 1.5), ease(6, dt));
+        this.swing(q, dt);
         const home = flat(me, this.home) < 16;
         if (home && speed < 9) {
           // Set down beside the pad
@@ -804,7 +822,8 @@ export class Sim {
         }
         const jolted = me.calm < dt * 1.5 && gear.ups.winch < 3 && this.r() < 0.5;
         if (c.drop || jolted || !flying) {
-          Object.assign(q, { state: 'fall', vy: 0, rest: 3 });
+          // It keeps the way it was swinging
+          Object.assign(q, { state: 'fall', rest: 3 });
           this.events.push({ k: 'dropped' });
           if (jolted) this.radio('lostLoad', 3.5, true);
         }
@@ -832,12 +851,51 @@ export class Sim {
     }
     return down;
   }
+  /** A weight on a rope. It swings by itself, trails in the wind, and pulls at whoever carries it. */
+  private swing(q: Cargo, dt: number): void {
+    const { me, land } = this;
+    const top = { x: me.x, y: me.y - 1.5, z: me.z };
+    const was = { x: q.x, z: q.z };
+    // Falling, with some drag from the air and a little from the rope
+    q.vy -= GRAVITY * dt;
+    q.vx -= (q.vx * 0.1 + (q.vx - me.vx) * 0.26) * dt;
+    q.vz -= (q.vz * 0.1 + (q.vz - me.vz) * 0.26) * dt;
+    q.x += q.vx * dt;
+    q.y += q.vy * dt;
+    q.z += q.vz * dt;
+    // The rope only pulls. What it takes to keep the load on it is what the helicopter feels
+    const [dx, dy, dz] = [q.x - top.x, q.y - top.y, q.z - top.z];
+    const far = Math.hypot(dx, dy, dz) || 1;
+    let [tx, tz] = [0, 0];
+    if (far > ROPE) {
+      const [nx, ny, nz] = [dx / far, dy / far, dz / far];
+      const out = (q.vx - me.vx) * nx + (q.vy - me.vy) * ny + (q.vz - me.vz) * nz;
+      if (out > 0) [q.vx, q.vy, q.vz] = [q.vx - nx * out, q.vy - ny * out, q.vz - nz * out];
+      // Drawn in over a few steps, so that hooking on doesn't jerk
+      const k = Math.max(ROPE, far - 9 * dt) / far;
+      [q.x, q.y, q.z] = [top.x + dx * k, top.y + dy * k, top.z + dz * k];
+      const pull = Math.min(34, Math.max(0, out) / dt) * WEIGHT;
+      [tx, tz] = [nx * pull, nz * pull];
+    }
+    this.tug = { x: mix(this.tug.x, tx, ease(14, dt)), z: mix(this.tug.z, tz, ease(14, dt)) };
+    // Bumps off what it runs into, and slides over what is low
+    const floor = Math.max(land.top(q.x, q.z), land.things.top(q.x, q.z));
+    if (q.y >= floor) return;
+    if (floor - q.y > 0.9 && floor > Math.max(land.top(was.x, was.z), land.things.top(was.x, was.z)) + 0.5) {
+      [q.x, q.z, q.vx, q.vz] = [was.x, was.z, me.vx - (q.vx - me.vx) * 0.45, me.vz - (q.vz - me.vz) * 0.45];
+      this.events.push({ k: 'bump', x: q.x, y: q.y + 1, z: q.z });
+    } else {
+      q.y = floor;
+      if (q.vy < -5) this.events.push({ k: 'bump', x: q.x, y: floor, z: q.z });
+      q.vy = Math.max(0, q.vy);
+    }
+  }
   private batter(q: Cargo, harm: number): void {
     if (q.state === 'home' || q.state === 'gone') return;
     q.hp -= harm;
     if (q.hp > 0) return;
     q.state = 'gone';
-    this.boom(q.x, q.y + 0.5, q.z, q.kind === 'fuel' ? 1.6 : 0.8, undefined);
+    this.fuse(q.x, q.y + 0.5, q.z, q.kind === 'fuel' ? 1.8 : q.kind === 'ammo' ? 1.5 : 0.8, true);
   }
   private walk(a: Spot & { yaw: number; moving: number }, to: Spot, speed: number, dt: number): boolean {
     const w = Math.atan2(to.x - a.x, to.z - a.z);
@@ -1023,10 +1081,12 @@ export class Sim {
         const n = Math.hypot(nx, ny, nz);
         [s.vx, s.vy, s.vz] = [(nx / n) * fast, (ny / n) * fast, (nz / n) * fast];
       }
+      const was = { x: s.x, y: s.y, z: s.z };
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       s.z += s.vz * dt;
       const big = !['gun', 'mg'].includes(s.kind);
+      if (this.scenery(s, was, big)) continue;
       if (!s.mine) {
         const reach = s.kind === 'sam' ? 4 : 2.6;
         if (me.state === 'flying' && Math.hypot(s.x - me.x, (s.y - me.y) * 1.2, s.z - me.z) < reach) {
@@ -1062,6 +1122,7 @@ export class Sim {
         if (big) {
           this.boom(s.x, floor + 0.3, s.z, s.kind === 'sam' ? 1 : 0.7, s.kind as 'rocket');
           if (s.mine) this.burst({ ...s, y: floor });
+          else this.level(s.x, floor, s.z, 5, 30, false);
         } else if (s.mine && this.gear.ups.gun > 2) {
           this.splash(s.x, floor, s.z, 3.5, 3.5);
           this.events.push({ k: 'spark', x: s.x, y: floor, z: s.z, mine: true, hard: true });
@@ -1069,6 +1130,91 @@ export class Sim {
       } else if (s.life <= 0 && (s.kind === 'sam' || s.to)) this.boom(s.x, s.y, s.z, 0.6, 'sam');
     }
     this.shots = this.shots.filter((s) => s.life > 0);
+  }
+  /** What a shot does to walls, houses and trees on its way. True when that was the end of it. */
+  private scenery(s: Shot, was: Point, big: boolean): boolean {
+    // They don't shoot their own sandbags to pieces
+    if (!s.mine && s.age < 0.14) return false;
+    if (s.y > this.land.height(s.x, s.z) + 22 && was.y > s.y) return false;
+    for (const { t, at } of this.land.things.along(was, s)) {
+      const { make } = t;
+      const on = make.light || s.past || s.to || (!s.mine && make.tall < 3.3);
+      if (on) {
+        if (s.through === t.id || (big && !make.light)) continue;
+        s.through = t.id;
+        if (this.wreck(t, big ? 99 : s.harm * make.soft, s.mine)) continue;
+        if (!make.light) this.events.push({ k: 'spark', x: s.x, y: s.y, z: s.z, mine: s.mine, hard: make.stuff === 'metal' });
+        continue;
+      }
+      const p = { x: mix(was.x, s.x, at), y: mix(was.y, s.y, at), z: mix(was.z, s.z, at) };
+      s.life = 0;
+      if (big) {
+        this.boom(p.x, p.y, p.z, s.kind === 'sam' ? 1 : 0.75, s.kind as 'rocket');
+        this.wreck(t, s.harm * 1.3, s.mine);
+        if (s.mine) this.burst({ ...s, ...p });
+        else this.level(p.x, p.y, p.z, 5, 30, false);
+      } else {
+        this.events.push({ k: 'spark', ...p, mine: s.mine, hard: make.stuff === 'metal' });
+        this.wreck(t, s.harm * (s.mine && this.gear.ups.gun > 1 ? Math.min(1, make.soft + 0.35) : make.soft), s.mine);
+        if (s.mine && this.gear.ups.gun > 2) this.splash(p.x, p.y, p.z, 3.5, 3.5);
+      }
+      return true;
+    }
+    return false;
+  }
+  /** Harm to one thing. When it falls: money, a bang, a word from the back seat. */
+  private wreck(t: Thing, harm: number, mine: boolean): boolean {
+    if (!this.land.things.harm(t, harm)) return false;
+    const { make } = t;
+    const m = this.land.things.aim(t);
+    this.events.push({ k: 'crumble', ...m, t });
+    if (make.bang) this.fuse(m.x, t.y + 0.8, m.z, make.bang, mine);
+    // Ammunition
+    else if (t.name === 'crates' && t.owner === 'foe') this.fuse(m.x, t.y + 0.8, m.z, 0.9, mine);
+    if (!mine || !this.jobs) return true;
+    if (t.owner === 'foe') this.jobs.earn(make.pay!, '');
+    if (t.owner === 'town') {
+      this.jobs.earn(-make.fine!, 'property');
+      if (this.t - this.scolded > 14) {
+        this.scolded = this.t;
+        this.radio('property', 4, true);
+      }
+    }
+    return true;
+  }
+  /** An explosion's harm to everything that only stands there. */
+  private level(x: number, y: number, z: number, wide: number, harm: number, mine: boolean): void {
+    for (const { t, gap } of this.land.things.near({ x, y, z }, wide)) this.wreck(t, harm * (1 - gap / wide) * (t.make.soft < 0.6 ? 0.8 : 1), mine);
+  }
+  /** Something blows up a moment from now, and takes along what is near. */
+  private fuse(x: number, y: number, z: number, size: number, mine: boolean, bang = true): void {
+    this.fuses.push({ at: this.t + (bang ? 0.08 + this.r() * 0.22 : 0.05), x, y, z, size, wide: 4 + size * 5, harm: 12 + size * 25, bang, mine });
+  }
+  private chain(): void {
+    if (!this.fuses.length) return;
+    const now = this.fuses.filter((f) => f.at <= this.t);
+    if (!now.length) return;
+    this.fuses = this.fuses.filter((f) => f.at > this.t);
+    for (const f of now) {
+      if (f.bang) this.boom(f.x, f.y, f.z, f.size, undefined);
+      this.splash(f.x, f.y, f.z, f.wide, f.harm, undefined, f.mine);
+      // Fuel needs only a push
+      for (const q of this.foes) if (q.alive && (q.kind === 'fuel' || q.kind === 'tanker') && flat(q, f) < f.wide) this.strike(q, f.harm * 0.8, f.mine);
+      // Walls and crates get half as much again: one good hit should clear a corner
+      this.level(f.x, f.y, f.z, f.wide, f.harm * 0.5, f.mine);
+      if (f.size < 1.25) continue;
+      // Low and close, you get your share
+      const { me } = this;
+      const wide = 9 + f.size * 4;
+      const d = Math.hypot(me.x - f.x, me.y - f.y, me.z - f.z);
+      if (me.state === 'flying' && d < wide) this.shove(f, 16 * f.size * (1 - d / wide));
+    }
+  }
+  /** Hurt by an explosion, and pushed away from it. */
+  private shove(p: Point, harm: number): void {
+    const { me } = this;
+    const d = Math.hypot(me.x - p.x, me.z - p.z) || 1;
+    this.hurt(harm, { ...p, kind: 'shell', mine: false, vx: ((me.x - p.x) / d) * 60, vy: 0, vz: ((me.z - p.z) / d) * 60, life: 0, harm, age: 0, from: 'fuel' });
   }
   /** What a rocket or missile does around where it hits. */
   private burst(s: Shot, not?: Foe): void {
@@ -1127,17 +1273,24 @@ export class Sim {
     }
     return flat(f, s) < SPECS[f.kind].r;
   }
+  /** One of theirs lands in a town. */
+  shell(x: number, z: number): void {
+    const y = this.land.top(x, z) + 0.5;
+    this.boom(x, y, z, 0.6, 'shell');
+    this.level(x, y, z, 7, 70, false);
+  }
   /** An explosion that hurts you too. */
   blast(x: number, y: number, z: number, wide: number, harm: number): void {
     this.splash(x, y, z, wide, harm);
     const { me } = this;
     const d = Math.hypot(me.x - x, me.y - y, me.z - z);
-    if (me.state === 'flying' && d < wide && this.gear.ups.armor < 3) this.hurt(harm * (1 - d / wide), { x, y, z, kind: 'shell', from: 'fuel' } as Shot);
+    if (me.state === 'flying' && d < wide && this.gear.ups.armor < 3) this.shove({ x, y, z }, harm * (1 - d / wide));
   }
   private boom(x: number, y: number, z: number, size: number, what: Extract<Happening, { k: 'boom' }>['what']): void {
     this.events.push({ k: 'boom', x, y, z, size, what });
   }
-  private splash(x: number, y: number, z: number, wide: number, harm: number, not?: Foe): void {
+  private splash(x: number, y: number, z: number, wide: number, harm: number, not?: Foe, mine = true): void {
+    this.level(x, y, z, wide, harm, mine);
     for (const q of this.cargo) {
       const d = flat(q, { x, z });
       if (d < wide && Math.abs(q.y - y) < 6) this.batter(q, harm * (1 - d / wide) * 0.6);
@@ -1145,11 +1298,11 @@ export class Sim {
     for (const f of this.foes) {
       if (!f.alive || f === not) continue;
       const d = Math.max(0, flat(f, { x, z }) - SPECS[f.kind].r * 0.7);
-      if (d < wide && Math.abs(f.y - y) < 9) this.strike(f, harm * (1 - d / wide));
+      if (d < wide && Math.abs(f.y - y) < 9) this.strike(f, harm * (1 - d / wide), mine);
     }
   }
   /** Hurts an enemy. Public so that tests can use it. */
-  strike(f: Foe, harm: number): void {
+  strike(f: Foe, harm: number, mine = true): void {
     if (!f.alive || f.spared || f.asleep) return;
     f.hp -= harm;
     f.hurt = 0;
@@ -1161,16 +1314,17 @@ export class Sim {
     if (f.mode === 'calm') [f.mode, f.last, f.forget] = ['search', { x: this.me.x, z: this.me.z }, 9];
     if (f.hp > 0) return;
     f.alive = false;
-    if (f.kind === 'car') this.score.civilians++;
-    else this.score.kills++;
-    this.jobs?.killed(f);
+    // A car that the enemy hit is not on you
+    const theirs = f.kind === 'car' && !mine;
+    if (f.kind !== 'car') this.score.kills++;
+    else if (mine) this.score.civilians++;
+    if (!theirs) this.jobs?.killed(f);
     const spec = SPECS[f.kind];
     if (f.block) f.block.top = f.y + 1.4;
     if (f.kind === 'hind') f.tilt = 2;
     if (spec.boom) this.boom(f.x, f.y + 1.2, f.z, f.kind === 'hind' ? 0.9 : spec.boom, f.kind === 'hind' ? undefined : f.kind);
-    if (f.kind === 'fuel' || f.kind === 'tanker') this.splash(f.x, f.y, f.z, 17, 75);
-    else if (spec.boom > 1) this.splash(f.x, f.y, f.z, 6, 18);
-    if (f.kind === 'car') this.radio('civilian', 4, true);
+    if (spec.boom > 0.8 && f.kind !== 'hind') this.fuse(f.x, f.y + 1.2, f.z, spec.boom, mine, false);
+    if (f.kind === 'car' && mine) this.radio('civilian', 4, true);
     if (f.kind === 'hind') this.radio('hind', 3.5);
     if (f.kind === 'fuel') this.radio('fuel', 3);
     if (f.kind === 'tank') this.radio('tank', 3);

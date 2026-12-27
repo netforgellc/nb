@@ -39,28 +39,28 @@ export const LAYOUTS: Record<Exclude<SiteKind, 'town' | 'checkpoint' | 'crash' |
     {
       w: 48, d: 39,
       units: [['command', 17, -22], ['barracks', -18, -27], ['barracks', -37, -14, Q], ['flak', -26, 16, 0.6], ['flak', 36, 6, 1.2], ['fuel', 36, -26], ['fuel', 36, -18], ['tower', -42, 33], ['tower', 42, -34], ['tank', 12, 6, 0.2], ['tank', 21, 6, 0.1], ['lorry', -10, -9, 1.3], ['tent', -14, 24, 0.2], ['tent', -23, 30, 0.2], ...ring('trooper', -4, 2, 6, 14)],
-      props: [...walls(48, 39), ['sandbags', -26, 21], ['sandbags', 41, 6, Q], ['sandbags', 9, 32, 0.3], ['crates', 31, 26, 1], ['crates', -28, -8, 2], ['barrels', 30, -14], ['barrels', -40, 0], ['containers', 26, 28, 0.1]],
+      props: [...walls(48, 39), ['sandbags', -26, 21], ['sandbags', 41, 6, Q], ['sandbags', 9, 32, 0.3], ['crates', 31, 26, 1], ['crates', -28, -8, 2], ['barrels', 30, -14], ['barrels', -40, 0], ['containers', 26, 28, 0.1], ['barrels', 30.5, -22, 0.4], ['barrels', 40.5, -22, 2], ['barrels', -20, 25, 1], ['barrels', -44, 12, 0.3], ['barrels', 16.5, 8, 0.7], ['barrels', 38, 30, 2.2]],
     },
     {
       w: 42, d: 45,
       units: [['command', -20, -31], ['barracks', 24, -34], ['barracks', 24, -23], ['flak', 0, -8, 0.4], ['flak', -32, 30, -0.8], ['fuel', -34, -8], ['fuel', -34, 0], ['tower', 37, 40], ['tower', -37, -40], ['tank', 28, 8, -Q], ['tank', 28, 17, -Q], ['pickup', -14, 12, 2.2], ['lorry', 26, 28, -Q], ...ring('trooper', 6, 10, 6, 13)],
-      props: [...walls(42, 45), ['sandbags', 0, -3], ['sandbags', 0, -13, Math.PI], ['sandbags', -32, 35], ['crates', 9, -36, 1], ['crates', -30, 14, 0.2], ['barrels', -28, -4], ['containers', 28, -9, 0.05], ['water_tower', -2, -36]],
+      props: [...walls(42, 45), ['sandbags', 0, -3], ['sandbags', 0, -13, Math.PI], ['sandbags', -32, 35], ['crates', 9, -36, 1], ['crates', -30, 14, 0.2], ['barrels', -28, -4], ['containers', 28, -9, 0.05], ['barrels', -38.5, -4, 1.2], ['barrels', -29, -10, 0], ['barrels', 23, 12.5, 0.5], ['barrels', 38, -36, 1], ['barrels', 29, 24, 2], ['water_tower', -2, -36]],
     },
   ],
   depot: [
     {
       w: 34, d: 27,
       units: [['fuel', -22, -16], ['fuel', -13, -16], ['fuel', -22, -7], ['fuel', -13, -7], ['fuel', -22, 2], ['warehouse', 18, -17], ['lorry', 4, 4, 0.1], ['lorry', 11, 4], ['flak', 25, 14, 0.8], ['tower', -29, 21], ...ring('trooper', 3, 10, 4, 9)],
-      props: [...walls(34, 27), ['barrels', -5, -14], ['barrels', -4, -10, 1], ['crates', 22, -5, 0.3], ['crates', 27, 2, 1], ['sandbags', 25, 19]],
+      props: [...walls(34, 27), ['barrels', -5, -14], ['barrels', -4, -10, 1], ['crates', 22, -5, 0.3], ['crates', 27, 2, 1], ['sandbags', 25, 19], ['barrels', -17.5, -11.5, 0.5], ['barrels', -17.5, -2.5, 2], ['barrels', 7.5, 0, 1], ['barrels', 28, -11, 0.2]],
     },
     {
       w: 28, d: 32,
       units: [['fuel', 15, -23], ['fuel', 15, -14], ['fuel', 15, -5], ['fuel', 23, -19], ['fuel', 23, -10], ['warehouse', -14, -22], ['lorry', -20, -4, Q], ['lorry', -20, 4, Q], ['flak', -20, 23, -0.6], ['tower', 23, 26], ...ring('trooper', -3, 12, 4, 9)],
-      props: [...walls(28, 32), ['barrels', 7, -10], ['crates', -20, -12, 0.3], ['crates', 18, 8, 1], ['sandbags', -20, 28]],
+      props: [...walls(28, 32), ['barrels', 7, -10], ['crates', -20, -12, 0.3], ['crates', 18, 8, 1], ['sandbags', -20, 28], ['barrels', 19.5, -14.5, 1], ['barrels', 19.5, -6, 0.3], ['barrels', -15, 0, 2], ['barrels', -22, -14, 0.6]],
     },
   ],
   power: [
-    { w: 30, d: 24, units: [['power', -8, -10], ['flak', 20, 8, 0.7], ['tower', -25, 18], ...ring('trooper', 5, 8, 3, 7)], props: [...walls(30, 24), ['pole', 6, -14, Q], ['pole', 13, -14, Q], ['pole', 20, -14, Q], ['crates', 22, -4, 0.4], ['barrels', -22, 4], ['sandbags', 20, 13], ['fuel_tank', -23, -14]] },
+    { w: 30, d: 24, units: [['power', -8, -10], ['flak', 20, 8, 0.7], ['tower', -25, 18], ...ring('trooper', 5, 8, 3, 7)], props: [...walls(30, 24), ['pole', 6, -14, Q], ['pole', 13, -14, Q], ['pole', 20, -14, Q], ['crates', 22, -4, 0.4], ['barrels', -22, 4], ['sandbags', 20, 13], ['barrels', -18, -11, 0.5], ['barrels', 3, -3, 1.4], ['fuel_tank', -23, -14]] },
   ],
   sam: [
     { w: 22, d: 19, units: [['sam', 0, -3, 0], ['pickup', -14, 9, 1], ...ring('trooper', 8, 6, 3, 6)], props: [['sandbags', 0, 3.2], ['sandbags', 0, -9.2, Math.PI], ['sandbags', 6, -3, Q], ['sandbags', -6, -3, -Q], ['tent', 13, -9, 0.6], ['crates', -12, -9, 1], ['pole', 17, 4]] },
@@ -76,7 +76,7 @@ export const LAYOUTS: Record<Exclude<SiteKind, 'town' | 'checkpoint' | 'crash' |
     {
       w: 31, d: 26,
       units: [['barracks', -14, -16], ['barracks', 6, -16], ['tower', -26, 21], ['tower', 26, -21], ['tower', 26, 21], ['pickup', 12, 6, 0.4], ...ring('trooper', -3, 4, 5, 10)],
-      props: [...walls(31, 26), ['water_tower', 22, -8], ['crates', -22, 2, 1], ['tent', -20, 13, Q]],
+      props: [...walls(31, 26), ['water_tower', 22, -8], ['crates', -22, 2, 1], ['tent', -20, 13, Q], ['barrels', -1, -11, 0.4], ['barrels', 16, 7, 1]],
     },
   ],
   port: [
@@ -84,7 +84,7 @@ export const LAYOUTS: Record<Exclude<SiteKind, 'town' | 'checkpoint' | 'crash' |
       // The water is on the far side
       w: 58, d: 32,
       units: [['warehouse', -34, 12], ['warehouse', 33, 12], ['command', -8, 14, Math.PI], ['fuel', 50, -4], ['fuel', 50, 4], ['flak', -50, -14, 2.6], ['flak', 26, -16, 3.4], ['tower', -53, 26], ['tower', 53, 26], ['lorry', -14, -6, Q], ['lorry', 4, -6, Q], ['pickup', 16, 22, 0.4], ...ring('trooper', 0, -10, 5, 14)],
-      props: [['crane', -30, -26, Math.PI], ['crane', 12, -26, Math.PI], ['containers', -42, -4], ['containers', -28, -10, 0.1], ['containers', 30, -4, Math.PI], ['crates', -4, -18, 1], ['barrels', 42, -10], ['sandbags', 14, 27, 0.2], ['gate', 0, 32]],
+      props: [['crane', -30, -26, Math.PI], ['crane', 12, -26, Math.PI], ['containers', -42, -4], ['containers', -28, -10, 0.1], ['containers', 30, -4, Math.PI], ['crates', -4, -18, 1], ['barrels', 42, -10], ['barrels', 46, 0, 1], ['barrels', 45, -6, 0.2], ['barrels', -23, 9, 2], ['barrels', 10, -3, 0.7], ['sandbags', 14, 27, 0.2], ['gate', 0, 32]],
     },
   ],
 };

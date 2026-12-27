@@ -171,6 +171,7 @@ export class Missions {
       time: base.time + sim.t, kills: base.kills + score.kills, civilians: base.civilians + score.civilians, crashes: base.crashes + score.deaths.length, won: sim.over === 'won',
       cash: this.cash, lives: sim.me.lives, dead: sim.net!.fallen(), level: sim.net!.level, tracked: this.tracked, when: Date.now(),
       used: [...new Set([...save.used, ...sim.cargo.filter((c) => c.state === 'gone' && c.id[0] === 's').map((c) => c.id)])],
+      felled: sim.land.things.store(),
       jobs: this.jobs.map((j) => ({ ...(j.kind === 'final' ? { gone: sim.ship!.parts.flatMap((f, i) => (f.alive ? [] : [i])), at: sim.ship!.s } : {}), id: j.id, state: j.state, freed: j.freed, home: j.people.filter((a) => a.state === 'home').length, lost: j.people.filter((a) => a.state === 'lost').length })),
     });
   }
@@ -388,7 +389,7 @@ export class Missions {
       if (this.r() < dt * 0.5) {
         const [a, d] = [this.r() * 6.28, 12 + this.r() * 40];
         const [x, z] = [j.spot.x + Math.sin(a) * d, j.spot.z + Math.cos(a) * d];
-        sim.events.push({ k: 'boom', x, y: sim.land.top(x, z) + 0.5, z, size: 0.6, what: 'shell' });
+        sim.shell(x, z);
       }
     }
     if (j.hp < 50) this.tell(j, 'townHurt', 3.5, true);

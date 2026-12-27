@@ -14,6 +14,8 @@ come are in [`SPEC.md`](SPEC.md). The earlier 2D game is in the git history.
 - `src/ship.ts` is the last target; `tools/portrait.py` renders the co-pilot
 - `npm run hunters`: how often hunters are beaten, with the gear of three stages
 - `src/missions.ts` has the jobs, `src/campaign.ts` loadout, upgrades and saves, `src/hangar.ts` the refit page
+- `src/scenery.ts` knows every wall, house, crate and tree: how tough it is, whose it is, and what is left of it. New models that
+  stand on the map need a line in its `MAKES` table; a test fails without one
 - `src/network.ts` is the enemy network: traffic, what depends on what, alarms, alert levels and hunters
 - `src/coast.ts` makes the maps, from the bases in `src/sites.ts`; `src/check.ts` says what a good map is
 - `src/land.ts` is the ground, `src/sim.ts` the rules (no drawing), `src/view.ts`, `src/ground.ts` and `src/fx.ts` the picture

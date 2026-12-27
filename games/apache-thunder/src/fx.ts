@@ -1,10 +1,15 @@
 // Fire, smoke, dust, sparks, tracers, debris and scorch marks.
 import * as THREE from 'three';
 import type { Land } from './land';
+import type { Stuff } from './scenery';
 import type { Shot } from './sim';
 import { clamp, mix, noise, rng, rough } from './util';
 
 const MOST = 1500;
+/** Enough for 20 seconds of the fastest gun. */
+const CASES = 400;
+const LIE = 20;
+const COLORS: Record<Stuff, number> = { adobe: 0x9a7a55, concrete: 0x8a8072, wood: 0x6b4a2c, metal: 0x4a4640, cloth: 0x8d7c55, leaf: 0x55622f };
 interface Bit {
   x: number;
   y: number;
@@ -67,7 +72,13 @@ export class Effects {
   readonly flash = new THREE.PointLight(0xff9a4a, 0, 70, 1.6);
   private tracers: THREE.InstancedMesh;
   private chunks: THREE.InstancedMesh;
-  private loose: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; w: THREE.Vector3; s: THREE.Vector3; t: number }[] = [];
+  private loose: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; w: THREE.Vector3; s: THREE.Vector3; t: number; c?: number }[] = [];
+  /** Empty cases from your gun. */
+  private cases: THREE.InstancedMesh;
+  private brass: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; w: THREE.Vector3; t: number; still: boolean; hit?: boolean }[] = [];
+  private nextCase = 0;
+  /** Called when a case first hits the ground. */
+  landed: (x: number, z: number) => void = () => {};
   private marks: THREE.InstancedMesh;
   private marked = 0;
   /** Fires that keep burning. */
@@ -120,7 +131,10 @@ export class Effects {
     cloud.frustumCulled = false;
     cloud.renderOrder = 10;
     this.tracers = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), 260);
-    this.chunks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x4a4038, roughness: 0.9 }), 160);
+    this.chunks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), 160);
+    this.chunks.setColorAt(0, new THREE.Color(0x4a4038));
+    // Larger than life, or nobody would see them from up here
+    this.cases = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.085, 0.1, 0.56, 6).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xe0a63c, metalness: 0.75, roughness: 0.3, emissive: 0x6a4408, emissiveIntensity: 0.5 }), CASES);
     this.chunks.castShadow = true;
     const spot = document.createElement('canvas');
     spot.width = spot.height = 128;
@@ -135,7 +149,7 @@ export class Effects {
     p.putImageData(img, 0, 0);
     this.marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(spot), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 90);
     this.marks.renderOrder = 2;
-    for (const m of [this.tracers, this.chunks, this.marks]) {
+    for (const m of [this.tracers, this.chunks, this.marks, this.cases]) {
       m.frustumCulled = false;
       m.count = 0;
       this.group.add(m);
@@ -147,7 +161,8 @@ export class Effects {
   reset(land: Land): void {
     this.land = land;
     [this.bits, this.fires, this.loose, this.marked] = [[], [], [], 0];
-    this.marks.count = 0;
+    [this.brass, this.nextCase] = [[], 0];
+    this.marks.count = this.cases.count = 0;
   }
 
   private add(b: Partial<Bit> & { x: number; y: number; z: number }): void {
@@ -196,6 +211,94 @@ export class Effects {
   burn(x: number, y: number, z: number, size: number): void {
     this.fires.push({ x, y, z, size, t: 0, next: 0 });
     if (this.fires.length > 14) this.fires.shift();
+  }
+
+  /** Something comes apart: pieces of it, and a cloud of what it was made of. */
+  crumble(x: number, y: number, z: number, w: number, d: number, tall: number, yaw: number, stuff: Stuff): void {
+    const { r, much } = this;
+    const c = COLORS[stuff];
+    const [cr, cg, cb] = [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255].map((v) => v ** 2.2);
+    const big = Math.min(3, Math.sqrt(w * d) * 0.55 + tall * 0.12);
+    const spot = () => {
+      const [a, b] = [this.spread(w), this.spread(d)];
+      return { x: x + a * Math.cos(yaw) + b * Math.sin(yaw), z: z - a * Math.sin(yaw) + b * Math.cos(yaw) };
+    };
+    if (stuff === 'leaf' && tall < 2) {
+      for (let i = 0; i < 4; i++) this.add({ x: x + this.spread(0.5), y: y + 0.4, z: z + this.spread(0.5), vx: this.spread(3), vy: 2 + r() * 3, vz: this.spread(3), life: 0.5 + r() * 0.3, size: 0.6, grow: 1, a: 0.6, drag: 2, fall: 5, r: cr, g: cg, b: cb });
+      return;
+    }
+    for (let i = 0; i < (5 + big * 7) * much; i++) this.add({ ...spot(), y: y + r() * tall * 0.7, vx: this.spread(2.5 + big), vy: 0.6 + r() * 2, vz: this.spread(2.5 + big), age: -r() * 0.25, life: 1.1 + r() * 1.2 + big * 0.3, tile: 3, size: 1.6 + big * 1.5, grow: 2 + big * 1.6, a: 0.55, drag: 1.9, r: mix(0.42, cr, 0.4), g: mix(0.31, cg, 0.4), b: mix(0.2, cb, 0.4) });
+    for (let i = 0; i < Math.min(16, 3 + big * 5); i++) {
+      if (this.loose.length > 158) this.loose.shift();
+      const p = spot();
+      const s = 0.25 + r() * 0.4 + big * 0.12;
+      this.loose.push({
+        p: new THREE.Vector3(p.x, y + r() * tall * 0.8, p.z), v: new THREE.Vector3(this.spread(4 + big), 2 + r() * 5, this.spread(4 + big)), q: new THREE.Quaternion().random(), w: new THREE.Vector3(this.spread(7), this.spread(7), this.spread(7)),
+        s: stuff === 'wood' ? new THREE.Vector3(s * 2.4, s * 0.3, s * 0.4) : stuff === 'cloth' ? new THREE.Vector3(s * 2, 0.06, s * 1.6) : new THREE.Vector3(s, s * 0.7, s * 0.85), t: r() * 3, c,
+      });
+    }
+  }
+  /** An empty case drops out beside the gun, with the helicopter's own speed. */
+  shell(x: number, y: number, z: number, yaw: number, vx: number, vz: number): void {
+    const r = this.r;
+    const side = 2.6 + r() * 1.6;
+    const back = r() * 1.6;
+    const one = {
+      p: new THREE.Vector3(x - Math.cos(yaw) * 0.4, y - 0.2, z + Math.sin(yaw) * 0.4), v: new THREE.Vector3(vx * 0.85 - Math.cos(yaw) * side - Math.sin(yaw) * back, 1 + r() * 1.4, vz * 0.85 + Math.sin(yaw) * side - Math.cos(yaw) * back),
+      q: new THREE.Quaternion().random(), w: new THREE.Vector3(this.spread(14), this.spread(14), this.spread(14)), t: 0, still: false,
+    };
+    // The oldest makes room
+    this.brass[this.nextCase] = one;
+    this.nextCase = (this.nextCase + 1) % CASES;
+  }
+  private roll(dt: number): void {
+    if (!this.brass.length) return;
+    const m = new THREE.Matrix4();
+    const [turn, one] = [new THREE.Quaternion(), new THREE.Vector3(1, 1, 1)];
+    let changed = false;
+    this.brass.forEach((b, i) => {
+      b.t += dt;
+      const fade = clamp((LIE + 1.5 - b.t) / 1.5);
+      if (b.still && b.t < LIE) return;
+      if (fade <= 0 && b.t > LIE + 2) return;
+      changed = true;
+      if (!b.still) {
+        b.v.y -= 20 * dt;
+        b.p.addScaledVector(b.v, dt);
+        const spin = b.w.length();
+        if (spin > 0.01) b.q.premultiply(turn.setFromAxisAngle(b.w.clone().divideScalar(spin), spin * dt));
+        const floor = this.land.top(b.p.x, b.p.z) + 0.1;
+        if (b.p.y < floor) {
+          b.p.y = floor;
+          if (floor < 0.2) {
+            // Into the water, gone
+            this.add({ x: b.p.x, y: 0.2, z: b.p.z, vy: 2.5, life: 0.35, size: 0.4, grow: 1.4, a: 0.5, r: 0.75, g: 0.78, b: 0.74, fall: 9 });
+            [b.t, b.still] = [LIE + 1.5, true];
+            return;
+          }
+          if (!b.hit) {
+            b.hit = true;
+            this.landed(b.p.x, b.p.z);
+          }
+          if (b.v.y < -1.6) {
+            // Bounces off the slope it lands on
+            const s = this.land.slope(b.p.x, b.p.z);
+            b.v.set(b.v.x * 0.55 - s.x * 2.2 + this.spread(0.9), -b.v.y * (0.36 + this.r() * 0.16), b.v.z * 0.55 - s.z * 2.2 + this.spread(0.9));
+            b.w.set(this.spread(16), this.spread(16), this.spread(16));
+          } else {
+            // Comes to rest on its side
+            b.still = true;
+            b.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.r() * 6.3);
+          }
+        }
+      }
+      this.cases.setMatrixAt(i, m.compose(b.p, b.q, one.setScalar(Math.max(0.0001, fade))));
+    });
+    this.cases.count = this.brass.length;
+    if (changed) this.cases.instanceMatrix.needsUpdate = true;
+  }
+  get empties(): number {
+    return this.brass.filter((b) => b.t < LIE).length;
   }
 
   private debris(x: number, y: number, z: number, n: number, size: number): void {
@@ -318,6 +421,8 @@ export class Effects {
       a.needsUpdate = true;
     }
     const m = new THREE.Matrix4();
+    this.roll(dt);
+    const color = new THREE.Color();
     this.loose = this.loose.filter((c) => c.t < 14);
     this.loose.forEach((c, i) => {
       c.t += dt;
@@ -334,10 +439,11 @@ export class Effects {
           } else c.v.set(0, -1, 0);
         }
       }
+      this.chunks.setColorAt(i, color.setHex(c.c ?? 0x4a4038));
       this.chunks.setMatrixAt(i, m.compose(c.p, c.q, c.t > 12 ? c.s.clone().multiplyScalar((14 - c.t) / 2) : c.s));
     });
     this.chunks.count = this.loose.length;
-    this.chunks.instanceMatrix.needsUpdate = true;
+    this.chunks.instanceMatrix.needsUpdate = this.chunks.instanceColor!.needsUpdate = true;
   }
 
   /** Bullets and shells as short bright lines: yours pale yellow, theirs red-orange. */

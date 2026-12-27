@@ -57,6 +57,7 @@ function react(e: Happening): void {
   } else if (e.k === 'say') hud.say(e.words, e.keep, e.now);
   else if (e.k === 'aboard' || e.k === 'home' || e.k === 'hooked' || e.k === 'locked') sound.ping(true);
   else if (e.k === 'dropped' || e.k === 'saved') sound.ping(false);
+  else if (e.k === 'crumble') sound.crumble(e.t.make.light ? 0 : (e.t.make.w * e.t.make.d) ** 0.5 + e.t.make.tall * 0.8, at.far, at.pan);
   else if (e.k === 'cash') hud.cash(e.n, e.why);
   else if (e.k === 'horn') sound.horn(at.far, at.pan);
   else if (e.k === 'creak') sound.creak(at.far, at.pan);
@@ -73,7 +74,7 @@ function tick(dt: number): void {
     slow = Math.min(1, slow + dt * 0.7);
     if (input.mouse.on && !input.touch) {
       const r = view.ray(input.mouse.x, input.mouse.y);
-      under = sim.land.hit(r.from, r.way);
+      under = sim.land.under(r.from, r.way);
     } else under = null;
     while (bank >= STEP) {
       // Back to the gun when the rest is spent
@@ -277,6 +278,7 @@ async function enter(words: string): Promise<void> {
     sim = begin(zone);
     if (!view.fx) await view.load(sim, phone);
     else view.enter(sim);
+    view.fx.landed = (x, z) => sound.shell(flat({ x, z }, sim.me), (x - sim.me.x) / 90);
     chart = drawMap(sim.land, zone.mission ? 1 : 2);
     hud ??= new Hud(view, () => sound.crackle());
     hud.reset(chart);
@@ -399,7 +401,8 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('resize', () => {
   view.size();
-  if (sim && !$('card').hidden) showMap();
+  // The map isn't there yet while the game loads
+  if (sim && chart && !$('card').hidden) showMap();
 });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
