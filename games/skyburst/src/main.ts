@@ -86,7 +86,7 @@ function boot(): void {
 
   // ---------- picture quality ----------
   // 2 = computers, 1 = phones, 0 = struggling. Drops by itself when frames take too long.
-  const forced = params.get('q');
+  const forced = /^[012]$/.exec(params.get('q') ?? '')?.[0];
   let quality = forced ? Number(forced) : touch ? 1 : 2;
   const world = makeWorld([256, 512, 1024][quality], touch ? 0.6 : 1);
   const { scene } = world;
@@ -108,9 +108,7 @@ function boot(): void {
     const ratio = gl.getPixelRatio();
     if (composer && made === `${quality} ${ratio}`) {
       // Only the window changed, so stretch what is there
-      composer.renderTarget1.setSize(size.x, size.y);
-      composer.renderTarget2.setSize(size.x, size.y);
-      for (const p of composer.passes) p.setSize(size.x * ratio, size.y * ratio);
+      composer.setSize(size.x, size.y);
       return;
     }
     // The composer does not free its passes, and the glow holds a lot of graphics memory
@@ -124,6 +122,8 @@ function boot(): void {
         samples: quality === 2 ? 4 : 0,
       });
       composer = new EffectComposer(gl, target);
+      // The size above is already in real pixels. Without this the glow is drawn far bigger than the screen.
+      composer.setPixelRatio(1);
       composer.addPass(new RenderPass(scene, cam));
       composer.addPass(new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.4, 0.45, 0.6));
       composer.addPass(new OutputPass());
@@ -349,7 +349,8 @@ function boot(): void {
   const feet = new THREE.Vector3(1, groundAt(1, 17), 17);
   const walk = new THREE.Vector2();
   let step = 0;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  /** No bobbing, shaking or swooping. Follows the device until you choose in the menu. */
+  const calm = { matches: matchMedia('(prefers-reduced-motion: reduce)').matches };
 
   const say = (s: string) => {
     $('#say').textContent = s;
@@ -1437,10 +1438,11 @@ function boot(): void {
     if (document.hidden && staged?.film) return void wrap();
     if (document.hidden && playing) play(false);
   });
-  const remember = (id: string, key: string, apply: (on: boolean) => void) => {
+  const remember = (id: string, key: string, apply: (on: boolean) => void, usual = false) => {
     const box = $<HTMLInputElement>(id);
     try {
-      box.checked = localStorage.getItem(key) === '1';
+      box.checked = usual;
+      box.checked = (localStorage.getItem(key) ?? (usual ? '1' : '0')) === '1';
     } catch {}
     apply(box.checked);
     box.onchange = () => {
@@ -1454,6 +1456,22 @@ function boot(): void {
     fx.soft = on;
     bench.preview.soft = on;
   });
+  remember('#still', 'skyburst-still', (on) => (calm.matches = on), calm.matches);
+  const volume = $<HTMLInputElement>('#volume');
+  try {
+    volume.value = localStorage.getItem('skyburst-volume') ?? '100';
+  } catch {}
+  const setVolume = () => {
+    sound.volume = Number(volume.value) / 100;
+    volume.setAttribute('aria-valuetext', `${volume.value}%`);
+  };
+  setVolume();
+  volume.oninput = setVolume;
+  volume.onchange = () => {
+    try {
+      localStorage.setItem('skyburst-volume', volume.value);
+    } catch {}
+  };
   remember('#rate', 'skyburst-fps', (on) => {
     $('#fps').hidden = !on;
   });
@@ -1631,7 +1649,7 @@ function boot(): void {
     }
     const { load } = yard.barrow;
     const piece = holding('shell')?.shell ?? null;
-    put('#shell small', piece ? 'In your hand' : 'Wheelbarrow');
+    put('#shell small', piece ? 'In your hand' : 'Barrow');
     put('#shell b', piece?.name ?? (load.length ? `${load.length} of ${LOAD}` : 'Empty'));
     drawRemote();
     const moving = holding('tube');

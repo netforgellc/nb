@@ -10,6 +10,14 @@ export class Sound {
   /** Where the next sound goes: straight out, or out and off the hills as well. */
   private to!: AudioNode;
   private hills!: GainNode;
+  private master: GainNode | null = null;
+  private level = 1;
+  /** 0 to 1. Only what you hear: videos keep their full sound. */
+  set volume(v: number) {
+    this.level = v;
+    // Squared, because ears hear small amounts as more than they are
+    if (this.master) this.master.gain.value = v * v;
+  }
   /** 0 up by the shed, 1 at the water's edge. Set every frame. */
   shore = 0;
 
@@ -32,7 +40,10 @@ export class Sound {
     const round = c.createWaveShaper();
     less.gain.value = 0.25;
     round.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(((i - 1024) / 1024) * 4 * 1.1) * 0.95);
-    this.out.connect(limit).connect(less).connect(round).connect(c.destination);
+    this.out.connect(limit).connect(less).connect(round);
+    this.master = c.createGain();
+    this.volume = this.level;
+    round.connect(this.master).connect(c.destination);
     this.end = round;
     this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate);
     const d = this.noise.getChannelData(0);
