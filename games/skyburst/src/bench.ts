@@ -40,7 +40,7 @@ import {
   type Recipe,
   type Slot,
 } from './recipe';
-import { MOST, newId, type Shelf } from './shelf';
+import { newId, type Shelf } from './shelf';
 import { CakeCut, RocketCut } from './rackcut';
 import { MOST_SPOTS, reflect } from './spots';
 import { Tray } from './tray';
@@ -156,6 +156,9 @@ function filling(p: string, r: Piece): Filling | Stage | Shot | Row | null | und
   return p[0] === 's' ? r.shots[Number(p.slice(1))] : undefined;
 }
 const css = (hex: number) => '#' + hex.toString(16).padStart(6, '0');
+/** Seconds the finished outside is shown, and seconds to turn round. */
+const HOLD = 0.8;
+const TURN = 1.2;
 export interface BenchHooks {
   closed(): void;
   /** Put a copy in the wheelbarrow. False when it is full. */
@@ -185,6 +188,8 @@ export class Bench {
   private drawing = false;
   /** The tray steps aside while the preview plays. */
   private peek = false;
+  /** Seconds into showing the finished outside before turning to the inside. -1 when it is not. */
+  private reveal = -1;
   private lines = new Map<string, SVGPolylineElement>();
   private past: string[] = [];
   private future: string[] = [];
@@ -246,6 +251,32 @@ export class Bench {
     }
   }
 
+  // ---------- the turn ----------
+  /** Show the wrapped outside first, then turn round to the cut-open side. */
+  private present(): void {
+    this.reveal = 0;
+    this.preview.stop();
+    this.face(Math.PI);
+  }
+  private face(turn: number): void {
+    this.cut.spin = this.cut.group.rotation.y = turn;
+  }
+  /** Any touch or key: turn to the inside at once. */
+  private skip(): void {
+    if (this.reveal < 0) return;
+    this.reveal = -1;
+    this.cut.spin = 0;
+  }
+  private turn(dt: number, calm: boolean): void {
+    if (this.reveal < 0 || (this.blend < 0.9 && !calm)) return;
+    this.reveal += dt;
+    const k = calm ? 1 : THREE.MathUtils.clamp((this.reveal - HOLD) / TURN, 0, 1);
+    this.face(Math.PI * (1 - k * k * (3 - 2 * k)));
+    if (k < 1) return;
+    this.reveal = -1;
+    this.watch(null);
+  }
+
   // ---------- opening and closing ----------
   /** Step up to it, with this piece on it if there is one. */
   open(piece?: Piece): void {
@@ -256,13 +287,17 @@ export class Bench {
     if (piece) {
       this.start(piece);
       this.hint('Taken apart. Change what you like.');
-    } else this.show(this.part);
+    } else {
+      this.show(this.part);
+      this.present();
+    }
     this.flight();
-    this.watch(null, 0.8);
   }
   close(): void {
     if (!this.active) return;
     this.active = false;
+    this.reveal = -1;
+    this.face(0);
     this.putAway();
     this.preview.stop();
     this.root.hidden = true;
@@ -326,8 +361,8 @@ export class Bench {
     this.r = r;
     this.shape();
     this.show(r.type === 'shell' || r.type === 'rocket' ? 'outer' : this.parts()[0].part);
+    this.present();
     this.apply();
-    this.cut.spin = 0;
   }
   /** Put something in a room, or change its color. */
   private fill(part: string, what: string, color?: number): void {
@@ -371,6 +406,7 @@ export class Bench {
   }
   /** Play a small copy of what it does. With a part, only that one lights up fully. */
   private watch(spot: string | null, delay?: number): void {
+    if (this.reveal >= 0) return; // it plays after the turn
     // While you tune a rocket's payload, show the burst up close. Otherwise show the whole flight.
     if (this.r.type === 'rocket' && !spot && delay === undefined && ['outer', 'core', 'burst'].includes(this.part)) spot = 'all';
     if (colorsOf(this.r).length || this.r.type === 'rocket') this.preview.play(structuredClone(this.r), spot, delay);
@@ -382,15 +418,14 @@ export class Bench {
   private count(): void {
     $('#load').textContent = `Load ${this.hooks.carried()}/${LOAD}`;
   }
-  private load(r: Piece): void {
+  private load(r: Piece, kept: boolean): void {
     if (!this.hooks.load(r)) return this.hint('The wheelbarrow is full. Time to go outside!');
     this.count();
     $('#leave').textContent = 'Out →';
-    this.hint(`In the wheelbarrow (${this.hooks.carried()} of ${LOAD}) and saved in the catalog.`);
+    this.hint(`In the wheelbarrow (${this.hooks.carried()} of ${LOAD})${kept ? ' and saved in the catalog.' : '. This browser has no room to save it, so it is gone when you close the page.'}`);
   }
   private save(): boolean {
     const ok = this.shelf.save(this.r);
-    if (!ok) this.hint(`The catalog is full (${MOST} fireworks). Remove one there first.`);
     this.hooks.changed();
     return ok;
   }
@@ -773,6 +808,7 @@ export class Bench {
 
   // ---------- input ----------
   private wire(): void {
+    for (const el of [this.root, this.canvas]) el.addEventListener('pointerdown', () => this.skip(), true);
     this.tray.ready = () => {
       if (!this.peek) return this.drawing;
       // Touching the tray during the preview brings it back
@@ -834,7 +870,7 @@ export class Bench {
         this.hint(chaos ? 'No promises. Stand well back.' : `Meet "${this.r.name}". Press again for another.`);
       });
     click('#load', () => {
-      if (this.save()) this.load(this.r);
+      this.load(this.r, this.save());
     });
     click('#dice', () => {
       Object.assign(this.r, { name: sillyName(), named: true });
@@ -893,6 +929,7 @@ export class Bench {
   /** Arrow keys walk between controls, which is also how a gamepad gets around. */
   private key(e: KeyboardEvent): void {
     if (!this.active) return;
+    if (!e.repeat) this.skip();
     const el = document.activeElement as HTMLElement | null;
     const typing = el?.id === 'name';
     const take = () => {
@@ -977,6 +1014,7 @@ export class Bench {
   update(dt: number, t: number, cam: THREE.PerspectiveCamera, calm: boolean): void {
     const goal = this.active ? 1 : 0;
     this.blend = calm ? goal : THREE.MathUtils.clamp(this.blend + Math.sign(goal - this.blend) * dt * 2.2, 0, 1);
+    this.turn(dt, calm);
     this.cut.update(dt, t, this.part);
     this.preview.update(dt);
     if (this.peek && !this.preview.showing) {

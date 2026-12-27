@@ -2,6 +2,7 @@
 // The open side faces -z, towards the player.
 import * as THREE from 'three';
 import { COLORS, inksOf, SLOTS, type Recipe, type Slot } from './recipe';
+import { labelled, roundBall, roundTube } from './label';
 import { wrapping } from './wraps';
 import { random } from './sim';
 
@@ -142,6 +143,7 @@ export class Cutaway implements Model<Recipe> {
     const band = this.add(new THREE.TorusGeometry(R + 0.007, 0.006, 6, 40, Math.PI), lambert(0xffd25e));
     band.rotation.x = Math.PI / 2;
     band.visible = !this.can;
+    this.add(this.can ? roundTube(R + 0.009, 0.17) : roundBall(R + 0.015, 0.17), labelled(r));
 
     // Three rooms, each with its own floor, so an empty one looks empty
     const m4 = new THREE.Matrix4();

@@ -21,10 +21,22 @@ export interface CatalogHooks extends BookHooks {
 }
 const NAMES: Record<PieceType, string> = { shell: 'Shells', fountain: 'Fountains', candle: 'Candles', cake: 'Cakes', rocket: 'Rockets' };
 const TABS: Record<PieceType, string> = { shell: '#a3211b', fountain: '#2a5ba8', candle: '#6b3fa0', cake: '#a8590f', rocket: '#2f6d45' };
+/** What to show on each tab. */
+const SHOWN = { all: 'All', mine: 'Mine', ready: 'Ready-made', starred: 'Starred' };
+type Shown = keyof typeof SHOWN;
+const NOTHING: Record<Shown, string> = {
+  all: '',
+  mine: 'Nothing of yours yet. Build one at the bench and load it, and it will be here.',
+  ready: '',
+  starred: 'No stars yet. Press the star on a firework to hang it over the bench.',
+};
 const css = (hex: number) => '#' + hex.toString(16).padStart(6, '0');
 
 export class CatalogView extends OpenBook {
   private type: PieceType = 'shell';
+  private shown: Shown = 'all';
+  /** Short pages have the switch at the bottom, because they need every line. */
+  private short = false;
   /** The one you are about to remove. */
   private sure = '';
   constructor(
@@ -36,7 +48,9 @@ export class CatalogView extends OpenBook {
   }
   /** Yours first, newest first, then the ready-made ones. */
   private list(): Piece[] {
-    return [...[...this.shelf.mine].reverse(), ...READY].filter((p) => p.type === this.type);
+    const { shown, shelf } = this;
+    const all = [...(shown === 'ready' ? [] : [...shelf.mine].reverse()), ...(shown === 'mine' ? [] : READY)].filter((p) => p.type === this.type);
+    return shown === 'starred' ? all.filter((p) => shelf.wall.includes(p.id)) : all;
   }
   override show(): void {
     super.show();
@@ -50,7 +64,7 @@ export class CatalogView extends OpenBook {
     super.press(id);
   }
   protected look(): string {
-    return [this.type, this.sure, this.hooks.carried(), this.shelf.wall, this.shelf.mine.map((p) => p.id + p.name + p.wrap)].join('|');
+    return [this.type, this.shown, this.sure, this.hooks.carried(), this.shelf.wall, this.shelf.mine.map((p) => p.id + p.name + p.wrap)].join('|');
   }
   protected override foot(pages: number): string {
     return `${super.foot(pages)}  ·  Wheelbarrow ${this.hooks.carried()}`;
@@ -69,18 +83,58 @@ export class CatalogView extends OpenBook {
     return TABS[this.type];
   }
   protected print(g: Pen, w: number, h: number, both: boolean, px: number): number {
+    this.short = both && h < 330;
+    const bar = this.short ? 0 : 44;
+    if (bar) this.pills(g, { x: 14, y: TAB + 11, w: Math.min(w - 28, 460), h: 40 });
+    h -= bar;
     const rows = Math.min(3, Math.max(1, Math.floor(h / 132)));
     const per = rows * (both ? 2 : 1);
     const list = this.list();
     const pages = Math.max(1, Math.ceil(list.length / per));
     this.page = Math.min(this.page, pages - 1);
     const wide = both ? w / 2 : w;
+    if (!list.length) {
+      g.textAlign = 'center';
+      g.fillStyle = '#6b4a28';
+      g.font = 'italic 18px Georgia, serif';
+      flow(g, NOTHING[this.shown], wide / 2, TAB + bar + h * 0.35, wide * 0.75, 25);
+    }
     list.slice(this.page * per, (this.page + 1) * per).forEach((p, i) => {
       const side = Math.floor(i / rows);
       const gap = both ? 22 : 14;
-      this.entry(g, p, { x: side * wide + (side ? gap : 16), y: TAB + 10 + ((i % rows) * h) / rows, w: wide - gap - 16, h: h / rows - 8 }, px);
+      this.entry(g, p, { x: side * wide + (side ? gap : 16), y: TAB + 10 + bar + ((i % rows) * h) / rows, w: wide - gap - 16, h: h / rows - 8 }, px);
     });
     return pages;
+  }
+  /** The switch between everything, yours, ready-made and starred. */
+  private pills(g: Pen, at: Box): void {
+    const all = Object.entries(SHOWN) as [Shown, string][];
+    const share = [0.8, 0.9, 1.35, 1.1].map((x) => x / 4.15);
+    let { x } = at;
+    all.forEach(([k, name], i) => {
+      const b = { x, y: at.y, w: at.w * share[i], h: at.h };
+      x += b.w;
+      const on = k === this.shown;
+      g.beginPath();
+      g.roundRect(b.x + 2, b.y + 4, b.w - 4, b.h - 8, 16);
+      g.fillStyle = on ? '#7a4a20' : '#e2cd9b';
+      g.fill();
+      g.strokeStyle = '#8a6a3c';
+      g.lineWidth = 1.2;
+      g.stroke();
+      this.text(g, name, b.x + b.w / 2, b.y + b.h / 2 + 5, 14, b.w - 14, on ? '#fff3dc' : '#3a2413', 'center');
+      this.zone(g, `show:${k}`, `Show: ${name}`, b, () => {
+        this.shown = k;
+        this.page = 0;
+        this.hooks.click(true);
+      });
+    });
+  }
+  protected override strip(g: Pen, room: Box): Box {
+    if (!this.short) return room;
+    const w = room.w * 0.56;
+    this.pills(g, { ...room, w, h: 44 });
+    return { ...room, x: room.x + w + 6, w: room.w - w - 6 };
   }
   /** One firework: its picture, name, colors and buttons. */
   private entry(g: Pen, p: Piece, b: Box, px: number): void {

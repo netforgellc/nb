@@ -89,6 +89,8 @@ The first version was hard to read, so these rules came out of the maintainer's 
   empty.
 - **Pick a place, then fill it.** Tap a part, then tap a jar. A jar can also be dragged onto a layer. Each
   setting appears in one place only.
+- **Outside first.** Whatever lands on the bench shows its finished, wrapped and labelled side, then turns round to the cut
+  side in about two seconds. Any touch or key skips it, and it is skipped when the player asks for less motion.
 - **A small preview bursts out of the shell after every change.** Tapping a layer shows only what that
   layer adds, with the rest as a faint ghost. The full-size burst, its sound and the lake are still saved
   for outside.
@@ -98,7 +100,7 @@ The first version was hard to read, so these rules came out of the maintainer's 
 - Loading a firework at the bench saves it to the catalog. The ready-made ones can be taken apart as a copy.
 - **The catalog** is a blue book on the bench with everything in it: a tab for each type, and for each firework a
   picture of its burst, its name and colors. You press what is printed on the pages: Load, Take apart, the star, or
-  the bin for your own. It holds 40 of yours. The pictures come from the flight sums (`src/portrait.ts`).
+  the bin for your own. There is no limit: newest first, and a switch on every tab shows all, yours, ready-made or starred. The pictures come from the flight sums (`src/portrait.ts`).
 - **The wall over the bench** has ten places for favourites, chosen with the star. One press loads a copy and the
   one on the wall stays. Each keeps its place.
 
@@ -183,7 +185,7 @@ It shows what you have found and how many remain, but does not list goals.
   the one that has been empty longest. Something still waiting to be fired is never replaced.
 - **Swapping:** holding a cake, fountain, candle or rocket in front of an empty puts it in exactly that place,
   with the same direction and number. A shell in front of a burnt-out case gets a tube there, already loaded.
-- **Tubes and shells are separate**, as with real ones. Empty tubes are stacked by the shore, and the stack never runs out. Take one,
+- **Tubes and shells are separate**, as with real ones. Empty tubes are stacked by the shore, and the stack never runs out. A painted sign with a lantern says so: "Spare tubes. Take one. Take lots." Take one,
   set it down where the outline shows, and choose its lean. Then bring it a shell. A tube can be moved, aimed
   again, given a different shell, or put back on the stack at any time, and it keeps its number.
 - **Choosing a shell:** the one you look at in the wheelbarrow is outlined and named, and that is the one you

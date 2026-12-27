@@ -314,10 +314,89 @@ export class TubeView {
 }
 
 /** The spare tubes, piled up by the shore. */
+/** A painted sign over the spare tubes, with a lantern on it. The glow is painted on too: a real light would slow phones down. */
+function spareSign(): THREE.Group {
+  const all = new THREE.Group();
+  const add = (g: THREE.BufferGeometry, m: THREE.Material | THREE.Material[], x: number, y: number, z: number) => {
+    const o = new THREE.Mesh(g, m);
+    o.position.set(x, y, z);
+    all.add(o);
+    return o;
+  };
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 416;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#5d3f22';
+  g.fillRect(0, 0, 1024, 416);
+  // Three boards, each a little different
+  [0, 1, 2].forEach((i) => {
+    g.fillStyle = ['#8d6338', '#825a31', '#936a3e'][i];
+    g.fillRect(0, i * 139 + 3, 1024, 132);
+    g.fillStyle = '#0000001c';
+    for (let k = 0; k < 9; k++) g.fillRect(0, i * 139 + 10 + ((k * 53 + i * 17) % 118), 1024, 2 + (k % 3));
+  });
+  // Brighter on the lantern's side
+  const warm = g.createRadialGradient(900, 40, 40, 900, 40, 900);
+  warm.addColorStop(0, '#ffc86a90');
+  warm.addColorStop(1, '#ffb04a00');
+  g.fillStyle = warm;
+  g.fillRect(0, 0, 1024, 416);
+  g.textAlign = 'center';
+  const paint = (text: string, x: number, y: number, size: number, tilt: number) => {
+    g.save();
+    g.translate(x, y);
+    g.rotate(tilt);
+    g.font = `900 ${size}px "Chalkboard SE", "Comic Sans MS", "Trebuchet MS", sans-serif`;
+    g.fillStyle = '#fff3d6';
+    g.fillText(text, 0, 0, 940);
+    g.restore();
+  };
+  paint('SPARE TUBES', 512, 172, 142, -0.015);
+  paint('TAKE ONE. TAKE LOTS.', 512, 338, 88, 0.012);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  const face = new THREE.MeshBasicMaterial({ map, color: 0xb0a490 });
+  const board = add(new THREE.BoxGeometry(1.6, 0.65, 0.045), [WOOD, WOOD, WOOD, WOOD, face, face], 0, 1.62, -0.62);
+  board.rotation.z = 0.02;
+  for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.08, 2, 0.07), WOOD, s * 0.66, 0.98, -0.68);
+  // The lantern hangs from the corner
+  const iron = lambert(0x2a2a2e);
+  const glow = new THREE.MeshBasicMaterial({ color: 0xffc060 });
+  add(new THREE.BoxGeometry(0.3, 0.035, 0.035), iron, 0.86, 2.02, -0.6);
+  add(new THREE.CylinderGeometry(0.008, 0.008, 0.1, 6), iron, 0.96, 1.96, -0.6);
+  add(new THREE.CylinderGeometry(0.02, 0.075, 0.06, 12), iron, 0.96, 1.89, -0.6);
+  add(new THREE.CylinderGeometry(0.05, 0.05, 0.13, 12), glow, 0.96, 1.795, -0.6);
+  add(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 12), iron, 0.96, 1.715, -0.6);
+  const halo = document.createElement('canvas');
+  halo.width = halo.height = 64;
+  const h = halo.getContext('2d')!;
+  const fade = h.createRadialGradient(32, 32, 0, 32, 32, 32);
+  fade.addColorStop(0, '#ffb450');
+  fade.addColorStop(0.35, '#7a4412');
+  fade.addColorStop(1, '#000');
+  h.fillStyle = fade;
+  h.fillRect(0, 0, 64, 64);
+  const soft = new THREE.CanvasTexture(halo);
+  soft.colorSpace = THREE.SRGBColorSpace;
+  const light = { map: soft, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true };
+  const shine = new THREE.Sprite(new THREE.SpriteMaterial({ ...light, opacity: 0.6 }));
+  shine.position.set(0.96, 1.8, -0.56);
+  shine.scale.setScalar(0.9);
+  // It is only light, so it must not get in the way of taps
+  shine.raycast = () => {};
+  const pool = add(new THREE.PlaneGeometry(4.4, 4.4), new THREE.MeshBasicMaterial({ ...light, opacity: 0.28 }), 0.2, 0.07, 0.3);
+  pool.rotation.x = -Math.PI / 2;
+  pool.raycast = () => {};
+  all.add(shine);
+  return all;
+}
 export class StackView {
   readonly group = new THREE.Group();
   private pipes: THREE.Group[] = [];
   constructor() {
+    this.group.add(spareSign());
     this.group.position.set(STACK.x, floorAt(STACK.x, STACK.z) ?? 0, STACK.z);
     this.group.rotation.y = 0.15;
     for (const z of [-0.3, 0.3]) {
@@ -330,10 +409,25 @@ export class StackView {
         this.group.add(post);
       }
     }
+    const lit = new Map<THREE.Material, THREE.MeshLambertMaterial>();
     for (let row = 0; row < 4; row++)
       for (let i = 0; i < 4 - row; i++) {
         const p = model('tube');
         p.rotation.x = Math.PI / 2;
+        // Lit by the lantern
+        p.traverse((o) => {
+          if (!(o instanceof THREE.Mesh)) return;
+          const old = o.material as THREE.MeshLambertMaterial;
+          if (!old.isMeshLambertMaterial) return;
+          let warm = lit.get(old);
+          if (!warm) {
+            lit.set(old, (warm = old.clone()));
+            warm.onBeforeCompile = old.onBeforeCompile;
+            warm.customProgramCacheKey = old.customProgramCacheKey;
+            warm.emissive.set(0x4a1408);
+          }
+          o.material = warm;
+        });
         p.position.set((i - (3 - row) / 2) * 0.28, 0.22 + row * 0.24, -0.45);
         this.group.add(p);
         this.pipes.push(p);
