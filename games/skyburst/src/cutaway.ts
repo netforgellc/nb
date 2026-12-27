@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { COLORS, inksOf, SLOTS, type Recipe, type Slot } from './recipe';
 import { labelled, roundBall, roundTube } from './label';
+import { clearLater } from './later';
 import { wrapping } from './wraps';
 import { random } from './sim';
 
@@ -110,13 +111,7 @@ export class Cutaway implements Model<Recipe> {
   }
 
   rebuild(r: Recipe): void {
-    this.body.traverse((o) => {
-      if (o instanceof THREE.Mesh) {
-        o.geometry.dispose();
-        (o.material as THREE.Material).dispose();
-      }
-    });
-    this.body.clear();
+    clearLater(this.body);
     this.blinkers = [];
     this.can = r.shape === 'can';
     this.group.scale.setScalar([0.82, 1, 1.12][r.size]);

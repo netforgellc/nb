@@ -218,7 +218,7 @@ export class Sound {
     s.start();
     s.stop(c.currentTime + 60);
   }
-  private rotors: { all: GainNode; tones: OscillatorNode[] } | null = null;
+  private rotors: { all: GainNode; tones: OscillatorNode[]; effort: number } | null = null;
   /** The drone's hum as its own microphone would hear it. `effort` is 0 when hovering, 1 at full speed, null when it is off. */
   hum(effort: number | null): void {
     if (!this.ctx) return;
@@ -246,8 +246,11 @@ export class Sound {
         o.start();
         return o;
       });
-      this.rotors = { all, tones };
+      this.rotors = { all, tones, effort: -1 };
     }
+    // Every change is kept in a list by the browser, so don't send one each frame
+    if (Math.abs(effort - this.rotors.effort) < 0.04) return;
+    this.rotors.effort = effort;
     this.rotors.all.gain.setTargetAtTime(0.006 + 0.007 * effort, c.currentTime, 0.2);
     for (const o of this.rotors.tones) o.frequency.setTargetAtTime(168 + 60 * effort, c.currentTime, 0.18);
   }

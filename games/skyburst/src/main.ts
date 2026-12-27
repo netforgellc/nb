@@ -94,6 +94,8 @@ function boot(): void {
   cam.rotation.order = 'YXZ';
   cam.layers.enable(1);
   let composer: EffectComposer | null = null;
+  /** The quality and sharpness the composer was made for. */
+  let made = '';
   function setup(): void {
     const w = innerWidth;
     const h = innerHeight;
@@ -102,10 +104,21 @@ function boot(): void {
     cam.aspect = w / h;
     cam.fov = w < h ? 82 : 70;
     cam.updateProjectionMatrix();
+    const size = gl.getDrawingBufferSize(new THREE.Vector2());
+    const ratio = gl.getPixelRatio();
+    if (composer && made === `${quality} ${ratio}`) {
+      // Only the window changed, so stretch what is there
+      composer.renderTarget1.setSize(size.x, size.y);
+      composer.renderTarget2.setSize(size.x, size.y);
+      for (const p of composer.passes) p.setSize(size.x * ratio, size.y * ratio);
+      return;
+    }
+    // The composer does not free its passes, and the glow holds a lot of graphics memory
+    for (const p of composer?.passes ?? []) p.dispose();
     composer?.dispose();
     composer = null;
+    made = `${quality} ${ratio}`;
     if (quality > 0) {
-      const size = gl.getDrawingBufferSize(new THREE.Vector2());
       const target = new THREE.WebGLRenderTarget(size.x, size.y, {
         type: THREE.HalfFloatType,
         samples: quality === 2 ? 4 : 0,
@@ -118,6 +131,10 @@ function boot(): void {
     const side = [256, 512, 1024][quality];
     world.water.getRenderTarget().setSize(side, side);
     fx.detail = [0.5, 0.75, 1][quality];
+    // Build every shader now. Left until something first comes into view, each one would stop the game for a moment.
+    gl.setRenderTarget(composer?.renderTarget1 ?? null);
+    gl.compile(scene, cam);
+    gl.setRenderTarget(null);
   }
 
   // ---------- fireworks ----------
@@ -1721,8 +1738,13 @@ function boot(): void {
     }
   }
   let waves = 0;
+  let resized = false;
   function frame(now: number): void {
     requestAnimationFrame(frame);
+    if (resized) {
+      resized = false;
+      setup();
+    }
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     waves += dt;
@@ -1764,7 +1786,8 @@ function boot(): void {
     if (rec?.film.long) void stopRec();
     measure(now);
   }
-  addEventListener('resize', setup);
+  // Dragging the edge of a window sends a flood of these. Once per frame is plenty.
+  addEventListener('resize', () => (resized = true));
   setup();
   requestAnimationFrame(frame);
   // Handy in the browser's dev tools, and used by the automatic checks
