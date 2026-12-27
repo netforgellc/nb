@@ -1118,6 +1118,11 @@ export class View {
     this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(-42, 33, -30));
   }
 
+  /** The lodge as it is seen now, for the trail map to start from. */
+  get porch(): { camera: THREE.PerspectiveCamera; lodge: THREE.Vector3; skier: THREE.Vector3 } {
+    return { camera: this.camera, lodge: this.lodge.position, skier: this.skier.root.position };
+  }
+
   /** The point on the slope under a point on the screen. */
   ground(px: number, py: number): { x: number; y: number } {
     const v = new THREE.Vector3((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2, 0.5).unproject(this.camera);

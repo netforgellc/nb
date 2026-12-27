@@ -2,9 +2,9 @@ import './style.css';
 import { fromHash, fromJumpHash, toHash, toJumpHash, type Challenge } from './challenge';
 import { ENDINGS, type EndingName } from './endings';
 import { Controls, way } from './input';
-import { ice, level, ZONES, type Obstacle } from './mountain';
+import { ice, ZONES, type Obstacle } from './mountain';
 import { Sim, STEP, T, type Event, type Input } from './sim';
-import { load, record, store, tally } from './save';
+import { load, record, store, tally, Visits } from './save';
 import { JUMPS, measure, Round, type Jump, type JumpEvent, type Marks, type Why } from './jump';
 import { SHOW } from './arena';
 import { JumpView } from './jumpview';
@@ -12,7 +12,8 @@ import { Room } from './room';
 import { Sound } from './sound';
 import { loadModels } from './models';
 import { ITEMS, isOpen, needs, next, done, soFar, type Item } from './unlocks';
-import { fillMenu, move } from './menu';
+import { move } from './menu';
+import { TrailMap } from './trailmap';
 import { View } from './view';
 
 const $ = <E extends HTMLElement>(q: string) => document.querySelector<E>(q)!;
@@ -29,6 +30,19 @@ const save = load();
 const room = new Room(view.renderer, $('#room'), save, sound, () => store(save));
 /** What has happened in this run, for the things it unlocks. */
 let count = tally();
+let visits = new Visits();
+/** Where the next run starts, in metres: 0 unless a place was picked on the trail map. */
+let from = 0;
+const map = new TrailMap(view.renderer, $('#trail'), $('#down'), save, sound, {
+  practice(metres) {
+    from = metres;
+    jump = null;
+    fresh();
+    mode = 'ready';
+    go();
+  },
+  jump: () => leap(),
+});
 
 type Mode = 'ready' | 'play' | 'pause' | 'over';
 let mode: Mode = 'ready';
@@ -60,10 +74,9 @@ let sayUntil = 0;
 let freeze = 0;
 
 const number = (n: number) => Math.floor(n).toLocaleString('en');
-const from = $<HTMLSelectElement>('#from');
 
 function fresh(): void {
-  const start = challenge ? 0 : Number(from.value) || 0;
+  const start = challenge ? 0 : from;
   practice = start > 0;
   sim = new Sim(challenge?.seed ?? Math.floor(Math.random() * 2 ** 32), start);
   beaten = false;
@@ -124,26 +137,20 @@ function open(to: Page): void {
     view.dress(save.wear);
     if (jump) hall!.wear(save.wear);
   }
+  if (page === 'map' && to !== 'map') map.leave(mode === 'ready' && to === 'main');
   page = to;
-  $('#card').hidden = to === 'wardrobe';
+  $('#card').hidden = to === 'wardrobe' || to === 'map';
+  if (to === 'map') {
+    $('#hud').hidden = true;
+    return map.enter(view.porch, save.wear, mode === 'pause' ? 'Finish your run first, or go to the lodge.' : challenge || dare ? 'Forget the challenge first, on the lodge’s card.' : '');
+  }
   if (to === 'wardrobe') {
     $('#hud').hidden = true;
     return room.enter();
   }
   $('#hud').hidden = mode === 'ready';
   for (const el of document.querySelectorAll<HTMLElement>('[data-page]')) el.hidden = el.dataset.page !== to;
-  $('h1').textContent = to === 'main' ? (mode === 'over' && newBest ? 'New best!' : mode === 'over' && jump ? 'Round over' : TITLES[mode]) : { map: 'Trail map', settings: 'Settings', help: 'How to play' }[to];
-  if (to === 'map') {
-    const reached = level(save.furthest);
-    rows('#records', [
-      ['Best score', number(save.best)],
-      ['Furthest', `${number(save.furthest)} m, ${ZONES[reached % 4]}${reached > 3 ? `, lap ${Math.floor(reached / 4) + 1}` : ''}`],
-      ['Best combo', '×' + save.combo],
-      ['Yetis escaped', `${save.escapes} in one run`],
-      ['Ski jump', save.jumpBest ? `${number(save.jumpBest)}, longest ${save.jumpFar} m` : 'Not tried yet'],
-      ['Skied in total', `${(save.total / 1000).toFixed(1)} km in ${save.runs} ${save.runs === 1 ? 'run' : 'runs'}`],
-    ]);
-  }
+  $('h1').textContent = to === 'main' ? (mode === 'over' && newBest ? 'New best!' : mode === 'over' && jump ? 'Round over' : TITLES[mode]) : { settings: 'Settings', help: 'How to play' }[to];
   if (to === 'help')
     rows('#how', jump ? jumpHelp() : controls.touch
       ? [
@@ -164,7 +171,7 @@ function open(to: Page): void {
 }
 
 function show(to: Mode): void {
-  if (page === 'wardrobe') open('main');
+  if (page !== 'main') open('main');
   mode = to;
   controls.clear();
   controls.live = to === 'play';
@@ -172,7 +179,7 @@ function show(to: Mode): void {
   $('#hud').hidden = to === 'ready';
   view.title = to === 'ready';
   document.body.classList.toggle('ready', view.title);
-  if (to === 'play') return;
+  if (to === 'play') return map.active ? map.leave(false) : undefined;
   $('#go').textContent = { ready: 'Start', pause: 'Resume', over: 'Again', play: '' }[to];
   $('#result').hidden = to !== 'over';
   $('#lodge').hidden = to !== 'over' && !jump;
@@ -219,7 +226,7 @@ function go(): void {
   sound.start();
   if ((jump && mode === 'over') || (dare && mode === 'ready')) return leap();
   if (mode !== 'pause') {
-    if (mode === 'over' || Number(from.value)) fresh();
+    if (mode === 'over') fresh();
     signs();
     frames = played = 0;
     $('#say').classList.remove('on');
@@ -227,6 +234,7 @@ function go(): void {
     opened = [];
     lastEnding = null;
     count = tally();
+    visits = new Visits(sim.y, sim.score);
     if (challenge) say(`Beat ${number(challenge.score)}!`, 2.5);
   }
   show('play');
@@ -460,7 +468,7 @@ function hudJump(j: Jump): void {
 /** Back to the top, beside the lodge. */
 function home(): void {
   jump = null;
-  from.value = '0';
+  from = 0;
   fresh();
   show('ready');
 }
@@ -488,7 +496,6 @@ function readLink(): void {
   const [c, d] = [fromHash(location.hash), fromJumpHash(location.hash)];
   challenge = c === 'old' ? null : c;
   dare = d === 'old' ? null : d;
-  from.disabled = !!challenge;
   home();
   if (c === 'old') $('#info').textContent = 'That challenge was made for an older version of the mountain, so it can’t be played any more.';
   if (d === 'old') $('#info').textContent = 'That challenge was made for an older version of the ski jump, so it can’t be played any more.';
@@ -562,6 +569,7 @@ function react(e: Event): void {
       view.omen(sim);
       return say('Something is following you…', 2.5);
     case 'hunt':
+      visits.hunt();
       sound.thump(1, 60);
       sound.roar(0.9);
       view.hit(0.8);
@@ -590,9 +598,11 @@ function react(e: Event): void {
       if (e.who === 'dog') sound.bark();
       return say(LINES[e.who][Math.floor(Math.random() * LINES[e.who].length)], 1.8);
     case 'gate':
+      visits.gate(e.level, sim.score);
       sound.chime([12, 19, 24]);
       return say((sim.escapes && sim.yeti.state === 'sulk' && sim.y - sim.yeti.y < 60 ? 'Escaped! ' : '') + ZONES[e.level % 4], 2.8);
     case 'escape':
+      visits.escape();
       sound.chime();
       sound.play('grumble', 0.7, 0.7, 0.8);
       return say(`Escaped! +${1000 * sim.escapes}`, 2.5);
@@ -607,9 +617,10 @@ function react(e: Event): void {
       view.end(sim, lastEnding);
       if (practice) return;
       count.caught = 1;
+      visits.caught(sim.score);
       count.out = sim.escapes;
       const had = ITEMS.filter((i) => isOpen(i, save));
-      newBest = record(save, { score: sim.score, metres: Math.floor(sim.y), combo: sim.bestCombo, escapes: sim.escapes }, count);
+      newBest = record(save, { score: sim.score, metres: Math.floor(sim.y), combo: sim.bestCombo, escapes: sim.escapes }, count, visits);
       opened = ITEMS.filter((i) => isOpen(i, save) && !had.includes(i));
       store(save);
     }
@@ -692,8 +703,8 @@ function hud(): void {
     slide: sim.state === 'ski' ? Math.abs(sim.heading - sim.going) * sim.speed : 0,
     ice: ice(sim.y),
     near: Math.max(near, sim.yeti.state === 'near' ? 0.08 : 0),
-    tune: room.active ? 'calm' : hunted && mode === 'play' ? 'hunt' : sim.yeti.state === 'near' ? 'near' : 'calm',
-    zone: room.active ? 0 : sim.level % 4,
+    tune: room.active || map.active ? 'calm' : hunted && mode === 'play' ? 'hunt' : sim.yeti.state === 'near' ? 'near' : 'calm',
+    zone: room.active || map.active ? 0 : sim.level % 4,
   });
 }
 
@@ -740,7 +751,8 @@ function frame(now: number): void {
   document.body.classList.toggle('mouse', pointing);
   $('#aim').hidden = !pointing;
   $('#aim').style.transform = `translate(${controls.mouse.x}px, ${controls.mouse.y}px)`;
-  if (room.active) room.draw(dt);
+  if (map.active) map.draw(dt);
+  else if (room.active) room.draw(dt);
   else if (jump) hall!.draw(jump, mode === 'play' ? dt : 0);
   else view.draw(sim, mode === 'pause' || (freeze > 0 && mode === 'play') ? 0 : dt);
   hud();
@@ -775,8 +787,7 @@ for (const k of ['steady', 'big', 'lefty', 'fps'] as const) {
   };
 }
 
-fillMenu.places(from);
-from.onchange = () => mode === 'ready' && (fresh(), open('map'));
+$('#down').onclick = () => map.out() || open('main');
 $('#go').onclick = () => go();
 $('#menu').onclick = () => show('pause');
 $('#share').onclick = () => void share();
@@ -789,19 +800,22 @@ $('#other').onclick = () => {
 for (const b of document.querySelectorAll<HTMLElement>('[data-open]')) b.onclick = () => open(b.dataset.open as Page);
 if (parent !== window) $('#exit').hidden = false;
 $('#exit').onclick = () => parent.postMessage('nb:exit', location.origin);
+/** Whichever screen the keys move through. */
+const host = () => (page === 'map' ? '#trail' : room.active ? '#room' : '#card');
 addEventListener('hashchange', readLink);
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && !e.repeat) {
     if (mode === 'play') show('pause');
+    else if (page === 'map' && map.out()) return;
     else if (page !== 'main') open('main');
     else if (mode === 'pause') go();
     return;
   }
   if (mode === 'play') return;
-  if (e.code.startsWith('Arrow')) return move(e, $(room.active ? '#room' : '#card'));
+  if (e.code.startsWith('Arrow')) return move(e, $(host()));
   if (e.repeat || (e.code !== 'Space' && e.code !== 'Enter')) return;
   const on = document.activeElement as HTMLElement | null;
-  if (on && on !== document.body && $(room.active ? '#room' : '#card').contains(on)) {
+  if (on && on !== document.body && $(host()).contains(on)) {
     // That button's own press. The console's buttons send made-up key presses, which browsers don't turn into clicks.
     if (!e.isTrusted) on.click();
     return;
@@ -844,6 +858,7 @@ Object.assign(window, {
     items: ITEMS.filter((i) => isOpen(i, save)).length,
     view,
     room,
+    map,
     save,
     tick,
     get jump() { return jump; },

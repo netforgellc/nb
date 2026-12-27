@@ -41,6 +41,19 @@ function cloth(name: string, side: number): THREE.BufferGeometry {
   return g;
 }
 
+/** One fan with both arms up, in the given coat, hat and scarf, as a plain shape. */
+export function fanShape(body: string, [coat, hat, trim]: number[]): THREE.BufferGeometry {
+  const wear: Record<number, number> = { [PIECES.coat]: coat, [PIECES.hat]: hat, [PIECES.trim]: trim, [PIECES.skin]: SKINS[1], [PIECES.pants]: TROUSERS[0], [PIECES.hair]: HAIRS[1] };
+  const g = mergeGeometries([cloth(`fan_${body}`, 0), ...[-1, 1].map((s) => cloth('fan_arm', s).rotateZ(s * 2.65).translate(s * 0.255, 1.03, 0))]);
+  const key = g.attributes.aKey;
+  const c = new THREE.Color();
+  const all: number[] = [];
+  for (let i = 0; i < key.count; i++) all.push(...c.set(wear[key.getX(i)] ?? 0xffffff).multiplyScalar(key.getY(i)).toArray());
+  g.deleteAttribute('aKey');
+  g.setAttribute('color', new THREE.Float32BufferAttribute(all, 3));
+  return g;
+}
+
 const HEAD = /* glsl */ `
   uniform float uTime, uBuzz; uniform vec2 uStar;
   attribute vec3 aKey; attribute vec3 aWho;

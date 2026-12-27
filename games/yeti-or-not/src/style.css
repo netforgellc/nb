@@ -64,6 +64,29 @@ summary { cursor: pointer; padding: 6px 0; }
 #tag.on { opacity: 1; }
 .side { position: absolute; z-index: 2; top: 74%; width: 44px; height: 56px; margin-top: -28px; padding: 0 0 4px; font-size: 30px; line-height: 1; background: #fff6e4d0; }
 .side:disabled { opacity: 0; pointer-events: none; }
+/* The trail map: names over the mountain, a wooden sign, and a card for whatever is up close. */
+#trail { position: fixed; inset: 0; overflow: hidden; touch-action: none; cursor: grab; }
+#trail:active { cursor: grabbing; }
+#down { position: absolute; z-index: 3; left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); background: #fff6e4; }
+#trail .stage { position: absolute; left: 0; top: 0; min-height: 40px; padding: 6px 14px 6px 11px; border-radius: 99px; background: #fffffff2; font-weight: 800; white-space: nowrap; box-shadow: 0 3px 10px #22386050; }
+#trail .stage::before { content: ''; display: inline-block; width: 13px; height: 13px; margin-right: 8px; border-radius: 50%; background: var(--run); vertical-align: -1px; }
+#trail .lost { background: #ffffffc8; }
+#trail .lost::before { background: #9aa6c4; }
+#numbers { position: absolute; display: grid; grid-template-columns: auto auto; gap: 2px 14px; left: max(22px, env(safe-area-inset-left)); bottom: max(74px, calc(env(safe-area-inset-bottom) + 54px)); padding: 14px 20px; border-radius: 10px; color: #fff1d6; font-weight: 500; pointer-events: none; background: repeating-linear-gradient(0deg, #8a5230 0 31px, #6e3f22 31px 33px); box-shadow: inset 0 0 0 4px #6e3f22, 0 6px 18px #22386060; }
+#numbers::before, #numbers::after { content: ''; position: absolute; top: 100%; width: 11px; height: 46px; background: #6e3f22; }
+#numbers::before { left: 18%; }
+#numbers::after { right: 18%; }
+#laps { position: absolute; z-index: 2; right: max(14px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); background: #ffd23f; font-weight: 800; }
+#about { position: absolute; z-index: 2; right: max(4vw, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); width: min(340px, 44vw); max-height: 92%; overflow: auto; display: grid; gap: 10px; padding: 20px; border-radius: 22px; border-top: 9px solid var(--run); background: #fffffff5; box-shadow: 0 12px 40px #22386050; cursor: auto; }
+#about h2 { font-size: 27px; line-height: 1.1; }
+#about p { font-weight: 500; }
+#about button { background: #ff4b3e; color: #1c0a08; font-size: 18px; }
+@media (orientation: portrait) {
+  #about { left: 14px; right: 14px; top: auto; bottom: max(14px, env(safe-area-inset-bottom)); width: auto; transform: none; padding: 16px 18px; }
+  #numbers { left: auto; right: max(12px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); bottom: auto; font-size: 13px; padding: 9px 14px; background: repeating-linear-gradient(0deg, #8a5230 0 19px, #6e3f22 19px 21px); }
+  #numbers::before, #numbers::after { height: 15px; }
+  #laps { right: auto; left: max(12px, env(safe-area-inset-left)); top: calc(max(12px, env(safe-area-inset-top)) + 54px); }
+}
 #goal { font-size: 15px; }
 .big .jump { width: 118px; height: 118px; font-size: 20px; }
 .big #stick { width: 150px; height: 150px; }
@@ -76,6 +99,11 @@ summary { cursor: pointer; padding: 6px 0; }
   h1 { font-size: 24px; }
   .rows { font-size: 14px; }
   #result { grid-template-columns: auto 1fr auto 1fr; }
+  #numbers { font-size: 14px; padding: 10px 16px; bottom: 44px; }
+  #about { gap: 6px; padding: 12px 16px; }
+  #about h2 { font-size: 21px; }
+  #about .rows { font-size: 14px; }
+  #trail .stage { min-height: 34px; padding: 3px 11px 3px 9px; font-size: 14px; }
   .pair { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
   #room .thing[data-new='true']::after { font-size: 11px; padding: 0 5px; }
   .checks { display: grid; grid-template-columns: 1fr 1fr; }

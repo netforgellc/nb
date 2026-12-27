@@ -304,7 +304,7 @@ escape every hunt up to the limit; landing angles are judged correctly; bad link
 ### Later
 
 - **Ski jump:** a trick mode of its own. Playable: see section 17.
-- **Trail map:** make it a picture of the mountain with its stages, instead of rows of numbers.
+- **Trail map:** a toy mountain with its stages, instead of rows of numbers. See section 18.
 
 ## 15. Main risks
 
@@ -396,3 +396,27 @@ cards go up, then back to the skier. A crash is never interrupted.
 2. **Score:** three jumps, wind, the judges' cards, records.
 3. **Event:** the ramp, crowd (`src/stands.ts`, moved by the graphics card), floodlights, big screen, the judges with the yeti, fireworks, sound.
 4. **Around it:** the wardrobe items, challenge links, phone checks, pull request.
+
+## 18. Trail map
+
+**Status:** design agreed with the maintainer. Drawn in `src/trailmap.ts`; the records are in `src/save.ts`.
+
+A toy model of the whole mountain, like one on a table: forest, village, lake with the ice cave, and night ridge
+stacked down one slope, with the ski jump and a chairlift at its sides.
+
+- **Getting there:** the camera rises from the lodge until the whole mountain is in the picture, and flies back
+  down when you are done. Opened from the pause and result cards it starts above the model, and returns at once.
+- **Stages** are tapped to zoom in: the name, what to look out for, your record there, and "Practice here", which
+  starts at the top of that stage. The pine forest starts from the top, so that is a real run. Practice is not
+  offered in the middle of a run or during a challenge.
+- **Record for a stage:** the most points in one visit, yetis escaped there, and times he caught you there, over all
+  laps. An escape at the gate counts for the stage you are leaving. Counting starts with this version.
+- **Stages not reached yet** lie under clouds, are called "???" and can't be practiced. The first time you open the
+  map after getting further, the flag hops down to the new spot and the clouds blow away.
+- **The flag** marks the furthest point ever, with its distance.
+- **Laps:** from the second lap on it is night on the mountain. A button switches between the laps you have reached.
+- **Overall numbers** are on a wooden sign: best score, best combo and distance skied.
+- **Ski jump:** zooms in like a stage, with the best score, the longest jump and a "Jump" button.
+- Dragging turns the mountain a little, and it swings back.
+- **It should be fun:** it snows, chimneys smoke, and characters are up to something on every stage. They notice when
+  you zoom in. Those under the clouds stay hidden.
