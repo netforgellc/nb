@@ -1,5 +1,5 @@
 import { CREW, hire } from './lines';
-import { again, EXPLORE, fresh, gear, PLAIN, readAll, write, type Save } from './campaign';
+import { again, EXPLORE, gear, open as openSave, PLAIN, readAll, write, type Save } from './campaign';
 import { drawMap } from './ground';
 import { hangar } from './hangar';
 import { bigMap, Hud, jobList, partList } from './hud';
@@ -274,7 +274,7 @@ async function enter(words: string): Promise<void> {
     const mission = query.has('proof');
     const zone = mission ? (await import('./proof')).proof() : await makeZone(seedFrom(words));
     took = performance.now() - t;
-    save = mission || $<HTMLInputElement>('free').checked ? null : (readAll(localStorage).find((q) => q.seed === words) ?? fresh(words));
+    save = mission || $<HTMLInputElement>('free').checked ? null : openSave(localStorage, 'coast', words);
     sim = begin(zone);
     if (!view.fx) await view.load(sim, phone);
     else view.enter(sim);

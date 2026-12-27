@@ -25,6 +25,13 @@ export const LIVES = 3;
 /** Raised whenever old saves would no longer fit the maps or the missions. */
 export const RULES = 1;
 
+/** The war zones, easiest first. Each is open from the start. */
+export type ZoneId = 'coast' | 'canyon';
+export const ZONES: Record<ZoneId, { name: string; hard: string }> = {
+  coast: { name: 'Desert coast', hard: 'Start here' },
+  canyon: { name: 'Canyon country', hard: 'Hard. Bring upgrades' },
+};
+
 export type Levels = Record<UpgradeId, number>;
 export const none = (): Levels => ({ armor: 0, engines: 0, gun: 0, rockets: 0, missiles: 0, flares: 0, winch: 0, sensors: 0 });
 /** What loadout and upgrades add up to. The simulation only looks at this. */
@@ -67,11 +74,14 @@ export interface JobSave {
 }
 export interface Save {
   rules: number;
+  zone: ZoneId;
   seed: string;
   when: number;
   cash: number;
   /** What there was when the zone began, for when it has to begin again. */
   cash0: number;
+  /** How much of the hangar's money was earned here since the zone began. Only in the stored copy. */
+  earned?: number;
   lives: number;
   slots: SlotItem[];
   ups: Levels;
@@ -92,9 +102,9 @@ export interface Save {
   crashes: number;
   won: boolean;
 }
-export const fresh = (seed: string): Save => ({ rules: RULES, seed, when: 0, cash: 0, cash0: 0, lives: LIVES, slots: [...STANDARD], ups: none(), dead: [], level: 1, jobs: [], used: [], tracked: '', time: 0, kills: 0, civilians: 0, crashes: 0, won: false });
+export const fresh = (seed: string, zone: ZoneId = 'coast'): Save => ({ rules: RULES, zone, seed, when: 0, cash: 0, cash0: 0, lives: LIVES, slots: [...STANDARD], ups: none(), dead: [], level: 1, jobs: [], used: [], tracked: '', time: 0, kills: 0, civilians: 0, crashes: 0, won: false });
 /** The last helicopter is gone: the same zone from the start. Upgrades stay, money earned here doesn't. */
-export const again = (s: Save): Save => ({ ...fresh(s.seed), cash: Math.min(s.cash, s.cash0), cash0: Math.min(s.cash, s.cash0), slots: s.slots, ups: s.ups });
+export const again = (s: Save): Save => ({ ...fresh(s.seed, s.zone), cash: Math.min(s.cash, s.cash0), cash0: Math.min(s.cash, s.cash0), slots: s.slots, ups: s.ups });
 export const price = (s: Save, id: UpgradeId): number | null => (s.ups[id] < 3 ? PRICES[s.ups[id]] : null);
 export function buy(s: Save, id: UpgradeId): boolean {
   const cost = price(s, id);
@@ -105,21 +115,64 @@ export function buy(s: Save, id: UpgradeId): boolean {
 }
 
 const KEY = 'apache-thunder.campaigns';
+const HANGAR = 'apache-thunder.hangar';
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
-/** Broken or outdated saves are left out, never repaired by guessing. */
-export function readAll(store: Store): Save[] {
+/** What you own, whichever zone or map you fly. */
+export interface Hangar {
+  cash: number;
+  ups: Levels;
+  slots: SlotItem[];
+}
+const owned = (h: Hangar | null): h is Hangar =>
+  !!h && Number.isFinite(h.cash) && h.cash >= 0 && Array.isArray(h.slots) && h.slots.length === 4 && h.slots.every((k) => k in SLOTS) && !!h.ups && Object.keys(none()).every((k) => h.ups[k as UpgradeId] >= 0 && h.ups[k as UpgradeId] <= 3);
+/** The saved games as they are stored. Broken or outdated ones are left out, never repaired by guessing. */
+function stored(store: Store): Save[] {
   try {
     const l = JSON.parse(store.getItem(KEY) ?? '[]') as Save[];
-    return Array.isArray(l) ? l.filter((s) => s && s.rules === RULES && typeof s.seed === 'string' && Array.isArray(s.dead) && Array.isArray(s.jobs) && Array.isArray(s.slots) && s.slots.length === 4 && s.slots.every((k) => k in SLOTS) && s.ups && Object.keys(none()).every((k) => s.ups[k as UpgradeId] >= 0 && s.ups[k as UpgradeId] <= 3) && s.lives > 0 && ['string', 'undefined'].includes(typeof s.felled)) : [];
+    if (!Array.isArray(l)) return [];
+    // The first release had one zone and didn't say which
+    return l.filter((s) => s && s.rules === RULES && typeof s.seed === 'string' && Array.isArray(s.dead) && Array.isArray(s.jobs) && owned(s) && s.lives > 0 && ['string', 'undefined'].includes(typeof s.felled)).map((s) => ({ ...s, zone: s.zone ?? 'coast' })).filter((s) => s.zone in ZONES);
   } catch {
     return [];
   }
 }
-/** One campaign per map. The twelve played last are kept. */
+export function hangar(store: Store): Hangar {
+  try {
+    const h = JSON.parse(store.getItem(HANGAR) ?? 'null') as Hangar | null;
+    if (owned(h)) return h;
+  } catch {
+    // Put together from the saved games below
+  }
+  // Until now each map had its own money and upgrades: keep the best of each upgrade, and all the money
+  const l = stored(store);
+  const [old, shared] = [l.filter((s) => s.earned === undefined), l.filter((s) => s.earned !== undefined)];
+  const ups = none();
+  for (const s of l) for (const k of Object.keys(ups) as UpgradeId[]) ups[k] = Math.max(ups[k], s.ups[k]);
+  return { cash: old.reduce((a, s) => a + s.cash, 0) + Math.max(0, ...shared.map((s) => s.cash)), ups, slots: [...(l[0]?.slots ?? STANDARD)] };
+}
+/** Every campaign under way, each with what is in the hangar now. */
+export function readAll(store: Store): Save[] {
+  const h = hangar(store);
+  return stored(store).map((s) => {
+    const earned = s.earned ?? Math.max(0, s.cash - s.cash0);
+    return { ...s, cash: h.cash, cash0: Math.max(0, h.cash - earned), ups: { ...h.ups }, slots: [...h.slots] };
+  });
+}
+/** The campaign on this map, or a new one with everything you own. */
+export function open(store: Store, zone: ZoneId, seed: string): Save {
+  const s = readAll(store).find((q) => q.seed === seed && q.zone === zone);
+  if (s) return s;
+  const h = hangar(store);
+  return { ...fresh(seed, zone), cash: h.cash, cash0: h.cash, ups: { ...h.ups }, slots: [...h.slots] };
+}
+/** One campaign per map, and one hangar for all. The twelve played last are kept. */
 export function write(store: Store, s: Save): boolean {
   try {
-    const l = [structuredClone(s), ...readAll(store).filter((q) => q.seed !== s.seed)].slice(0, 12);
-    store.setItem(KEY, JSON.stringify(l));
+    // Read first: until the hangar exists, it is put together from these
+    const all = readAll(store).map((q) => ({ ...q, earned: Math.max(0, q.cash - q.cash0) }));
+    const mine = { ...structuredClone(s), earned: Math.max(0, s.cash - s.cash0) };
+    store.setItem(HANGAR, JSON.stringify({ cash: s.cash, ups: s.ups, slots: s.slots } satisfies Hangar));
+    store.setItem(KEY, JSON.stringify([mine, ...all.filter((q) => q.seed !== s.seed || q.zone !== s.zone)].slice(0, 12)));
     return true;
   } catch {
     return false;

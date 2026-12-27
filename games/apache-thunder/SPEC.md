@@ -375,6 +375,22 @@ town's defense and in the warship's chase; it has its own volume control.
 - As built: rounds fired at an enemy pass low walls and only damage them, so cover works as it did before. With nobody to shoot
   at, the thumb's aim finds enemy walls and crates, never houses. The scripted campaigns take as long as they did before.
 
+**Step 6, agreed with the maintainer before building**
+
+- **The canyon is built, played and released first.** The river delta follows in the same way, after its own round of questions.
+- **Every zone is open from the start.** There is one hangar for everything: money and upgrades follow you to every zone and every
+  new map. This replaces "one campaign per map, a new map starts with no upgrades" (step 4) and "beat it to reach the next
+  zone" (section 3).
+- **Difficulty is fixed per zone:** the coast is easiest and each later zone is harder. The map says so, and the player chooses.
+- **Losing the last helicopter** restarts the zone and costs what was earned there since it began, never upgrades.
+- **Heights in the canyon:** you can fly over the mesas, but up there radar and missiles see you from far away. Down in the
+  canyons you are hidden.
+- **The armored train** circles the map on its railway from the start, too tough to kill, and you learn to dodge it.
+- **Its finale:** blow up track or a bridge ahead to stop it, then wreck it car by car while a crew repairs the line. If they
+  finish, it rolls again.
+- **Special jobs:** steal a secret weapon crate from a narrow slot canyon and swing it home between the walls; rescue a crew
+  from a cliff ledge in view of the guns; ambush a convoy in a pass by bringing the rocks down on it.
+
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.
 
