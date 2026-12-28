@@ -14,6 +14,13 @@ interface Touch {
   depth: number;
   push: number;
   rub: number;
+  /** What stays the same for the whole step: how hard each side is to move and to turn, and where it is touched. */
+  ia: number;
+  sa: number;
+  ib: number;
+  sb: number;
+  hard: number; // to push apart
+  slow: number; // to rub
 }
 /** Two things met, at this speed. */
 export type Bump = { a: Block; b: Block | null; speed: number; x: number; y: number };
@@ -121,20 +128,28 @@ export function stepFalling(blocks: Block[], chains: Chain[], dt: number): Bump[
         hard = v;
         at = q;
       }
-      touches.push({ a, b, nx, ny, x: q[0], y: q[1], depth: q[2], push: 0, rub: 0 });
+      touches.push({ a, b, nx, ny, x: q[0], y: q[1], depth: q[2], push: 0, rub: 0, ia: 0, sa: 0, ib: 0, sb: 0, hard: 0, slow: 0 });
     }
     if (hard > 1.5) bumps.push({ a, b, speed: hard, x: at[0], y: at[1] });
   };
+  const near = blocks.filter((b) => b.state !== 'gone'),
+    reach = new Map(near.map((b) => [b, Math.hypot(b.w, b.h) / 2]));
   for (let i = 0; i < falling.length; i++) {
-    const a = falling[i];
-    for (const g of [1, -1]) {
-      const over = corners(a)
-        .map((c): [number, number, number] => [c[0], c[1], g * -c[0] - HALF])
-        .filter((c) => c[2] > 0);
-      if (over.length) touch(a, null, g, 0, over);
-    }
-    for (const b of blocks) {
-      if (b === a || b.state === 'gone' || (b.state === 'fall' && b.id < a.id)) continue;
+    const a = falling[i],
+      far = reach.get(a)!;
+    if (Math.abs(a.x) + far > HALF)
+      for (const g of [1, -1]) {
+        const over = corners(a)
+          .map((c): [number, number, number] => [c[0], c[1], g * -c[0] - HALF])
+          .filter((c) => c[2] > 0);
+        if (over.length) touch(a, null, g, 0, over);
+      }
+    for (const b of near) {
+      const r = far + reach.get(b)!;
+      if (Math.abs(a.x - b.x) > r || Math.abs(a.y - b.y) > r) continue;
+      if (b === a || (b.state === 'fall' && b.id < a.id)) continue;
+      // A cannonball flies in front of the building it comes from
+      if (a.part === 'shot' && b.state === 'up') continue;
       const m = meet(a, b);
       if (m) touch(a, b, m.nx, m.ny, m.points);
     }
@@ -148,34 +163,48 @@ export function stepFalling(blocks: Block[], chains: Chain[], dt: number): Bump[
     b.vy += py * inv(b);
     b.va += ((x - b.x) * py - (y - b.y) * px) * spin(b);
   };
-  const weight = (t: Touch, nx: number, ny: number) => {
-    const one = (b: Block | null) => {
-      if (!b) return 0;
-      const r = (t.x - b.x) * ny - (t.y - b.y) * nx;
-      return inv(b) + spin(b) * r * r;
-    };
-    return one(t.a) + one(t.b);
+  for (const t of touches) {
+    const { a, b, nx, ny } = t,
+      ra = (t.x - a.x) * ny - (t.y - a.y) * nx,
+      rb = b ? (t.x - b.x) * ny - (t.y - b.y) * nx : 0,
+      ua = (t.x - a.x) * nx + (t.y - a.y) * ny,
+      ub = b ? (t.x - b.x) * nx + (t.y - b.y) * ny : 0;
+    t.ia = inv(a);
+    t.sa = spin(a);
+    t.ib = inv(b);
+    t.sb = spin(b);
+    t.hard = t.ia + t.sa * ra * ra + (t.ib + t.sb * rb * rb);
+    t.slow = t.ia + t.sa * ua * ua + (t.ib + t.sb * ub * ub);
+  }
+  /** Push a touch apart, or rub it: opposite ways for the two sides. */
+  const both = (t: Touch, px: number, py: number) => {
+    const { a, b } = t;
+    a.vx += px * t.ia;
+    a.vy += py * t.ia;
+    a.va += ((t.x - a.x) * py - (t.y - a.y) * px) * t.sa;
+    if (!b || !t.ib) return;
+    b.vx -= px * t.ib;
+    b.vy -= py * t.ib;
+    b.va -= ((t.x - b.x) * py - (t.y - b.y) * px) * t.sb;
   };
   const held = chains.filter((c) => c.state === 'up' && c.block.state === 'fall');
   for (let round = 0; round < 8; round++) {
     for (const t of touches) {
-      const [ax, ay] = speedAt(t.a, t.x, t.y),
-        [bx, by] = speedAt(t.b, t.x, t.y),
-        vx = ax - bx,
-        vy = ay - by;
-      const push = Math.max(0, t.push + (-(vx * t.nx + vy * t.ny) + Math.min(3, (0.15 / dt) * Math.max(0, t.depth - 0.01))) / weight(t, t.nx, t.ny));
+      const { a, b, nx, ny } = t,
+        moves = b && t.ib > 0,
+        vx = a.vx - a.va * (t.y - a.y) - (moves ? b.vx - b.va * (t.y - b.y) : 0),
+        vy = a.vy + a.va * (t.x - a.x) - (moves ? b.vy + b.va * (t.x - b.x) : 0);
+      const push = Math.max(0, t.push + (-(vx * nx + vy * ny) + Math.min(3, (0.15 / dt) * Math.max(0, t.depth - 0.01))) / t.hard);
       const d = push - t.push;
       t.push = push;
-      shove(t.a, t.x, t.y, t.nx * d, t.ny * d);
-      shove(t.b, t.x, t.y, -t.nx * d, -t.ny * d);
-      const tx = -t.ny,
-        ty = t.nx,
+      both(t, nx * d, ny * d);
+      const tx = -ny,
+        ty = nx,
         grip = 0.45 * t.push,
-        rub = Math.max(-grip, Math.min(grip, t.rub - (vx * tx + vy * ty) / weight(t, tx, ty)));
+        rub = Math.max(-grip, Math.min(grip, t.rub - (vx * tx + vy * ty) / t.slow));
       const e = rub - t.rub;
       t.rub = rub;
-      shove(t.a, t.x, t.y, tx * e, ty * e);
-      shove(t.b, t.x, t.y, -tx * e, -ty * e);
+      both(t, tx * e, ty * e);
     }
     // A chain that still holds lets its block swing, but not get further away
     for (const c of held) {

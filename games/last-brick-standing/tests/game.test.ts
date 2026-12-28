@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { RIB_HITS, type Crane } from '../src/boss';
+import type { Block } from '../src/structure';
+import { KEY, RIB_HITS, type Crane, type Gatehouse } from '../src/boss';
 import { HALF, meet } from '../src/fall';
 import { BALL, Game, STEP } from '../src/game';
 import { build, columnX, NAMES, TRIAL } from '../src/level';
@@ -15,7 +16,9 @@ describe('the castle stands', () => {
     expect(unsupported(blocks, chains)).toEqual([]);
     const g = new Game(build(i));
     for (let n = 0; n < 600; n++) g.step();
-    expect(g.blocks.every((b) => b.state === 'up')).toBe(true);
+    // The gate of the Gatehouse slides, and its cannonballs wait to be fired
+    const waits = (b: Block) => b.state === 'gone' && (b.part === 'gate' || b.part === 'pull' || b.part === 'shot');
+    expect(g.blocks.every((b) => b.state === 'up' || waits(b))).toBe(true);
   });
 
   it.each(NAMES.map((n, i) => [n, i] as const))('%s: blocks touch but never overlap, and chains hang from the wall', (_, i) => {
@@ -309,6 +312,76 @@ describe('the Log Crane', () => {
     }
     expect(won).toBeGreaterThanOrEqual(8);
   }, 240_000);
+});
+
+describe('the Gatehouse', () => {
+  const gatehouse = () => {
+    const g = new Game(build(NAMES.indexOf('The Gatehouse')));
+    g.launch();
+    return { g, boss: g.boss as Gatehouse, part: (p: string) => g.blocks.filter((b) => b.part === p) };
+  };
+  /** Hold the ball in one place while time passes. */
+  const wait = (g: Game, y: number, s: number, until = () => false) => {
+    for (let i = 0; i < s / STEP && !until(); i++) {
+      Object.assign(g.ball, { x: 0.3, y, vx: 0, vy: 9 });
+      g.step();
+    }
+  };
+  const cut = (g: Game, boss: Gatehouse, i: number) => {
+    const pull = g.blocks.filter((b) => b.part === 'pull')[i];
+    for (let k = 0; k < 40 && boss.hold[i] > 0; k++) {
+      wait(g, 9.6, 12, () => boss.phase === 'closed' && pull.state === 'up');
+      Object.assign(g.ball, { x: pull.x - Math.sign(pull.x) * 0.6, y: pull.y, vx: Math.sign(pull.x) * 12, vy: 1, curve: 0 });
+      for (let n = 0; n < 6; n++) g.step();
+    }
+    expect(boss.hold[i]).toBe(0);
+  };
+
+  it('shuts the gate behind a ball that gets in, but never on top of one', () => {
+    const { g, boss, part } = gatehouse(),
+      gate = part('gate')[0];
+    wait(g, 3, 1);
+    expect([boss.phase, gate.state]).toEqual(['open', 'gone']);
+    wait(g, 9.6, 1, () => boss.phase === 'closed');
+    wait(g, 9.6, 0.1);
+    expect(gate.state).toBe('up');
+    expect(part('pull').every((b) => b.state === 'up')).toBe(true);
+    wait(g, 3, 9, () => boss.phase === 'open');
+    wait(g, 6.5, 9, () => boss.phase === 'closed');
+    wait(g, 6.5, 0.5);
+    expect(gate.state).toBe('gone');
+  });
+
+  it('fires at the bat, which stuns it and costs no life', () => {
+    const { g } = gatehouse();
+    g.want = 2;
+    let stunned = false;
+    wait(g, 3, 8, () => (stunned = g.bat.stun > 0));
+    expect(stunned).toBe(true);
+    expect(g.lives).toBe(3);
+  });
+
+  it('loses the gate with its second chain, and only then the keystone can break and bring down everything', () => {
+    const { g, boss, part } = gatehouse(),
+      key = part('key')[0],
+      knock = () => {
+        Object.assign(g.ball, { x: key.x, y: key.y - 0.9, vx: 0.4, vy: 12, curve: 0 });
+        for (let n = 0; n < 6; n++) g.step();
+      };
+    knock();
+    expect(boss.hold[2]).toBe(KEY);
+    cut(g, boss, 0);
+    expect([boss.stage, part('gate')[0].state === 'fall']).toEqual([1, false]);
+    cut(g, boss, 1);
+    expect(boss.stage).toBe(2);
+    expect(part('gate')[0].state).toBe('fall');
+    wait(g, 3, 4);
+    for (let k = 0; k < KEY; k++) knock();
+    expect(boss.stage).toBe(3);
+    expect(g.blocks.some((b) => b.state === 'up')).toBe(false);
+    wait(g, 3, 12, () => g.phase === 'won');
+    expect(g.phase).toBe('won');
+  });
 });
 
 describe('power-ups', () => {

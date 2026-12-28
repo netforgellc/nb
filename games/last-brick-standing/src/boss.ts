@@ -1,14 +1,23 @@
 // The rules of the bosses.
 //
 // The Great Dome, in the Glasshouse. Three iron ribs hold it up, and mirrors swing around it to send the ball back.
+import { GRAVITY } from './fall';
 import { HITS, type Block, type Kind, type Power } from './structure';
 
 export interface Boss {
   /** How far it is beaten: at 3 it comes down. */
   stage: number;
-  step(dt: number): void;
-  /** Its weak spot was hit, or broken. Returns what falls, or null if that did nothing. */
-  hurt(b: Block): Block[] | null;
+  step(dt: number, see?: Seen): void;
+  /** Its weak spot was hit, or broken. Returns what falls, how many hits are still to go, or null if that did nothing. */
+  hurt(b: Block): Block[] | number | null;
+  /** Shots it has just fired. */
+  fired?: { x: number; y: number }[];
+}
+/** What a boss can see of the game. */
+export interface Seen {
+  phase: string;
+  balls: { x: number; y: number }[];
+  bat: { x: number };
 }
 
 export const DOME = { x: 0, y: 8.2, r: 5.5, k: 0.855, mirrors: 11 };
@@ -235,7 +244,8 @@ export class Crane implements Boss {
   /** Hits the hoist still takes before it lets this load go. */
   grip = GRIP;
   hurt() {
-    if (!this.loaded || --this.grip > 0) return null;
+    if (!this.loaded) return null;
+    if (--this.grip > 0) return this.grip;
     this.stage++;
     this.speed += 0.55;
     const down = this.logs.filter((l) => l.state === 'up');
@@ -245,5 +255,153 @@ export class Crane implements Boss {
     // Over it goes: the jib and the mast as one piece each, the tower in all its parts
     for (const { b } of this.rest) if (b.part === 'truss') b.state = 'gone';
     return [...down, ...this.blocks.filter((b) => b.state === 'up' && (b.part === 'leg' || b.part === 'mast' || b.part === 'jib' || b.part === 'hoist' || b.part === 'shelf'))];
+  }
+}
+
+// ---------- the Gatehouse, in the Castle ----------
+// Two towers with a cannon each, and an iron gate between them. The gate shuts behind a ball that gets in, and that is
+// its mistake: now its chains are stretched out next to the ball. Without chains the gate falls, and only the keystone
+// of the arch still holds everything up.
+
+export const GATE = { tower: 4.2, r: 1.5, foot: 5, top: 12.6, wide: 5.4, spring: 9.3, rise: 1.6, rows: 15, high: 3, chain: 1.7, port: 8.7 };
+export const PULLS = 7;
+export const KEY = 8;
+const UP = 9.3, // the bottom of the gate
+  DOWN = 5.1,
+  ARCH = 13,
+  SKIN_GIFTS: Record<number, Power> = { 9: 'three', 24: 'blast', 38: 'plough', 51: 'magnet' };
+
+export class Gatehouse implements Boss {
+  stage = 0;
+  phase: 'open' | 'shut' | 'closed' | 'raise' = 'open';
+  /** Hits that each chain and the keystone still take. */
+  hold = [PULLS, PULLS, KEY];
+  /** 0 to 1: how close each cannon is to firing. */
+  aim = [0, 0];
+  private y = UP;
+  private wait = 6;
+  private reload = 3;
+  private side = 0;
+  gate: Block;
+  private pulls: Block[] = [];
+  private shots: Block[] = [];
+  fired: { x: number; y: number }[] = [];
+
+  constructor(private blocks: Block[]) {
+    const { tower, r, foot, top, wide, spring, rise, rows } = GATE,
+      put = (part: NonNullable<Block['part']>, kind: Kind, x: number, y: number, w: number, h: number, a = 0) => {
+        const b: Block = {
+          id: blocks.length, kind, part, order: blocks.filter((p) => p.part === part).length, x, y, w, h, a,
+          vx: 0, vy: 0, va: 0, hp: HITS[kind], state: 'up', set: true, burn: 0, crack: 0, fell: 0, still: 0, carries: 0, safe: 0,
+        };
+        blocks.push(b);
+        return b;
+      },
+      each = (top - foot) / rows;
+    for (const s of [-1, 1]) {
+      // A core that nothing breaks, and stones on both sides of it that anything does
+      for (let i = 0; i < 3; i++) put('tower', 'ledge', s * tower, foot + (i + 0.5) * 5 * each, r, 5 * each);
+      put('foot', 'ledge', s * tower, foot - 0.5, 1.9, 1);
+      for (let i = 0; i < rows; i++)
+        for (const k of [-1, 1]) {
+          const b = put('skin', 'stone', s * tower + k * r * 0.75, foot + (i + 0.5) * each, r / 2, each);
+          b.gift = SKIN_GIFTS[b.order!];
+        }
+      for (let i = -1; i < 2; i++) put('merlon', 'stone', s * tower + i * 1.17, top + 0.64, 1.17, 1.27);
+    }
+    for (let i = 0; i < ARCH; i++) {
+      const a = ((i + 0.5) / ARCH) * Math.PI,
+        key = i === (ARCH - 1) / 2,
+        turn = Math.atan2((Math.sin(a) * wide) / 2, Math.cos(a) * rise) - Math.PI / 2;
+      put(key ? 'key' : 'arch', key ? 'steel' : 'stone', Math.cos(a) * (wide / 2 - 0.3), spring + Math.sin(a) * rise, key ? 0.72 : 0.6, key ? 0.95 : 0.6, turn);
+    }
+    for (let row = 0; row < 2; row++) for (let i = 0; i < 8; i++) put('wall', 'stone', (i - 3.5) * (wide / 8), top - (row + 0.5) * each, wide / 8, each);
+    // Smaller ones fill the corners beside the arch
+    for (const [row, i] of [[2, 0], [2, 1], [2, 6], [2, 7], [3, 0], [3, 7]]) put('wall', 'stone', (i - 3.5) * (wide / 8), top - (row + 0.5) * each, wide / 8, each);
+    for (const i of [-2, -1, 0, 1, 2]) put('merlon', 'stone', i * 0.95, top + 0.28, 0.6, 0.56);
+    this.gate = put('gate', 'ledge', 0, 0, wide - 0.16, GATE.high);
+    for (const s of [-1, 1]) this.pulls.push(put('pull', 'steel', s * GATE.chain, 0, 0.26, 1));
+    for (let i = 0; i < 4; i++) {
+      const b = put('shot', 'ledge', 0, -9, 0.62, 0.62);
+      b.state = 'gone';
+      this.shots.push(b);
+    }
+    this.step(0);
+  }
+
+  /** Is this chain, or the keystone, open to attack? */
+  open(i: number) {
+    return i < 2 ? this.hold[i] > 0 && this.pulls[i].state === 'up' : this.stage === 2 && this.hold[2] > 0;
+  }
+  private inside(o: { x: number; y: number }) {
+    return Math.abs(o.x) < GATE.wide / 2 && o.y > DOWN + GATE.high + 0.35 && o.y < GATE.spring + GATE.rise;
+  }
+
+  step(dt: number, see?: Seen) {
+    if (this.stage === 3) return;
+    if (this.stage < 2) this.moveGate(dt, see);
+    if (see?.phase === 'play') this.shoot(dt, see);
+  }
+  private moveGate(dt: number, see?: Seen) {
+    const go = (v: number, to: number) => {
+        this.y += Math.max(-v * dt, Math.min(v * dt, to - this.y));
+        return this.y === to;
+      },
+      g = this.gate;
+    this.wait -= dt;
+    if (this.phase === 'open' && (this.wait < 0 || see?.balls.some((o) => this.inside(o)))) this.phase = 'shut';
+    else if (this.phase === 'shut' && go(13, DOWN)) {
+      this.phase = 'closed';
+      this.wait = see?.balls.some((o) => this.inside(o)) ? 3.5 : 2.5;
+    } else if (this.phase === 'closed' && this.wait < 0) this.phase = 'raise';
+    else if (this.phase === 'raise' && go(3, UP)) {
+      this.phase = 'open';
+      this.wait = 7;
+    }
+    g.x = 0;
+    g.y = this.y + GATE.high / 2;
+    // With one chain it hangs crooked
+    g.a = this.hold[0] <= 0 ? 0.03 : this.hold[1] <= 0 ? -0.03 : 0;
+    // It slides behind the stones, and never shuts on a ball
+    const clear = !see?.balls.some((o) => Math.abs(o.x) < g.w / 2 + 0.25 && Math.abs(o.y - g.y) < g.h / 2 + 0.25);
+    if (this.phase !== 'closed') g.state = 'gone';
+    else if (clear) g.state = 'up';
+    const from = this.y + GATE.high + 0.1,
+      to = GATE.spring + GATE.rise * Math.sqrt(1 - (GATE.chain / (GATE.wide / 2)) ** 2) - 0.25;
+    this.pulls.forEach((p, i) => {
+      if (this.hold[i] <= 0) return;
+      p.state = to - from > 0.6 ? 'up' : 'gone';
+      p.h = Math.max(0.1, to - from);
+      p.y = (from + to) / 2;
+    });
+  }
+  private shoot(dt: number, see: Seen) {
+    const s = this.side;
+    this.reload -= dt;
+    this.aim[s] = Math.max(0, 1 - this.reload / 0.9);
+    this.aim[1 - s] = 0;
+    if (this.reload > 0) return;
+    const b = this.shots.find((q) => q.state === 'gone');
+    this.reload = [3.8, 3.2, 2.6][this.stage];
+    this.side = 1 - s;
+    this.aim[s] = 0;
+    if (!b) return;
+    // Thrown so that it comes down where the bat is now
+    const x = (s ? 1 : -1) * GATE.tower,
+      y = GATE.port - 0.7,
+      down = 3,
+      t = (-down + Math.sqrt(down * down + 2 * GRAVITY * (y - 1))) / GRAVITY;
+    Object.assign(b, { state: 'fall', x, y, a: 0, hp: 1, vx: (see.bat.x - x) / t, vy: -down, va: s ? 3 : -3, fell: 0, still: 0, safe: 0 });
+    this.fired.push({ x, y });
+  }
+
+  hurt(b: Block) {
+    const i = b.part === 'key' ? 2 : b.order!;
+    if (!this.open(i)) return null;
+    if (--this.hold[i] > 0) return this.hold[i];
+    this.stage++;
+    if (this.stage === 1) return [b];
+    if (this.stage === 2) return [b, this.gate];
+    return this.blocks.filter((q) => q.state === 'up');
   }
 }

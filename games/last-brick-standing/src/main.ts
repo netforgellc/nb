@@ -1,8 +1,7 @@
 import { BAT, BAT_Y, Game, STEP } from './game';
 import { build, GOALS, NAMES, PAR, PLACE } from './level';
-import { CRANE, Crane } from './boss';
+import { CRANE, Crane, Gatehouse } from './boss';
 import { HALF } from './fall';
-import { GateModel } from './gate';
 import { loading, POWER, sign } from './pieces';
 import type { Power } from './structure';
 import { Replay, SLOW } from './replay';
@@ -259,7 +258,7 @@ function balls() {
   $('balls').setAttribute('aria-label', `${game.lives} balls left`);
 }
 function hint() {
-  $('goal').textContent = game.phase === 'ready' && game.boss && game.boss.stage < 3 ? GOALS[wall] ?? '' : '';
+  $('goal').textContent = game.phase === 'ready' && game.boss && game.boss.stage < 3 ? (game.boss instanceof Gatehouse && game.boss.stage === 2 ? 'Now break the glowing stone in the arch' : GOALS[wall]) ?? '' : '';
   const t = game.isHeld ? (touch ? 'Slide to aim, let go to fire' : 'Aim, then click') : game.phase !== 'ready' ? '' : game.lives < 3 ? 'Launch again' : touch ? 'Slide to move, tap to launch' : 'Move the mouse, click to launch';
   $('hint').textContent = t;
 }
@@ -403,7 +402,7 @@ void Promise.all(loading).then(() => {
   $('load').remove();
   if (ask.has('test')) {
     // For checks: step the game by hand and draw only when asked, or with `live` watch a real game
-    Object.assign(window, { GateModel, lbs: { replay, get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
+    Object.assign(window, { lbs: { replay, get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
     if (ask.get('test') !== 'live') return;
   }
   requestAnimationFrame((t) => {

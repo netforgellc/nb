@@ -1,5 +1,5 @@
 // Balls, bat, power-ups, score, and what happens when things break. No drawing in here.
-import { Crane, type Boss } from './boss';
+import type { Boss } from './boss';
 import { GRAVITY, HALF, hook, meet, stepFalling } from './fall';
 import { build, type Level } from './level';
 import { massOf, unsupported, type Block, type Chain, type Kind, type Power } from './structure';
@@ -32,6 +32,7 @@ export interface Ball {
   /** Held by the magnet, this far from the middle of the bat. */
   held: boolean;
 }
+const isWeak = (b: Block) => b.part === 'hoist' || b.part === 'pull' || b.part === 'key';
 const newBall = (more: Partial<Ball> = {}): Ball => ({
   x: 0, y: BAT_Y + 0.5, vx: 0, vy: 0, curve: 0, streak: 0, worth: 0, heat: 0, cold: 9, quiet: 0, held: false, ...more,
 });
@@ -56,6 +57,7 @@ export type Happened =
   | { t: 'burn'; block: Block }
   | { t: 'crack'; x: number; y: number; left: number }
   | { t: 'rib'; x: number; y: number; left: number }
+  | { t: 'shot'; x: number; y: number }
   | { t: 'blast'; x: number; y: number }
   | { t: 'gift'; gift: Gift }
   | { t: 'power'; power: Power; x: number }
@@ -150,7 +152,8 @@ export class Game {
     if (this.phase === 'over') return;
     this.time += dt;
     this.moveBat(dt);
-    this.boss?.step(dt);
+    this.boss?.step(dt, this);
+    for (const f of this.boss?.fired?.splice(0) ?? []) this.happened.push({ t: 'shot', ...f });
     if (this.phase === 'ready') {
       const o = this.balls[0];
       o.x = this.bat.x;
@@ -386,19 +389,16 @@ export class Game {
     // Cracks jump from ice to the ice next to it
     if (b.kind === 'ice') for (const n of this.next(b)) if (n.kind === 'ice' && !n.crack) n.crack = 0.09;
   }
-  /** One hit, or more. The hoist of the crane never breaks, but it can be made to drop its load. */
+  /** One hit, or more. The weak spots of some bosses don't break like blocks: the boss decides. */
   private wound(b: Block, hits: number, speed: number) {
-    if (b.part === 'hoist') return this.hurtBoss(b);
+    if (isWeak(b)) return this.hurtBoss(b);
     b.hp -= hits;
     if (b.hp <= 0) this.down(b, speed);
   }
   private hurtBoss(weak: Block) {
     const down = this.boss!.hurt(weak);
-    if (!down) {
-      const b = this.boss;
-      if (b instanceof Crane && b.loaded) this.happened.push({ t: 'crack', x: this.busy.x, y: this.busy.y, left: b.grip });
-      return;
-    }
+    if (down === null) return;
+    if (typeof down === 'number') return void this.happened.push({ t: 'crack', x: this.busy.x, y: this.busy.y, left: down });
     this.happened.push({ t: 'rib', x: weak.x, y: weak.y, left: 3 - this.boss!.stage });
     for (const b of down) {
       b.state = 'fall';
@@ -543,7 +543,7 @@ export class Game {
     const force = speed * Math.min(2.4, massOf(a));
     if (force > 1.5) this.happened.push({ t: 'land', block: a, kind: a.kind, x, y, force });
     if (!b) return;
-    if (b.state === 'up' && b.kind !== 'ledge' && b.part !== 'rib' && b.part !== 'hoist' && this.time > b.safe) {
+    if (b.state === 'up' && b.kind !== 'ledge' && b.part !== 'rib' && !isWeak(b) && this.time > b.safe) {
       const harm = Math.floor(force / 2.2);
       if (harm > 0) {
         b.safe = this.time + 0.2;

@@ -31,13 +31,14 @@ const PLACES = {
 } as const;
 type Heard = keyof typeof PLACES;
 
+const WOODEN = new Set(['leg', 'jib', 'truss', 'shelf', 'log']);
 /** What something is made of, for the ear. */
 const stuff = (k: Kind | 'chain', b?: Block) =>
   b?.part === 'pane' || k === 'glass' || k === 'ice'
     ? 'glass'
     : k === 'hard' || isMetal(k, b)
       ? 'metal'
-      : k === 'wood' || k === 'post' || k === 'beam' || b?.part
+      : k === 'wood' || k === 'post' || k === 'beam' || (b?.part && WOODEN.has(b.part))
         ? 'wood'
         : 'stone';
 
@@ -56,6 +57,7 @@ export class Sound {
   private tune?: GainNode;
   private layers: GainNode[] = [];
   private place: Heard = 'glasshouse';
+  private world = 'glasshouse';
   private loops: { s: AudioBufferSourceNode; g: GainNode }[] = [];
   private buffers = new Map<string, AudioBuffer>();
   private playing = new Map<Name, number>();
@@ -89,6 +91,7 @@ export class Sound {
   }
   /** Another world has its own music and background. */
   go(place: string) {
+    this.world = place;
     const to: Heard = place === 'mill' ? 'mill' : 'glasshouse';
     if (to === this.place) return;
     this.place = to;
@@ -219,7 +222,12 @@ if (h.block.part === 'log' || h.block.part === 'jib') this.play('log_land', Math
             break;
           }
           this.play('collapse', h.left ? 0.8 : 1.2, h.x, pitch);
-          this.play('glass_big', 1, h.x, pitch);
+          if (this.world === 'glasshouse') this.play('glass_big', 1, h.x, pitch);
+          else this.play('chain_cut', 1.2, h.x, pitch);
+          break;
+        case 'shot':
+          // Until the Castle has its own sounds
+          this.play('log_land', 0.9, h.x, pitch * 1.3);
           break;
         case 'blast':
           this.play('collapse', 0.7, h.x, pitch * 1.3);

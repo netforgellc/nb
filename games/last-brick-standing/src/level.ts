@@ -2,7 +2,7 @@
 //   s stone, r red stone, w wood, H hard stone with iron bands, i ice, S steel, a dot is empty,
 //   g clear glass, and a, v, e for amber, violet and green glass, p and d for pale and dark planks.
 // A capital letter from the list in GIFTS hides a power-up in a block.
-import { Crane, Dome, type Boss } from './boss';
+import { Crane, Dome, Gatehouse, type Boss } from './boss';
 import { HITS, type Block, type Chain, type Kind, type Power } from './structure';
 
 export interface Level {
@@ -27,7 +27,7 @@ interface Plan {
   hang?: Hang[];
   /** A gallery on two wooden props: the row of its floor, and the row the props stand on. */
   stand?: { row: number; foot: number; x?: number; load: string[] }[];
-  boss?: 'dome' | 'crane';
+  boss?: 'dome' | 'crane' | 'gate';
   /** What to do about the boss, shown before the launch. */
   goal?: string;
 }
@@ -439,6 +439,15 @@ HHww..wHHHHw..wwHH`,
 .HHssrr....rrssHH.
 .rrHHsss..sssHHrr.`,
   },
+  {
+    // The boss. Everything there is belongs to the building.
+    name: 'The Gatehouse',
+    place: 'castle',
+    par: [30, 50],
+    boss: 'gate',
+    goal: 'Get in under the arch and break the glowing chains',
+    wall: '.',
+  },
   // ---------- trial walls for later worlds ----------
   {
     name: 'The shaft',
@@ -580,5 +589,5 @@ export function build(index = 0, wall?: string): Level {
       [...line].forEach((c, i) => put(KINDS[c].kind, mid + (i - (line.length - 1) / 2) * W, top + (up + 0.5) * H, W, H, false, KINDS[c].tint)),
     );
   }
-  return { blocks, chains, boss: wall || !plan.boss ? undefined : plan.boss === 'dome' ? new Dome(blocks) : new Crane(blocks) };
+  return { blocks, chains, boss: wall || !plan.boss ? undefined : new { dome: Dome, crane: Crane, gate: Gatehouse }[plan.boss](blocks) };
 }
