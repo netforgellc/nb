@@ -400,6 +400,22 @@ town's defense and in the warship's chase; it has its own volume control.
   30% harder and spread 20% less, and up to seven gun posts watch the loop. Measured on maps 1 to 6 with upgrades: a scripted
   player who stays low and hides averages 3 crashes and always wins. One who ignores the launcher averages 9 and gives up on 2 of 6.
 
+**Zone 3, the river delta, agreed with the maintainer before building**
+
+- **The dam finale:** sink the gunboats on the lake, shut the flood gate that protects the town, then rocket the dam gates. The
+  flood races down the valley and wipes out the enemy's main base.
+- **It stays flooded:** low fields and roads are under water, wrecks float about, and you fly home over it.
+- **The delta's own danger is three things, each in its own part of the map:** gunboats that hunt along the channels and call each
+  other over (sinking them, or dropping a bridge into a channel, makes that area safer); guns hidden in reeds and under palms that
+  show themselves only when they fire; armed boats mixed in with fishing boats, so you look before you shoot.
+- **Weather:** morning mist over the water that burns off to sun as jobs get done.
+- **Special jobs:** lift a small patrol boat off the water and swing it home; escort a hospital boat down the channels past the
+  gunboats.
+- [assumed] Breaching the dam with the town's flood gate still open is possible, floods the town and costs a heavy fine. The co-pilot
+  warns first. The zone can still be finished.
+- [assumed] Villages and the home base stand on ground above the flood. Only fields, low roads and the enemy's main base go under.
+- [assumed] `Zone.hard` is 2, and mist shortens how far both sides see.
+
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.
 
