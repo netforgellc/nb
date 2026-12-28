@@ -1,4 +1,5 @@
 import { BAT, BAT_Y, Game, STEP } from './game';
+import { EACH, floorOf, placeOf } from './tower';
 import { build, GOALS, NAMES, PAR, PLACE } from './level';
 import { CRANE, Crane, Furnace, Gatehouse } from './boss';
 import { HALF } from './fall';
@@ -18,6 +19,12 @@ const view = new View($('view'), quality);
 const sound = new Sound();
 const replay = new Replay();
 let shown = false; // the replay of this level
+/** The endless tower, or one of the walls. Every tower is a different one. */
+let tower = ask.get('wall') === 'tower';
+const newTower = () => {
+  const seed = +(ask.get('seed') ?? 0) || 1 + Math.floor(Math.random() * 1e6);
+  return new Game(floorOf(seed, 1), (n) => floorOf(seed, n));
+};
 let wall = Math.max(0, Math.min(NAMES.length - 1, Math.floor(+(ask.get('wall') ?? 1)) - 1)) || 0;
 let game = new Game(build(wall));
 let nextUp = false;
@@ -27,7 +34,7 @@ let paused = false,
   owed = 0;
 /** Settings are remembered. A browser that forbids it just forgets them. */
 const SAVE = 'last-brick-standing';
-const saved: { sound?: number; music?: number; steady?: boolean } = (() => {
+const saved: { sound?: number; music?: number; steady?: boolean; tower?: { walls: number; score: number; streak: number } } = (() => {
   try {
     return JSON.parse(localStorage.getItem(SAVE) ?? '{}') ?? {};
   } catch {
@@ -36,7 +43,7 @@ const saved: { sound?: number; music?: number; steady?: boolean } = (() => {
 })();
 const keep = () => {
   try {
-    localStorage.setItem(SAVE, JSON.stringify({ sound: sound.volume, music: sound.music, steady: view.steady }));
+    localStorage.setItem(SAVE, JSON.stringify({ ...saved, sound: sound.volume, music: sound.music, steady: view.steady }));
   } catch {
     // Private windows may refuse
   }
@@ -45,9 +52,11 @@ view.steady = saved.steady ?? matchMedia('(prefers-reduced-motion: reduce)').mat
 
 // ---------- starting and stopping ----------
 function fresh() {
-  game = new Game(build(wall));
-  view.start(game, PLACE[wall]);
-  sound.go(PLACE[wall]);
+  game = tower ? newTower() : new Game(build(wall));
+  const place = tower ? placeOf(1) : PLACE[wall];
+  view.start(game, place);
+  sound.go(place);
+  $('floor').textContent = '';
   ended = 0;
   replay.clear();
   shown = false;
@@ -65,14 +74,17 @@ function open(card: 'pause' | 'end' | null) {
   $('pause').hidden = !!card;
   if (card === 'pause') {
     $('title').textContent = 'Paused';
-    $('info').textContent = 'Get the ball in behind the wall. Every block in a row makes it faster and is worth more. Few bat hits earn stars.';
+    $('info').textContent = tower
+      ? 'Clear one wall and the next comes down. Every third wall gives you an extra ball.'
+      : 'Get the ball in behind the wall. Every block in a row makes it faster and is worth more. Few bat hits earn stars.';
+    $('again').textContent = tower ? 'Start a new tower' : 'Restart this wall';
     $('go').textContent = 'Resume';
     $('info').className = '';
     $('stars').textContent = '';
     sound.hush();
   }
   $('again').hidden = card !== 'pause';
-  $<HTMLSelectElement>('wall').value = String(wall);
+  $<HTMLSelectElement>('wall').value = tower ? 'tower' : String(wall);
   if (card) $('go').focus({ preventScroll: true });
 }
 function end() {
@@ -83,13 +95,41 @@ function end() {
   $('stars').setAttribute('aria-label', `${stars} of 3 stars`);
   $('title').textContent = won ? 'All down!' : 'Out of balls';
   $('info').innerHTML = '';
-  const rows: [string, string][] = [
+  const clock = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  if (tower) return endTower(clock);
+  rows([
     ['Score', game.score.toLocaleString('en-US')],
     ['Best streak', `${game.best} blocks`],
     ['Bat hits', won && stars < 3 ? `${game.batHits} (${PAR[wall][stars === 2 ? 0 : 1]} for ${'★'.repeat(stars + 1)})` : String(game.batHits)],
-    ['Time', `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`],
-  ];
-  for (const [a, b] of rows) {
+    ['Time', clock],
+  ]);
+  nextUp = won && wall < NAMES.length - 1;
+  $('go').textContent = nextUp ? 'Play the next wall' : 'Play again';
+  open('end');
+}
+/** The best of each is kept, even if they come from different towers. */
+function endTower(clock: string) {
+  const walls = game.floor! - 1,
+    was = saved.tower ?? { walls: 0, score: 0, streak: 0 },
+    many = (n: number) => `${n} ${n === 1 ? 'wall' : 'walls'}`;
+  $('title').textContent = walls > was.walls ? `New best: ${many(walls)}` : `${many(walls)} cleared`;
+  saved.tower = { walls: Math.max(walls, was.walls), score: Math.max(game.score, was.score), streak: Math.max(game.best, was.streak) };
+  keep();
+  const best = saved.tower;
+  rows([
+    ['Score', game.score.toLocaleString('en-US')],
+    ['Best streak', `${game.best} blocks`],
+    ['Time', clock],
+    ['Your best tower', many(best.walls)],
+    ['Your best score', best.score.toLocaleString('en-US')],
+    ['Your best streak', `${best.streak} blocks`],
+  ]);
+  nextUp = false;
+  $('go').textContent = 'Climb again';
+  open('end');
+}
+function rows(list: [string, string][]) {
+  for (const [a, b] of list) {
     const r = document.createElement('span'),
       v = document.createElement('b');
     r.textContent = a;
@@ -97,9 +137,6 @@ function end() {
     $('info').append(r, v);
   }
   $('info').className = 'rows';
-  nextUp = won && wall < NAMES.length - 1;
-  $('go').textContent = nextUp ? 'Play the next wall' : 'Play again';
-  open('end');
 }
 $('go').onclick = () => {
   sound.wake();
@@ -120,6 +157,12 @@ $('pause').onclick = () => {
 $('leave').hidden = parent === window;
 $('leave').onclick = () => parent.postMessage('nb:exit', location.origin);
 const WORLDS = { glasshouse: 'The Glasshouse', mill: 'The Timber Mill', castle: 'The Castle', cavern: 'The Ice Cavern', foundry: 'The Foundry' };
+{
+  const o = document.createElement('option');
+  o.value = 'tower';
+  o.textContent = 'The endless tower';
+  $('wall').append(o);
+}
 NAMES.forEach((name, i) => {
   const o = document.createElement('option');
   o.value = String(i);
@@ -133,7 +176,9 @@ NAMES.forEach((name, i) => {
   world.append(o);
 });
 $<HTMLSelectElement>('wall').onchange = () => {
-  wall = +$<HTMLSelectElement>('wall').value;
+  const to = $<HTMLSelectElement>('wall').value;
+  tower = to === 'tower';
+  if (!tower) wall = +to;
   nextUp = false;
   sound.wake();
   fresh();
@@ -250,16 +295,33 @@ function keys(dt: number) {
 // ---------- words on screen ----------
 function balls() {
   $('balls').textContent = '';
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < Math.max(3, game.lives); i++) {
     const b = document.createElement('i');
     b.className = i < game.lives ? 'on' : '';
     $('balls').append(b);
   }
   $('balls').setAttribute('aria-label', `${game.lives} balls left`);
 }
+/** A new wall in the tower. */
+function climb(floor: number, extra: boolean) {
+  const place = placeOf(floor),
+    moved = (floor - 1) % EACH === 0;
+  view.start(game, place);
+  sound.go(place);
+  if (moved && !view.steady) $('view').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease-out' });
+  sound.play('gate_move', 0.8, 0, 1.15);
+  landed = false;
+  $('floor').textContent = `Wall ${floor}`;
+  balls();
+  hint();
+  $('goal').textContent = extra ? `Wall ${floor}: an extra ball!` : `Wall ${floor}`;
+  rebase();
+}
+let landed = true;
 function hint() {
+  if (game.lowering > 0) return void ($('hint').textContent = '');
   $('goal').textContent = game.phase === 'ready' && game.boss && game.boss.stage < 3 ? (game.boss.stage < 2 ? GOALS[wall] : game.boss instanceof Gatehouse ? 'Now break the glowing stone in the arch' : game.boss instanceof Furnace ? 'Now break the glowing collar at the top' : GOALS[wall]) ?? '' : '';
-  const t = game.isHeld ? (touch ? 'Slide to aim, let go to fire' : 'Aim, then click') : game.phase !== 'ready' ? '' : game.lives < 3 ? 'Launch again' : touch ? 'Slide to move, tap to launch' : 'Move the mouse, click to launch';
+  const t = game.isHeld ? (touch ? 'Slide to aim, let go to fire' : 'Aim, then click') : game.phase !== 'ready' ? '' : (game.floor ?? 1) > 1 ? (touch ? 'Tap to launch' : 'Click to launch') : game.lives < 3 ? 'Launch again' : touch ? 'Slide to move, tap to launch' : 'Move the mouse, click to launch';
   $('hint').textContent = t;
 }
 /** What is switched on, and how much of it is left. */
@@ -355,7 +417,16 @@ function advance(dt: number) {
   if (game.boss instanceof Crane) sound.winch(game.boss.phase === 'lift', CRANE.x + CRANE.reach);
   if (game.boss instanceof Gatehouse) sound.gate(game.boss.phase);
   sound.follow(game.phase === 'play' ? game.streak : 0, dt);
-  if (!shown) replay.record(game, list, dt);
+  if (!shown && !tower) replay.record(game, list, dt);
+  if (!landed && game.lowering <= 0) {
+    landed = true;
+    sound.play('gate_slam', 0.7, 0, 0.8);
+    const goal = $('goal').textContent;
+    hint();
+    if (game.phase === 'ready') $('goal').textContent = goal;
+    // The next world, while this one is still being played
+    if (tower && placeOf(game.floor! + 1) !== placeOf(game.floor!)) void view.prepare(placeOf(game.floor! + 1));
+  }
   for (const h of list) {
     if (h.t === 'streak') streak(h.count, h.points, false);
     if (h.t === 'ended') streak(h.count, h.points, true);
@@ -368,6 +439,7 @@ function advance(dt: number) {
       hint();
       rebase();
     }
+    if (h.t === 'climb') climb(h.floor, h.extra);
     if (h.t === 'lost') {
       balls();
       hint();

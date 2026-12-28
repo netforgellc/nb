@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Block } from '../src/structure';
 import { COLLAR, CRACKS, groupOf, KEY, LINKS, RIB_HITS, type Crane, type Furnace, type Gatehouse, type Organ } from '../src/boss';
 import { HALF, meet, stepFalling } from '../src/fall';
-import { BALL, Game, STEP } from '../src/game';
-import { build, columnX, NAMES, TRIAL, W } from '../src/level';
+import { LOWER, MOST, BALL, Game, STEP } from '../src/game';
+import { design, floorOf } from '../src/tower';
+import { COLUMNS, build, columnX, NAMES, TRIAL, W } from '../src/level';
 import { unsupported, type Power } from '../src/structure';
 import { Mood } from '../src/mood';
 import { Replay } from '../src/replay';
@@ -791,5 +792,62 @@ describe('the music', () => {
     after(m, 0, 10);
     after(m, 15, 0.1);
     expect(after(m, 0, 10)).toBe(2);
+  });
+});
+
+describe('the endless tower', () => {
+  const each = (f: (seed: number, floor: number) => void) => {
+    for (let seed = 1; seed <= 25; seed++) for (let floor = 1; floor <= 40; floor++) f(seed, floor);
+  };
+  it('has walls that stand by themselves, hang from something solid, and never overlap', () => {
+    each((seed, floor) => {
+      const { blocks, chains } = floorOf(seed, floor),
+        name = `tower ${seed}, wall ${floor}`;
+      expect(unsupported(blocks, chains), name).toEqual([]);
+      for (const c of chains) if (!c.from?.set) expect.fail(`${name}: a chain hangs from nothing`);
+      if (Math.min(...blocks.map((b) => b.y)) < 6) expect.fail(`${name}: too low`);
+      for (const a of blocks)
+        for (const b of blocks) {
+          if (a.id >= b.id || Math.abs(a.x - b.x) > 6 || Math.abs(a.y - b.y) > 1.5) continue;
+          const m = meet(a, b);
+          if (m && Math.max(...m.points.map((p) => p[2])) > 0.03) expect.fail(`${name}: ${a.id} and ${b.id} overlap`);
+        }
+    });
+  }, 60_000);
+  it('always has a way in from below, behind at most three soft blocks', () => {
+    each((seed, floor) => {
+      const rows = design(seed, floor).wall.split('\n'),
+        top = rows.findIndex((r) => r.includes('.')),
+        good = [...Array(COLUMNS).keys()].some((x) => {
+          let dig = 0;
+          for (let y = rows.length - 1; y >= 0; y--) {
+            const c = rows[y][x];
+            if ('HS'.includes(c) || (c !== '.' && ++dig > 3)) return false;
+            // Up here there is a room, or the open space on top
+            if (c === '.' && y <= Math.max(top, rows.length - 6)) return true;
+          }
+          return true;
+        });
+      if (!good) expect.fail(`tower ${seed}, wall ${floor}\n${rows.join('\n')}`);
+    });
+  });
+  it('is the same for the same seed, and different for another', () => {
+    expect(design(5, 12)).toEqual(design(5, 12));
+    expect(design(5, 12).wall).not.toBe(design(6, 12).wall);
+  });
+  it('gives the ball back when a wall is down, lowers the next one, and adds a ball every third wall', () => {
+    const g = new Game(floorOf(3, 1), (n) => floorOf(3, n));
+    for (let floor = 2; floor <= 13; floor++) {
+      g.launch();
+      expect(g.phase).toBe('play');
+      for (const b of g.blocks) b.state = 'gone';
+      g.step();
+      expect([g.floor, g.phase, g.balls.length, g.streak]).toEqual([floor, 'ready', 1, 0]);
+      expect(g.left).toBeGreaterThan(40);
+      g.launch();
+      expect(g.phase).toBe('ready');
+      run(g, LOWER + 0.1);
+      expect(g.lives).toBe(Math.min(MOST, 3 + Math.floor((floor - 1) / 3)));
+    }
   });
 });

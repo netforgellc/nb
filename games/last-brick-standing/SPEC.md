@@ -5,8 +5,8 @@ wild: faster, hotter and worth more with every block, until it finds its way bac
 
 **Status:** steps 1 to 3 are built and liked, and so are the first four worlds of step 4: the Glasshouse with the
 Great Dome, the Timber Mill with the Log Crane, the Castle with the Gatehouse, and the Ice Cavern with the Frozen
-Organ, each with its own sounds and music. The Foundry and its seven levels are liked too. The Blast Furnace is waiting
-to be tried, and the Foundry still uses the Castle's sounds.
+Organ, each with its own sounds and music. The Foundry and the Blast Furnace are liked too, but
+still use the Castle's sounds. Step 5, the endless tower, is built and waiting to be tried.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
 came down. The maintainer found that less fun than the original games' best moment: a good bounce that
@@ -200,7 +200,10 @@ catch it with the bat.
 - Opens after the first boss. **[assumed]**
 - New walls from all five materials are lowered in as you clear the old ones. The tower never ends.
 - It gets faster and trickier: narrower ways in, more hard stone and steel, less time between walls.
-- Three lives for the whole run, plus one more for every fifth wall cleared. **[assumed]**
+- Three balls to start with, plus one more for every third wall cleared, and never more than five. Every fifth wall was
+  too rare: scripted players cleared about four walls, and now about seven.
+- The world changes every third wall. Walls are put together by `tower.ts` from hand-made tops, rooms and floors, and
+  always have a way in. `npm run climb` measures how far scripted players get.
 - Your best height and best streak are kept.
 - Walls are put together from hand-made pieces by rules, then checked, so each one has a way in. Never plain random blocks.
 

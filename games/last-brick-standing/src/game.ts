@@ -12,6 +12,10 @@ export const STEP = 1 / 120;
 const WIDEST = (62 * Math.PI) / 180; // how far from straight up the ends of the bat send the ball
 /** How much of the extra speed is left when a ball comes back out of the wall. See `npm run catch`. */
 const RETURN = 0.32;
+/** In the tower: seconds for a wall to come down, walls for each extra ball, and the most balls you can have. */
+export const LOWER = 1.3;
+const EXTRA = 3;
+export const MOST = 5;
 export const LASTS: Record<Power, number> = { plough: 8, fire: 10, three: 0, blast: 3, magnet: 3 };
 
 export interface Ball {
@@ -66,6 +70,7 @@ export type Happened =
   | { t: 'power'; power: Power; x: number }
   | { t: 'held' }
   | { t: 'lost' }
+  | { t: 'climb'; floor: number; extra: boolean }
   | { t: 'won' }
   | { t: 'over' };
 
@@ -90,7 +95,7 @@ export class Game {
   want = 0;
   boss?: Boss;
   /** The bottom of the wall. */
-  private floor = 0;
+  private bottom = 0;
   private holding = 0;
   private check = true;
   private due: (Block | Chain)[] = [];
@@ -98,7 +103,18 @@ export class Game {
   /** The ball that last broke something. Collapses and fires count for its streak. */
   private busy: Ball = this.balls[0];
 
-  constructor(level: Level = build()) {
+  /** In the endless tower: which wall this is, counted from 1, and how to get the next one. */
+  floor?: number;
+  /** Seconds until a new wall has come down and the ball can be launched. */
+  lowering = 0;
+  /** Bat hits since this wall began. They make the ball a little faster. */
+  private hits = 0;
+
+  constructor(
+    level: Level = build(),
+    private above?: (floor: number) => Level,
+  ) {
+    if (above) this.floor = 1;
     this.blocks = level.blocks;
     this.chains = level.chains;
     this.boss = level.boss;
@@ -118,7 +134,9 @@ export class Game {
     return this.balls.some((b) => b.held);
   }
   speedOf(b: Ball) {
-    return Math.min(13.5, 11.5 + this.batHits * 0.05) * (1 + 0.85 * b.heat);
+    // The tower gets faster as it goes up
+    const climb = 1 + Math.min(0.2, ((this.floor ?? 1) - 1) * 0.01);
+    return Math.min(13.5, 11.5 + this.hits * 0.05) * climb * (1 + 0.85 * b.heat);
   }
   /** Blocks that still have to come down. */
   get left() {
@@ -129,7 +147,7 @@ export class Game {
   /** Launch the ball, or let go of the one the magnet holds. */
   launch() {
     if (this.phase === 'play') return this.release();
-    if (this.phase !== 'ready') return;
+    if (this.phase !== 'ready' || this.lowering > 0) return;
     this.phase = 'play';
     const lean = 0.12 + Math.max(-0.4, Math.min(0.4, this.bat.v * 0.04)),
       o = this.balls[0];
@@ -154,6 +172,7 @@ export class Game {
   step(dt = STEP) {
     if (this.phase === 'over') return;
     this.time += dt;
+    this.lowering = Math.max(0, this.lowering - dt);
     this.moveBat(dt);
     this.boss?.step(dt, this);
     for (const f of this.boss?.fired?.splice(0) ?? []) this.happened.push({ t: 'shot', ...f });
@@ -207,7 +226,7 @@ export class Game {
     o.cold += dt;
     if (o.cold > 0.7) o.heat = Math.max(0, o.heat - 0.3 * dt);
     // Out of the wall and on its way back: ease off, so it can be caught
-    if (o.vy < 0 && o.y < this.floor && o.heat > RETURN) o.heat += (RETURN - o.heat) * Math.min(1, dt * 11);
+    if (o.vy < 0 && o.y < this.bottom && o.heat > RETURN) o.heat += (RETURN - o.heat) * Math.min(1, dt * 11);
     this.pace(o);
     // A fast ball takes smaller steps, so it can never skip past anything
     const parts = Math.ceil((this.speedOf(o) * dt) / 0.09);
@@ -268,6 +287,7 @@ export class Game {
     const off = Math.max(-1, Math.min(1, (o.x - this.bat.x) / BAT.half)),
       angle = off * WIDEST;
     this.batHits++;
+    this.hits++;
     this.endStreak(o);
     o.y = BAT_Y + BAT.thick + BALL;
     if (this.power.magnet > 0 && !this.isHeld) {
@@ -514,7 +534,7 @@ export class Game {
   // ---------- falling ----------
   private measure() {
     const up = this.blocks.filter((b) => b.state === 'up');
-    this.floor = up.length ? Math.max(5.5, Math.min(...up.map((b) => b.y - b.h / 2))) : TOP;
+    this.bottom = up.length ? Math.max(5.5, Math.min(...up.map((b) => b.y - b.h / 2))) : TOP;
   }
   /** Find out what has lost its support, and let it go. */
   private settle() {
@@ -589,10 +609,11 @@ export class Game {
     if (this.phase !== 'play') return;
     const left = this.blocks.filter((b) => b.kind !== 'ledge' && b.state !== 'gone');
     if (!left.length && !(this.boss && this.boss.stage < 3)) {
-      this.phase = 'won';
       for (const o of this.balls) this.endStreak(o);
+      if (this.above) return this.climb();
+      this.phase = 'won';
       this.happened.push({ t: 'won' });
-    } else if (left.length <= 10 && !(this.boss && this.boss.stage < 3) && !this.isHeld && this.balls.every((o) => o.cold > 3)) {
+    } else if (left.length <= (this.above ? 18 : 10) && !(this.boss && this.boss.stage < 3) && !this.isHeld && this.balls.every((o) => o.cold > (this.above ? 1 : 3))) {
       // The last few strays give up if you can't get at them
       this.stray += dt;
       if (this.stray > 0.4) {
@@ -600,6 +621,25 @@ export class Game {
         this.smash(left[0], 2);
       }
     } else this.stray = 0;
+  }
+
+  /** The wall is down: the ball goes back to the bat, and the next wall comes. */
+  private climb() {
+    const floor = ++this.floor!,
+      extra = (floor - 1) % EXTRA === 0 && this.lives < MOST;
+    if (extra) this.lives++;
+    const { blocks, chains } = this.above!(floor);
+    this.blocks = blocks;
+    this.chains = chains;
+    this.balls = [newBall({ x: this.bat.x })];
+    this.busy = this.balls[0];
+    this.gifts = [];
+    this.phase = 'ready';
+    this.lowering = LOWER;
+    this.hits = 0;
+    this.check = true;
+    this.measure();
+    this.happened.push({ t: 'climb', floor, extra });
   }
 
   private strikeBat(b: Block) {

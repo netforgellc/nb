@@ -18,17 +18,20 @@ interface Hang {
   x?: number;
   load: string[];
 }
-interface Plan {
-  name: string;
-  place: Place;
-  /** The most bat hits for three stars and for two. */
-  par: [three: number, two: number];
+/** What a wall is built from. */
+export interface Drawing {
   wall: string;
   hang?: Hang[];
   /** A gallery on two wooden props: the row of its floor, and the row the props stand on. */
   stand?: { row: number; foot: number; x?: number; load: string[] }[];
   /** A forge hammer on one chain: the row it hangs in, from which row, and where. It is two blocks wide and two high. */
   hammer?: { row: number; from: number; x: number }[];
+}
+interface Plan extends Drawing {
+  name: string;
+  place: Place;
+  /** The most bat hits for three stars and for two. */
+  par: [three: number, two: number];
   boss?: 'dome' | 'crane' | 'gate' | 'organ' | 'furnace';
   /** What to do about the boss, shown before the launch. */
   goal?: string;
@@ -835,7 +838,13 @@ const KINDS: Record<string, { kind: Kind; tint?: string }> = {
 /** Build one of the walls, or one drawn by hand for trying things out. */
 export function build(index = 0, wall?: string): Level {
   const plan = PLANS[index % PLANS.length],
-    blocks: Block[] = [],
+    level = raise(wall ? { wall } : plan);
+  if (plan.boss && !wall) level.boss = new { dome: Dome, crane: Crane, gate: Gatehouse, organ: Organ, furnace: Furnace }[plan.boss](level.blocks);
+  return level;
+}
+/** Turn a drawing into blocks and chains. */
+export function raise(plan: Drawing): Level {
+  const blocks: Block[] = [],
     chains: Chain[] = [];
   const put = (kind: Kind, x: number, y: number, w: number, h: number, set: boolean, tint?: string) => {
     const b: Block = {
@@ -845,7 +854,7 @@ export function build(index = 0, wall?: string): Level {
     blocks.push(b);
     return b;
   };
-  (wall ?? plan.wall).trim().split('\n').forEach((line, row) =>
+  plan.wall.trim().split('\n').forEach((line, row) =>
     [...line].forEach((c, i) => {
       const gift = GIFTS[c],
         // A power-up sits in the same material as the block to its left
@@ -855,7 +864,7 @@ export function build(index = 0, wall?: string): Level {
       if (gift) b.gift = gift;
     }),
   );
-  for (const { row, from, x: mid = 0, load } of wall ? [] : (plan.hang ?? [])) {
+  for (const { row, from, x: mid = 0, load } of plan.hang ?? []) {
     const roof = TOP - from * H,
       top = TOP - row * H,
       wide = load[0].length * W + 0.9,
@@ -871,7 +880,7 @@ export function build(index = 0, wall?: string): Level {
       });
     }
   }
-  for (const { row, foot, x: mid = 0, load } of wall ? [] : (plan.stand ?? [])) {
+  for (const { row, foot, x: mid = 0, load } of plan.stand ?? []) {
     const top = TOP - row * H,
       floor = TOP - foot * H,
       wide = load[0].length * W + 0.5,
@@ -882,7 +891,7 @@ export function build(index = 0, wall?: string): Level {
       [...line].forEach((c, i) => put(KINDS[c].kind, mid + (i - (line.length - 1) / 2) * W, top + (up + 0.5) * H, W, H, false, KINDS[c].tint)),
     );
   }
-  for (const { row, from, x } of wall ? [] : (plan.hammer ?? [])) {
+  for (const { row, from, x } of plan.hammer ?? []) {
     const roof = TOP - from * H,
       top = TOP - row * H,
       b = put('steel', x, top - H, W * 2 - 0.06, H * 2, false);
@@ -893,5 +902,5 @@ export function build(index = 0, wall?: string): Level {
       from: blocks.find((q) => q.set && Math.abs(q.x - x) < W / 2 + 0.01 && Math.abs(q.y - roof - H / 2) < 0.1),
     });
   }
-  return { blocks, chains, boss: wall || !plan.boss ? undefined : new { dome: Dome, crane: Crane, gate: Gatehouse, organ: Organ, furnace: Furnace }[plan.boss](blocks) };
+  return { blocks, chains };
 }

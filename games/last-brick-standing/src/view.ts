@@ -17,7 +17,7 @@ import { GateModel } from './gate';
 import type { Place } from './level';
 import { Hall } from './hall';
 import { Mill } from './mill';
-import { BALL, BAT, BAT_Y, type Game, type Happened } from './game';
+import { BALL, BAT, BAT_Y, LOWER, type Game, type Happened } from './game';
 import { OrganModel } from './organ';
 import { Blocks, iron, linkShape, POWER, sign } from './pieces';
 import { HITS, isMetal, type Block, type Power } from './structure';
@@ -68,6 +68,7 @@ export class View {
   private cool = new THREE.DirectionalLight('#7fa6ff', 0.7);
   private unit = 1;
   private jolt = 0;
+  private landing = false;
   private trickle = 0;
   private time = 0;
   private tugs = new Map<number, number>();
@@ -181,8 +182,49 @@ export class View {
     this.scene.add(sun, sun.target, cool);
   }
   /** Go to the place a level is in. */
-  private go(place: Place) {
+  private world(place: Place) {
     if (!this.places.has(place)) this.places.set(place, new { glasshouse: Garden, mill: Mill, castle: Hall, cavern: Cave, foundry: Works }[place](this.quality < 2));
+    return this.places.get(place)!;
+  }
+  /** Build a world and get its materials and pictures ready before it is needed, so that it can appear without a hitch. */
+  async prepare(place: Place) {
+    const { group } = this.world(place);
+    if (group.parent) return;
+    const seen = group.visible;
+    group.visible = true;
+    try {
+      // Compiled for the light of the scene as it will be: its own lamps, and none of the world on screen
+      const now = [...this.places.values()].filter((p) => p.group !== group && p.group.visible);
+      for (const p of now) p.group.visible = false;
+      this.scene.add(group);
+      const done = this.compile();
+      this.scene.remove(group);
+      for (const p of now) p.group.visible = true;
+      await done;
+      // One picture at a time
+      const maps = new Set<THREE.Texture>();
+      group.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        for (const m of [o.material].flat()) for (const q of Object.values(m)) if (q instanceof THREE.Texture) maps.add(q);
+      });
+      for (const q of maps) {
+        this.gl.initTexture(q);
+        await new Promise((r) => setTimeout(r, 30));
+      }
+    } finally {
+      if (!group.parent) group.visible = seen;
+    }
+  }
+  /** Shaders for the glow's own buffer differ from those for the screen, so compile for the one that is drawn to. */
+  private compile() {
+    const was = this.gl.getRenderTarget();
+    if (this.composer) this.gl.setRenderTarget(this.composer.readBuffer);
+    const done = this.gl.compileAsync(this.scene, this.camera);
+    this.gl.setRenderTarget(was);
+    return done;
+  }
+  private go(place: Place) {
+    this.world(place);
     for (const [name, p] of this.places) {
       if (!p.group.parent) this.scene.add(p.group);
       p.group.visible = name === place;
@@ -249,9 +291,13 @@ export class View {
   // ---------- the game ----------
   start(game: Game, place: Place) {
     this.go(place);
-    if (this.blocks) {
-      this.scene.remove(this.blocks.group);
-      this.blocks.dispose();
+    // The new blocks first: what they share with the old ones doesn't have to be prepared again
+    const old = this.blocks;
+    this.blocks = new Blocks(game.blocks);
+    this.scene.add(this.blocks.group);
+    if (old) {
+      this.scene.remove(old.group);
+      old.dispose();
     }
     if (this.model) {
       this.scene.remove(this.model.group);
@@ -262,8 +308,6 @@ export class View {
     this.look.k = 0;
     this.tugs.clear();
     this.feel = new Map(game.blocks.map((b) => [b, { shake: 0, cracks: 0 }]));
-    this.blocks = new Blocks(game.blocks);
-    this.scene.add(this.blocks.group);
     for (const m of this.marked) this.scene.remove(m.mesh);
     this.marked = game.blocks
       .filter((b) => b.gift)
@@ -370,6 +414,17 @@ export class View {
       one = new THREE.Vector3(1, 1, 1),
       e = new THREE.Euler(),
       tint = new THREE.Color();
+    // In the tower a new wall comes down on chains, and sways to a stop
+    const k = game.lowering / LOWER,
+      drop = k > 0 ? k * k * 13 : 0;
+    if (drop && this.blocks) this.landing = true;
+    else if (this.landing) {
+      this.landing = false;
+      this.jolt = Math.min(1, this.jolt + 0.6);
+      for (let i = -2; i <= 2; i++) this.fx.puff(i * 2.7, 14.3, 3, 0.7, 0.7);
+    }
+    if (this.blocks) this.blocks.group.position.y = drop;
+    this.links.position.y = drop;
     this.blocks?.draw((b) => {
       const s = this.feel.get(b)!;
       s.shake = Math.max(0, s.shake - dt * 1.6);
@@ -466,7 +521,7 @@ export class View {
     }
     for (const { b, mesh } of this.marked) {
       mesh.visible = b.state === 'up';
-      mesh.position.set(b.x, b.y, 0.56);
+      mesh.position.set(b.x, b.y + drop, 0.56);
       mesh.scale.setScalar(1 + Math.sin(t * 3 + b.id) * 0.05);
     }
     this.falling.forEach((m, i) => {
@@ -528,7 +583,7 @@ export class View {
     this.fx.shatter('stone', 0, -20, 1, 1, 0, 0, 0, 1);
     this.fx.chain(0, -20, 0, -21, 3);
     this.fx.spark(0, -20, 0, 1, 3);
-    this.gl.compile(this.scene, this.camera);
+    void this.compile();
     this.draw(game, 0.001);
   }
 }
