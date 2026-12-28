@@ -1893,13 +1893,64 @@ m.pipe([(-13, 9.2, -1.0), (-22, 15.5, -1.0)], 0.2, OILG, n=5)
 m.pipe([(-13, 9.0, -1.0), (-13, 12.4, -1.0), (-22, 15.6, -1.0)], 0.09, OILG, n=4)
 m.lathe([(0.3, 0), (0.42, 0.4), (0.42, 0.9), (0.32, 0.9)], 9, (-22, 15.4, -1.0), (0, 0, 0), CHAR)
 
-m = Model("pipeline", 0.5, 0.9)  # 12 m along x
-m.pipe([(-6, 1.25, -0.55), (6, 1.25, -0.55)], 0.48, OILW, "metal", 10)
-m.pipe([(-6, 1.25, 0.6), (6, 1.25, 0.6)], 0.36, RUST, "metal", 9)
-for x in (-3, 3):
-    block(m, 0.45, 0.9, 2.5, (x, 0.35, 0), CONC, edge=0.05)
-for x in (-5.9, 0):
-    m.cyl(0.6, 0.6, 0.2, (x, 1.25, -0.55), (0, 0, -P2), OILG, "metal", 10)
+def twin(m, x0, x1):
+    m.pipe([(x0, 0, -0.55), (x1, 0, -0.55)], 0.48, OILW, "metal", 12)
+    m.pipe([(x0, 0, 0.6), (x1, 0, 0.6)], 0.36, RUST, "metal", 10)
+
+
+# Pipes, 8 m along x with the middle of the pipe at y = 0: see src/pipes.ts, which joins and stretches them
+m = Model("pipeline", 0.5, 0.9)
+twin(m, -4.03, 4.03)
+m.cyl(0.58, 0.58, 0.36, (-4.18, 0, -0.55), (0, 0, -P2), OILG, "metal", 12)
+m.cyl(0.45, 0.45, 0.36, (-4.18, 0, 0.6), (0, 0, -P2), OILG, "metal", 10)
+m = Model("pipe_span", 0.5, 0.9)  # with a girder under it, over roads
+twin(m, -4.03, 4.03)
+m.cyl(0.58, 0.58, 0.36, (-4.18, 0, -0.55), (0, 0, -P2), OILG, "metal", 12)
+for z in (-1.15, 1.15):
+    block(m, 8.1, 0.18, 0.18, (0, -0.55, z), RIG, edge=0.02)
+    block(m, 8.1, 0.18, 0.18, (0, -1.45, z), RIG, edge=0.02)
+    for k in range(4):
+        x = -4 + k * 2
+        m.pipe([(x, -1.45, z), (x + 1, -0.55, z), (x + 2, -1.45, z)], 0.06, RIG, n=4)
+for k in range(5):
+    block(m, 0.16, 0.16, 2.4, (-4 + k * 2, -0.55, 0), RIG, edge=0.02)
+m = Model("pipe_stand", 0.5, 0.9)
+block(m, 0.5, 1.9, 2.5, (0, -1.4, 0), CONC, edge=0.05)
+block(m, 0.36, 0.3, 2.3, (0, -0.4, 0), OILG, edge=0.03)
+m = Model("pipe_tower", 0.5, 1.1)  # a trestle 6 m high, stretched to fit
+for x in (-0.8, 0.8):
+    for s in (-1, 1):
+        m.pipe([(x, -0.8, s * 1.75), (x, 6, s * 1.1)], 0.12, RIG, n=6)
+        block(m, 0.7, 0.35, 0.7, (x, 0.0, s * 1.7), CONC, edge=0.03)
+    for a, b in ((0.2, 3), (3, 5.8)):
+        w = lambda y: 1.68 - y * 0.097
+        m.pipe([(x, a, -w(a)), (x, b, w(b))], 0.06, RIG, n=4)
+        m.pipe([(x, a, w(a)), (x, b, -w(b))], 0.06, RIG, n=4)
+        m.pipe([(x, b, -w(b)), (x, b, w(b))], 0.08, RIG, n=4)
+for s in (-1, 1):
+    m.pipe([(-0.8, 0.4, s * 1.65), (0.8, 5.6, s * 1.15)], 0.06, RIG, n=4)
+    m.pipe([(0.8, 0.4, s * 1.65), (-0.8, 5.6, s * 1.15)], 0.06, RIG, n=4)
+block(m, 2.0, 0.2, 2.7, (0, 5.95, 0), OILG, edge=0.03)
+m = Model("pipe_mouth", 0.5, 1.0)  # where it goes into the ground; the pipe comes in from +x
+hull(m, [(1.5, 1.45, -3.2, 0.75, 0.12), (0.4, 1.45, -3.2, 0.95, 0.12)], CONC)
+hull(m, [(0.4, 1.35, -3.2, 0.9, 0.12), (-2.6, 1.2, -3.2, -1.15, 0.1)], CONC2)
+for s in (-1, 1):
+    block(m, 1.5, 0.12, 0.12, (1.0, 0.95, s * 1.3), RIG, edge=0.02)
+m.cyl(0.62, 0.62, 0.25, (1.45, 0, -0.55), (0, 0, -P2), OILG, "metal", 12)
+m.cyl(0.5, 0.5, 0.25, (1.45, 0, 0.6), (0, 0, -P2), OILG, "metal", 12)
+for nm, s in (("pipe_y_a", 1), ("pipe_y_b", -1)):  # the other pipe comes from behind, 35 degrees off, on the +z or -z side
+    m = Model(nm, 0.5, 1.0)
+    c35, s35 = math.cos(math.radians(35)), math.sin(math.radians(35))
+    m.pipe([(-2.6, 0, 0), (2.4, 0, 0)], 1.12, OILW, "metal", 16)
+    m.pipe([(-c35 * 4.2, 0, s * s35 * 4.2), (0.3, 0, 0)], 1.1, OILW, "metal", 16)
+    for x in (-2.6, 2.4):
+        m.cyl(1.28, 1.28, 0.24, (x - 0.12, 0, 0), (0, 0, -P2), OILG, "metal", 16)
+    m.pipe([(-c35 * 4.3, 0, s * s35 * 4.3), (-c35 * 4.06, 0, s * s35 * 4.06)], 1.26, OILG, "metal", 16)
+    m.cyl(0.2, 0.2, 0.8, (1.0, 1.0, 0), (0, 0, 0), OILG, "metal", 8)
+    m.lathe([(0.55, -0.06), (0.68, 0), (0.55, 0.06), (0.5, 0), (0.55, -0.06)], 14, (1.0, 1.8, 0), (0, 0, 0), RED)
+    for a in (0, P2):
+        m.pipe([(1.0 - math.cos(a) * 0.55, 1.8, -math.sin(a) * 0.55), (1.0 + math.cos(a) * 0.55, 1.8, math.sin(a) * 0.55)], 0.05, RED, n=4)
+    block(m, 3.6, 1.6, 1.8, (0, -1.75, 0), CONC, edge=0.06)
 
 m = Model("searchlight", 0.55, 1.0)  # a stand; the lamp turns at (0, 4.6, 0)
 for a in (0.5, 2.6, 4.7):
@@ -2171,6 +2222,7 @@ if PREVIEW:
     shoot("vehicles", [("tank", -9, 0, 0), ("tank_top", -9, 1.42, 0.1), ("pickup", -3, 0, 0), ("pickup_gun", -3, 1.95, -1.5), ("lorry", 2, 0, 0), ("sam", 9, 0, 0), ("sam_top", 9, 1.25, 0), ("sam_rail", 9, 2.45, 0), ("sam_missile", 9.6, 2.85, 0.8), ("sam_missile", 8.4, 2.85, 0.8), ("tank_wreck", -9, 0, -9), ("pickup_wreck", -3, 0, -9), ("lorry_wreck", 2, 0, -9), ("sam_wreck", 9, 0, -9), ("flak", 15, 0, 0), ("flak_top", 15, 0.3, 0), ("flak_barrels", 15, 1.45, 0), ("flak_wreck", 15, 0, -9)], (12, 19, 24), (3, 0, -4), 48)
     shoot("base", [("radar", -20, 0, 0), ("radar_dish", -20, 6.1, 0), ("command", -4, 0, 0), ("barracks", 14, 0, 0), ("fuel_tank", 26, 0, 0), ("fuel_wreck", 26, 0, 10), ("rubble", 12, 0, 12), ("tower", -12, 0, 13), ("tent", -3, 0, 14), ("crates", 4, 0, 14), ("barrels", 4, 0, 9), ("sandbags", -20, 0, 13), ("wall", -27, 0, 12), ("gate", 2, 0, 24), ("pole", -29, 0, 3)], (6, 38, 56), (0, 2, 5), 46)
     shoot("lamp", [("lamp_post", 0, 0, 0), ("lamp_post", 6, 0, 0), ("lorry", -6, 0, 0), ("trooper", 2, 0.9, 1), ("heli_bare", 12, 2, 0)], (6, 7, 19), (3, 3, 0), 60)
+    shoot("pipes", [("pipe_mouth", -20, 1.25, 0), ("pipeline", -16, 1.25, 0), ("pipe_stand", -12, 1.25, 0), ("pipeline", -8, 1.25, 0), ("pipe_y_a", -4, 1.25, 0), ("pipeline", 0, 1.25, 0), ("pipe_stand", 4, 1.25, 0), ("pipe_span", 10, 6.45, -6), ("pipe_tower", 6, 0, -6), ("pipe_tower", 14, 0, -6), ("pipeline", 18, 6.45, -6), ("lorry", 10, 0, -6), ("pipe_y_b", 14, 1.25, 4)], (2, 15, 26), (-1, 2, -2), 56)
     shoot("small", [("trooper", -4, 0.9, 0), ("trooper_leg", -4.1, 0.9, 0), ("trooper_leg", -3.9, 0.9, 0), ("aircrew", -2.5, 0.9, 0), ("aircrew_leg", -2.6, 0.9, 0), ("aircrew_leg", -2.4, 0.9, 0), ("rock_0", 0, 0, 0), ("rock_1", 3, 0, 0), ("rock_2", 6, 0, 0), ("rock_3", 9, 0, 0), ("bush_0", -6, 0, 0), ("bush_1", -8, 0, 0), ("palm_0", -8, 0, -6), ("palm_1", -1, 0, -6), ("palm_2", 5, 0, -6), ("downed", 14, 0, -4), ("hook", -5, 1, 2), ("rocket", -7, 1, 2)], (2, 11, 21), (2, 2, -2), 48)
     shoot("town", [("house_0", -22, 0, 0), ("house_1", -9, 0, 0), ("house_2", 5, 0, 0), ("house_3", 18, 0, 0), ("stall", -20, 0, 10), ("yard_wall", -13, 0, 10), ("water_tower", -6, 0, 12), ("car", 1, 0, 10), ("ruin", 20, 0, 22), ("barrier", 6, 0, 12)], (4, 26, 50), (0, 0, 6), 50)
     shoot("coast", [("warehouse", -24, 0, 0), ("containers", -10, 0, 2), ("crane", 4, 0, 0), ("mast", 16, 0, 0), ("power", 30, 0, 0), ("lighthouse", 44, 0, 0), ("shipwreck", -26, 0, 26), ("boat", -8, 0, 14), ("pier", 0, 1, 18), ("quay", 14, 0.5, 18)], (10, 38, 72), (8, 0, 6), 54)
@@ -2196,7 +2248,7 @@ if PREVIEW:
     shoot("viper", V[:2], (4, 8, 13.5), (-7, 1.4, -1.2), 48)
     shoot("viper_hind", V, (1, 20, 24), (1, 1.5, -1), 46)
     J = [("pumpjack", 0, 0, 0), ("pump_beam", 0, 6.2, 0), ("pump_crank", 0, 1.9, -3.6)]
-    W = J + [("wellhead", 14, 0, 2), ("derrick", -17, 0, -4), ("charge", 7, 0, 5), ("searchlight", 24, 0, 0), ("searchlight_top", 24, 4.6, 0), ("trooper", 5, 0.9, 6), ("pipeline", 12, 0, -9), ("pipeline", 24, 0, -9), ("pipeline", 0, 0, -9)]
+    W = J + [("wellhead", 14, 0, 2), ("derrick", -17, 0, -4), ("charge", 7, 0, 5), ("searchlight", 24, 0, 0), ("searchlight_top", 24, 4.6, 0), ("trooper", 5, 0.9, 6), ("pipeline", 12, 1.25, -9), ("pipeline", 20, 1.25, -9), ("pipeline", 4, 1.25, -9)]
     shoot("wells", W, (4, 24, 50), (3, 7, -3), 56)
     shoot("light", [("searchlight", 0, 0, 0), ("searchlight_top", 0, 4.6, 0), ("trooper", 3, 0.9, 1), ("charge", -4, 0, 0)], (6, 7, 12), (0, 2.4, 0), 40)
     F = [("ref_columns", -12, 0, -14), ("ref_furnace", 8, 0, -14), ("ref_sphere", 24, 0, -14), ("ref_sphere", 24, 0, -2), ("oil_tank", -28, 0, 8), ("oil_tank", -8, 0, 12), ("flare_stack", -34, 0, -16), ("lorry", 14, 0, 14)] + [("pipe_rack", -14 + k * 12, 0, -3) for k in range(3)]

@@ -101,6 +101,7 @@ function groundLook(land: Land, pic: Pictures, paint: THREE.DataTexture, more: T
         ${land.zone.green ? `// Riverbanks are earth with roots and grass, not rock
         rock = mix(rock, mix(vec3(.13, .092, .05), vec3(.075, .098, .026), ss(.4, .62, mid.g * .5 + near.b * .5)) * (.6 + near.g * .8), 1. - ss(5.4, 8.5, vAt.y + rag * 2.));` : ''}
         c = mix(c, rock, steep);
+        ${land.zone.night ? '// Moonlight takes the brown out of everything, so there is more of it to begin with\n        c *= vec3(1.45, 1.1, .74);' : ''}
         diffuseColor.rgb = c * mix(.42, 1., m.b);
         vec3 sn = texture2D(uSandN, vAt.xz / 13.).xyz * 2. - 1.;
         vec3 cn = texture2D(uCliffN, u / vec2(15., 13.)).xyz * 2. - 1.;
@@ -161,7 +162,7 @@ function pouring(pic: Pictures, time: { value: number }): THREE.Material {
   };
   return mat;
 }
-function roadLook(pic: Pictures): THREE.Material {
+function roadLook(pic: Pictures, night = false): THREE.Material {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.88, envMapIntensity: 0.4, map: pic.detail, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
   mat.onBeforeCompile = (s) => {
     s.vertexShader = `attribute float fade; varying float vFade;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = fade;');
@@ -176,7 +177,7 @@ function roadLook(pic: Pictures): THREE.Material {
       // Sand blows over it from the sides
       float edge = abs(w.x) + (a.b - .5) * 1.5 + (b.r - .5) * 2.4;
       float over = smoothstep(2.4, 3.7, edge) + smoothstep(.62, .8, b.b) * .5;
-      diffuseColor.rgb = mix(tar, vec3(.42, .29, .165) * (.7 + a.r * .6), clamp(over, 0., 1.) * .9);
+      diffuseColor.rgb = mix(tar, vec3(.42, .29, .165) * (.7 + a.r * .6), clamp(over, 0., 1.) * .9)${night ? ' * vec3(1.5, 1.12, .72)' : ''};
       diffuseColor.a = 1. - smoothstep(3.3, 3.75, abs(w.x) + (a.g - .5) * .9);
       // Its ends run out into sand
       diffuseColor.a *= smoothstep(.0, .5, vFade + (b.r - .5) * .7 + (a.g - .5) * .4 - .12);`,
@@ -241,7 +242,7 @@ export class Ground {
     this.dam.value.set(l?.x ?? 0, l?.z ?? 0);
     this.flow();
     this.water = waterLook(pic, time, this.lake, this.dam);
-    this.road = roadLook(pic);
+    this.road = roadLook(pic, !!land.zone.night);
     for (const [name, at] of Object.entries(zone.props))
       for (let i = 0; i < at.length; i += 5) {
         const k = this.key(at[i], at[i + 2]);
@@ -452,6 +453,7 @@ export class Ground {
   private makeProps(name: string, l: number[]): THREE.Group {
     const { things, zone } = this.land;
     const at = zone.props[name];
+    const lean = zone.lean?.[name];
     const ids = things.ids[name];
     const up = new THREE.Vector3(0, 1, 0);
     const q = new THREE.Quaternion();
@@ -461,6 +463,11 @@ export class Ground {
     for (const i of l) {
       const id = ids?.[i / 5] ?? -1;
       if (id < 0 || things.stands(id)) {
+        if (lean) {
+          const [tilt, sx, sy] = lean.subarray((i / 5) * 3);
+          whole.push(new THREE.Matrix4().compose(new THREE.Vector3(at[i], at[i + 1], at[i + 2]), q.setFromEuler(new THREE.Euler(0, at[i + 3], tilt, 'YXZ')), new THREE.Vector3(sx, sy, 1)));
+          continue;
+        }
         whole.push(new THREE.Matrix4().compose(new THREE.Vector3(at[i], at[i + 1], at[i + 2]), q.setFromAxisAngle(up, at[i + 3]), new THREE.Vector3(at[i + 4], at[i + 4], at[i + 4])));
         continue;
       }
@@ -689,7 +696,7 @@ export function drawMap(land: Land, step: number): HTMLCanvasElement {
         g *= light;
         b *= light;
       }
-      if (zone.night) [r, g, b] = [r * 0.36, g * 0.47, b * 0.86];
+      if (zone.night) [r, g, b] = [r * 0.46, g * 0.46, b * 0.58];
       img.data[o] = r;
       img.data[o + 1] = g;
       img.data[o + 2] = b;

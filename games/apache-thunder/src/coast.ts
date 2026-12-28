@@ -2,6 +2,7 @@
 import { check, convoy, exposure, EXPOSED } from './check';
 import { Land, Line, rounded } from './land';
 import { Grid, relax, RoadNet, type Shortcut } from './paths';
+import { layPipes, type Pipe } from './pipes';
 import { build, LAYOUTS, SCENERY, turned } from './sites';
 import { houses } from './towns';
 import { CELL, EDGE, HALF, SIDE, Slow, Trace } from './terrain';
@@ -680,6 +681,7 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
   };
   const clearOf = (p: Spot, size: number, gap = 1.5) => !solids.some((s) => flat(s, p) < s.r + size + gap) && bank.at(p) > size + 6 && dry(p) > size + 12;
 
+  let pipes: Pipe[] = [];
   if (oil) oilworks();
   /** Burning wells, platforms out in the gulf, and pipelines from every field to the refinery. */
   function oilworks(): void {
@@ -697,37 +699,10 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
       stand('platform', p, yaw, 0);
     });
     const ref = sites.find((s) => s.kind === 'refinery')!;
-    // Pipes keep to ground that is level over their own length
-    const steep = (p: Spot) => {
-      const l = [height(p), ...Array.from({ length: 8 }, (_, k) => height({ x: p.x + Math.cos((k * Math.PI) / 4) * 6, z: p.z + Math.sin((k * Math.PI) / 4) * 6 }))];
-      return Math.max(...l) - Math.min(...l);
-    };
-    const cost = base.map((c, k) => {
-      const p = grid.spot(k);
-      return c * (roadway.at(p) < 14 ? 2.5 : 1) * (1 + 5 * Math.max(0, steep(p) - 0.9));
-    });
-    // They come in on whichever side is easiest
-    const goals = new Set([[-ref.w - 14, 6], [ref.w + 14, 6], [-32, ref.d + 16], [32, ref.d + 16]].map(([x, z]) => open(turned(ref, x, z))));
-    const laid: Spot[] = [];
-    for (const f of sites.filter((s) => s.kind === 'field' || s.kind === 'depot').sort((a, b) => flat(a, ref) - flat(b, ref))) {
-      const way = grid.route([open(turned(f, f.w + 16, 0)), open(turned(f, -f.w - 16, 0))], (k) => goals.has(k), cost, shortcuts);
-      if (!way) continue;
-      const others = laid.length;
-      const line = new Line(rounded(relax(way.nodes.map((k) => grid.spot(k)), new Set(), 6), 2));
-      for (let s = 0; s + 12 < line.length; s += 12) {
-        const [a, b] = [line.place(s), line.place(s + 12)];
-        const p = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
-        // It joins the pipe that is there already
-        if (s > 40 && laid.slice(0, others).some((q) => flat(q, p) < 13)) break;
-        const [ya, yb, y] = [height(a), height(b), height(p)];
-        // Under roads and rivers it goes through the ground
-        if (Math.min(roadway.at(p), roadway.at(a), roadway.at(b)) < 6 || Math.min(trackway.at(p), trackway.at(a), trackway.at(b)) < 4 || Math.min(bank.at(a), bank.at(p), bank.at(b)) < 6) continue;
-        if (Math.max(ya, yb, y) - Math.min(ya, yb, y) > 1.5 || solids.some((q) => flat(q, p) < q.r + 5) || sites.some((q) => q.kind !== 'landmark' && flat(q, p) < Math.max(q.w, q.d) + 4)) continue;
-        put('pipeline', p.x, (ya + yb + y) / 3 - 0.1, p.z, Math.atan2(a.z - b.z, b.x - a.x));
-        laid.push(p);
-      }
-    }
-    solids.push(...laid.map((p) => ({ ...p, r: 5.5 })));
+    // Under rivers they go where no bridge is
+    const clear = spans.filter((s) => !s.used && !nearBridge(s.mid, 40));
+    const under = new Map([...shortcuts].map(([k, l]) => [k, l.filter((c) => clear.some((s) => (s.from === k && s.to === c.to) || (s.to === k && s.from === c.to)))]));
+    pipes = layPipes(sites.filter((s) => s.kind === 'field' || s.kind === 'depot'), ref, { grid, base, shortcuts: under, open, height, roadway, trackway, bank, sites, solids, props });
   }
 
   // Checkpoints watch the bridges
@@ -881,6 +856,7 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
     else if (wet > 0.4 && y > 1.6 && y < 14 && dice > 0.94) put(`palm_${(r() * 3) | 0}`, x, y - 0.1, z, r() * 6.3, 0.85 + r() * 0.4);
   }
   zone.props = props.done();
+  if (oil) [zone.lean, zone.pipes] = [props.leaning(), pipes];
   };
   const crew: Spot[] = [];
   if (crash) {

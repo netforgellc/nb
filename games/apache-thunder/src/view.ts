@@ -131,8 +131,8 @@ export class View {
     const { green, night } = sim.zone;
     this.lit(!!night);
     const fog = this.scene.fog as THREE.Fog;
-    fog.color.set(night ? 0x0e1d3c : green ? 0xb3beb6 : 0xc9ad88);
-    (this.scene.background as THREE.Color).set(night ? 0x0e1d3c : green ? 0xa9b5ad : 0xb99f7d);
+    fog.color.set(night ? 0x0c1424 : green ? 0xb3beb6 : 0xc9ad88);
+    (this.scene.background as THREE.Color).set(night ? 0x0c1424 : green ? 0xa9b5ad : 0xb99f7d);
     [fog.near, fog.far] = green ? [80, 330] : [110, 420];
     this.night?.enter(sim);
     if (this.works) this.scene.remove(this.works.group);
@@ -144,14 +144,14 @@ export class View {
   /** Sun or moon. */
   private lit(night: boolean): void {
     const { sun, sky } = this;
-    sun.color.set(night ? 0x4f82ff : 0xffdcae);
-    sun.intensity = night ? 3.2 : 4.3;
-    sky.color.set(night ? 0x3f6cff : 0x9db8dd);
-    sky.groundColor.set(night ? 0x16244a : 0x8a6238);
-    sky.intensity = night ? 1.2 : 0.75;
+    sun.color.set(night ? 0x86a4e8 : 0xffdcae);
+    sun.intensity = night ? 1.9 : 4.3;
+    sky.color.set(night ? 0x6684cc : 0x9db8dd);
+    sky.groundColor.set(night ? 0x2a2530 : 0x8a6238);
+    sky.intensity = night ? 0.85 : 0.75;
     this.scene.environmentIntensity = night ? 0.08 : 0.55;
     this.renderer.toneMappingExposure = night ? 0.95 : 0.82;
-    if (night) this.fx.dim.value.set(0.13, 0.19, 0.34);
+    if (night) this.fx.dim.value.set(0.15, 0.18, 0.26);
     else this.fx.dim.value.set(1, 1, 1);
     (this.disc.material as THREE.ShaderMaterial).uniforms.dim.value = night ? 0.35 : 1;
     if (night === !!this.night) return;

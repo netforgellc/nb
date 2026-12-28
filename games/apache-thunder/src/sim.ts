@@ -1302,6 +1302,8 @@ export class Sim {
     if (make.bang) this.fuse(m.x, t.y + 0.8, m.z, make.bang, mine);
     // Ammunition
     else if (t.name === 'crates' && t.owner === 'foe') this.fuse(m.x, t.y + 0.8, m.z, 0.9, mine);
+    // A pipe doesn't hang in the air without its trestle
+    if (t.name === 'pipe_tower') for (const { t: o } of this.land.things.near({ x: t.x, y: t.y + 6, z: t.z }, 1.5)) if (/^pipe(line|_span)/.test(o.name)) this.wreck(o, 1e6, mine);
     if (!mine || !this.jobs) return true;
     if (t.owner === 'foe') this.jobs.earn(make.pay ?? 0, '');
     if (t.owner === 'town') {

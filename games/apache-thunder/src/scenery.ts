@@ -57,7 +57,10 @@ export const MAKES: Record<string, Make> = {
   // The oil fields
   ref_columns: make(700, 8.2, 4.8, 20, 'metal', 'ref_columns_wreck', { soft: 0.5, bang: 3, pay: 150 }), ref_furnace: make(600, 6.8, 4.4, 15, 'metal', 'ref_furnace_wreck', { soft: 0.5, bang: 2.6, pay: 120 }),
   ref_sphere: make(260, 4.5, 4.5, 10.4, 'metal', 'ref_sphere_wreck', { soft: 0.6, bang: 3.4, pay: 100 }), oil_tank: make(220, 8.1, 8.1, 9, 'metal', 'oil_tank_wreck', { soft: 0.6, bang: 3.6, pay: 100 }),
-  pipe_rack: make(130, 6, 2, 5.8, 'metal', 'heap', { soft: 0.7, light: true, pay: 20 }), pipeline: make(60, 6, 1.1, 1.8, 'metal', 'none', { bang: 1, light: true }),
+  pipe_rack: make(130, 6, 2, 5.8, 'metal', 'heap', { soft: 0.7, light: true, pay: 20 }), pipeline: make(60, 4, 1.1, 0.6, 'metal', 'none', { bang: 1, light: true }),
+  pipe_span: make(70, 4, 1.1, 0.6, 'metal', 'none', { bang: 1.2, light: true }), pipe_stand: make(80, 0.4, 1.3, 0.1, 'concrete', 'none', { light: true }),
+  pipe_tower: make(90, 0.9, 1.7, 5, 'metal', 'none', { light: true }), pipe_mouth: make(160, 1.5, 1.6, 0.9, 'concrete', 'heap', { light: true }),
+  pipe_y_a: make(90, 2.6, 1.6, 1, 'metal', 'none', { bang: 1.5, light: true }), pipe_y_b: make(90, 2.6, 1.6, 1, 'metal', 'none', { bang: 1.5, light: true }),
   flare_stack: make(220, 1.7, 1.7, 24, 'metal', 'tip', { soft: 0.6, light: true, pay: 40 }), derrick: make(280, 3.6, 3.6, 21, 'metal', 'tip', { soft: 0.6, pay: 60 }),
   pumpjack: make(110, 1.4, 5.4, 6.8, 'metal', 'heap', { soft: 0.7, mz: -0.4, light: true, pay: 30 }), wellhead: make(1e9, 0.6, 0.6, 2.2, 'metal', 'none', { light: true }),
   platform: make(1600, 13.4, 9.9, 10, 'metal', 'platform_wreck', { soft: 0.4, bang: 3, pay: 150 }),
