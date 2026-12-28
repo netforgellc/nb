@@ -2,6 +2,7 @@ import { BAT, BAT_Y, Game, STEP } from './game';
 import { build, GOALS, NAMES, PAR, PLACE } from './level';
 import { CRANE, Crane } from './boss';
 import { HALF } from './fall';
+import { GateModel } from './gate';
 import { loading, POWER, sign } from './pieces';
 import type { Power } from './structure';
 import { Replay, SLOW } from './replay';
@@ -119,7 +120,7 @@ $('pause').onclick = () => {
 };
 $('leave').hidden = parent === window;
 $('leave').onclick = () => parent.postMessage('nb:exit', location.origin);
-const WORLDS = { glasshouse: 'The Glasshouse', mill: 'The Timber Mill', castle: 'Trial walls' };
+const WORLDS = { glasshouse: 'The Glasshouse', mill: 'The Timber Mill', castle: 'The Castle' };
 NAMES.forEach((name, i) => {
   const o = document.createElement('option');
   o.value = String(i);
@@ -402,7 +403,7 @@ void Promise.all(loading).then(() => {
   $('load').remove();
   if (ask.has('test')) {
     // For checks: step the game by hand and draw only when asked, or with `live` watch a real game
-    Object.assign(window, { lbs: { replay, get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
+    Object.assign(window, { GateModel, lbs: { replay, get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
     if (ask.get('test') !== 'live') return;
   }
   requestAnimationFrame((t) => {

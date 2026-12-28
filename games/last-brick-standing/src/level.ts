@@ -25,6 +25,8 @@ interface Plan {
   par: [three: number, two: number];
   wall: string;
   hang?: Hang[];
+  /** A gallery on two wooden props: the row of its floor, and the row the props stand on. */
+  stand?: { row: number; foot: number; x?: number; load: string[] }[];
   boss?: 'dome' | 'crane';
   /** What to do about the boss, shown before the launch. */
   goal?: string;
@@ -313,6 +315,130 @@ HHww..wHHHHw..wwHH`,
     goal: 'Break the glowing chain while it lifts the logs',
     wall: '.',
   },
+  // ---------- 3. the Castle ----------
+  {
+    // Battlements on top and an open gate below
+    name: 'The curtain wall',
+    place: 'castle',
+    par: [26, 42],
+    wall: `
+.ss.ss.ssss.ss.ss.
+.sTsrrssssssrrsss.
+.rrssssrrrrssssrr.
+.s..............s.
+.srrsss....ssPrrs.
+.rrsBs......sssrr.
+.sssrr......rrsss.
+.HHssH......HssHH.`,
+  },
+  {
+    // A loaded gallery on two props, in a room with slits at the sides
+    name: 'The gallery',
+    place: 'castle',
+    par: [26, 42],
+    stand: [{ row: 5, foot: 7, load: ['ssrrss', 'rssr'] }],
+    wall: `
+.rrssrrssssrrssrr.
+.sBrrssrrrrssrrss.
+.s..............s.
+.r..............r.
+.s..............s.
+.r..............r.
+.s..............s.
+.ssssssssssssssss.
+.rrssrrssssrMssrr.
+.HHHssHHHHHHssHHH.
+.ssss.ssssss.ssss.`,
+  },
+  {
+    // Three vaults, each with something in it
+    name: 'The cellar',
+    place: 'castle',
+    par: [30, 50],
+    wall: `
+.sssssrrssrrsssss.
+.srrssssssssssrrs.
+.r....rr..rr....r.
+..................
+...wF........ww...
+.s.ww.s....s.ww.s.
+.s.dd.s.ww.s.dd.s.
+.r.dd.r.ww.r.dd.r.
+.HHHHHHssssHHHHHH.
+.ssrrsssssssTrrss.`,
+  },
+  {
+    // A stained glass window between thick walls
+    name: 'The chapel',
+    place: 'castle',
+    par: [28, 46],
+    wall: `
+.rrrrssavvassrrrr.
+.rrrssavvvvassrrr.
+.rBssavveevvassrr.
+.rrsavveeeevvasrr.
+.rrsaveeggeevasrr.
+.rrsaveeggeevasrr.
+.rrsaavvggvvaasrr.
+.rrssssssssssssrr.
+.HHHHrrssssrPHHHH.
+.ssrr.ssssss.rrss.`,
+  },
+  {
+    // Two towers with a loaded bridge between them
+    name: 'The bridge',
+    place: 'castle',
+    par: [28, 46],
+    hang: [{ row: 5.6, from: 3, load: ['rssssr', 'sss'] }],
+    wall: `
+.s.ss.rrrrrr.ss.s.
+.sTsssrssssrsssss.
+.srr.ssssssss.rrs.
+.srrs........srrs.
+.ssss........ssss.
+.srrs........srMs.
+.ssss........ssss.
+.srrs........srrs.
+.ssss.rrBrrr.ssss.`,
+  },
+  {
+    // Break in: the good things are inside
+    name: 'The treasury',
+    place: 'castle',
+    par: [34, 54],
+    wall: `
+.ssssssssssssssss.
+.srrrrrrrrrrrrrrs.
+.s..............s.
+.s.HHHHHHHHHHHH.s.
+.s.HaaaaPaaaaaH.s.
+.s.HavTvvvvMvaH.s.
+.s.HaaaaaaaaBaH.s.
+.s.HHHwwwwwwHHH.s.
+.s..............s.
+.sssss.ssss.sssss.
+.rrrrr.rrrr.rrrrr.`,
+  },
+  {
+    // Steps down from both sides, and two galleries above them
+    name: 'The great stair',
+    place: 'castle',
+    par: [34, 54],
+    hang: [{ row: 6, from: 2, load: ['ssrrss', 'gaag'] }],
+    wall: `
+.rrssssrrrTssssrr.
+.ssPrrssssssrrsss.
+.s..............s.
+.r..............r.
+.s..............s.
+.s..............s.
+.rr............rr.
+.sss..........sss.
+.srrs........srrs.
+.sFrrs......srrss.
+.HHssrr....rrssHH.
+.rrHHsss..sssHHrr.`,
+  },
   // ---------- trial walls for later worlds ----------
   {
     name: 'The shaft',
@@ -442,6 +568,17 @@ export function build(index = 0, wall?: string): Level {
         from: blocks.find((b) => b.set && Math.abs(b.x - x) < W / 2 + 0.01 && Math.abs(b.y - roof - H / 2) < 0.1),
       });
     }
+  }
+  for (const { row, foot, x: mid = 0, load } of wall ? [] : (plan.stand ?? [])) {
+    const top = TOP - row * H,
+      floor = TOP - foot * H,
+      wide = load[0].length * W + 0.5,
+      high = top - 0.28 - floor;
+    put('beam', mid, top - 0.14, wide, 0.28, false);
+    for (const s of [-1, 1]) put('post', mid + s * (wide / 2 - 0.35), floor + high / 2, 0.3, high, false);
+    load.forEach((line, up) =>
+      [...line].forEach((c, i) => put(KINDS[c].kind, mid + (i - (line.length - 1) / 2) * W, top + (up + 0.5) * H, W, H, false, KINDS[c].tint)),
+    );
   }
   return { blocks, chains, boss: wall || !plan.boss ? undefined : plan.boss === 'dome' ? new Dome(blocks) : new Crane(blocks) };
 }

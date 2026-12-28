@@ -6,15 +6,16 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Effects } from './effects';
-import { HALF, hook } from './fall';
+import { hook } from './fall';
 import { Crane } from './boss';
 import { CraneModel } from './crane';
 import { DomeModel } from './dome';
 import { Garden } from './garden';
 import type { Place } from './level';
+import { Hall } from './hall';
 import { Mill } from './mill';
-import { BALL, BAT, BAT_Y, TOP, type Game, type Happened } from './game';
-import { Blocks, iron, linkShape, noise, POWER, sign, tex } from './pieces';
+import { BALL, BAT, BAT_Y, type Game, type Happened } from './game';
+import { Blocks, iron, linkShape, POWER, sign } from './pieces';
 import { HITS, isMetal, type Block, type Power } from './structure';
 
 /** 0 is for weak phones, 1 for phones, 2 for computers. */
@@ -51,10 +52,7 @@ export class View {
   private bat = new THREE.Group();
   private rings: THREE.MeshBasicMaterial;
   private marks: THREE.Mesh[] = [];
-  private flames: THREE.Mesh[] = [];
-  private torches: THREE.PointLight[] = [];
-  private castle = new THREE.Group();
-  private places = new Map<Place, Garden | Mill>();
+  private places = new Map<Place, Garden | Mill | Hall>();
   private model?: DomeModel | CraneModel;
   /** For the replay: how far the camera has moved (0 to 1), and what it looks at. */
   look = { k: 0, x: 0, y: 8 };
@@ -85,8 +83,6 @@ export class View {
     this.scene.background = new THREE.Color('#07070a');
     this.fx = new Effects(quality < 2);
     this.scene.add(this.fx.group);
-    this.hall();
-    this.scene.add(this.castle);
     this.lights();
 
     this.links = new THREE.InstancedMesh(linkShape, iron, 260);
@@ -161,122 +157,6 @@ export class View {
   }
 
   // ---------- the place ----------
-  private hall() {
-    const wallTex = [tex.wall, tex.wallN].map((t) => {
-      const c = t.clone();
-      c.repeat.set(5, 4);
-      return c;
-    });
-    const back = new THREE.Mesh(
-      new THREE.PlaneGeometry(56, 40),
-      new THREE.MeshStandardMaterial({ map: wallTex[0], normalMap: wallTex[1], roughness: 1, color: '#6f675f', envMapIntensity: 0.3 }),
-    );
-    back.position.set(0, 8, -7);
-    back.receiveShadow = true;
-    this.castle.add(back);
-
-    // Tall windows with moonlight, and the shafts that fall through them
-    const arch = (w: number, h: number) => {
-      const s = new THREE.Shape();
-      s.moveTo(-w, 0);
-      s.lineTo(-w, h);
-      s.quadraticCurveTo(-w * 0.9, h + w * 1.3, 0, h + w * 1.9);
-      s.quadraticCurveTo(w * 0.9, h + w * 1.3, w, h);
-      s.lineTo(w, 0);
-      return s;
-    };
-    const night = new THREE.ShaderMaterial({
-      vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec2 vP;
-        void main() {
-          vec2 c = abs(fract(vec2((vP.x + vP.y) * 1.9, (vP.x - vP.y) * 1.9)) - 0.5);
-          float lead = smoothstep(0.42, 0.47, max(c.x, c.y));
-          vec3 sky = mix(vec3(0.008, 0.015, 0.03), vec3(0.028, 0.05, 0.092), smoothstep(0.0, 7.0, vP.y));
-          gl_FragColor = vec4(sky * (1.0 - 0.85 * lead), 1.0);
-        }`,
-    });
-    const frame = new THREE.MeshStandardMaterial({ map: tex.stone, normalMap: tex.stoneN, color: '#4a443e', roughness: 1 });
-    const shaft = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec2 vU;
-        void main() { float side = smoothstep(0.0, 0.35, vU.x) * smoothstep(1.0, 0.65, vU.x);
-        gl_FragColor = vec4(vec3(0.16, 0.24, 0.42) * side * vU.y * (1.0 - smoothstep(0.75, 1.0, vU.y)) * 0.2, 1.0); }`.replace('smoothstep(1.0, 0.65, vU.x)', '(1.0 - smoothstep(0.65, 1.0, vU.x))'),
-    });
-    for (const x of [-12.75, -4.4, 0, 4.4, 12.75]) {
-      const pane = new THREE.Mesh(new THREE.ShapeGeometry(arch(1.25, 6.6), 16), night);
-      pane.position.set(x, 5, -6.9);
-      const hole = arch(1.65, 6.75);
-      hole.holes.push(arch(1.25, 6.6));
-      const edge = new THREE.Mesh(new THREE.ExtrudeGeometry(hole, { depth: 0.7, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 2, curveSegments: 14 }), frame);
-      edge.position.set(x, 4.95, -7);
-      edge.receiveShadow = true;
-      const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 17), shaft);
-      beam.position.set(x + 1.6, 5, -4.6);
-      beam.rotation.z = 0.2;
-      this.castle.add(pane, edge, beam);
-    }
-
-    // The side walls, built from big stones, and more pillars further out for wide screens
-    const stones = new THREE.MeshStandardMaterial({ map: tex.stone, normalMap: tex.stoneN, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 1 });
-    const all: { m: THREE.Matrix4; c: THREE.Color }[] = [];
-    for (const [x, z, w, d] of [[HALF + 0.9, -0.6, 1.8, 3.4], [-HALF - 0.9, -0.6, 1.8, 3.4], [15.3, -5.4, 2.4, 2], [-15.3, -5.4, 2.4, 2]]) {
-      let y = -7,
-        k = Math.round(x * 7);
-      while (y < 23) {
-        const h = 0.95 + noise(k) * 0.6,
-          out = (noise(k + 50) - 0.5) * 0.08;
-        all.push({
-          m: new THREE.Matrix4().compose(new THREE.Vector3(x + Math.sign(x) * Math.abs(out), y + h / 2, z + out), new THREE.Quaternion(), new THREE.Vector3(w, h - 0.05, d)),
-          c: new THREE.Color('#665c50').multiplyScalar(0.75 + noise(k + 9) * 0.5),
-        });
-        y += h;
-        k++;
-      }
-    }
-    const brick = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1, 1, 1, 1), stones, all.length);
-    all.forEach((a, i) => {
-      brick.setMatrixAt(i, a.m);
-      brick.setColorAt(i, a.c);
-    });
-    brick.castShadow = brick.receiveShadow = true;
-    this.castle.add(brick);
-
-    // The beam that the chains hang from
-    const top = new THREE.Mesh(new THREE.BoxGeometry(HALF * 2, 0.5, 1.1), new THREE.MeshStandardMaterial({ map: tex.wood, normalMap: tex.woodN, color: '#7a5236', roughness: 0.8 }));
-    top.position.set(0, TOP + 0.25, 0);
-    top.castShadow = top.receiveShadow = true;
-    this.castle.add(top);
-
-    // Torches
-    const flame = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { uT: { value: 0 } },
-      vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec2 vU; uniform float uT;
-        void main() {
-          float y = vU.y, x = (vU.x - 0.5) * 2.0;
-          x += sin(y * 9.0 - uT * 11.0) * 0.16 * y + sin(y * 17.0 - uT * 17.0) * 0.07 * y;
-          float w = 0.55 * sqrt(max(0.0, y * 1.4)) * pow(max(0.0, 1.0 - y), 0.8) * 1.5;
-          float f = (1.0 - smoothstep(w * 0.35, w + 0.02, abs(x))) * step(0.02, w);
-          gl_FragColor = vec4(mix(vec3(3.4, 1.0, 0.16), vec3(5.0, 2.9, 0.9), f * (1.0 - y)) * f, f);
-        }`,
-    });
-    // None behind the field, where a flame could be taken for the ball
-    for (const x of [-11.4, 11.4]) {
-      const f = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.5), flame);
-      f.position.set(x, 6.9, -5.9);
-      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.1, 0.5, 12), iron);
-      cup.position.set(x, 6.05, -6.1);
-      this.flames.push(f);
-      this.castle.add(f, cup);
-      const l = new THREE.PointLight('#ff8a3a', 60, 15, 1.7);
-      l.position.set(x, 7.2, -4.9);
-      this.torches.push(l);
-      this.castle.add(l);
-    }
-  }
-
   private lights() {
     this.scene.add(this.sky);
     const sun = this.sun;
@@ -291,16 +171,13 @@ export class View {
     sun.shadow.bias = -0.0006;
     const cool = this.cool;
     cool.position.set(9, 6, 12);
-    const warm = new THREE.PointLight('#ff8a3a', 34, 16, 1.7);
-    warm.position.set(0, 6, -3.5);
-    this.castle.add(warm);
     this.scene.add(sun, sun.target, cool);
   }
   /** Go to the place a level is in. */
   private go(place: Place) {
     if (place === 'glasshouse' && !this.places.has(place)) this.places.set(place, new Garden(this.quality < 2));
     if (place === 'mill' && !this.places.has(place)) this.places.set(place, new Mill(this.quality < 2));
-    this.castle.visible = place === 'castle';
+    if (place === 'castle' && !this.places.has(place)) this.places.set(place, new Hall(this.quality < 2));
     for (const [name, p] of this.places) {
       if (!p.group.parent) this.scene.add(p.group);
       p.group.visible = name === place;
@@ -604,8 +481,6 @@ export class View {
     });
 
     for (const p of this.places.values()) if (p.group.visible) p.step(t, this.unit, this.steady);
-    this.torches.forEach((l, i) => (l.intensity = 52 + Math.sin(t * 9 + i * 4) * 6 + Math.sin(t * 23 + i) * 4));
-    ((this.flames[0].material as THREE.ShaderMaterial).uniforms.uT as { value: number }).value = t;
     this.tail.setRGB(...((iron ? [0.5, 0.7, 1.1] : fire ? [2.8, 0.55, 0.05] : blast ? [2.4, 0.4, 0.7] : [2.4, 1.1, 0.35]) as [number, number, number]));
     this.fx.step(dt, game.phase === 'play' ? game.balls.filter((b) => !b.held) : [], { x: game.bat.x, top: BAT_Y + BAT.thick, half: BAT.half }, this.tail);
 

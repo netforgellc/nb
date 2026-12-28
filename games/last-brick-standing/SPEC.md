@@ -3,10 +3,9 @@
 A brick breaker in the tradition of Breakout and Arkanoid. Get the ball in behind the wall, and it runs
 wild: faster, hotter and worth more with every block, until it finds its way back to you.
 
-**Status:** steps 1 to 3 are built and liked: the rules, and the Glasshouse with its seven levels, the Great Dome,
-sounds, music and replay. Step 4 is under way: the Timber Mill has its seven levels, which are liked, and the Log
-Crane, which is waiting to be tried. The mill still uses the Glasshouse's sounds. The three castle trial walls
-stay in the wall picker until their worlds are built.
+**Status:** steps 1 to 4 are built and liked: the rules, the Glasshouse with the Great Dome, and the Timber Mill with
+the Log Crane, each with its own sounds and music. The Castle is under way: its hall and seven levels can be
+played, the Gatehouse is only a model so far, and it still uses the Glasshouse's sounds.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
 came down. The maintainer found that less fun than the original games' best moment: a good bounce that
