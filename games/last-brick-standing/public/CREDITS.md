@@ -69,6 +69,15 @@ cut to a loop and split into three frequency bands that add up to the original.
 | `boards` | [weathered_planks](https://polyhaven.com/a/weathered_planks) |
 | `bark` | [pine_bark](https://polyhaven.com/a/pine_bark) |
 
+## Textures, from ambientCG
+
+CC0, made gray and smaller.
+
+| File | Original |
+|---|---|
+| `cave` | [Ice003](https://ambientcg.com/view?id=Ice003) |
+| `ice` | [Ice004](https://ambientcg.com/view?id=Ice004) |
+
 ## Plants, from Poly Haven
 
 `plants.webp` holds pictures of these models: [potted_plant_01](https://polyhaven.com/a/potted_plant_01), [potted_plant_02](https://polyhaven.com/a/potted_plant_02), [anthurium_botany_01](https://polyhaven.com/a/anthurium_botany_01), [calathea_orbifolia_01](https://polyhaven.com/a/calathea_orbifolia_01), [fern_02](https://polyhaven.com/a/fern_02), [pachira_aquatica_01](https://polyhaven.com/a/pachira_aquatica_01).

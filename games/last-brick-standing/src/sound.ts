@@ -35,7 +35,8 @@ const PLACES = {
   glasshouse: { music: [0.1, 65.184739], ambience: [0.5, 26.5] },
   mill: { music: [0.1, 88.988889], ambience: [0.5, 26.5] },
   castle: { music: [0.1, 86.5], ambience: [0.5, 26.5] },
-} as const satisfies Record<Place, unknown>;
+} as const satisfies Partial<Record<Place, unknown>>;
+type Heard = keyof typeof PLACES;
 /** What a big collapse sounds like there. */
 const FALLS = { glasshouse: 'collapse', mill: 'wood_collapse', castle: 'stone_collapse' } as const;
 
@@ -64,7 +65,7 @@ export class Sound {
   private out?: GainNode;
   private tune?: GainNode;
   private layers: GainNode[] = [];
-  private place: Place = 'glasshouse';
+  private place: Heard = 'glasshouse';
   private gateWas = '';
   private loops: { s: AudioBufferSourceNode; g: GainNode }[] = [];
   private buffers = new Map<string, AudioBuffer>();
@@ -98,8 +99,10 @@ export class Sound {
     return this.ctx!.decodeAudioData(await (await fetch(`${import.meta.env.BASE_URL}sounds/${f}.mp3`)).arrayBuffer());
   }
   /** Another world has its own music and background. */
-  go(place: Place) {
+  go(where: Place) {
     this.gateWas = '';
+    // Until the Ice Cavern has its own
+    const place = where === 'cavern' ? 'glasshouse' : where;
     if (place === this.place) return;
     this.place = place;
     if (this.loops.length) void this.settle();

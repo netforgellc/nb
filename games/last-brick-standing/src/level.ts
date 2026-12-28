@@ -1,5 +1,5 @@
 // The walls, as small drawings. One letter per block:
-//   s stone, r red stone, w wood, H hard stone with iron bands, i ice, S steel, a dot is empty,
+//   s stone, r red stone, w wood, H hard stone with iron bands, i and j ice, n snow, k slate, S steel, a dot is empty,
 //   g clear glass, and a, v, e for amber, violet and green glass, p and d for pale and dark planks.
 // A capital letter from the list in GIFTS hides a power-up in a block.
 import { Crane, Dome, Gatehouse, type Boss } from './boss';
@@ -10,7 +10,7 @@ export interface Level {
   chains: Chain[];
   boss?: Boss;
 }
-export type Place = 'glasshouse' | 'mill' | 'castle';
+export type Place = 'glasshouse' | 'mill' | 'castle' | 'cavern';
 /** A platform on two chains: which row it hangs in, from which row, where, and what stands on it. */
 interface Hang {
   row: number;
@@ -448,6 +448,135 @@ HHww..wHHHHw..wwHH`,
     goal: 'Get in under the arch and break the glowing chains',
     wall: '.',
   },
+  // ---------- 4. the Ice Cavern ----------
+  {
+    // Wide open in the middle. The first patch of ice shows what cracks do
+    name: 'Thin ice',
+    place: 'cavern',
+    par: [24, 40],
+    wall: `
+nnnnnnn....nnnnnnn
+niiTikn....nkiiiin
+niiiikn....nkiiiin
+nkkkknn....nnkkkkn
+njjjjkn....nkjjjjn
+njjjjkn....nkjPjjn
+nnnnnnn....nnnnnnn
+kknnkkn....nkknnkk`,
+  },
+  {
+    // Bands of ice between bands of snow, with a way up at each side
+    name: 'The glacier',
+    place: 'cavern',
+    par: [28, 46],
+    wall: `
+.nnnnnnnnnnnnnnnn.
+.iiiiiiinniiiiiii.
+.nnnnkniiiinknnnn.
+.nkBnnnniinnnnkkn.
+.jjjjnnnnnnnnjjjj.
+.nnjjjjnnnnjjjjnn.
+.nnnnjjjjjjjjnnnn.
+.knnnnnjjjjnnnnnk.
+.iiinnnnnnnnMniii.
+.niiiikknnkkiiiin.
+.nnnnnkkkkkknnnnn.`,
+  },
+  {
+    // A crack runs through the whole wall. Dig down to it
+    name: 'The crevasse',
+    place: 'cavern',
+    par: [36, 60],
+    wall: `
+nnPnnn...nnnnnnnnn
+niiiinn...nnjjjjnn
+niiiiknn...njjjjkn
+nnnnnknnn...nnBnnn
+jjjnnnnnnn...niiii
+jjjknnniinn..niiii
+nnnTnnniinn..nnnnn
+niiiinnnnn..nnjjjn
+niiiiknnn..nnnjjjn
+nnnnnnnn..nnnnMnnn
+kknnnnnniinnnnnnkk`,
+  },
+  {
+    // Thick ice below, and all the good things under the snow
+    name: 'The frozen lake',
+    place: 'cavern',
+    par: [24, 40],
+    hang: [{ row: 4.3, from: 2, load: ['njjjjn', 'kk'] }],
+    wall: `
+.nnnnnnnnnnnnnnnn.
+.nkkPknnnnnnkkkkn.
+.n..............n.
+.n..............n.
+.n..............n.
+.nnnnnnnnFnnnTnnn.
+.jjjjjjjjjjjjjjjj.
+.jjjjjjjjjjjjjjjj.
+.iiiiiiiiiiiiiiii.
+.HHHiiHHHHHHiiHHH.`,
+  },
+  {
+    // A round house of snow. The door is at the bottom
+    name: 'The igloo',
+    place: 'cavern',
+    par: [32, 54],
+    wall: `
+.....nnnnnnnn.....
+...nniiinniiinn...
+..nBiiinnnniiinn..
+.nnnnn......nnnnn.
+.niin........niin.
+nnnnn........nnnnn
+niin..jjjjjj..niin
+nnMn..jjjjjj..nnnn
+niin..nnTnnn..niin
+nnnn..........nnnn
+HHnn..........nnHH`,
+  },
+  {
+    // Loads of ice that slide off when a chain goes
+    name: 'The sledge run',
+    place: 'cavern',
+    par: [36, 58],
+    hang: [{ row: 6, from: 3, x: -3, load: ['jjjj', 'iii', 'i'] }, { row: 6, from: 3, x: 3, load: ['jjjj', 'iii', 'i'] }],
+    wall: `
+.nnnnnnnnnnnnnnnn.
+.nkPnnkknnkknnkkn.
+.nnnnnnnnnnnnnnnn.
+.n..............n.
+.n..............n.
+.n..............n.
+.n..............n.
+.n..............n.
+.nnHHn.nFnn.nHHnn.
+.niiin.niin.niiin.
+.niiin.niin.niiin.
+.nnnnn.nnnn.nBnnn.`,
+  },
+  {
+    // Three frozen falls between pillars, over a loaded shelf
+    name: 'The icefall',
+    place: 'cavern',
+    par: [36, 58],
+    hang: [{ row: 8.2, from: 5, load: ['kjjjjk', 'jjjj', 'ii'] }],
+    wall: `
+.nnnTnnnnnnnnnnnn.
+.niiknniiiinnkiin.
+.niiknniiiinnkiin.
+.niiknniiiinnkiin.
+.nnnnnnnnnnnMnnnn.
+.n..............n.
+.k..............k.
+.n..............n.
+.k..............k.
+.nHHHnnnPnnnnHHHn.
+.njjnnkknnkknnjjn.
+.njjnHHHHHHHHnjjn.
+.nnBn.nnnnnn.nnnn.`,
+  },
   // ---------- trial walls for later worlds ----------
   {
     name: 'The shaft',
@@ -535,7 +664,11 @@ const KINDS: Record<string, { kind: Kind; tint?: string }> = {
   a: { kind: 'glass', tint: '#ffab3d' },
   v: { kind: 'glass', tint: '#b57aff' },
   e: { kind: 'glass', tint: '#58d27c' },
+  // Ice, darker old ice, packed snow, and slate
   i: { kind: 'ice' },
+  j: { kind: 'ice', tint: '#5fa8ea' },
+  n: { kind: 'stone', tint: '#c3dcff' },
+  k: { kind: 'stone', tint: '#6f86ab' },
   S: { kind: 'steel' },
 };
 

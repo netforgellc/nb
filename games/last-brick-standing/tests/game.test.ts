@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Block } from '../src/structure';
 import { KEY, RIB_HITS, type Crane, type Gatehouse } from '../src/boss';
-import { HALF, meet } from '../src/fall';
+import { HALF, meet, stepFalling } from '../src/fall';
 import { BALL, Game, STEP } from '../src/game';
 import { build, columnX, NAMES, TRIAL } from '../src/level';
 import { unsupported, type Power } from '../src/structure';
@@ -381,6 +381,25 @@ describe('the Gatehouse', () => {
     expect(g.blocks.some((b) => b.state === 'up')).toBe(false);
     wait(g, 3, 12, () => g.phase === 'won');
     expect(g.phase).toBe('won');
+  });
+});
+
+describe('ice', () => {
+  /** How far the load has slid along its platform a moment after one chain goes. */
+  const slid = (kind: Block['kind']) => {
+    const { blocks, chains } = build(NAMES.indexOf('The sledge run')),
+      beam = chains[0].block,
+      load = blocks.filter((b) => !b.set && b !== beam && b.kind === 'ice' && b.x < 0);
+    for (const b of load) b.kind = kind;
+    for (const b of [beam, ...load]) b.state = 'fall';
+    chains[0].state = 'gone';
+    const along = () => load.reduce((a, b) => a + (b.x - beam.x) * Math.cos(beam.a) + (b.y - beam.y) * Math.sin(beam.a), 0) / load.length,
+      from = along();
+    for (let i = 0; i < 60; i++) stepFalling([beam, ...load], [chains[1]], STEP);
+    return Math.abs(along() - from);
+  };
+  it('slides off a tipping platform sooner than stone does', () => {
+    expect(slid('ice')).toBeGreaterThan(slid('stone') * 1.3);
   });
 });
 

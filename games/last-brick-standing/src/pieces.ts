@@ -33,6 +33,10 @@ export const tex = {
   boardsN: texture('boards_n', false),
   bark: texture('bark'),
   barkN: texture('bark_n', false),
+  cave: texture('cave'),
+  caveN: texture('cave_n', false),
+  ice: texture('ice'),
+  iceN: texture('ice_n', false),
   plants: texture('plants', true, 'webp'),
 };
 
@@ -75,7 +79,7 @@ const crackMap = (() => {
 const isStone = (k: Kind) => k === 'stone' || k === 'hard' || k === 'ledge';
 const LOOK: Record<Kind, { color: string; map: THREE.Texture; normal: THREE.Texture; bump: number; rough: number; extra?: THREE.MeshStandardMaterialParameters }> = {
   glass: { color: '#a8ece6', map: tex.stone, normal: tex.stoneN, bump: 0.015, rough: 0.05, extra: { transparent: true, opacity: 0.6, envMapIntensity: 5 } },
-  ice: { color: '#86cbfa', map: tex.stone, normal: tex.stoneN, bump: 0.3, rough: 0.16, extra: { envMapIntensity: 2.6, emissive: '#0e3f6e' } },
+  ice: { color: '#c4e8ff', map: tex.ice, normal: tex.iceN, bump: 0.5, rough: 0.14, extra: { envMapIntensity: 2.6, emissive: '#12507f' } },
   steel: { color: '#5d6b7a', map: tex.stone, normal: tex.stoneN, bump: 0.05, rough: 0.36, extra: { metalness: 0.8, envMapIntensity: 3 } },
   stone: { color: '#b3a897', map: tex.stone, normal: tex.stoneN, bump: 1.1, rough: 0.9 },
   hard: { color: '#77787c', map: tex.stone, normal: tex.stoneN, bump: 1.3, rough: 0.7 },

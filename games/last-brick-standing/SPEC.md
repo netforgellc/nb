@@ -3,9 +3,10 @@
 A brick breaker in the tradition of Breakout and Arkanoid. Get the ball in behind the wall, and it runs
 wild: faster, hotter and worth more with every block, until it finds its way back to you.
 
-**Status:** steps 1 to 4 are built and liked: the rules, the Glasshouse with the Great Dome, and the Timber Mill with
-the Log Crane, each with its own sounds and music. The Castle's hall and seven levels are liked too. It has
-its own sounds and music now, and the Gatehouse is waiting to be tried.
+**Status:** steps 1 to 3 are built and liked, and so are the first three worlds of step 4: the Glasshouse with the
+Great Dome, the Timber Mill with the Log Crane, and the Castle with the Gatehouse, each with its own sounds and
+music. The Ice Cavern is under way: the cavern and its seven levels can be played, the Frozen Organ is only a
+model so far, and it still uses the Glasshouse's sounds.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
 came down. The maintainer found that less fun than the original games' best moment: a good bounce that

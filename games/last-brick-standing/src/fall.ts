@@ -200,7 +200,7 @@ export function stepFalling(blocks: Block[], chains: Chain[], dt: number): Bump[
       both(t, nx * d, ny * d);
       const tx = -ny,
         ty = nx,
-        grip = 0.45 * t.push,
+        grip = (a.kind === 'ice' || b?.kind === 'ice' ? 0.05 : 0.45) * t.push,
         rub = Math.max(-grip, Math.min(grip, t.rub - (vx * tx + vy * ty) / t.slow));
       const e = rub - t.rub;
       t.rub = rub;
