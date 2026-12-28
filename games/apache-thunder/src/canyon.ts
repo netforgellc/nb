@@ -6,7 +6,7 @@ import { build, LAYOUTS, SCENERY, turned, type Layout } from './sites';
 import { CELL, EDGE, HALF, SIDE, Slow, Trace } from './terrain';
 import { houses } from './towns';
 import { clamp, flat, mix, noise, rng, rough, smooth, type Spot } from './util';
-import { openSky, Props, type Block, type Bridge, type Objective, type Road, type Site, type SiteKind, type Unit, type Zone } from './zone';
+import { launcher, openSky, Props, type Block, type Bridge, type Objective, type Road, type Site, type SiteKind, type Unit, type Zone } from './zone';
 
 /** The canyon floors, and the plateau above them. */
 const FLOOR = 7;
@@ -380,6 +380,49 @@ export function attempt(seed: number, tries: number): { zone: Zone; finish: () =
       }
     if (exposure(land, s) > EXPOSED * 1.4) throw new Error(`${s.kind} in plain sight`);
   }
+  // Tall rocks up on the plateau: something to look at, and to hide behind
+  const spires: Spot[] = [];
+  const gulch = new Line(slot);
+  const spire = (p: Spot, size: number, beside = false): boolean => {
+    const y = height(p);
+    if (y < 34 || y > 60 || g.wall.at(p) < size + (beside ? -2 : 9) || flat(gulch.place(gulch.near(p)), p) < size + 36 || Math.max(Math.abs(p.x), Math.abs(p.z)) > EDGE + 60) return false;
+    if (sites.some((s) => flat(s, p) < (beside ? Math.max(s.w, s.d) + size + 3 : Math.hypot(s.w, s.d) + size + 10))) return false;
+    const tall = beside ? 33 : span(21, 31);
+    around(p, size + 12, (k, x, z) => {
+      // Never into somebody's yard
+      if (beside && sites.some((s) => {
+        const [a, b, c, q] = [x - s.x, z - s.z, Math.cos(s.yaw), Math.sin(s.yaw)];
+        return Math.abs(a * c - b * q) < s.w + 2 && Math.abs(a * q + b * c) < s.d + 2;
+      })) return;
+      const d = Math.hypot(x - p.x, z - p.z) - size + noise(x * 0.09, z * 0.09, S + 5) * 5 + noise(x * 0.2, z * 0.2, S + 6) * 2;
+      h[k] = Math.max(h[k], y + tall * (0.1 * smooth(9, 0, d) + 0.42 * smooth(1.8, -1.8, d) + 0.3 * smooth(1.8, -1.8, d + 3) + 0.18 * smooth(1.6, -1.6, d + 5.5)));
+    });
+    return true;
+  };
+  // One beside each radar and the radio mast, towards the launcher: cover to work in
+  const north = launcher(seed);
+  for (const s of sites) {
+    if (s.kind !== 'mast' && s.kind !== 'radar') continue;
+    for (let i = 0; i < 40; i++) {
+      const [a, size] = [north + (i % 2 ? 1 : -1) * i * 0.03, 10];
+      const d = Math.max(s.w, s.d) + size + 4 + (i >> 3) * 2;
+      const p = { x: s.x + Math.sin(a) * d, z: s.z + Math.cos(a) * d };
+      if (!spire(p, size, true)) continue;
+      spires.push(p);
+      break;
+    }
+  }
+  for (let i = 0; i < 5000 && spires.length < 190; i++) {
+    const p = { x: span(-1140, 1140), z: span(-1140, 1140) };
+    if (spires.some((q) => flat(q, p) < 72) || !spire(p, span(7, 12))) continue;
+    spires.push(p);
+    // Often with smaller ones beside it
+    for (let k = 0, n = (r() * 3) | 0; k < n; k++) {
+      const [a, d] = [r() * 6.283, span(15, 26)];
+      const q = { x: p.x + Math.sin(a) * d, z: p.z + Math.cos(a) * d };
+      if (height(q) < 60) spire(q, span(5, 8));
+    }
+  }
   // Loose boulders over the main road, on its inner side, away from the railway
   const slides: (Spot & { to: Spot })[] = [];
   const inner = keep[1];
@@ -620,7 +663,7 @@ export function attempt(seed: number, tries: number): { zone: Zone; finish: () =
       const wet = paint[k * 4 + 2] / 255;
       const foot = Math.max(h[k + 4], h[k - 4], h[k + m], h[k - m]) - y > 5;
       if (foot && dice < 0.3) put(`rock_${(r() * 4) | 0}`, x, y - 0.2, z, r() * 6.3, 0.5 + r() * r() * 2.6);
-      else if (dice < 0.01) put(`rock_${(r() * 4) | 0}`, x, y - 0.1, z, r() * 6.3, 0.3 + r() * 0.9);
+      else if (dice < (y > 30 ? 0.022 : 0.01)) put(`rock_${(r() * 4) | 0}`, x, y - 0.1, z, r() * 6.3, 0.3 + r() * 0.9);
       else if (dice < 0.02 + wet * 0.28 + 0.07 * smooth(0.1, 0.5, noise(x * 0.025, z * 0.025, S))) put(`bush_${r() < 0.3 + wet * 0.5 ? 1 : 0}`, x, y - 0.05, z, r() * 6.3, 0.7 + r());
       else if (wet > 0.4 && y > 1.6 && y < 12 && dice > 0.95) put(`palm_${(r() * 3) | 0}`, x, y - 0.1, z, r() * 6.3, 0.85 + r() * 0.4);
     }

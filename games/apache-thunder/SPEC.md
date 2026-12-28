@@ -390,9 +390,15 @@ town's defense and in the warship's chase; it has its own volume control.
   finish, it rolls again.
 - **Special jobs:** steal a secret weapon crate from a narrow slot canyon and swing it home between the walls; rescue a crew
   from a cliff ledge in view of the guns; ambush a convoy in a pass by bringing the rocks down on it.
+- **After the maintainer's first flights** (flying high cost nothing, a bit too easy, bare plateaus, unclear that the track is
+  the target):
+  - A **launcher off the map**, always somewhere north, that nobody can reach. In the open on the plateau it locks on in 6
+    seconds, and its missile takes about 6 more. Flares and dodging don't beat it. A canyon or a tall rock does.
+  - About 190 clusters of **tall rocks** on the plateau, and one beside each radar and the mast, as cover.
+  - The **track to break** is lit ahead of the train, with a label.
 - **As built, difficulty:** `Zone.hard` is 0 on the coast and 1 in the canyon. There the enemy starts at alert level 2, guns hit
-  30% harder and spread 20% less, and up to seven gun posts watch the loop. Measured with the same scripted player: without
-  upgrades 15 minutes and 2.2 crashes (coast 11 and 0.8), with upgrades 9-10 minutes and 0.7 crashes (coast 6-7 and 0.3).
+  30% harder and spread 20% less, and up to seven gun posts watch the loop. Measured on maps 1 to 6 with upgrades: a scripted
+  player who stays low and hides averages 3 crashes and always wins. One who ignores the launcher averages 9 and gives up on 2 of 6.
 
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.

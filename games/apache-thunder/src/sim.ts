@@ -9,7 +9,7 @@ import { Train } from './train';
 import { Network, type Trip } from './network';
 import { clamp, ease, flat, mix, rng, towards, turn, type Point, type Spot } from './util';
 import type { Thing } from './scenery';
-import type { Block, Zone } from './zone';
+import { launcher, type Block, type Zone } from './zone';
 
 export const STEP = 1 / 60;
 export const TOP_SPEED = 40;
@@ -159,12 +159,14 @@ export interface Shot extends Point {
   life: number;
   harm: number;
   age: number;
-  from: Kind | 'me';
+  from: Kind | 'me' | 'long';
   /** Guided: what it is after, and whether it dives from above. */
   to?: Foe;
   high?: boolean;
   /** Chasing a flare instead of you. */
   fooled?: boolean;
+  /** From the launcher off the map. Flares don't fool it, only cover does. */
+  long?: boolean;
   /** Fired at somebody: it finds its way past low walls. */
   past?: boolean;
   /** The last thing it went through. */
@@ -269,6 +271,7 @@ export class Sim {
     const port = zone.sites.find((s) => s.kind === 'port');
     if (port && !zone.mission) this.ship = new Ship(this, port);
     if (zone.rail) this.train = new Train(this, zone.rail);
+    this.far.way = launcher(zone.seed);
     this.stock();
     if (save) {
       this.me.lives = save.lives;
@@ -379,6 +382,43 @@ export class Sim {
     return this.blind(f) ? 70 : this.high ? 290 : SPECS.sam.range;
   }
 
+  // ---------- the launcher off the map ----------
+  /** Up on the plateau, a launcher nobody can reach locks on to you. `way` is where it stands, always somewhere north, so
+   *  that its missiles come in from the top of the screen and the safe side of a rock is the side you see. */
+  readonly far = { lock: 0, wait: 0, seen: false, lost: 0, way: 0 };
+  /** Can it see this spot? Tall rocks and canyon walls are in the way. */
+  exposed(p: Point): boolean {
+    if (this.land.height(p.x, p.z) < 27) return false;
+    const [x, z] = [Math.sin(this.far.way), Math.cos(this.far.way)];
+    for (let d = 5; d < 90; d += 2.5) if (this.land.height(p.x + x * d, p.z + z * d) > p.y - 1 + d * 0.32) return false;
+    return true;
+  }
+  private watch(dt: number): void {
+    const { far, me } = this;
+    if (((this.t * 60) | 0) % 6 === 0) far.seen = !this.peace && me.state === 'flying' && this.exposed(me);
+    far.lost = far.seen ? 0 : far.lost + dt;
+    far.wait -= dt;
+    // Out of its sight for a moment, and the missile loses you too
+    if (far.lost > 0.5) for (const s of this.shots) if (s.long && !s.fooled) {
+      s.fooled = true;
+      s.life = Math.min(s.life, 4);
+      this.radio('longLost', 3, true);
+    }
+    if (me.state !== 'flying') far.lock = 0;
+    const was = far.lock;
+    far.lock = clamp(far.lock + (far.seen && far.wait <= 0 ? dt / 6 : -dt / 5));
+    if (was < 0.25 && far.lock >= 0.25) {
+      this.events.push({ k: 'lock' });
+      this.radio('longLock', 3.5, true);
+    }
+    if (far.lock < 1) return;
+    [far.lock, far.wait] = [0, 2.5];
+    const [x, z] = [me.x + Math.sin(far.way) * 520, me.z + Math.cos(far.way) * 520];
+    this.shots.push({ x, y: me.y + 175, z, kind: 'sam', mine: false, vx: -Math.sin(far.way) * 70, vy: -20, vz: -Math.cos(far.way) * 70, life: 22, harm: 70, age: 0, from: 'long', long: true });
+    this.events.push({ k: 'launch' });
+    this.radio('longShot', 3, true);
+  }
+
   // ---------- one step ----------
   step(c: Command): void {
     const dt = STEP;
@@ -393,6 +433,7 @@ export class Sim {
     this.net?.step(dt);
     this.ship?.step(dt);
     this.train?.step(dt);
+    if (this.zone.rail) this.watch(dt);
     if (((this.t * 60) | 0) % 60 === 0) {
       this.idle();
       if (this.high && !this.peace && this.foes.some((f) => f.kind === 'sam' && f.alive && !f.asleep && flat(f, this.me) < 330 && !this.blind(f))) this.once('high', 5);
@@ -671,7 +712,7 @@ export class Sim {
     me.again -= dt;
     me.flared -= dt;
     // Flares: by hand, or by themselves with buttons only and at the top level
-    const near = this.shots.filter((s) => s.kind === 'sam' && !s.fooled && Math.hypot(s.x - me.x, s.y - me.y, s.z - me.z) < 130);
+    const near = this.shots.filter((s) => s.kind === 'sam' && !s.fooled && !s.long && Math.hypot(s.x - me.x, s.y - me.y, s.z - me.z) < 130);
     const close = near.some((s) => Math.hypot(s.x - me.x, s.z - me.z) < 55);
     if (me.flares >= 1 && me.flared <= 0 && (c.flare || (close && (c.auto || ups.flares > 2)))) {
       me.flares--;
@@ -1111,11 +1152,13 @@ export class Sim {
         s.vy -= 16 * dt;
       } else if (s.kind === 'sam') {
         // It turns only so fast: a sharp turn or a hill beats it
-        const fast = Math.min(62, 28 + s.age * 26);
-        const [dx, dy, dz] = [me.x - s.x, me.y - s.y, me.z - s.z];
+        const fast = s.long ? 84 : Math.min(62, 28 + s.age * 26);
+        // The big one from off the map aims ahead of you and turns hard: out in the open there is no dodging it
+        const t = s.long ? Math.min(2.5, Math.hypot(me.x - s.x, me.z - s.z) / fast) : 0;
+        const [dx, dy, dz] = [me.x + me.vx * t - s.x, me.y + me.vy * t * 0.5 - s.y, me.z + me.vz * t - s.z];
         const d = Math.hypot(dx, dy, dz) || 1;
         const v = Math.hypot(s.vx, s.vy, s.vz);
-        const k = me.state === 'flying' && s.age > 0.35 ? ease(2.1, dt) : 0;
+        const k = me.state === 'flying' && s.age > 0.35 ? ease(s.long ? 5 : 2.1, dt) : 0;
         const [nx, ny, nz] = [mix(s.vx / v, dx / d, k), mix(s.vy / v, dy / d, k), mix(s.vz / v, dz / d, k)];
         const n = Math.hypot(nx, ny, nz);
         [s.vx, s.vy, s.vz] = [(nx / n) * fast, (ny / n) * fast, (nz / n) * fast];

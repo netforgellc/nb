@@ -96,7 +96,7 @@ function tick(dt: number): void {
   view.draw(sim, playing ? dt * slow : 0, bank / STEP, playing ? under : null);
   if (playing) hud.draw(sim, dt, input.touch, input.mouse);
   const m = sim.me;
-  const lock = sim.foes.reduce((a, f) => (f.kind === 'sam' && f.alive ? Math.max(a, f.lock) : a), 0);
+  const lock = sim.foes.reduce((a, f) => (f.kind === 'sam' && f.alive ? Math.max(a, f.lock) : a), sim.far.lock);
   sound.fireRate(sim.gear.ups.gun ? 4 / 60 : 5 / 60);
   sound.steady({
     on: playing && m.state !== 'gone' ? (m.state === 'parked' ? 0.5 : 1) : 0, speed: Math.hypot(m.vx, m.vz), push: m.state === 'flying' ? Math.hypot(m.ax - m.vx * 0.22, m.az - m.vz * 0.22, m.vy) : 0, lock: playing ? lock : 0,

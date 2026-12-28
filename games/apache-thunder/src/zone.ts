@@ -1,6 +1,6 @@
 // What a map is. A recipe (coast.ts) or a hand-made plan (proof.ts) fills this in, and everything else reads it.
 import type { Kind } from './sim';
-import type { Point, Spot } from './util';
+import { rng, type Point, type Spot } from './util';
 
 /** Things that stand on the ground and are too solid to see, shoot or fly through. */
 export interface Block extends Spot {
@@ -90,6 +90,9 @@ export interface Zone {
   /** What the checks found wrong. Empty for a good map. */
   faults: string[];
 }
+
+/** Which way the launcher off the map lies, always somewhere north. The rocks beside the rim's targets stand on that side. */
+export const launcher = (seed: number): number => Math.PI + (rng(seed ^ 0x1f7)() - 0.5) * 1.6;
 
 /** A list of models to stand on the map, while it is being made. */
 export class Props {

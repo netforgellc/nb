@@ -133,6 +133,11 @@ export class Train {
   get stop(): Cut | undefined {
     return this.cuts.find((c) => this.ahead(this.s, c.s) < 34 + (c.bridge < 0 ? 0 : this.sim.land.bridges[c.bridge].half));
   }
+  /** The track worth breaking, from just ahead of it on. Nothing when there is no need. */
+  get lit(): Point[] {
+    if (this.stage !== 1 || this.halted || this.cuts.length) return [];
+    return Array.from({ length: 24 }, (_, i) => this.on(this.s + 50 + i * 9));
+  }
   /** Where to break the line: on the rails, a good way ahead of it. */
   get weak(): Point {
     return this.on(this.s + 95);

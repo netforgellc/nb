@@ -77,6 +77,89 @@ describe('high and low', () => {
   });
 });
 
+describe('the launcher off the map', () => {
+  const up = () => {
+    const s = start();
+    for (const f of s.foes) f.alive = false;
+    return s;
+  };
+  /** The first spot on the plateau, or anywhere, that fits. */
+  const spot = (ok: (p: { x: number; z: number }) => boolean) => {
+    for (let x = -900; x < 900; x += 14) for (let z = -900; z < 900; z += 14) if (ok({ x, z })) return { x, z };
+    throw new Error('no such spot');
+  };
+  const sees = (s: Sim, p: { x: number; z: number }) => s.exposed({ ...p, y: s.land.top(p.x, p.z) + 13 });
+  const open = (s: Sim) => spot((p) => [-20, 0, 20].every((a) => [-20, 0, 20].every((b) => sees(s, { x: p.x + a, z: p.z + b }))));
+  it('locks on in 5 to 8 seconds, and its missile takes a while to come', () => {
+    const s = up();
+    const p = open(s);
+    s.jump(p);
+    let [lock, hit] = [0, 0];
+    run(s, 24, () => {
+      if (!lock && s.shots.some((q) => q.long)) lock = s.t;
+      if (!hit && s.me.hp < 100) hit = s.t;
+    });
+    expect(lock).toBeGreaterThan(5);
+    expect(lock).toBeLessThan(8);
+    expect(hit - lock).toBeGreaterThan(4);
+    expect(hit - lock).toBeLessThan(11);
+  });
+  it('is not fooled by flares', () => {
+    const s = up();
+    s.gear = { ...s.gear, flares: 8 };
+    s.me.flares = 8;
+    s.jump(open(s));
+    let hit = false;
+    for (let i = 0; i < 60 * 24 && !hit; i++) {
+      s.step({ ...IDLE, flare: true });
+      hit = s.me.hp < 100;
+    }
+    expect(hit).toBe(true);
+  });
+  it('sees nobody down in a canyon', () => {
+    const s = up();
+    s.jump(spot((p) => s.land.height(p.x, p.z) < 9 && s.land.height(p.x, p.z) > 4));
+    run(s, 15);
+    expect(s.far.lock).toBe(0);
+    expect(s.shots.length).toBe(0);
+  });
+  it('loses you, and so does its missile, behind a tall rock', () => {
+    const s = up();
+    const p = open(s);
+    // Up on the plateau, with a rock in the way
+    const q = spot((a) => s.land.height(a.x, a.z) > 34 && s.land.height(a.x, a.z) < 50 && [-3, 0, 3].every((b) => !sees(s, { x: a.x + b, z: a.z })));
+    s.jump(p);
+    for (let i = 0; i < 60 * 9 && !s.shots.some((m) => m.long); i++) s.step(IDLE);
+    expect(s.shots.some((m) => m.long)).toBe(true);
+    s.jump(q);
+    run(s, 12);
+    expect(s.me.hp).toBe(100);
+    expect(s.far.lock).toBe(0);
+  });
+  it('gives cover beside the radio mast and the radars', () => {
+    const s = up();
+    for (const q of zone.sites.filter((a) => a.kind === 'mast' || a.kind === 'radar')) {
+      let hid = 0;
+      for (let a = 0; a < 24; a++) if (!sees(s, { x: q.x + Math.sin(a) * (a % 4) * 6, z: q.z + Math.cos(a) * (a % 4) * 6 })) hid++;
+      expect(hid, q.name).toBeGreaterThan(5);
+    }
+  });
+  it('leaves the plateau with cover within reach nearly everywhere', () => {
+    const s = up();
+    let [all, near] = [0, 0];
+    for (let x = -950; x < 950; x += 38) for (let z = -950; z < 950; z += 38) {
+      if (!sees(s, { x, z })) continue;
+      all++;
+      // About three seconds of flight
+      let ok = false;
+      for (let d = 10; d <= 100 && !ok; d += 10) for (let a = 0; a < 16 && !ok; a++) ok = !sees(s, { x: x + Math.sin(a * 0.3927) * d, z: z + Math.cos(a * 0.3927) * d });
+      if (ok) near++;
+    }
+    expect(all).toBeGreaterThan(300);
+    expect(near / all).toBeGreaterThan(0.9);
+  });
+});
+
 describe('a rockslide', () => {
   it('wrecks what is on the road below, once', () => {
     const s = start();

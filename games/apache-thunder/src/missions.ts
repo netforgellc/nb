@@ -432,6 +432,7 @@ export class Missions {
       this.open();
       this.tracked = 'final';
       sim.radio(sim.train ? 'finalTrain' : 'final', 6);
+      if (sim.train) sim.events.push({ k: 'cut', title: 'Break the track', words: 'Put rockets into the lit rails ahead of the train. It has to stop there' });
     } else if (j.id === this.tracked) this.follow();
   }
   /** A lost objective gives way to another way of hurting them. */
@@ -503,7 +504,7 @@ export class Missions {
         const { train } = sim;
         if (train) {
           const n = train.left().length;
-          if (train.stage === 1 && !train.targets.length) return `Break the track ahead of it with rockets. ${n} cars left`;
+          if (train.stage === 1 && !train.targets.length) return `Rockets on the lit track ahead of it. ${n} cars left`;
           return `Wreck it: ${n} cars left${train.mended > 0 ? `. Track ${Math.round(train.mended * 100)}% mended` : ''}`;
         }
         const ship = sim.ship!;
