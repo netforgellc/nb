@@ -58,6 +58,10 @@ body {
   background: radial-gradient(ellipse at center, rgba(190, 145, 90, 0.55), #b98d58 75%);
   opacity: 0;
 }
+/* By night there is only the dark out there */
+.night #storm {
+  background: radial-gradient(ellipse at center, rgba(3, 6, 15, 0.92), #020409 70%);
+}
 #sting {
   background: radial-gradient(ellipse at center, transparent 62%, rgba(190, 30, 10, 0.6));
   opacity: 0;

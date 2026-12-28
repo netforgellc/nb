@@ -33,6 +33,7 @@ export const MAKES: Record<string, Make> = {
   palm_0: plant(20, 0.6, 6.4, 'tip'), palm_1: plant(20, 0.6, 7.8, 'tip'), palm_2: plant(18, 0.6, 5.2, 'tip'),
   tree_0: plant(45, 0.8, 7.5, 'tip'), tree_1: plant(55, 0.8, 10.5, 'tip'), reeds: plant(8, 1.6, 2, 'none'),
   pole: make(22, 0.35, 0.35, 8, 'wood', 'tip', { light: true, pay: 5 }),
+  lamp_post: make(20, 0.35, 0.35, 6.2, 'metal', 'tip', { light: true, pay: 5 }),
   boulders: make(36, 3.6, 3.6, 3.2, 'adobe', 'none', { pay: 25 }),
   crates: make(24, 1.6, 1.5, 2.4, 'wood', 'none', { mx: 0.65, mz: 0.75, pay: 15 }),
   barrels: make(12, 1.2, 0.8, 1, 'metal', 'none', { mx: 0.25, mz: 0.4, bang: 1.5, pay: 15 }),

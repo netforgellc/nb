@@ -412,7 +412,7 @@ export class Hud {
     const [me, half] = [sim.me, sim.land.half];
     const k = base.width / (half * 2);
     // Beyond the edge: more sea, or more sand
-    p.fillStyle = sim.land.height(me.x * 1.4, me.z * 1.4) < 0 ? '#1e4a5e' : '#8d7350';
+    p.fillStyle = sim.land.height(me.x * 1.4, me.z * 1.4) < 0 ? (sim.zone.night ? '#0b2350' : '#1e4a5e') : sim.zone.night ? '#0a1020' : '#8d7350';
     p.fillRect(0, 0, S, S);
     p.drawImage(base, (me.x - MAP / 2 + half) * k, (me.z - MAP / 2 + half) * k, MAP * k, MAP * k, 0, 0, S, S);
     const at = (s: Spot): [number, number] => [((s.x - me.x) / MAP + 0.5) * S, ((s.z - me.z) / MAP + 0.5) * S];

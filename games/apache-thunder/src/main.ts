@@ -1,6 +1,7 @@
 import { CREW, hire } from './lines';
 import { again, EXPLORE, gear, open as openSave, PLAIN, readAll, write, type Save, type ZoneId, ZONES } from './campaign';
 import { drawMap } from './ground';
+import { lampPosts } from './lamps';
 import { hangar } from './hangar';
 import { bigMap, Hud, jobList, partList } from './hud';
 import { Controls } from './input';
@@ -294,6 +295,8 @@ async function enter(words: string): Promise<void> {
     const zone = mission ? (await import('./proof')).proof() : await makeZone(seedFrom(words));
     // Any zone by night, until the oil fields are there
     if (query.has('night')) zone.night = true;
+    if (zone.night && !zone.props.lamp_post) lampPosts(zone);
+    document.body.classList.toggle('night', !!zone.night);
     took = performance.now() - t;
     save = mission || $<HTMLInputElement>('free').checked ? null : openSave(localStorage, zoneId, words);
     sim = begin(zone);
