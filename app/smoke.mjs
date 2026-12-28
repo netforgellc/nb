@@ -14,7 +14,7 @@ const ID = 'com.netforgellc.natesbox';
 const out = join(import.meta.dirname, 'smoke');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);
-const run = (cmd, ...args) => execFileSync(cmd, args, { stdio: 'inherit' });
+const run = (cmd, ...args) => execFileSync(cmd, args, { stdio: 'inherit', timeout: 120_000 });
 
 let log;
 let picture;
@@ -27,7 +27,7 @@ if (phone === 'android') {
   run('adb', 'shell', 'am', 'start', '-n', `${ID}/.MainActivity`);
   picture = (path) => {
     const fd = openSync(path, 'w');
-    execFileSync('adb', ['exec-out', 'screencap', '-p'], { stdio: ['ignore', fd, 'inherit'] });
+    execFileSync('adb', ['exec-out', 'screencap', '-p'], { stdio: ['ignore', fd, 'inherit'], timeout: 60_000 });
     closeSync(fd);
   };
 } else if (phone === 'ios') {
