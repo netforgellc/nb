@@ -30,6 +30,13 @@ const SOUNDS = {
   icicle: [1, 0.7, 3, 0.05],
   freeze: [1, 0.6, 1, 0.5],
   organ: [5, 0.5, 8, 0.05], // the low ones ring for over three seconds
+  steel_break: [3, 0.7, 4, 0.05],
+  brick_break: [4, 0.65, 7, 0.03],
+  hammer: [1, 0.85, 2, 0.35], // one blow, not one for each block it goes through
+  steel_collapse: [1, 0.75, 2, 0.5],
+  pour: [1, 0.55, 2, 0.5],
+  sizzle: [1, 0.6, 1, 0.3],
+  furnace_roar: [1, 0.7, 1, 0.5],
   chain_cut: [1, 0.7, 2, 0.1],
   creak: [1, 0.45, 1, 0.8],
   catch: [1, 0.6, 2, 0.1],
@@ -42,10 +49,10 @@ const PLACES = {
   mill: { music: [0.1, 88.988889], ambience: [0.5, 26.5] },
   castle: { music: [0.1, 86.5], ambience: [0.5, 26.5] },
   cavern: { music: [0.1, 87.372721], ambience: [0.5, 27.5] },
-} as const satisfies Partial<Record<Place, unknown>>;
-type Heard = keyof typeof PLACES;
+  foundry: { music: [0.1, 60.731587], ambience: [0.5, 27.5] },
+} as const satisfies Record<Place, unknown>;
 /** What a big collapse sounds like there. */
-const FALLS = { glasshouse: 'collapse', mill: 'wood_collapse', castle: 'stone_collapse', cavern: 'ice_collapse' } as const;
+const FALLS = { glasshouse: 'collapse', mill: 'wood_collapse', castle: 'stone_collapse', cavern: 'ice_collapse', foundry: 'steel_collapse' } as const;
 
 const WOODEN = new Set(['leg', 'jib', 'truss', 'shelf', 'log']);
 /** What something is made of, for the ear. */
@@ -81,7 +88,7 @@ export class Sound {
   private out?: GainNode;
   private tune?: GainNode;
   private layers: GainNode[] = [];
-  private place: Heard = 'glasshouse';
+  private place: Place = 'glasshouse';
   private gateWas = '';
   private loops: { s: AudioBufferSourceNode; g: GainNode }[] = [];
   private buffers = new Map<string, AudioBuffer>();
@@ -115,10 +122,8 @@ export class Sound {
     return this.ctx!.decodeAudioData(await (await fetch(`${import.meta.env.BASE_URL}sounds/${f}.mp3`)).arrayBuffer());
   }
   /** Another world has its own music and background. */
-  go(where: Place) {
+  go(place: Place) {
     this.gateWas = '';
-    // Until the Foundry has its own
-    const place = where === 'foundry' ? 'castle' : where;
     if (place === this.place) return;
     this.place = place;
     if (this.loops.length) void this.settle();
@@ -235,13 +240,15 @@ export class Sound {
           if (h.block.part === 'shot') this.play('stone_ball', 1, h.x, pitch);
           else if (h.block.part === 'icicle') this.play('icicle', 1, h.x, pitch);
           else if (h.block.part === 'mirror') this.play('glass_big', 0.6, h.x, pitch);
+          else if (h.block.kind === 'steel' && (this.place === 'foundry' || !h.block.part)) this.play('steel_break', 1, h.x, pitch);
           else if (what === 'metal') this.play('metal_hit', 1, h.x, pitch * 0.8);
+          else if (what === 'stone' && this.place === 'foundry') this.play('brick_break', 0.6 + Math.min(0.4, h.speed * 0.05), h.x, pitch);
           else this.play(`${what}_break`, 0.6 + Math.min(0.4, h.speed * 0.05), h.x, pitch);
           break;
         }
         case 'crack':
           // Each hit sounds higher than the last, whether it takes three or eight
-          this.play(h.part === 'key' ? 'stone_break' : h.part === 'pipe' ? 'ice_break' : 'chain_cut', 0.9, h.x, pitch * (0.85 + 0.5 / h.left));
+          this.play(h.part === 'key' ? 'stone_break' : h.part === 'pipe' ? 'ice_break' : h.part === 'collar' ? 'steel_break' : 'chain_cut', 0.9, h.x, pitch * (0.85 + 0.5 / h.left));
           break;
         case 'cut':
           this.play('chain_cut', 1, h.x, pitch);
@@ -251,7 +258,8 @@ export class Sound {
           if (h.count >= 5) this.play(FALLS[this.place], 0.9, h.x, pitch);
           break;
         case 'land':
-          if (h.block.part === 'log' || h.block.part === 'jib' || h.block.part === 'hammer') this.play('log_land', Math.min(1.2, 0.4 + h.force * 0.03), h.x, pitch);
+          if (h.block.part === 'hammer') this.play('hammer', Math.min(1, 0.5 + h.force * 0.04), h.x, pitch);
+          else if (h.block.part === 'log' || h.block.part === 'jib') this.play('log_land', Math.min(1.2, 0.4 + h.force * 0.03), h.x, pitch);
           else if (h.force > 3) {
             const what = stuff(h.kind);
             this.play(what === 'glass' ? 'stone_hit' : `${what}_hit`, Math.min(0.8, h.force * 0.07), h.x, pitch * 0.85);
@@ -259,15 +267,22 @@ export class Sound {
           break;
         case 'rib':
           this.play('metal_hit', 1.2, h.x, pitch * 0.6);
-          this.play(({ glasshouse: 'glass_big', cavern: 'ice_break', mill: 'chain_cut', castle: 'chain_cut' } as const)[this.place], 1.2, h.x, pitch);
-          if (this.place !== 'castle') this.play(FALLS[this.place], h.left ? 0.7 : 1.2, h.x, pitch);
+          this.play(({ glasshouse: 'glass_big', cavern: 'ice_break', mill: 'chain_cut', castle: 'chain_cut', foundry: 'chain_cut' } as const)[this.place], 1.2, h.x, pitch);
+          // The furnace's hammers are heard when they land
+          if (this.place === 'foundry') {
+            if (h.left) break;
+            this.play('steel_collapse', 1.2, h.x, pitch);
+            this.play('furnace_roar', 1.2, h.x, pitch * 0.8);
+          } else if (this.place !== 'castle') this.play(FALLS[this.place], h.left ? 0.7 : 1.2, h.x, pitch);
           // At the Gatehouse, first a chain goes, then the gate drops, then all of it
           else if (h.left < 2) this.play(h.left ? 'gate_slam' : 'stone_collapse', 1.2, h.x, pitch * (h.left ? 0.75 : 1));
           break;
         case 'slam':
-          // Until the Foundry has its own sounds
-          this.play('gate_slam', 1.2, h.x, pitch * 0.75);
-          this.play('collapse', 0.9, h.x, pitch);
+          this.play('hammer', 1.2, h.x, pitch * 0.9);
+          this.play('furnace_roar', 1, h.x, pitch);
+          break;
+        case 'pour':
+          this.play('pour', 1, h.x, pitch);
           break;
         case 'note':
           this.play('organ', 1, h.x, 2 ** PIPE_NOTE[h.pipe][1], PIPE_NOTE[h.pipe][0]);
@@ -289,7 +304,8 @@ export class Sound {
           this.play('catch', 1, h.x, pitch);
           break;
         case 'stun':
-          this.play('metal_hit', 1.2, h.x, pitch * 0.55);
+          if (h.hot) this.play('sizzle', 1.2, h.x, pitch);
+          else this.play('metal_hit', 1.2, h.x, pitch * 0.55);
           break;
         case 'lost':
           this.play('lost', 1);

@@ -5,8 +5,8 @@ wild: faster, hotter and worth more with every block, until it finds its way bac
 
 **Status:** steps 1 to 3 are built and liked, and so are the first four worlds of step 4: the Glasshouse with the
 Great Dome, the Timber Mill with the Log Crane, the Castle with the Gatehouse, and the Ice Cavern with the Frozen
-Organ, each with its own sounds and music. The Foundry and the Blast Furnace are liked too, but
-still use the Castle's sounds. Step 5, the endless tower, is built and waiting to be tried.
+Organ, each with its own sounds and music. The Foundry and the Blast Furnace are liked too,
+and now have their own sounds and music. Step 5, the endless tower, is built and waiting to be tried.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
 came down. The maintainer found that less fun than the original games' best moment: a good bounce that

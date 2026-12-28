@@ -55,7 +55,7 @@ export type Happened =
   | { t: 'land'; block: Block; kind: Kind; x: number; y: number; force: number }
   | { t: 'wall'; x: number; y: number }
   | { t: 'bat'; x: number; off: number }
-  | { t: 'stun'; x: number }
+  | { t: 'stun'; x: number; hot: boolean }
   | { t: 'streak'; x: number; y: number; count: number; points: number }
   | { t: 'ended'; count: number; points: number }
   | { t: 'burn'; block: Block }
@@ -63,6 +63,7 @@ export type Happened =
   | { t: 'rib'; x: number; y: number; left: number }
   | { t: 'shot'; x: number; y: number }
   | { t: 'slam'; x: number; y: number }
+  | { t: 'pour'; x: number; y: number }
   | { t: 'freeze'; x: number; y: number }
   | { t: 'note'; pipe: number; x: number; y: number }
   | { t: 'blast'; x: number; y: number }
@@ -179,8 +180,9 @@ export class Game {
     for (const s of this.boss?.sung?.splice(0) ?? []) this.happened.push({ t: 'note', ...s });
     for (const s of this.boss?.grown?.splice(0) ?? []) this.happened.push({ t: 'freeze', ...s });
     for (const s of this.boss?.slams?.splice(0) ?? []) this.happened.push({ t: 'slam', ...s });
+    for (const s of this.boss?.poured?.splice(0) ?? []) this.happened.push({ t: 'pour', ...s });
     // Glowing metal does to the bat what a falling chunk does
-    if (this.bat.safe <= 0 && this.boss?.burns?.().some((q) => Math.abs(q.x - this.bat.x) < BAT.half + q.half)) this.stun(this.bat.x);
+    if (this.bat.safe <= 0 && this.boss?.burns?.().some((q) => Math.abs(q.x - this.bat.x) < BAT.half + q.half)) this.stun(this.bat.x, true);
     if (this.phase === 'ready') {
       const o = this.balls[0];
       o.x = this.bat.x;
@@ -650,10 +652,10 @@ export class Game {
     if (!big || this.bat.safe > 0) return;
     this.stun(b.x);
   }
-  private stun(x: number) {
+  private stun(x: number, hot = false) {
     this.bat.stun = 0.5;
     this.bat.safe = 2;
-    this.happened.push({ t: 'stun', x });
+    this.happened.push({ t: 'stun', x, hot });
   }
 
   private lose() {

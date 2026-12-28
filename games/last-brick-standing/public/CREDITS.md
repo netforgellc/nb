@@ -64,6 +64,19 @@ Everything here is public domain (CC0). Thank you anyway.
 | `organ_3.mp3` | [Organ - quiet - A4 (NT5_Man3Quiet_155_rr1.wav)](https://freesound.org/people/sgossner/sounds/373717/) | sgossner | trimmed, short fade, tuned to A = 440 Hz, loudness matched; semitone shifts: D4 is D#4 shifted -1, E4 is D#4 shifted +1, G4 is F#4 shifted +1, B4 is C5 shifted -1 |
 | `organ_4.mp3` | [Organ - quiet - C5 (NT5_Man3Quiet_158_rr1.wav)](https://freesound.org/people/sgossner/sounds/373718/) | sgossner | trimmed, short fade, tuned to A = 440 Hz, loudness matched; semitone shifts: D4 is D#4 shifted -1, E4 is D#4 shifted +1, G4 is F#4 shifted +1, B4 is C5 shifted -1 |
 | `ambience_cavern_0.mp3` | [cave 01](https://freesound.org/people/rucisko/sounds/343742/) | rucisko | low rumble removed, loud pops tamed, hiss between drips lowered, cut and crossfaded into a loop |
+| `steel_break_0.mp3` | [Metallic Clank 1.wav](https://freesound.org/people/HenKonen/sounds/682148/) | HenKonen | trimmed, faded, loudness matched, treble reduced |
+| `steel_break_1.mp3` | [Metallic Clank 2.wav](https://freesound.org/people/HenKonen/sounds/682149/) | HenKonen | trimmed, faded, loudness matched, treble reduced |
+| `steel_break_2.mp3` | [Metallic Clank 3.wav](https://freesound.org/people/HenKonen/sounds/682150/) | HenKonen | trimmed, faded, loudness matched, treble reduced |
+| `brick_break_0.mp3` | [Gạch Ống](https://freesound.org/people/SieuAmThanh/sounds/609439/) | SieuAmThanh | trimmed, faded, loudness matched, treble reduced, slowed to 80% so it sounds deeper |
+| `brick_break_1.mp3` | [Gạch Ống](https://freesound.org/people/SieuAmThanh/sounds/609439/) | SieuAmThanh | trimmed, faded, loudness matched, treble reduced, slowed to 80% so it sounds deeper |
+| `brick_break_2.mp3` | [Gạch Ống](https://freesound.org/people/SieuAmThanh/sounds/609439/) | SieuAmThanh | trimmed, faded, loudness matched, treble reduced, slowed to 80% so it sounds deeper |
+| `brick_break_3.mp3` | [Gạch Ống](https://freesound.org/people/SieuAmThanh/sounds/609439/) | SieuAmThanh | trimmed, faded, loudness matched, treble reduced, slowed to 80% so it sounds deeper |
+| `hammer_0.mp3` | [dropforge.mp3](https://freesound.org/people/Glynisq/sounds/274549/) | Glynisq | trimmed, faded, loudness matched |
+| `steel_collapse_0.mp3` | [S10-10 Metal objects hitting and fall.wav](https://freesound.org/people/craigsmith/sounds/675477/) | craigsmith | trimmed, faded, loudness matched, treble reduced |
+| `pour_0.mp3` | [Hot Bubbling Mud](https://freesound.org/people/Breviceps/sounds/456806/), [ShovelSizzle8_mod.MP3](https://freesound.org/people/rabban625/sounds/436470/) | Breviceps, rabban625 | trimmed, faded, loudness matched, treble reduced, two recordings mixed for this game |
+| `sizzle_0.mp3` | [metal_hissing.wav](https://freesound.org/people/vibe_crc/sounds/50620/) | vibe_crc | trimmed, faded, loudness matched, treble reduced |
+| `furnace_roar_0.mp3` | [JM_FX_Fireball 01.wav](https://freesound.org/people/Julien_Matthey/sounds/105016/) | Julien_Matthey | trimmed, faded, loudness matched |
+| `ambience_foundry_0.mp3` | [Industrial_hall_ambience.wav](https://freesound.org/people/Lydmakeren/sounds/510485/), [dropforge.mp3](https://freesound.org/people/Glynisq/sounds/274549/) | Lydmakeren, Glynisq | low rumble reduced, loud pops tamed, cut and crossfaded into a loop; hall and hammer (with added echo) mixed for this game |
 
 ## Music, from OpenGameArt
 
@@ -77,6 +90,9 @@ cut to a loop and split into three frequency bands that add up to the original.
 cut to a loop and split into three frequency bands that add up to the original.
 
 `cavern_calm.mp3`, `cavern_mid.mp3` and `cavern_full.mp3` are [Magic Puzzle In-Game 1](https://opengameart.org/content/magic-puzzle-in-game-1) by MintoDog,
+cut to a loop and split into three frequency bands that add up to the original.
+
+`foundry_calm.mp3`, `foundry_mid.mp3` and `foundry_full.mp3` are [Cozy Puzzle Title](https://opengameart.org/content/cozy-puzzle-title) by MintoDog,
 cut to a loop and split into three frequency bands that add up to the original.
 
 ## Textures, from Poly Haven

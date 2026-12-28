@@ -18,6 +18,8 @@ export interface Boss {
   grown?: { x: number; y: number }[];
   /** What has just been smashed by something heavy. */
   slams?: { x: number; y: number }[];
+  /** Spouts that have just started to pour. */
+  poured?: { x: number; y: number }[];
   /** Where glowing metal comes down on the line of the bat right now. */
   burns?: () => { x: number; half: number }[];
 }
@@ -603,6 +605,7 @@ export class Furnace implements Boss {
   warn = [0, 0];
   pour = [-1, -1];
   slams: { x: number; y: number }[] = [];
+  poured: { x: number; y: number }[] = [];
   lean = 0;
   sag = 0;
   private tilt = 0;
@@ -693,7 +696,11 @@ export class Furnace implements Boss {
     const sides = this.stage === 2 ? [0, 1] : [this.side];
     for (const i of [0, 1]) this.warn[i] = sides.includes(i) && this.wait < WARN && this.pour[i] < 0 ? 1 - Math.max(0, this.wait) / WARN : 0;
     if (this.wait <= 0) {
-      for (const i of sides) this.pour[i] = 0;
+      for (const i of sides) {
+        this.pour[i] = 0;
+        const { x, y } = this.stream(i);
+        this.poured.push({ x, y });
+      }
       this.side = 1 - this.side;
       this.wait = POUR + [5, 4, 4][this.stage];
     }
