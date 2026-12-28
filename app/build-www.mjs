@@ -5,6 +5,7 @@
 //   node build-www.mjs --smoke    also add the self-test that CI runs on a simulated phone
 //
 // NB_SITE_URL=https://...  the public site, used in links players share. Without it, shared messages have no link.
+//                          Set it once in app/.env, which git ignores.
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,6 +15,7 @@ import { changeGame, changeHome } from './pages.mjs';
 const here = import.meta.dirname;
 const dist = join(here, '..', 'dist');
 const www = join(here, 'www');
+if (existsSync(join(here, '.env'))) process.loadEnvFile(join(here, '.env'));
 const has = (flag) => process.argv.includes(flag);
 const games = JSON.parse(readFileSync(join(here, 'games.json'), 'utf8'));
 const site = process.env.NB_SITE_URL ? new URL('/', process.env.NB_SITE_URL).href : '';

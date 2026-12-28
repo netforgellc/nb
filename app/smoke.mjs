@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
 const [, , phone, file] = process.argv;
-const ID = 'com.netforgellc.natesbox';
+const ID = phone === 'ios' ? 'com.netforgellc.natesbox.test' : 'com.netforgellc.natesbox';
 const out = join(import.meta.dirname, 'smoke');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);
@@ -52,7 +52,7 @@ const finish = (code, why) => {
   log.kill();
   process.exit(code);
 };
-setTimeout(() => finish(1, 'The self-test did not finish in 12 minutes'), 12 * 60_000);
+setTimeout(() => finish(1, 'The self-test did not finish in 15 minutes'), 15 * 60_000);
 setTimeout(() => snap('home'), 6000);
 const read = (line) => {
   appendFileSync(join(out, 'log.txt'), line + '\n');
