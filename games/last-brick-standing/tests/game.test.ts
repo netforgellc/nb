@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HALF, meet } from '../src/fall';
 import { BALL, Game, STEP } from '../src/game';
-import { build, columnX, NAMES } from '../src/level';
+import { build, columnX, NAMES, TRIAL } from '../src/level';
 import { unsupported, type Power } from '../src/structure';
 import { caught } from '../tools/catching';
 import { play } from './bot';
@@ -26,7 +26,7 @@ describe('the castle stands', () => {
   });
 
   it('has a hanging section that comes down with either chain, or with the stone a chain hangs from', () => {
-    const { blocks, chains } = build();
+    const { blocks, chains } = build(TRIAL);
     for (const c of chains) {
       expect(unsupported(blocks, chains, c)).toHaveLength(13);
       expect(c.from?.set).toBe(true);
@@ -36,9 +36,9 @@ describe('the castle stands', () => {
   });
 
   it('never leaves anything floating, whichever piece goes', () => {
-    const size = build().blocks.length;
+    const size = build(TRIAL).blocks.length;
     for (let i = 0; i < size; i++) {
-      const { blocks, chains } = build();
+      const { blocks, chains } = build(TRIAL);
       blocks[i].state = 'gone';
       for (const c of chains) if (c.from === blocks[i] || c.block === blocks[i]) c.state = 'gone';
       for (const b of unsupported(blocks, chains)) b.state = 'gone';
@@ -60,7 +60,7 @@ const run = (g: Game, s: number) => {
 
 describe('the hanging section', () => {
   it('comes down with everything on it, breaks some of the wall, and adds it all to the streak', () => {
-    const g = new Game();
+    const g = new Game(build(TRIAL));
     const loose = g.blocks.filter((b) => !b.set);
     g.chains[0].state = 'gone';
     recheck(g);
@@ -81,7 +81,7 @@ describe('streaks and speed', () => {
   };
 
   it('each block in a row is worth more than the one before', () => {
-    const g = new Game();
+    const g = new Game(build(TRIAL));
     g.launch();
     for (let i = 0; i < 4; i++) hit(g);
     expect(g.streak).toBe(4);
@@ -97,7 +97,7 @@ describe('streaks and speed', () => {
   });
 
   it('gets nearly twice as fast behind the wall, and wears off by itself', () => {
-    const g = new Game();
+    const g = new Game(build(TRIAL));
     g.launch();
     const normal = g.speedOf(g.ball);
     for (let i = 0; i < 18; i++) hit(g);
@@ -112,7 +112,7 @@ describe('streaks and speed', () => {
   });
 
   it('eases off on the way back to the bat, but is still faster than normal', () => {
-    const g = new Game();
+    const g = new Game(build(TRIAL));
     g.launch();
     const normal = g.speedOf(g.ball);
     Object.assign(g.ball, { x: 0, y: 7.4, vx: 0, vy: -9, heat: 1, cold: 0, streak: 12 });
@@ -124,7 +124,7 @@ describe('streaks and speed', () => {
   });
 
   it('losing the ball ends both', () => {
-    const g = new Game();
+    const g = new Game(build(TRIAL));
     g.launch();
     for (let i = 0; i < 8; i++) hit(g);
     Object.assign(g.ball, { x: g.bat.x + 3, y: 0, vx: 0, vy: -9 });
@@ -215,6 +215,14 @@ describe('power-ups', () => {
     expect([g.balls.length, g.lives]).toEqual([1, 3]);
   });
 
+  it('two last balls dropping at the same moment cost one life', () => {
+    const g = shoot('s', 11, 'three');
+    for (const o of g.balls) Object.assign(o, { x: -4, y: -1, vx: 0, vy: -9 });
+    g.want = 3;
+    run(g, 0.3);
+    expect([g.balls.length, g.lives, g.phase]).toEqual([1, 2, 'ready']);
+  });
+
   it('the magnet holds the ball until you let go, and it flies where you aim', () => {
     const g = shoot('s', 11, 'magnet');
     Object.assign(g.ball, { x: 0, y: 2, vx: 0, vy: -9 });
@@ -240,7 +248,7 @@ describe('power-ups', () => {
 
 describe('ball', () => {
   it('keeps inside the field at full speed and never ends up inside a block', () => {
-    const g = new Game();
+    const g = new Game(build(TRIAL));
     g.batHits = 100;
     g.launch();
     for (let i = 0; i < 120 * 90 && g.phase === 'play'; i++) {
@@ -257,7 +265,7 @@ describe('ball', () => {
 
   it('goes where the bat sends it', () => {
     for (const [off, way] of [[-0.8, -1], [0.8, 1]] as const) {
-      const g = new Game();
+      const g = new Game(build(TRIAL));
       g.launch();
       Object.assign(g.ball, { x: off * 0.95, y: 1.6, vx: 0, vy: -9 });
       while (g.ball.vy < 0) g.step();
@@ -270,7 +278,7 @@ describe('a whole game', () => {
   it('often gets the ball in behind the wall, and more often for somebody who aims', () => {
     // Without power-ups, which help everybody
     const plain = () => {
-      const level = build(0);
+      const level = build(TRIAL);
       for (const b of level.blocks) b.gift = undefined;
       return new Game(level);
     };

@@ -7,6 +7,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Effects } from './effects';
 import { HALF, hook } from './fall';
+import { Garden } from './garden';
+import type { Place } from './level';
 import { BALL, BAT, BAT_Y, TOP, type Game, type Happened } from './game';
 import { Blocks, iron, linkShape, noise, POWER, sign, tex } from './pieces';
 import { HITS, type Block, type Power } from './structure';
@@ -41,6 +43,12 @@ export class View {
   private marks: THREE.Mesh[] = [];
   private flames: THREE.Mesh[] = [];
   private torches: THREE.PointLight[] = [];
+  private castle = new THREE.Group();
+  private garden?: Garden;
+  private sky = new THREE.HemisphereLight();
+  private sun = new THREE.DirectionalLight();
+  private cool = new THREE.DirectionalLight('#7fa6ff', 0.7);
+  private unit = 1;
   private jolt = 0;
   private trickle = 0;
   private time = 0;
@@ -65,6 +73,7 @@ export class View {
     this.fx = new Effects(quality < 2);
     this.scene.add(this.fx.group);
     this.hall();
+    this.scene.add(this.castle);
     this.lights();
 
     this.links = new THREE.InstancedMesh(linkShape, iron, 260);
@@ -151,7 +160,7 @@ export class View {
     );
     back.position.set(0, 8, -7);
     back.receiveShadow = true;
-    this.scene.add(back);
+    this.castle.add(back);
 
     // Tall windows with moonlight, and the shafts that fall through them
     const arch = (w: number, h: number) => {
@@ -192,7 +201,7 @@ export class View {
       const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 17), shaft);
       beam.position.set(x + 1.6, 5, -4.6);
       beam.rotation.z = 0.2;
-      this.scene.add(pane, edge, beam);
+      this.castle.add(pane, edge, beam);
     }
 
     // The side walls, built from big stones, and more pillars further out for wide screens
@@ -218,13 +227,13 @@ export class View {
       brick.setColorAt(i, a.c);
     });
     brick.castShadow = brick.receiveShadow = true;
-    this.scene.add(brick);
+    this.castle.add(brick);
 
     // The beam that the chains hang from
     const top = new THREE.Mesh(new THREE.BoxGeometry(HALF * 2, 0.5, 1.1), new THREE.MeshStandardMaterial({ map: tex.wood, normalMap: tex.woodN, color: '#7a5236', roughness: 0.8 }));
     top.position.set(0, TOP + 0.25, 0);
     top.castShadow = top.receiveShadow = true;
-    this.scene.add(top);
+    this.castle.add(top);
 
     // Torches
     const flame = new THREE.ShaderMaterial({
@@ -247,17 +256,17 @@ export class View {
       const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.1, 0.5, 12), iron);
       cup.position.set(x, 6.05, -6.1);
       this.flames.push(f);
-      this.scene.add(f, cup);
+      this.castle.add(f, cup);
       const l = new THREE.PointLight('#ff8a3a', 60, 15, 1.7);
       l.position.set(x, 7.2, -4.9);
       this.torches.push(l);
-      this.scene.add(l);
+      this.castle.add(l);
     }
   }
 
   private lights() {
-    this.scene.add(new THREE.HemisphereLight('#7f92b8', '#2a1c12', 0.5));
-    const sun = new THREE.DirectionalLight('#ffd9ac', 2.0);
+    this.scene.add(this.sky);
+    const sun = this.sun;
     sun.position.set(-7, 24, 17);
     sun.target.position.set(0, 7, 0);
     sun.castShadow = true;
@@ -267,11 +276,28 @@ export class View {
     Object.assign(sun.shadow.camera, { left: -this.shade, right: this.shade, top: 13, bottom: -13, near: 4, far: 60 });
     sun.shadow.normalBias = 0.03;
     sun.shadow.bias = -0.0006;
-    const cool = new THREE.DirectionalLight('#7fa6ff', 0.7);
+    const cool = this.cool;
     cool.position.set(9, 6, 12);
     const warm = new THREE.PointLight('#ff8a3a', 34, 16, 1.7);
     warm.position.set(0, 6, -3.5);
-    this.scene.add(sun, sun.target, cool, warm);
+    this.castle.add(warm);
+    this.scene.add(sun, sun.target, cool);
+  }
+  /** Go to the place a level is in. */
+  private go(place: Place) {
+    const garden = place === 'glasshouse';
+    if (garden && !this.garden) {
+      this.garden = new Garden(this.quality < 2);
+      this.scene.add(this.garden.group);
+    }
+    this.castle.visible = !garden;
+    if (this.garden) this.garden.group.visible = garden;
+    this.sky.color.set(garden ? '#bcd6cf' : '#7f92b8');
+    this.sky.groundColor.set(garden ? '#33402a' : '#2a1c12');
+    this.sky.intensity = garden ? 0.85 : 0.5;
+    this.sun.color.set(garden ? '#ffe3b4' : '#ffd9ac');
+    this.sun.intensity = garden ? 2.9 : 2;
+    this.cool.color.set(garden ? '#a9d8d0' : '#7fa6ff');
   }
 
   // ---------- size ----------
@@ -289,7 +315,8 @@ export class View {
     this.camera.userData = { y, far };
     this.camera.position.set(0, y, far);
     const px = this.gl.getPixelRatio();
-    this.fx.resize((h * px) / 2 / Math.tan((this.camera.fov * Math.PI) / 360));
+    this.unit = (h * px) / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
+    this.fx.resize(this.unit);
     if (this.quality === 0) return;
     if (!this.composer) {
       this.composer = new EffectComposer(this.gl, new THREE.WebGLRenderTarget(w * px, h * px, { type: THREE.HalfFloatType, samples: 4 }));
@@ -324,7 +351,8 @@ export class View {
   }
 
   // ---------- the game ----------
-  start(game: Game) {
+  start(game: Game, place: Place) {
+    this.go(place);
     if (this.blocks) {
       this.scene.remove(this.blocks.group);
       this.blocks.dispose();
@@ -529,6 +557,7 @@ export class View {
       (k.material as THREE.ShaderMaterial).uniforms.uA.value = 0.3 + near * 1.2;
     });
 
+    if (this.garden?.group.visible) this.garden.step(t, this.unit, this.steady);
     this.torches.forEach((l, i) => (l.intensity = 52 + Math.sin(t * 9 + i * 4) * 6 + Math.sin(t * 23 + i) * 4));
     ((this.flames[0].material as THREE.ShaderMaterial).uniforms.uT as { value: number }).value = t;
     this.tail.setRGB(...((iron ? [0.5, 0.7, 1.1] : fire ? [2.8, 0.55, 0.05] : blast ? [2.4, 0.4, 0.7] : [2.4, 1.1, 0.35]) as [number, number, number]));

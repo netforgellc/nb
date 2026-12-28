@@ -2,13 +2,14 @@
 // `react` is how long it takes to see where it is going, `hand` how fast the bat is moved.
 import { HALF } from '../src/fall';
 import { BALL, BAT, BAT_Y, Game, STEP } from '../src/game';
+import { build, TRIAL } from '../src/level';
 import { dice } from '../tests/bot';
 
 export function caught(react: number, hand: number, heat: number, tries = 400) {
   const roll = dice(7);
   let n = 0;
   for (let i = 0; i < tries; i++) {
-    const g = new Game();
+    const g = new Game(build(TRIAL));
     g.batHits = 15;
     g.launch();
     const x = (roll() - 0.5) * (2 * HALF - 1),

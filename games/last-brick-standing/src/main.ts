@@ -1,5 +1,6 @@
 import { BAT, BAT_Y, Game, STEP } from './game';
-import { build, NAMES, PAR } from './level';
+import { build, NAMES, PAR, PLACE } from './level';
+import { DomeModel } from './dome';
 import { HALF } from './fall';
 import { loading, POWER, sign } from './pieces';
 import type { Power } from './structure';
@@ -26,7 +27,7 @@ view.steady = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // ---------- starting and stopping ----------
 function fresh() {
   game = new Game(build(wall));
-  view.start(game);
+  view.start(game, PLACE[wall]);
   ended = 0;
   held.clear();
   showing = 0;
@@ -321,7 +322,7 @@ void Promise.all(loading).then(() => {
   $('load').remove();
   if (ask.has('test')) {
     // For checks: step the game by hand and draw only when asked, or with `live` watch a real game
-    Object.assign(window, { lbs: { get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
+    Object.assign(window, { DomeModel, lbs: { get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
     if (ask.get('test') !== 'live') return;
   }
   requestAnimationFrame((t) => {

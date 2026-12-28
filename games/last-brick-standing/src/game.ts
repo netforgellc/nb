@@ -157,8 +157,9 @@ export class Game {
         if (this.holding > 6) this.release();
       }
       for (const o of [...this.balls]) this.fly(o, dt);
-      this.balls = this.balls.filter((o) => o.y > -1.2 || this.balls.length === 1);
-      if (this.balls[0].y <= -1.2) this.lose();
+      const flying = this.balls.filter((o) => o.y > -1.2);
+      if (flying.length) this.balls = flying;
+      else this.lose();
       this.dropGifts(dt);
     }
     this.spread(dt);

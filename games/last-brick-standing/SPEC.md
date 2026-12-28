@@ -3,10 +3,9 @@
 A brick breaker in the tradition of Breakout and Arkanoid. Get the ball in behind the wall, and it runs
 wild: faster, hotter and worth more with every block, until it finds its way back to you.
 
-**Status:** steps 1 and 2 are built. The maintainer tried step 1: the ball running wild is fun, and an iPhone
-keeps up. The ball came back too fast to catch, so it now eases off on the way down. Step 2, with all
-materials, power-ups and three trial walls, was liked too, but the field was too narrow. The wider one is
-waiting to be tried.
+**Status:** steps 1 and 2 are built and liked, including the wider field. Step 3 is under way: the Glasshouse and
+its first seven levels can be played. The Great Dome, the sounds, the music and the slow-motion replay are
+still to come. The three castle trial walls stay in the wall picker until their worlds are built.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
 came down. The maintainer found that less fun than the original games' best moment: a good bounce that

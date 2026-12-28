@@ -1,5 +1,6 @@
 // The walls, as small drawings. One letter per block:
-//   s stone, r red stone, w wood, H hard stone with iron bands, g glass, i ice, S steel, a dot is empty.
+//   s stone, r red stone, w wood, H hard stone with iron bands, i ice, S steel, a dot is empty,
+//   g clear glass, and a, v, e for amber, violet and green glass.
 // A capital letter from the list in GIFTS hides a power-up in a block.
 import { HITS, type Block, type Chain, type Kind, type Power } from './structure';
 
@@ -7,11 +8,21 @@ export interface Level {
   blocks: Block[];
   chains: Chain[];
 }
+export type Place = 'glasshouse' | 'castle';
+/** A platform on two chains: which row it hangs in, from which row, where, and what stands on it. */
+interface Hang {
+  row: number;
+  from: number;
+  x?: number;
+  load: string[];
+}
 interface Plan {
   name: string;
+  place: Place;
+  /** The most bat hits for three stars and for two. */
+  par: [three: number, two: number];
   wall: string;
-  /** A platform on two chains: which row it hangs in, from which row, and what stands on it. */
-  hang?: { row: number; from: number; load: string[] };
+  hang?: Hang[];
 }
 
 export const W = 0.75;
@@ -22,8 +33,143 @@ export const columnX = (i: number) => (i - (COLUMNS - 1) / 2) * W;
 const TOP = 14.35; // the top edge of the wall. The space above it is where the ball runs wild.
 
 const PLANS: Plan[] = [
+  // ---------- 1. the Glasshouse ----------
+  {
+    // Wide open in the middle: the first shot flies in by itself
+    name: 'First light',
+    place: 'glasshouse',
+    par: [30, 48],
+    wall: `
+raaaar......raaaar
+rggTgr......rggggr
+rgvvgr......rgvvgr
+rggggr......rggggr
+rrrrrr......rrrrrr
+sseess......sseess
+ssssss......sssPss
+ssssss......ssssss`,
+  },
+  {
+    // An open way up on each side
+    name: 'The potting bench',
+    place: 'glasshouse',
+    par: [18, 30],
+    hang: [{ row: 5.5, from: 3, load: ['gvvg', 'vv'] }],
+    wall: `
+..ssssssssssssss..
+..svvvvvvvvvvvvs..
+..seggggggggFges..
+..seg........ges..
+..seg........ges..
+..seg........ges..
+..seg........ges..
+..segggggggggges..
+..saaaaaaaaaaaas..
+..HHHHHHHHHHHHHH..
+..rrsBrrssrrssrr..
+..rrssrrssrrssrr..`,
+  },
+  {
+    // No way in until you dig through the thin glass panes
+    name: 'Cold frames',
+    place: 'glasshouse',
+    par: [28, 46],
+    wall: `
+.ssssssssssssssss.
+.saaaaaaaTaaaaaas.
+.saeeeeeeeeeeeeas.
+.saeggggggggggeas.
+..................
+..................
+rrMssrrrssrrrssrrr
+rggssgggssgggssggr
+HggHHgggHHgggHHggH
+HggHHgggHHgggHHggH
+rggssgggssgggssggr`,
+  },
+  {
+    // A great round window in a stone wall
+    name: 'The rose window',
+    place: 'glasshouse',
+    par: [26, 42],
+    wall: `
+.rBrsaavvvvaasrrr.
+.rrsavveeeevvasrr.
+.rsavveeggeevvasr.
+.rsaveeggggeevasr.
+.rsavveeggeevvasr.
+.rrsavveeeevvasrr.
+.rrrsaavvvvaasrrr.
+.rrrrrrssssrrrPrr.
+.HssssggggggssssH.`,
+  },
+  {
+    // Steel shelves send the ball sideways through the rows
+    name: 'Tomato rows',
+    place: 'glasshouse',
+    par: [36, 58],
+    wall: `
+eeeeeeeeeeeeeeeeee
+saasaasaaaasaasaas
+..................
+SSS..HHHHHHHH..SSS
+eeeeeFeeeeeeeeeeee
+saasaasaaaasaasaas
+..................
+HHHHH..SSSS..HHHHH
+eeeeeeeeeeeeTeeeee
+saasaasaaaasaasaas
+..................
+SS..HHHHHHHHHH..SS
+rrrMrrrrrrrrrrrrrr`,
+  },
+  {
+    // Three loaded platforms in one long room
+    name: 'Hanging baskets',
+    place: 'glasshouse',
+    par: [34, 54],
+    hang: [{ row: 6, from: 3, x: -4.2, load: ['eae', 'aa'] }, { row: 7.5, from: 3, load: ['vggv', 'gg'] }, { row: 6, from: 3, x: 4.2, load: ['eae', 'aa'] }],
+    wall: `
+ssrrssrrssrrssrrss
+srrsBrrssssrrssrrs
+rrrrrrrrrrrrrrrrrr
+g................g
+g................g
+g................g
+g................g
+g................g
+g................g
+HHH.HHHHHHHHHH.HHH
+rrg.grrrrrPrrg.grr
+ssg.gssssssssg.gss`,
+  },
+  {
+    // A tall glass hall with thick walls and a hidden way in
+    name: 'The palm house',
+    place: 'glasshouse',
+    par: [46, 74],
+    hang: [{ row: 7, from: 4, load: ['gaaaag', 'vaav', 'vv'] }],
+    wall: `
+....ssrrggrrss....
+..ssrrggggggrrss..
+.srPggvvvvvvggrrs.
+srrggvvaaaavvggrrs
+sHg............gHs
+sHg............gHs
+rHg............gHr
+rHg............gHr
+sHg............gHs
+sHggvvaaaaaTvvggHs
+rHHHHHHggggHHHHHHr
+rrssrrsggggsrrsBrr
+sggsrrssssssrrsggs
+sggs.ssrrrrss.sggs`,
+  },
+  // ---------- trial walls for later worlds ----------
   {
     name: 'The shaft',
+    place: 'castle',
+    par: [32, 54],
     wall: `
 s.ss.ss.ss.ss.ss..
 srrssTssrrsssssr..
@@ -40,11 +186,13 @@ swwssrrsssssrrsw..
 HHHHHHHHHHHHHHHH..
 ss.sM.ss.ss.ss.s..
 ss.ss.ss.ss.ss.s..`,
-    hang: { row: 6.4, from: 3, load: ['swwssws', 'swwws'] },
+    hang: [{ row: 6.4, from: 3, load: ['swwssws', 'swwws'] }],
   },
   {
     // Glass on the way in: the ball goes straight through it. Ice in the middle: one hit clears a patch.
     name: 'Glass and ice',
+    place: 'castle',
+    par: [36, 58],
     wall: `
 s.iiiiii.iiiiiii.s
 srssBiiisssiiissTr
@@ -64,6 +212,8 @@ sHggggsssssssggggH
   {
     // Lots of wood to burn, and steel to keep the ball in
     name: 'Timber and steel',
+    place: 'castle',
+    par: [32, 50],
     wall: `
 .wwwwwwwwwwwwwwww.
 .wFwwssswwwssswBw.
@@ -78,16 +228,14 @@ sHggggsssssssggggH
 .SSwwwSSwwSSwwwSS.
 .ssMsssssssssssTs.
 .ssrssssrrssssrss.`,
-    hang: { row: 6, from: 3, load: ['wwwwww', 'www'] },
+    hang: [{ row: 6, from: 3, load: ['wwwwww', 'www'] }],
   },
 ];
-/** The most bat hits for three stars and for two. */
-export const PAR = [
-  [32, 54],
-  [36, 58],
-  [32, 50],
-];
+export const PAR = PLANS.map((p) => p.par);
+export const PLACE = PLANS.map((p) => p.place);
 export const NAMES = PLANS.map((p) => p.name);
+/** The castle trial wall, which has something of everything. Tests use it. */
+export const TRIAL = NAMES.indexOf('The shaft');
 const GIFTS: Record<string, Power> = { P: 'plough', F: 'fire', T: 'three', B: 'blast', M: 'magnet' };
 
 const KINDS: Record<string, { kind: Kind; tint?: string }> = {
@@ -95,7 +243,11 @@ const KINDS: Record<string, { kind: Kind; tint?: string }> = {
   r: { kind: 'stone', tint: '#a8694f' },
   w: { kind: 'wood' },
   H: { kind: 'hard' },
+  // Clear glass, and four colors of stained glass
   g: { kind: 'glass' },
+  a: { kind: 'glass', tint: '#ffab3d' },
+  v: { kind: 'glass', tint: '#b57aff' },
+  e: { kind: 'glass', tint: '#58d27c' },
   i: { kind: 'ice' },
   S: { kind: 'steel' },
 };
@@ -123,21 +275,21 @@ export function build(index = 0, wall?: string): Level {
       if (gift) b.gift = gift;
     }),
   );
-  if (!plan.hang || wall) return { blocks, chains };
-
-  const roof = TOP - plan.hang.from * H,
-    top = TOP - plan.hang.row * H,
-    wide = plan.hang.load[0].length * W + 0.9,
-    beam = put('beam', 0, top - 0.14, wide, 0.28, false);
-  plan.hang.load.forEach((line, row) =>
-    [...line].forEach((c, i) => put(KINDS[c].kind, (i - (line.length - 1) / 2) * W, top + (row + 0.5) * H, W, H, false, KINDS[c].tint)),
-  );
-  for (const s of [-1, 1]) {
-    const x = s * (wide / 2 - 0.15),
-      from = blocks.find((b) => b.set && Math.abs(b.x - x) < W / 2 + 0.01 && Math.abs(b.y - roof - H / 2) < 0.1);
-    chains.push({
-      id: chains.length, x, y: roof, block: beam, from, lx: x, ly: 0.14, length: roof - top, hp: 1, state: 'up', carries: 0,
-    });
+  for (const { row, from, x: mid = 0, load } of wall ? [] : (plan.hang ?? [])) {
+    const roof = TOP - from * H,
+      top = TOP - row * H,
+      wide = load[0].length * W + 0.9,
+      beam = put('beam', mid, top - 0.14, wide, 0.28, false);
+    load.forEach((line, up) =>
+      [...line].forEach((c, i) => put(KINDS[c].kind, mid + (i - (line.length - 1) / 2) * W, top + (up + 0.5) * H, W, H, false, KINDS[c].tint)),
+    );
+    for (const s of [-1, 1]) {
+      const x = mid + s * (wide / 2 - 0.15);
+      chains.push({
+        id: chains.length, x, y: roof, block: beam, lx: x - mid, ly: 0.14, length: roof - top, hp: 1, state: 'up', carries: 0,
+        from: blocks.find((b) => b.set && Math.abs(b.x - x) < W / 2 + 0.01 && Math.abs(b.y - roof - H / 2) < 0.1),
+      });
+    }
   }
   return { blocks, chains };
 }

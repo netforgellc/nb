@@ -69,7 +69,7 @@ const crackMap = (() => {
 
 const isStone = (k: Kind) => k === 'stone' || k === 'hard' || k === 'ledge';
 const LOOK: Record<Kind, { color: string; map: THREE.Texture; normal: THREE.Texture; bump: number; rough: number; extra?: THREE.MeshStandardMaterialParameters }> = {
-  glass: { color: '#8fd8d2', map: tex.stone, normal: tex.stoneN, bump: 0.12, rough: 0.06, extra: { transparent: true, opacity: 0.42, envMapIntensity: 7, emissive: '#0d3a38' } },
+  glass: { color: '#a8ece6', map: tex.stone, normal: tex.stoneN, bump: 0.015, rough: 0.05, extra: { transparent: true, opacity: 0.6, envMapIntensity: 5 } },
   ice: { color: '#86cbfa', map: tex.stone, normal: tex.stoneN, bump: 0.3, rough: 0.16, extra: { envMapIntensity: 2.6, emissive: '#0e3f6e' } },
   steel: { color: '#5d6b7a', map: tex.stone, normal: tex.stoneN, bump: 0.05, rough: 0.36, extra: { metalness: 0.8, envMapIntensity: 3 } },
   stone: { color: '#b3a897', map: tex.stone, normal: tex.stoneN, bump: 1.1, rough: 0.9 },
@@ -97,8 +97,8 @@ function surface(kind: Kind) {
       .replace('#include <common>', '#include <common>\nattribute vec2 aFace;\nattribute vec4 aOwn;\nvarying vec2 vFace;\nvarying float vCracks;\nvarying float vBurn;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvFace = aFace;\nvCracks = aOwn.x;\nvBurn = aOwn.w;\nvMapUv += aOwn.yz;\nvNormalMapUv += aOwn.yz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uCrackMap;\nvarying vec2 vFace;\nvarying float vCracks;\nvarying float vBurn;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(2.6, 0.62, 0.07) * vBurn;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uCrackMap;\nvarying vec2 vFace;\nvarying float vCracks;\nvarying float vBurn;\nvec3 gGlow = vec3(0.0);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(2.6, 0.62, 0.07) * vBurn + gGlow;')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -107,10 +107,23 @@ function surface(kind: Kind) {
         float early = texture2D(uCrackMap, ${plain ? 'vFace' : '(vFace - 0.5) * vec2(0.42, 1.25) + 0.62'}).r;
         float open = smoothstep(from, from + 0.08, early);
         vec3 deep = ${kind === 'ice' ? 'vec3(0.95, 1.0, 1.0)' : plain ? 'vec3(0.012, 0.009, 0.007)' : 'mix(vec3(0.4, 0.21, 0.09), vec3(0.012, 0.006, 0.003), smoothstep(from + 0.02, from + 0.14, early))'};
+        ${
+          kind === 'glass'
+            ? `// Its own color all through, polished edges, and two streaks of reflected sky
+        vec3 own = vColor.rgb;
+        vec2 e = abs(vFace - 0.5) - vec2(0.478, 0.35);
+        float rim = smoothstep(-0.075, -0.02, max(e.x, e.y));
+        float s = vFace.x + vFace.y * 0.8;
+        float shine = smoothstep(0.02, 0.0, abs(s - 0.62) - 0.07) + 0.6 * smoothstep(0.02, 0.0, abs(s - 0.86) - 0.025);
+        diffuseColor.rgb = mix(own * 0.85, own * 0.5 + 0.5, clamp(rim * 0.7 + shine * 0.3, 0.0, 1.0));
+        diffuseColor.a = clamp(opacity + rim * 0.4 + shine * 0.12, 0.0, 1.0);
+        gGlow = own * own * (0.16 + rim * 0.14);`
+            : ''
+        }
         diffuseColor.rgb = mix(diffuseColor.rgb, deep, open * 0.94);`,
       );
   };
-  m.customProgramCacheKey = () => (kind === 'ice' ? 'ice' : plain ? 'cracks' : 'splits');
+  m.customProgramCacheKey = () => (kind === 'ice' || kind === 'glass' ? kind : plain ? 'cracks' : 'splits');
   return m;
 }
 
@@ -195,6 +208,7 @@ export class Blocks {
       this.sets.push({ mesh, own, list });
     }
     this.iron = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), iron, Math.max(1, this.straps.length));
+    this.iron.count = this.straps.length;
     this.iron.castShadow = this.iron.receiveShadow = true;
     this.iron.frustumCulled = false;
     this.group.add(this.iron);

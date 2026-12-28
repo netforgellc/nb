@@ -9,6 +9,7 @@ const wall = process.env.WALL || undefined;
 const mid = (a: number[]) => [...a].sort((p, q) => p - q)[a.length >> 1];
 const TRIES = 40;
 for (const index of wall ? [0] : NAMES.keys()) {
+  if (process.env.ONLY && !process.env.ONLY.split(',').includes(String(index + 1))) continue;
   console.log(wall ? 'your wall' : NAMES[index], new Game(build(index, wall)).left, 'blocks');
 for (const aim of ['in', 'any'] as const) {
   const runs = Array.from({ length: TRIES }, (_, i) => {
