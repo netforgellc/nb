@@ -68,6 +68,8 @@ export const LINES = {
   radar: ['Radar\u2019s down. Their missiles just went half blind.', 'Radar\u2019s down. Now they couldn\u2019t find their own behind with both hands.', 'No more radar. They\u2019re blinder than a mole in a coal sack.'],
   spareRadar: ['Radar\u2019s down. Wasn\u2019t nobody usin\u2019 it, but still.'],
   fuelOut: ['That was all their fuel. Give it two minutes and watch the roads.', 'There goes the depot. Two minutes from now they\u2019re all walkin\u2019, bless their hearts.'],
+  lit: ['Searchlight\u2019s on us! Outrun it, or shoot the lamp out!', 'We\u2019re the star of the show, hoss. Git out of that light!', 'They lit us up like a county fair. Move, or shoot that lamp!'],
+  blackout: ['Lights out at that end of the map. Now they\u2019re the ones bumpin\u2019 into furniture.', 'Darker than the inside of a cow down there. Them bases is blind.'],
   power: ['Power\u2019s out. They\u2019re crankin\u2019 them guns by hand now.', 'Lights out. Them big guns just got slower than Sunday mornin\u2019.'],
   mast: ['Radio\u2019s dead. They can holler for help all they like.', 'Mast is down. They\u2019ll have to holler, and it\u2019s a big desert.'],
   postMore: ['Command post is gone. Git \u2019em all and the hunters quit.', 'There goes a command post. Bet that ruined somebody\u2019s supper.'],

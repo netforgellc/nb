@@ -73,6 +73,8 @@ export class Network {
   private over: Int8Array;
   private trees = new Map<number, ReturnType<RoadNet['from']>>();
   private place: number[];
+  /** Which power station feeds each site, as places in `parts`, or -1. */
+  private feeds: number[] = [];
   private clock = 0;
   private spotted = false;
   readonly traffic: Foe[] = [];
@@ -135,6 +137,10 @@ export class Network {
     }
     each('depot', (s, i) => add('fuel', s.name, 'Fuels every truck and tank on the roads', i, at(i, 'fuel')));
     each('power', (s, i) => add('power', s.name, 'Drives the big guns and speeds up missile locks', i, at(i, 'power')));
+    const plants = this.parts.filter((p) => p.role === 'power');
+    // Each place gets its power from the nearest station
+    this.feeds = zone.sites.map((s) => (['town', 'home', 'landmark', 'crash', 'platform'].includes(s.kind) || !plants.length ? -1 : this.parts.indexOf([...plants].sort((a, b) => flat(a, s) - flat(b, s))[0])));
+    if (plants.length > 1) for (const p of plants) p.does = `Lights and guns of ${list(this.fed(p)) || 'nobody'}`;
     each('mast', (s, i) => add('mast', s.name, 'Lets bases call for help', i, at(i, 'mast')));
     for (const kind of ['base', 'port'] as const) each(kind, (s, i) => add('command', `${s.name}, command post`, 'Sends hunter helicopters', i, at(i, 'command')));
     for (const kind of ['base', 'prison'] as const) each(kind, (s, i) => add('barracks', `${s.name}, barracks`, 'Sends patrols and help', i, at(i, 'barracks')));
@@ -148,6 +154,23 @@ export class Network {
       const twin = land.bridges.slice(0, i).some((o) => flat(o, near) < 700 && this.parts.some((p) => p.role === 'bridge' && p.name === `Bridge near ${near.name}` && flat(p, o) < 1));
       add('bridge', twin ? `Second bridge near ${near.name}` : `Bridge near ${near.name}`, 'Carries traffic across the river', -1, [f], b);
     });
+  }
+  /** The names of the places a power station feeds. */
+  private fed(p: Part): string[] {
+    const k = this.parts.indexOf(p);
+    return this.sim.zone.sites.filter((s, i) => this.feeds[i] === k && i !== p.site && !['sam', 'checkpoint'].includes(s.kind)).map((s) => s.name.toLowerCase());
+  }
+  /** Whether a place still has power. What belongs nowhere has it as long as anybody does. */
+  powered(site: number): boolean {
+    const k = this.feeds[site] ?? -1;
+    return k < 0 ? this.power : !this.parts[k].down;
+  }
+  /** A searchlight has found you. */
+  noticed(site: number): void {
+    const w = this.watch[site];
+    if (!w) return;
+    [w.heat, w.quiet] = [1, 0];
+    if (!w.on) this.raise(site, w);
   }
   /** Which of the map's enemies are gone, for saving. */
   fallen(): number[] {
@@ -226,8 +249,23 @@ export class Network {
     convoy([depot, prison ?? base, power], ['tanker'], 0.5);
     convoy([depot, base], ['lorry'], 0.4);
     for (let i = 0; i < 3; i++) this.patrol(0.2 + i * 0.3);
+    if (zone.night) this.rounds();
     const towns = find('town');
     if (towns.length > 1) for (let i = 0; i < 6; i++) this.send('car', 'civil', [towns[i % towns.length], towns[(i + 1 + (i >> 2)) % towns.length]].filter((v, k, l) => l.indexOf(v) === k), this.r(), 0);
+  }
+  /** Two helicopters that fly from base to base by night, looking down with a searchlight. */
+  private rounds(): void {
+    const { zone, land } = this.sim;
+    const l = zone.sites.filter((s) => ['base', 'refinery', 'port', 'field', 'depot', 'power', 'radar'].includes(s.kind));
+    if (l.length < 4 || !this.has('command')) return;
+    const mid = { x: l.reduce((a, s) => a + s.x, 0) / l.length, z: l.reduce((a, s) => a + s.z, 0) / l.length };
+    l.sort((a, b) => Math.atan2(a.x - mid.x, a.z - mid.z) - Math.atan2(b.x - mid.x, b.z - mid.z));
+    for (const [k, way] of [[0, 1], [l.length >> 1, -1]]) {
+      const beat = l.map((_, i) => l[(k + way * i + l.length * 2) % l.length]).map(({ x, z }) => ({ x, z }));
+      const at = beat[0];
+      const f = this.sim.foe('hind', at.x, at.z, 0, { y: land.top(at.x, at.z) + 24, vx: 0, vz: 0, rounds: beat, leg: 1 });
+      this.sim.lights?.add(f);
+    }
   }
   private patrol(along: number): Foe | null {
     const { zone } = this.sim;
@@ -387,8 +425,11 @@ export class Network {
       for (const v of this.traffic) if (v.alive && v.trip && v.trip.job !== 'civil') v.trip.fuel = 35 + this.r() * 100;
       cut('Fuel depot gone', 'Trucks and tanks run dry within minutes, and no more are sent', 'fuelOut');
     } else if (p.role === 'power') {
-      this.power = false;
-      cut('Power out', 'Big guns are cranked by hand: slower and wilder. Missiles lock slowly', 'power');
+      this.power = this.has('power');
+      const night = !!sim.zone.night;
+      const names = this.fed(p);
+      if (this.parts.filter((q) => q.role === 'power').length > 1) cut('Blackout', `${names.length ? list(names).replace(/^./, (c) => c.toUpperCase()) : p.name}: no lights, slow guns`, night ? 'blackout' : 'power');
+      else cut('Power out', night ? 'No lights anywhere. Big guns are cranked by hand' : 'Big guns are cranked by hand: slower and wilder. Missiles lock slowly', 'power');
     } else if (p.role === 'mast') {
       this.radio = false;
       cut('Radio mast down', 'Bases can no longer call for help', 'mast');
@@ -519,7 +560,7 @@ export class Network {
   private hunters(): void {
     const { sim } = this;
     const { me } = sim;
-    const out = sim.foes.find((f) => f.kind === 'hind' && f.alive);
+    const out = sim.foes.find((f) => f.kind === 'hind' && f.alive && !(f.rounds && f.mode === 'calm'));
     if (out) {
       this.hunt = 0;
       // A radar that sees you tells them where you are
@@ -555,6 +596,11 @@ export class Network {
       // The camera sees further north than south, so it fights up there
       to = { x: f.last.x + Math.sin(a) * wide, z: f.last.z + Math.cos(a) * wide - (f.sees ? 11 : 0) };
       fast = f.sees ? 24 : fast;
+    } else if (f.rounds && this.has('command')) {
+      // Back to its rounds, not in a hurry
+      to = f.rounds[f.leg!];
+      if (flat(to, f) < 45) f.leg = (f.leg! + 1) % f.rounds.length;
+      fast = 15;
     } else {
       // It has lost you
       const home = this.parts.find((p) => p.role === 'command' && !p.down) ?? { x: Math.sign(f.x || 1) * 1500, z: f.z };

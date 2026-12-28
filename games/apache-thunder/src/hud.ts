@@ -220,6 +220,12 @@ export class Hud {
         this.arrow(from, RED, k * 1.2);
       }
     }
+    const beam = sim.lights?.holder;
+    if (beam && me.state === 'flying') {
+      const s = this.view.toScreen(me);
+      this.label('SEARCHLIGHT', s.x, s.y - 66 * k, '#fff6e0', k);
+      this.arrow(beam.f, GOLD, k * 1.2);
+    }
     // The track to break, running towards the train
     const lit = sim.train?.lit ?? [];
     if (lit.length) {

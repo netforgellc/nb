@@ -40,7 +40,7 @@ export interface Job {
 /** Main objectives before the last one opens. */
 export const NEED = 4;
 const PAY: Record<JobKind, number> = { destroy: 700, rescue: 1000, hunt: 900, protect: 1000, capture: 900, escort: 1200, final: 2000 };
-export const BOUNTY: Partial<Record<Kind, number>> = { tank: 80, pickup: 25, trooper: 5, flak: 50, sam: 120, radar: 100, command: 150, barracks: 80, fuel: 20, power: 100, mast: 80, warehouse: 40, bridge: 50, lorry: 15, tanker: 35, hind: 400, tower: 10, staff: 50, naval: 150, stack: 100, hatch: 200, loco: 250, wagon: 60, coach: 120, gunboat: 120, junk: 40, sluice: 100 };
+export const BOUNTY: Partial<Record<Kind, number>> = { tank: 80, pickup: 25, trooper: 5, flak: 50, sam: 120, radar: 100, command: 150, barracks: 80, fuel: 20, power: 100, mast: 80, warehouse: 40, bridge: 50, lorry: 15, tanker: 35, hind: 400, tower: 10, light: 20, staff: 50, naval: 150, stack: 100, hatch: 200, loco: 250, wagon: 60, coach: 120, gunboat: 120, junk: 40, sluice: 100 };
 export const FINE = 400;
 const WAVES: Kind[][] = [['pickup', 'pickup'], ['pickup', 'pickup', 'lorry'], ['pickup', 'tank', 'pickup']];
 

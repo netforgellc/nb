@@ -6,6 +6,7 @@ import { Scenery, type Thing } from './scenery';
 import { loadModels, model } from './models';
 import { Night } from './night';
 import { Works } from './works';
+import { LAMP } from './lights';
 import { type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim, SPECS } from './sim';
 import type { Ship } from './ship';
 import { clamp, ease, flat, mix, type Point } from './util';
@@ -28,12 +29,12 @@ interface Body {
   shake: number;
 }
 const WRECKS: Partial<Record<Kind, [string, number]>> = {
-  tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9], power: ['rubble', 2.6], warehouse: ['rubble', 2.4], mast: ['rubble', 1.2], tanker: ['lorry_wreck', 2], car: ['pickup_wreck', 0.8], hind: ['hind_wreck', 1.6], staff: ['pickup_wreck', 1.2], gunboat: ['gunboat_wreck', 1.8], junk: ['gunboat_wreck', 0.9], fisher: ['gunboat_wreck', 0], cage: ['cage_wreck', 0],
+  tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9], power: ['rubble', 2.6], warehouse: ['rubble', 2.4], mast: ['rubble', 1.2], tanker: ['lorry_wreck', 2], car: ['pickup_wreck', 0.8], hind: ['hind_wreck', 1.6], staff: ['pickup_wreck', 1.2], gunboat: ['gunboat_wreck', 1.8], junk: ['gunboat_wreck', 0.9], fisher: ['gunboat_wreck', 0], cage: ['cage_wreck', 0], light: ['rubble', 0.4],
 };
 const LOADS: Record<Cargo['kind'], string> = { codes: 'crate_codes', cache: 'crate_cache', fuel: 'crate_fuel', ammo: 'crate_ammo', truck: 'lorry', skiff: 'skiff' };
 const SHIP = { gun: 'ship_gun', aa: 'ship_aa', sam: 'ship_sam', radar: 'ship_radar', stack: 'ship_stack', hatch: 'ship_hatch' };
 const WINGS = [-2.55, -1.55, 1.55, 2.55];
-const RUBBLE: Partial<Record<Kind, [number, number, number]>> = { radar: [0.85, 1.2, 1], command: [1.5, 1.5, 1.35], barracks: [1.25, 1, 0.85], power: [1.35, 1.3, 1.15], warehouse: [1.85, 1.1, 1.5], mast: [0.6, 0.8, 0.6], junk: [0.5, 0.6, 0.6], fisher: [0.4, 0.4, 0.4] };
+const RUBBLE: Partial<Record<Kind, [number, number, number]>> = { radar: [0.85, 1.2, 1], command: [1.5, 1.5, 1.35], barracks: [1.25, 1, 0.85], power: [1.35, 1.3, 1.15], warehouse: [1.85, 1.1, 1.5], mast: [0.6, 0.8, 0.6], junk: [0.5, 0.6, 0.6], fisher: [0.4, 0.4, 0.4], light: [0.24, 0.5, 0.24] };
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -263,7 +264,7 @@ export class View {
     if (f.kind === 'trooper') return this.person('trooper');
     if (f.car !== undefined) return this.carriage(f);
     if (f.mount) return this.fit(f);
-    const names: Partial<Record<Kind, string>> = { fuel: 'fuel_tank', flak: 'flak', radar: 'radar', junk: 'longboat', fisher: 'boat' };
+    const names: Partial<Record<Kind, string>> = { fuel: 'fuel_tank', flak: 'flak', radar: 'radar', junk: 'longboat', fisher: 'boat', light: 'searchlight' };
     const root = new THREE.Group();
     const b: Body = { root, shake: 0 };
     // Part of the ground's own picture
@@ -298,6 +299,7 @@ export class View {
       b.top.add(man);
     }
     if (f.kind === 'fisher') joint('aircrew', 0, 1.2, -1.2);
+    if (f.kind === 'light') b.top = joint('searchlight_top', 0, 4.6, 0);
     if (f.kind === 'radar') b.top = joint('radar_dish', 0, 6.1, 0);
     if (f.kind === 'flak') {
       b.top = joint('flak_top', 0, 0.3, 0);
@@ -792,8 +794,12 @@ export class View {
       for (const [top, tip] of b.guns ?? []) [top.rotation.y, tip.rotation.x] = [f.aim - f.yaw, -f.tilt];
       if (f.kind === 'junk') b.top!.visible = !f.hidden;
     }
-    if (f.kind === 'radar') b.top!.rotation.y += dt * (sim.net?.power === false ? 0.3 : 1.1);
-    else if (b.top) b.top.rotation.y = f.aim - f.yaw;
+    if (f.kind === 'radar') b.top!.rotation.y += dt * (sim.net?.powered(f.site) === false ? 0.3 : 1.1);
+    else if (f.kind === 'light') {
+      // Without power it hangs its head
+      const q = sim.lights?.beams.find((o) => o.f === f);
+      b.top!.rotation.set(q?.on ? Math.atan2(LAMP - q.hold * Math.max(0, sim.me.y - f.y), Math.max(6, flat(q.spot, f))) : 1.1, f.aim - f.yaw, 0, 'YXZ');
+    } else if (b.top) b.top.rotation.y = f.aim - f.yaw;
     if (b.tip) b.tip.rotation.x = -f.tilt;
     if (b.load) b.load.forEach((m, i) => (m.visible = f.wait < 3.5 - i * 1.5));
   }

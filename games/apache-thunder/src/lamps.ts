@@ -8,6 +8,33 @@ import type { Zone } from './zone';
 /** Where the lantern hangs on the model: up, and forwards. */
 export const LANTERN = { y: 5.75, z: 1.5 };
 
+/** How many searchlights each place has. */
+const LIGHTS: Partial<Record<Zone['sites'][0]['kind'], number>> = { base: 4, refinery: 4, port: 3, depot: 2, power: 2, prison: 2, field: 2 };
+
+/** Stands searchlights inside the walls, near the corners. Call before `lampPosts`. */
+export function searchlights(zone: Zone): void {
+  const busy: Spot[] = [...zone.units];
+  for (const [name, at] of Object.entries(zone.props)) if (!/^(rock|bush|reeds)/.test(name)) for (let i = 0; i < at.length; i += 5) busy.push({ x: at[i], z: at[i + 2] });
+  const land = new Land(zone);
+  for (const s of zone.sites) {
+    let left = LIGHTS[s.kind] ?? 0;
+    // Corners in turn: near left, far right, near right, far left
+    for (const [a, b] of [[-1, 1], [1, -1], [1, 1], [-1, -1]])
+      for (let k = 0; k < 12 && left; k++) {
+        const p = turned(s, a * (s.w - 5 - (k % 4) * 3.5), b * (s.d - 5 - Math.floor(k / 4) * 4));
+        const hit = zone.blocks.some((q) => {
+          const [dx, dz, c, n] = [p.x - q.x, p.z - q.z, Math.cos(q.yaw), Math.sin(q.yaw)];
+          return Math.abs(dx * c - dz * n) < q.w + 2 && Math.abs(dx * n + dz * c) < q.d + 2;
+        });
+        if (hit || busy.some((q) => flat(q, p) < 3.4) || land.wet(p.x, p.z) || Math.abs(land.height(p.x, p.z) - s.y) > 1.5) continue;
+        zone.units.push({ kind: 'light', ...p, yaw: Math.atan2(p.x - s.x, p.z - s.z) });
+        busy.push(p);
+        left--;
+        break;
+      }
+  }
+}
+
 export function lampPosts(zone: Zone): void {
   const land = new Land(zone);
   const l: number[] = [];

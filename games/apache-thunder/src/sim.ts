@@ -8,6 +8,7 @@ import { Ship, type Mount } from './ship';
 import { Boats, type Sail } from './boats';
 import { Dam } from './dam';
 import { Train } from './train';
+import { Lights } from './lights';
 import { Network, type Trip } from './network';
 import { clamp, ease, flat, mix, rng, towards, turn, type Point, type Spot } from './util';
 import type { Thing } from './scenery';
@@ -44,7 +45,7 @@ export interface Command {
 }
 export const IDLE: Command = { x: 0, z: 0, at: null, way: null, auto: false, gun: false, rocket: false, missile: false, flare: false, drop: false, boost: false };
 
-export type Kind = 'tank' | 'pickup' | 'trooper' | 'flak' | 'sam' | 'radar' | 'command' | 'barracks' | 'fuel' | 'tower' | 'tent' | 'lorry' | 'power' | 'mast' | 'warehouse' | 'tanker' | 'car' | 'bridge' | 'hind' | 'staff' | 'cage' | 'naval' | 'stack' | 'hatch' | 'loco' | 'wagon' | 'coach' | 'gunboat' | 'junk' | 'fisher' | 'sluice' | 'floodgate';
+export type Kind = 'tank' | 'pickup' | 'trooper' | 'flak' | 'sam' | 'radar' | 'command' | 'barracks' | 'fuel' | 'tower' | 'tent' | 'lorry' | 'power' | 'mast' | 'warehouse' | 'tanker' | 'car' | 'bridge' | 'hind' | 'staff' | 'cage' | 'naval' | 'stack' | 'hatch' | 'loco' | 'wagon' | 'coach' | 'gunboat' | 'junk' | 'fisher' | 'sluice' | 'floodgate' | 'light';
 /** Not to be shot at. */
 export const civil = (f: { kind: Kind }): boolean => f.kind === 'car' || f.kind === 'fisher';
 export type Mode = 'calm' | 'fight' | 'search';
@@ -81,6 +82,7 @@ export const SPECS: Record<Kind, Spec> = {
   warehouse: thing(150, 9, 5.6, 0.6, 2.2),
   tower: thing(26, 1.8, 7.5, 1, 0.7),
   tent: thing(16, 3, 2.7, 1, 0.5),
+  light: thing(14, 1.6, 5.8, 1, 0.5),
   lorry: { ...thing(40, 3.2, 3, 1, 1.2), speed: 12 },
   tanker: { ...thing(36, 3.4, 3.4, 1, 2.3), speed: 11 },
   car: { ...thing(18, 2.3, 1.5, 1, 0.9), speed: 13 },
@@ -141,6 +143,9 @@ export interface Foe extends Point {
   vx?: number;
   vz?: number;
   down?: boolean;
+  /** Patrol helicopters: the places they fly to in turn, and which one is next. */
+  rounds?: Spot[];
+  leg?: number;
   /** Shot to a standstill, with friends on board: nothing hurts it any more. */
   spared?: boolean;
   /** Hunters: flares left, and when the next one may go. */
@@ -216,7 +221,7 @@ export type Happening =
   | { k: 'bump'; x: number; y: number; z: number }
   | { k: 'alarm'; x: number; z: number }
   | { k: 'horn' | 'creak'; x: number; z: number }
-  | { k: 'level' | 'hunt' }
+  | { k: 'level' | 'hunt' | 'lit' }
   | { k: 'lock' | 'launch' | 'aboard' | 'home' | 'landed' | 'lift' | 'fall' | 'fresh' | 'empty' | 'end' | 'hooked' | 'dropped' | 'locked' | 'boost' | 'saved' };
 
 export class Sim {
@@ -244,6 +249,8 @@ export class Sim {
   train: Train | null = null;
   boats: Boats | null = null;
   dam: Dam | null = null;
+  /** Searchlights, in a zone played at night. */
+  lights: Lights | null = null;
   /** Morning mist, from 1 down to 0. It lifts as jobs get done. */
   get mist(): number {
     if (!this.zone.lake) return 0;
@@ -289,6 +296,7 @@ export class Sim {
     this.place();
     // Before the network, which counts who is part of the map
     if (zone.canals) this.boats = new Boats(this, zone.canals);
+    if (zone.night) this.lights = new Lights(this);
     if (!zone.mission) this.net = new Network(this);
     if (zone.lake && zone.round && zone.floodgate) this.dam = new Dam(this, zone.lake, zone.round, zone.floodgate);
     const port = zone.sites.find((s) => s.kind === 'port');
@@ -456,6 +464,7 @@ export class Sim {
     this.winch(c, dt);
     for (let i = 0; i < this.foes.length; i++) this.think(this.foes[i], dt);
     this.net?.step(dt);
+    this.lights?.step(dt);
     this.ship?.step(dt);
     this.train?.step(dt);
     this.boats?.step(dt);
@@ -1033,10 +1042,10 @@ export class Sim {
     }
     // Without the radar, the missile site only sees what flies right up to it
     const blind = this.blind(f);
-    const weak = this.net?.power === false;
+    const weak = !!this.net && !this.net.powered(f.site);
     const far = flat(f, me);
     if (((this.t * 60) | 0) % 9 === f.id % 9) {
-      const sight = blind ? 70 : f.kind === 'sam' && this.high ? this.reach(f) + 5 : spec.sees * (1 - 0.25 * this.mist);
+      const sight = blind ? 70 : f.kind === 'sam' && this.high ? this.reach(f) + 5 : spec.sees * (1 - 0.25 * this.mist) * this.dark(f);
       f.sees = !this.peace && me.state === 'flying' && far < sight && this.land.clear({ x: f.x, y: f.y + spec.eye, z: f.z }, me);
       if (f.sees) {
         f.last = { x: me.x, z: me.z };
@@ -1064,6 +1073,11 @@ export class Sim {
     this.attack(f, far, blind, dt);
   }
 
+  /** How much further or less far someone sees you, by night: well in a searchlight, badly from a base without power. */
+  private dark(f: Foe): number {
+    if (!this.lights) return 1;
+    return mix(this.net?.powered(f.site) === false ? 0.62 : 0.85, 1.25, this.lights.lit);
+  }
   /** A missile site that has lost its radar. */
   blind(f: Foe): boolean {
     if (f.car !== undefined) return false;
@@ -1132,7 +1146,7 @@ export class Sim {
       // You hear the lock build, and hiding breaks it
       const on = f.mode === 'fight' && far < this.reach(f) && f.wait <= 0;
       if (on && f.lock === 0) this.events.push({ k: 'lock' });
-      f.lock = clamp(f.lock + (on ? dt / ((blind ? 3 : 1.9) * (this.net?.power === false ? 1.8 : 1)) : -dt * 1.5));
+      f.lock = clamp(f.lock + (on ? dt / ((blind ? 3 : 1.9) * (this.net && !this.net.powered(f.site) ? 1.8 : 1) * (1 - 0.25 * (this.lights?.lit ?? 0))) : -dt * 1.5));
       if (f.lock >= 1) {
         [f.lock, f.wait] = [0, 7];
         const [s, k] = [Math.sin(f.aim), Math.cos(f.aim)];
@@ -1166,14 +1180,17 @@ export class Sim {
     // The third zone is harder by its water and its alarms, more than by its guns
     const up = Math.min(hard, 1.6);
     if (up) Object.assign(gun, { harm: gun.harm * (1 + 0.3 * up), off: gun.off * (1 - 0.2 * up) });
+    // By night they shoot at a noise, unless a searchlight has you
+    const lit = this.lights?.lit ?? 0;
+    if (this.lights) gun.off *= 1.25 - 0.7 * lit;
     // Out of the reeds: the surprise is worth enough
     if (f.hidden === false) gun.harm *= 0.6;
     const o = { x: f.x + Math.sin(f.aim) * gun.fwd, y: f.y + gun.high, z: f.z + Math.cos(f.aim) * gun.fwd };
     const t = far / gun.fast;
     // They lead you, but not perfectly: speed and turns make them miss
-    const lead = 0.7 + this.r() * 0.35;
+    const lead = mix(0.7, 0.88, lit) + this.r() * mix(0.35, 0.2, lit);
     // Cranked by hand, the big guns are slow and wild
-    const hand = f.kind === 'flak' && this.net?.power === false;
+    const hand = f.kind === 'flak' && !!this.net && !this.net.powered(f.site);
     const [dx, dy, dz] = [me.x + me.vx * t * lead - o.x, me.y + me.vy * t * 0.5 - o.y, me.z + me.vz * t * lead - o.z];
     const d = Math.hypot(dx, dy, dz);
     const j = () => (this.r() - 0.5) * 2 * gun.off * (hand ? 2 : 1);

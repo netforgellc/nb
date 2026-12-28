@@ -1,7 +1,7 @@
 // Zone 4, the oil fields at night. The land comes from the desert coast's recipe, with its own places on it.
 import { attempt as coast } from './coast';
 import { check } from './check';
-import { lampPosts } from './lamps';
+import { lampPosts, searchlights } from './lamps';
 import type { Zone } from './zone';
 
 export const attempt = (seed: number, tries: number): ReturnType<typeof coast> => {
@@ -11,6 +11,7 @@ export const attempt = (seed: number, tries: number): ReturnType<typeof coast> =
     zone: made.zone,
     finish: () => {
       made.finish();
+      searchlights(made.zone);
       lampPosts(made.zone);
     },
   };
