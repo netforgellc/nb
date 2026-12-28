@@ -1,6 +1,6 @@
 // What shines at night. Every light sits on something: a lamp post, a headlight, a wing tip, a mast, or a fire. Real lights are
 // dear, so a few of them go to whatever is closest. All lamps and headlights also brighten the ground in front of them, which
-// costs next to nothing, and show as a small bright bulb.
+// costs next to nothing. Headlights and the helicopter's own lights show as a small bright bulb; the shade hides a lamp's.
 import * as THREE from 'three';
 import type { Effects } from './fx';
 import { LANTERN } from './lamps';
@@ -118,7 +118,6 @@ export class Night {
     }
     for (const q of this.lamps) {
       if (flat(q, me) > 150 || (q.thing >= 0 && !land.things.stands(q.thing))) continue;
-      this.dot(q.x, q.y, q.z, 0.95, 1, 0.8, 0.45);
       this.brighten(q.lie, 0.4, 0.235, 0.06);
       l.push(q);
     }
