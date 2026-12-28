@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Effects, Flame } from './fx';
 import { model } from './models';
 import type { Sim } from './sim';
+import { turned } from './sites';
 import { flat, type Point } from './util';
 
 const NEAR = 175;
@@ -21,9 +22,16 @@ interface Pump extends Point {
 export class Works {
   readonly group = new THREE.Group();
   private pumps: Pump[] = [];
-  private flames: { flame: Flame; thing: number }[] = [];
+  private flames: { flame: Flame; thing: number; well: number }[] = [];
+  /** On the platform that burns. */
+  private blaze: Flame[] = [];
 
-  constructor({ zone, land }: Sim) {
+  constructor({ zone, land, oil }: Sim) {
+    if (oil?.platform)
+      this.blaze = [[-9, 11.6, 6, 2.6], [-1, 9.6, -3, 2.8], [6, 9.4, -7, 2.8], [-10, 14.8, -6, 3]].map(([x, y, z, size]) => {
+        const p = turned(oil.platform!, x, z);
+        return { x: p.x, y, z: p.z, size, jet: 1.1, t: 0, next: 0 };
+      });
     const each = (name: string, f: (x: number, y: number, z: number, yaw: number, thing: number) => void) => {
       const at = zone.props[name];
       if (at) for (let i = 0; i < at.length; i += 5) f(at[i], at[i + 1], at[i + 2], at[i + 3], land.things.ids[name]?.[i / 5] ?? -1);
@@ -32,16 +40,19 @@ export class Works {
     for (const [name, o] of Object.entries(FLAMES))
       each(name, (x, y, z, yaw, thing) => {
         const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
-        this.flames.push({ thing, flame: { x: x + o.x * c + o.z * s, y: y + o.y, z: z - o.x * s + o.z * c, size: o.size, jet: o.jet, t: 0, next: 0 } });
+        const well = name === 'wellhead' ? (oil?.wells.findIndex((w) => Math.hypot(w.x - x, w.z - z) < 0.5) ?? -1) : -1;
+        this.flames.push({ thing, well, flame: { x: x + o.x * c + o.z * s, y: y + o.y, z: z - o.x * s + o.z * c, size: o.size, jet: o.jet, t: 0, next: 0 } });
       });
   }
   static has({ zone }: Sim): boolean {
     return ['pumpjack', ...Object.keys(FLAMES)].some((k) => zone.props[k]);
   }
 
-  update({ me, land }: Sim, fx: Effects, t: number): void {
+  update({ me, land, oil }: Sim, fx: Effects, t: number): void {
     const up = (thing: number) => thing < 0 || land.things.stands(thing);
-    fx.steady = this.flames.filter((f) => flat(f.flame, me) < NEAR && up(f.thing)).map((f) => f.flame);
+    fx.steady = this.flames.filter((f) => flat(f.flame, me) < NEAR && up(f.thing) && !oil?.wells[f.well]?.out).map((f) => f.flame);
+    // The longer it burns, the more of it does
+    if (oil?.platform && land.things.stands(oil.platform.id) && flat(oil.platform, me) < NEAR) fx.steady.push(...this.blaze.slice(0, 2 + (oil.left < 100 ? 1 : 0) + (oil.left < 50 ? 1 : 0)));
     this.pumps.forEach((p, i) => {
       const here = flat(p, me) < NEAR && up(p.thing);
       if (!p.parts && here) {

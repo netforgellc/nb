@@ -96,6 +96,9 @@ export class Effects {
   readonly fires: Flame[] = [];
   /** Wells and gas flares, set anew for every picture. */
   steady: Flame[] = [];
+  /** Smoke thick enough to hide in: from where, and how big. */
+  banks: { x: number; y: number; z: number; size: number }[] = [];
+  private puffs = 0;
   /** What daylight there is, on smoke and dust. Fire shines by itself. */
   readonly dim = { value: new THREE.Vector3(1, 1, 1) };
   /** 0.5 on slower devices: fewer, larger puffs. */
@@ -178,6 +181,7 @@ export class Effects {
     [this.bits, this.loose, this.marked] = [[], [], 0];
     this.fires.length = 0;
     this.steady = [];
+    this.banks = [];
     [this.brass, this.nextCase] = [[], 0];
     this.marks.count = this.cases.count = 0;
   }
@@ -318,6 +322,14 @@ export class Effects {
     return this.brass.filter((b) => b.t < LIE).length;
   }
 
+  /** One puff of a low, wide bank of smoke that drifts along with the wind. */
+  private pall(b: { x: number; y: number; z: number; size: number }): void {
+    const { r } = this;
+    // Along the wind first, wider the further it gets
+    const [u, k] = [r(), b.size];
+    const g = 0.035 + r() * 0.035;
+    this.add({ x: b.x + (u * 44 - 1) * k, y: b.y + 5 + r() * 8, z: b.z + this.spread((3 + u * 9) * k), vx: 2.2 + r() * 1.2, vy: 0.5 + r() * 0.8, vz: 0.2, life: 4 + r() * 2.5, size: (5 + u * 3) * k, grow: 1.2 * k, heat: u < 0.1 ? 0.25 : 0, cool: 0.5, a: 0.46, drag: 0.1, r: g, g: g * 0.96, b: g * 0.92 });
+  }
   /** Burning gas under pressure: a tall flame, and black smoke that drifts off. */
   private spout(f: Flame, jet: number): void {
     const { r } = this;
@@ -393,6 +405,8 @@ export class Effects {
 
   update(dt: number, camera: THREE.Camera): void {
     this.flash.intensity *= Math.exp(-dt * 11);
+    this.puffs += dt * 24 * this.much * this.banks.length;
+    for (; this.puffs > 1 && this.banks.length; this.puffs--) this.pall(this.banks[(this.r() * this.banks.length) | 0]);
     for (const f of [...this.fires, ...this.steady]) {
       const { jet } = f;
       if (!jet) f.t += dt;

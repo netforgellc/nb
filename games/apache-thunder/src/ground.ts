@@ -242,6 +242,8 @@ export class Ground {
     this.dam.value.set(l?.x ?? 0, l?.z ?? 0);
     this.flow();
     this.water = waterLook(pic, time, this.lake, this.dam);
+    // Fires and lamps shimmer on the water by night, instead of lying on it like balls
+    if (land.zone.night) (this.water as THREE.MeshStandardMaterial).roughness = 0.42;
     this.road = roadLook(pic, !!land.zone.night);
     for (const [name, at] of Object.entries(zone.props))
       for (let i = 0; i < at.length; i += 5) {

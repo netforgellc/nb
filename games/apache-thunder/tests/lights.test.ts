@@ -87,7 +87,7 @@ describe('patrol helicopters', () => {
   it('fly their rounds and keep going', () => {
     const s = new Sim(zone);
     const l = s.foes.filter((f) => f.rounds);
-    expect(l.length).toBe(2);
+    expect(l.length).toBe(1);
     const from = l.map((f) => ({ x: f.x, z: f.z }));
     s.peace = true;
     run(s, 40);

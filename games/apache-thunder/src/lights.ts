@@ -60,7 +60,7 @@ export class Lights {
       b.from = air ? { x: f.x + s * 3.2, y: f.y + BELLY, z: f.z + c * 3.2 } : { x: f.x, y: f.y + LAMP, z: f.z };
       const far = flat(b.from, me);
       b.wide = air ? 9 : 7 + Math.min(far, REACH) * 0.035;
-      const open = !sim.peace && me.state === 'flying' && far < REACH && sim.land.clear(b.from, me);
+      const open = !sim.peace && me.state === 'flying' && far < REACH && !sim.oil?.hides && sim.land.clear(b.from, me);
       const inside = open && flat(b.spot, me) < b.wide + 1.5;
       const had = b.hold >= 1;
       b.hold = clamp(b.hold + (inside ? dt / 0.45 : -dt / (had ? 0.7 : 0.4)));

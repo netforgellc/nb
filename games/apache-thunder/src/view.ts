@@ -31,7 +31,7 @@ interface Body {
 const WRECKS: Partial<Record<Kind, [string, number]>> = {
   tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9], power: ['rubble', 2.6], warehouse: ['rubble', 2.4], mast: ['rubble', 1.2], tanker: ['lorry_wreck', 2], car: ['pickup_wreck', 0.8], hind: ['hind_wreck', 1.6], staff: ['pickup_wreck', 1.2], gunboat: ['gunboat_wreck', 1.8], junk: ['gunboat_wreck', 0.9], fisher: ['gunboat_wreck', 0], cage: ['cage_wreck', 0], light: ['rubble', 0.4],
 };
-const LOADS: Record<Cargo['kind'], string> = { codes: 'crate_codes', cache: 'crate_cache', fuel: 'crate_fuel', ammo: 'crate_ammo', truck: 'lorry', skiff: 'skiff' };
+const LOADS: Record<Cargo['kind'], string> = { codes: 'crate_codes', cache: 'crate_cache', fuel: 'crate_fuel', ammo: 'crate_ammo', truck: 'lorry', skiff: 'skiff', charge: 'charge', tanker: 'tanker' };
 const SHIP = { gun: 'ship_gun', aa: 'ship_aa', sam: 'ship_sam', radar: 'ship_radar', stack: 'ship_stack', hatch: 'ship_hatch' };
 const WINGS = [-2.55, -1.55, 1.55, 2.55];
 const RUBBLE: Partial<Record<Kind, [number, number, number]>> = { radar: [0.85, 1.2, 1], command: [1.5, 1.5, 1.35], barracks: [1.25, 1, 0.85], power: [1.35, 1.3, 1.15], warehouse: [1.85, 1.1, 1.5], mast: [0.6, 0.8, 0.6], junk: [0.5, 0.6, 0.6], fisher: [0.4, 0.4, 0.4], light: [0.24, 0.5, 0.24] };
@@ -690,6 +690,7 @@ export class View {
     this.sun.target.position.copy(c);
     this.sun.position.copy(c).addScaledVector(SUN, 170);
     this.works?.update(sim, fx, this.time.value);
+    if (sim.oil) fx.banks = sim.oil.banks.filter((b) => flat(b, sim.me) < 150);
     fx.update(dt, cam);
     this.night?.update(sim, fx, this.heli, this.renderer.domElement.height, this.time.value, dt);
     this.renderer.render(this.scene, cam);

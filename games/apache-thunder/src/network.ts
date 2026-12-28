@@ -253,19 +253,18 @@ export class Network {
     const towns = find('town');
     if (towns.length > 1) for (let i = 0; i < 6; i++) this.send('car', 'civil', [towns[i % towns.length], towns[(i + 1 + (i >> 2)) % towns.length]].filter((v, k, l) => l.indexOf(v) === k), this.r(), 0);
   }
-  /** Two helicopters that fly from base to base by night, looking down with a searchlight. */
+  /** A helicopter that flies from base to base by night, looking down with a searchlight. */
   private rounds(): void {
     const { zone, land } = this.sim;
     const l = zone.sites.filter((s) => ['base', 'refinery', 'port', 'field', 'depot', 'power', 'radar'].includes(s.kind));
     if (l.length < 4 || !this.has('command')) return;
     const mid = { x: l.reduce((a, s) => a + s.x, 0) / l.length, z: l.reduce((a, s) => a + s.z, 0) / l.length };
     l.sort((a, b) => Math.atan2(a.x - mid.x, a.z - mid.z) - Math.atan2(b.x - mid.x, b.z - mid.z));
-    for (const [k, way] of [[0, 1], [l.length >> 1, -1]]) {
-      const beat = l.map((_, i) => l[(k + way * i + l.length * 2) % l.length]).map(({ x, z }) => ({ x, z }));
-      const at = beat[0];
-      const f = this.sim.foe('hind', at.x, at.z, 0, { y: land.top(at.x, at.z) + 24, vx: 0, vz: 0, rounds: beat, leg: 1 });
-      this.sim.lights?.add(f);
-    }
+    // It starts at the place furthest from you
+    const k = l.reduce((a, s, i) => (flat(s, zone.home) > flat(l[a], zone.home) ? i : a), 0);
+    const beat = l.map((_, i) => l[(k + i) % l.length]).map(({ x, z }) => ({ x, z }));
+    const at = beat[0];
+    this.sim.lights?.add(this.sim.foe('hind', at.x, at.z, 0, { y: land.top(at.x, at.z) + 24, vx: 0, vz: 0, rounds: beat, leg: 1 }));
   }
   private patrol(along: number): Foe | null {
     const { zone } = this.sim;

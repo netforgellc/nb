@@ -12,7 +12,7 @@ const TEAL = '#8fe3dc';
 const GOLD = '#ffd062';
 /** The small map shows this many meters. */
 const MAP = 700;
-const JOBS: Record<Job['kind'], string> = { destroy: 'Destroy', rescue: 'Rescue', hunt: 'Hunt', protect: 'Protect', capture: 'Capture', escort: 'Escort', final: 'Last target' };
+const JOBS: Record<Job['kind'], string> = { destroy: 'Destroy', rescue: 'Rescue', hunt: 'Hunt', protect: 'Protect', capture: 'Capture', escort: 'Escort', special: 'Special', final: 'Last target' };
 const PARTS: Record<Role, string> = { radar: '#cfa4ff', fuel: '#ff9a3a', power: '#ffe04a', mast: '#9fc0ff', command: RED, barracks: '#ff9a7a', bridge: '#d9cdb4', sam: '#ff5f9a' };
 const COLORS: Record<SiteKind, string> = { home: TEAL, town: '#fff', crash: TEAL, landmark: '#d9cdb4', checkpoint: '#ffb27a', base: RED, port: RED, refinery: RED, field: '#ff9a3a', platform: '#ffb27a', prison: '#ff9a7a', depot: '#ff9a3a', power: '#ffe04a', sam: '#ff5f9a', radar: '#cfa4ff', mast: '#9fc0ff' };
 
@@ -219,6 +219,10 @@ export class Hud {
         this.label('Get low, or behind a rock', s.x, s.y + 98 * k, '#fff6e0', k);
         this.arrow(from, RED, k * 1.2);
       }
+    }
+    if (sim.oil?.hides) {
+      const s = this.view.toScreen(me);
+      this.label('HIDDEN IN SMOKE', s.x, s.y - 66 * k, TEAL, k);
     }
     const beam = sim.lights?.holder;
     if (beam && me.state === 'flying') {

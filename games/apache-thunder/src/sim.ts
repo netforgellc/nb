@@ -9,6 +9,7 @@ import { Boats, type Sail } from './boats';
 import { Dam } from './dam';
 import { Train } from './train';
 import { Lights } from './lights';
+import { Oil } from './oilwork';
 import { Network, type Trip } from './network';
 import { clamp, ease, flat, mix, rng, towards, turn, type Point, type Spot } from './util';
 import type { Thing } from './scenery';
@@ -193,7 +194,7 @@ export interface Shot extends Point {
 /** Something the winch can lift. Fuel and ammunition are pulled in; the rest hangs underneath. */
 export interface Cargo extends Point {
   id: string;
-  kind: 'codes' | 'cache' | 'fuel' | 'ammo' | 'truck' | 'skiff';
+  kind: 'codes' | 'cache' | 'fuel' | 'ammo' | 'truck' | 'skiff' | 'charge' | 'tanker';
   state: 'ground' | 'hook' | 'slung' | 'fall' | 'home' | 'gone';
   hp: number;
   t: number;
@@ -203,7 +204,7 @@ export interface Cargo extends Point {
   /** Seconds before it can be hooked again. */
   rest: number;
 }
-export type Airman = Point & { state: 'held' | 'riding' | 'wait' | 'run' | 'lift' | 'aboard' | 'home' | 'lost'; t: number; yaw: number; moving: number };
+export type Airman = Point & { state: 'held' | 'riding' | 'wait' | 'run' | 'lift' | 'aboard' | 'home' | 'lost'; t: number; yaw: number; moving: number; deck?: Point };
 export type Happening =
   | { k: 'boom'; x: number; y: number; z: number; size: number; what?: Kind | 'me' | 'rocket' | 'shell' | 'sam' }
   /** Something that only stood there is gone. */
@@ -251,6 +252,8 @@ export class Sim {
   dam: Dam | null = null;
   /** Searchlights, in a zone played at night. */
   lights: Lights | null = null;
+  /** Smoke and burning wells, in the oil fields. */
+  oil: Oil | null = null;
   /** Morning mist, from 1 down to 0. It lifts as jobs get done. */
   get mist(): number {
     if (!this.zone.lake) return 0;
@@ -297,6 +300,7 @@ export class Sim {
     // Before the network, which counts who is part of the map
     if (zone.canals) this.boats = new Boats(this, zone.canals);
     if (zone.night) this.lights = new Lights(this);
+    if (zone.props.wellhead) this.oil = new Oil(this);
     if (!zone.mission) this.net = new Network(this);
     if (zone.lake && zone.round && zone.floodgate) this.dam = new Dam(this, zone.lake, zone.round, zone.floodgate);
     const port = zone.sites.find((s) => s.kind === 'port');
@@ -465,6 +469,7 @@ export class Sim {
     for (let i = 0; i < this.foes.length; i++) this.think(this.foes[i], dt);
     this.net?.step(dt);
     this.lights?.step(dt);
+    this.oil?.step(dt);
     this.ship?.step(dt);
     this.train?.step(dt);
     this.boats?.step(dt);
@@ -819,7 +824,8 @@ export class Sim {
     for (const a of this.crew) {
       a.moving = 0;
       a.t += dt;
-      const ground = this.land.floor(a.x, a.z);
+      // Some stand on a deck high above the water
+      const ground = a.deck && a.state !== 'home' ? a.deck.y : this.land.floor(a.x, a.z);
       if (a.state === 'home') {
         const to = { x: this.home.x + 18, z: this.home.z - 14 };
         if (flat(a, to) > 2) this.walk(a, to, 3.5, dt);
@@ -853,7 +859,8 @@ export class Sim {
       const spot = { x: me.x, z: me.z };
       if (a.state === 'run') {
         a.y = ground;
-        if (flat(a, spot) > 1.3) this.walk(a, spot, 5.5, dt);
+        if (flat(a, spot) > 1.3 && a.deck) this.pace(a, spot, dt);
+        else if (flat(a, spot) > 1.3) this.walk(a, spot, 5.5, dt);
         else if (me.cable > 0.97) [a.state, a.t] = ['lift', 0];
       } else {
         a.x = mix(a.x, me.x, ease(6, dt));
@@ -926,7 +933,7 @@ export class Sim {
       if (q.state === 'slung') {
         this.swing(q, dt);
         const home = flat(me, this.home) < 16;
-        if (home && speed < 9) {
+        if (home && speed < 9 && q.kind !== 'charge') {
           // Set down beside the pad
           Object.assign(q, { state: 'home', x: this.home.x - 13, z: this.home.z + 9 + (this.cargo.filter((k) => k.state === 'home').length % 3) * 4, t: 0 });
           q.y = land.floor(q.x, q.z);
@@ -959,6 +966,10 @@ export class Sim {
           continue;
         }
         q.y = top;
+        if (q.kind === 'charge') {
+          this.oil!.blow(q);
+          continue;
+        }
         this.batter(q, Math.max(0, -q.vy - 9) * 3);
         if (q.state === 'fall') q.state = 'ground';
         this.events.push({ k: 'puff', x: q.x, y: top, z: q.z, wet: false });
@@ -1009,8 +1020,16 @@ export class Sim {
     if (q.state === 'home' || q.state === 'gone') return;
     q.hp -= harm;
     if (q.hp > 0) return;
+    if (q.kind === 'charge') return this.oil!.blow(q);
     q.state = 'gone';
-    this.fuse(q.x, q.y + 0.5, q.z, q.kind === 'fuel' ? 1.8 : q.kind === 'ammo' ? 1.5 : 0.8, true);
+    this.fuse(q.x, q.y + 0.5, q.z, q.kind === 'tanker' ? 2.3 : q.kind === 'fuel' ? 1.8 : q.kind === 'ammo' ? 1.5 : 0.8, true);
+  }
+  /** Across a deck, never over its edge. */
+  private pace(a: Airman, to: Spot, dt: number): void {
+    const d = flat(a, to) || 1;
+    a.yaw = Math.atan2(to.x - a.x, to.z - a.z);
+    const p = { x: a.x + ((to.x - a.x) / d) * 4 * dt, z: a.z + ((to.z - a.z) / d) * 4 * dt };
+    if (flat(p, a.deck!) < 3.9) [a.x, a.z, a.moving] = [p.x, p.z, 1];
   }
   private walk(a: Spot & { yaw: number; moving: number }, to: Spot, speed: number, dt: number): boolean {
     const w = Math.atan2(to.x - a.x, to.z - a.z);
@@ -1046,7 +1065,7 @@ export class Sim {
     const far = flat(f, me);
     if (((this.t * 60) | 0) % 9 === f.id % 9) {
       const sight = blind ? 70 : f.kind === 'sam' && this.high ? this.reach(f) + 5 : spec.sees * (1 - 0.25 * this.mist) * this.dark(f);
-      f.sees = !this.peace && me.state === 'flying' && far < sight && this.land.clear({ x: f.x, y: f.y + spec.eye, z: f.z }, me);
+      f.sees = !this.peace && me.state === 'flying' && far < sight && !(this.oil?.hides && far > 24) && this.land.clear({ x: f.x, y: f.y + spec.eye, z: f.z }, me);
       if (f.sees) {
         f.last = { x: me.x, z: me.z };
         f.forget = f.kind === 'hind' ? 16 : 9;
@@ -1235,6 +1254,14 @@ export class Sim {
       const big = !['gun', 'mg'].includes(s.kind);
       if (this.scenery(s, was, big)) continue;
       if (!s.mine) {
+        // A tanker truck on the winch is easy to hit, and full
+        const load = this.cargo.find((q) => q.kind === 'tanker' && q.state === 'slung' && Math.hypot(s.x - q.x, s.y - q.y - 1.5, s.z - q.z) < 3.2);
+        if (load) {
+          s.life = 0;
+          this.events.push({ k: 'spark', x: s.x, y: s.y, z: s.z, mine: false, hard: true });
+          this.batter(load, s.harm);
+          continue;
+        }
         const reach = s.kind === 'sam' ? 4 : 2.6;
         if (me.state === 'flying' && Math.hypot(s.x - me.x, (s.y - me.y) * 1.2, s.z - me.z) < reach) {
           s.life = 0;
@@ -1310,13 +1337,14 @@ export class Sim {
     return false;
   }
   /** Harm to one thing. When it falls: money, a bang, a word from the back seat. */
-  private wreck(t: Thing, harm: number, mine: boolean): boolean {
+  wreck(t: Thing, harm: number, mine: boolean): boolean {
     if (!this.land.things.harm(t, harm)) return false;
     const { make } = t;
     const m = this.land.things.aim(t);
     this.events.push({ k: 'crumble', ...m, t });
     if (t.name === 'boulders') this.tumble(t, mine);
     if (make.bang) this.fuse(m.x, t.y + 0.8, m.z, make.bang, mine);
+    if ((make.bang ?? 0) > 2.5) this.oil?.burn({ x: m.x, y: t.y, z: m.z }, t.name === 'platform' ? 1.2 : 0.95, 90);
     // Ammunition
     else if (t.name === 'crates' && t.owner === 'foe') this.fuse(m.x, t.y + 0.8, m.z, 0.9, mine);
     // A pipe doesn't hang in the air without its trestle
@@ -1354,7 +1382,7 @@ export class Sim {
     for (const { t, gap } of this.land.things.near({ x, y, z }, wide)) this.wreck(t, harm * (1 - gap / wide) * (t.make.soft < 0.6 ? 0.8 : 1), mine);
   }
   /** Something blows up a moment from now, and takes along what is near. */
-  private fuse(x: number, y: number, z: number, size: number, mine: boolean, bang = true): void {
+  fuse(x: number, y: number, z: number, size: number, mine: boolean, bang = true): void {
     this.fuses.push({ at: this.t + (bang ? 0.08 + this.r() * 0.22 : 0.05), x, y, z, size, wide: 4 + size * 5, harm: 12 + size * 25, bang, mine });
   }
   private chain(): void {
@@ -1503,6 +1531,7 @@ export class Sim {
     if (civil(f) && mine) this.radio('civilian', 4, true);
     if (f.kind === 'hind') this.radio('hind', 3.5);
     if (f.kind === 'fuel') this.radio('fuel', 3);
+    if (f.kind === 'fuel') this.oil?.burn(f, 0.7, 55);
     if (f.kind === 'tank') this.radio('tank', 3);
     if (this.net) {
       this.net.lost(f);
