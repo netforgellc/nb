@@ -326,47 +326,29 @@ for i in range(6):
     m.ball(0.085, (c * 0.55, q * 0.55, 0.74), GOLD, "metal", n=10)
     m.ball(0.075, (c * 0.5, q * 0.5, 0.085), ("ff2a4a", "33c8ff", "5dff6a")[i % 3], "toy", (0.6, 1, 0.8), (0, 0, math.degrees(a)), 10)
 
-# ---------- the hopper: a toy machine that eats fruit. 3.2 wide, 2.2 deep. Its front is -y ----------
-m = Model("hopper", 0.6, 0.8)
-m.box((3.2, 2.2, 0.2), (0, 0, 0.1), DARK, "matt", edge=0.06, seg=2)
-m.box((2.9, 1.95, 1.25), (0, 0, 0.8), RED, edge=0.3, seg=6)
-m.box((3.0, 2.04, 0.18), (0, 0, 0.42), CREAM, edge=0.08)
-m.box((2.98, 2.03, 0.09), (0, 0, 1.24), CREAM, edge=0.04)
-# Front panel: the counter screen, with lamps for eyes beside it. The game draws the number.
-m.box((1.2, 0.12, 0.6), (0, -0.99, 0.92), CREAM, "toy", (-10, 0, 0), 0.055)
-m.box((1.0, 0.1, 0.42), (0, -1.045, 0.93), "0a0d14", "toy", (-10, 0, 0), 0.04)
-for s in (-1, 1):
-    m.lathe([(0.27, 0), (0.3, 0.05), (0.27, 0.1), (0.22, 0.1), (0.2, 0.05), (0, 0.05)], (s * 1.03, -0.94, 0.95), CREAM, "toy", (80, 0, 0), 20)
-    # Bolts along the base, and handles
-    for x in (0.35, 0.8, 1.25):
-        m.ball(0.06, (s * x, -1.02, 0.42), GOLD, "metal", (1, 0.6, 1), n=8)
-    m.tube([(s * 1.4, -0.35, 0.8), (s * 1.62, -0.35, 0.85), (s * 1.62, 0.35, 0.85), (s * 1.4, 0.35, 0.8)], 0.06, STEEL, "metal", 8)
-# The funnel. Its wide mouth faces the camera a little.
-m.lathe([(0.62, 0), (0.7, 0.05), (0.72, 0.12), (1.12, 0.62), (1.2, 0.66), (1.22, 0.74), (1.16, 0.79), (1.07, 0.76), (0.62, 0.2), (0.55, 0.0), (0.5, -0.2)], (0, 0.02, 1.4), RED, n=32)
-m.lathe([(1.18, 0.66), (1.27, 0.68), (1.28, 0.78), (1.2, 0.83), (1.1, 0.8), (1.12, 0.74)], (0, 0.02, 1.4), CREAM, n=32)
-m.lathe([(0, -0.1), (0.66, -0.1), (0.66, 0.03), (0, 0.03)], (0, 0.02, 1.5), "040507", "matt", n=24)
-# A chute at one side and a chimney that burps at the other
-m.tube([(1.25, 0.35, 1.3), (1.32, 0.45, 1.75), (1.3, 0.55, 2.1)], 0.16, STEEL, "metal", 12)
-m.lathe([(0.17, 0), (0.24, 0.04), (0.25, 0.16), (0.2, 0.2), (0.15, 0.16), (0.14, 0)], (1.3, 0.55, 2.08), GOLD, "metal", n=16)
-# Plugged into the board
-m.tube([(-1.35, 0.6, 0.7), (-1.75, 0.72, 0.75), (-2.0, 0.55, 0.5), (-2.05, 0.35, 0.18)], 0.11, DARK, "matt", 10)
-m.box((0.5, 0.44, 0.24), (-2.05, 0.3, 0.12), GOLD, "metal", edge=0.05, seg=2)
+# ---------- the hopper: a funnel on a low base. 3.2 wide, 2.2 deep. Its front is -y ----------
+def hopper(name, body, funnel, trim, foot):
+    m = Model(name, 0.55, 0.8)
+    m.box((3.1, 2.1, 0.16), (0, 0, 0.1), foot, "matt", edge=0.06, seg=2)
+    m.box((2.96, 1.96, 0.62), (0, 0, 0.47), body, edge=0.26, seg=6)
+    # Gold feet along both sides, soldered to the board
+    for s in (-1, 1):
+        for i in range(5):
+            m.box((0.24, 0.2, 0.06), (s * 1.5, -0.68 + i * 0.34, 0.035), GOLD, "metal", edge=0.02, seg=1)
+            m.box((0.05, 0.2, 0.2), (s * 1.47, -0.68 + i * 0.34, 0.12), GOLD, "metal", edge=0.015, seg=1)
+    # The score screen leans back, towards the camera. The game draws the number.
+    m.box((2.62, 0.3, 0.98), (0, -0.66, 0.86), trim, "toy", (-38, 0, 0), 0.12, 5)
+    m.box((2.36, 0.1, 0.74), (0, -0.768, 0.944), "07090d", "toy", (-38, 0, 0), 0.045, 3)
+    # An open funnel. You can see down into it.
+    m.lathe([(0.66, 0), (0.62, 0.06), (0.5, 0.2), (0.52, 0.34), (0.98, 0.98), (1.02, 1.04), (0.96, 1.05), (0.48, 0.4), (0.42, 0.3), (0.42, 0.0)], (0, 0.22, 0.74), funnel, n=36)
+    m.lathe([(0.98, 0.96), (1.06, 0.98), (1.08, 1.05), (1.03, 1.1), (0.95, 1.08), (0.94, 1.02)], (0, 0.22, 0.74), trim, n=36)
+    m.lathe([(0.7, 0), (0.72, 0.05), (0.68, 0.1), (0.6, 0.1)], (0, 0.22, 0.74), trim, n=32)
+    return m
 
-m = Model("hopper_jaw", 0.5, 0.4)  # half of the lid, hinged at the origin and reaching along +x. The game turns two of them.
-bm = bmesh.new()
-pts = [(0, -1.02)] + [(math.cos(a) * 1.02, math.sin(a) * 1.02) for a in np.linspace(-math.pi / 2, math.pi / 2, 15)] + [(0, 1.02)]
-lo = [bm.verts.new((1.04 - x, y, -0.05)) for x, y in pts]
-hi = [bm.verts.new((1.04 - x, y, 0.07)) for x, y in pts]
-bm.faces.new(lo)
-bm.faces.new(hi)
-for i in range(len(pts)):
-    j = (i + 1) % len(pts)
-    bm.faces.new([lo[i], lo[j], hi[j], hi[i]])
-bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-4)
-m.bm(bm, RED, "toy", (0, 0, 0), (0, 0, 0), smooth=False)
-for i in range(5):  # teeth along the edge where the halves meet
-    m.lathe([(0.13, 0), (0.11, 0.1), (0.03, 0.22), (0, 0.23)], (1.0, -0.63 + i * 0.36, 0.06), CREAM, "toy", (0, 90, 0), 8, (0.7, 1, 1))
-m.ball(0.12, (0.5, 0, 0.08), GOLD, "metal", (1, 1, 0.6), n=12)
+
+hopper("hopper_a", "2f3542", "3b4354", GOLD, DARK)
+hopper("hopper_b", YELLOW, YELLOW, "2a2e39", DARK)
+hopper("hopper_c", "1667d9", "1f7cf0", "f2f4f7", DARK)
 
 # ---------- parts on the board: real and matt ----------
 m = Model("capacitor", 0.5, 0.6)

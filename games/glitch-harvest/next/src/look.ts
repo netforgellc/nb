@@ -44,12 +44,16 @@ board.parts.forEach((p, i) => {
   g.position.set(p.x, 0, p.y);
   scene.add(g);
 });
-const hoppers = board.hoppers.map((h) => {
-  const m = new HopperModel();
-  m.root.position.set(h.body.x, 0, h.body.y);
-  scene.add(m.root);
-  return m;
-});
+const COLORS = ['a', 'b', 'c'];
+let color = COLORS.includes(query.get('color') ?? '') ? query.get('color')! : 'a';
+const build = () =>
+  board.hoppers.map((h) => {
+    const m = new HopperModel(`hopper_${color}`);
+    m.root.position.set(h.body.x, 0, h.body.y);
+    scene.add(m.root);
+    return m;
+  });
+let hoppers = build();
 // The pad: twelve lit dashes, as in the concept picture
 const pad = new THREE.InstancedMesh(new THREE.BoxGeometry(0.62, 0.05, 0.15), new THREE.MeshBasicMaterial({ color: '#b4ff39', toneMapped: false }), 14);
 for (let i = 0; i < 14; i++) {
@@ -83,7 +87,7 @@ const glow = (color: string, size: number, much: number, x: number, y: number, z
 const mouth = new THREE.PointLight('#b8ff5a', 14, 12, 1.6);
 mouth.position.set(home.x, 2.6, home.y + 1);
 scene.add(mouth);
-const mouthGlow = glow('#ffb83a', 2.6, 0.5, home.x, 2.0, home.body.y);
+const mouthGlow = glow('#b4ff39', 1.9, 0.4, home.x, 1.75, home.body.y - 0.55);
 const pool = new THREE.Mesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: soft, color: '#b4ff39', transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }));
 pool.position.set(home.x, 0.03, home.y);
 scene.add(pool);
@@ -124,7 +128,10 @@ const v = new THREE.Vector3();
 const one = new THREE.Vector3(1, 1, 1);
 
 // ---------- what to look at ----------
-let [near, dark, mood, wave, paused] = [query.has('near'), query.has('dark') ? 1 : 0, (query.get('mood') ?? '') as Mood | '', -1, query.has('t')];
+let [near, dark, mood, paused] = [query.has('near'), query.has('dark') ? 1 : 0, (query.get('mood') ?? '') as Mood | '', query.has('t')];
+/** Seconds since a delivery, and since the hopper opened. Below 0 when nothing is going on. */
+let [given, opened] = [Number(query.get('given') ?? -1), Number(query.get('opened') ?? -1)];
+let score = 4820;
 if (query.has('bare')) document.body.classList.add('bare');
 const nav = document.getElementById('nav')!;
 const button = (words: string, act: () => void) => {
@@ -133,9 +140,16 @@ const button = (words: string, act: () => void) => {
   b.onclick = act;
   nav.append(b);
 };
-button('Close-up', () => (near = !near));
+let atHopper = query.has('hopper');
+button('Close-up', () => ([near, atHopper] = near && !atHopper ? [true, true] : [!near, false]));
+button('Hopper color', () => {
+  color = COLORS[(COLORS.indexOf(color) + 1) % COLORS.length];
+  for (const h of hoppers) scene.remove(h.root);
+  hoppers = build();
+});
 button('Low battery', () => (dark = dark ? 0 : 1));
-button('Deliver', () => (wave = 0));
+button('Deliver', () => (given = 0));
+button('Hopper opens', () => (opened = 0));
 button('Next face', () => {
   const all: Mood[] = ['calm', 'happy', 'alarmed', 'dizzy', 'tired'];
   mood = all[(all.indexOf(mood || 'calm') + 1) % all.length];
@@ -166,7 +180,7 @@ function draw(t: number, dt: number): void {
   robot.head.rotation.set(0, Math.sin(t * 0.9) * 0.18, Math.sin(t * 6) * 0.015);
   robot.head.position.y = 1.26 + Math.sin(t * 9) * 0.012;
   robot.arms.forEach((a, i) => (a.rotation.z = Math.sin(t * 3 + i * 2) * 0.12));
-  robot.feel(mood || (wave >= 0 ? 'happy' : 'calm'), !mood && t % 3.4 < 0.12);
+  robot.feel(mood || (given >= 0 ? 'happy' : 'calm'), !mood && t % 3.4 < 0.12);
 
   const counts = new Map<Kind, number>();
   const put = (k: Kind, x: number, y: number, z: number, turn: number, lean = 0) => {
@@ -194,13 +208,18 @@ function draw(t: number, dt: number): void {
       m.instanceMatrix.needsUpdate = true;
     }
 
-  if (wave >= 0) wave = wave > 45 ? -1 : wave + dt * 26;
-  ground.u.uWave.value.set(home.x, home.y, wave);
-  ground.u.uWaveAt.value = wave;
-  ground.update(t, 0);
-  const chomp = wave >= 0 && wave < 26 ? Math.abs(Math.cos(t * 11)) : 0.8 + Math.sin(t * 2) * 0.08;
-  hoppers.forEach((h, i) => h.set(i === 0, i === 0 ? chomp : 0, String(line.length)));
-  mouthGlow.material.opacity = 0.3 + (wave >= 0 && wave < 20 ? 0.5 : Math.sin(t * 2) * 0.06);
+  if (given >= 0) given = given > 2.4 ? -1 : given + dt;
+  if (opened >= 0) opened = opened > 3 ? -1 : opened + dt;
+  ground.u.uWave.value.set(home.x, home.y, given);
+  ground.u.uWaveAt.value = given * 24;
+  // One slow run outwards, which fades as it goes
+  ground.update(t, 0, opened < 0 ? -1 : opened * 22);
+  const swallowing = given >= 0 && given < 1;
+  if (swallowing) score += Math.round(dt * 2150);
+  const shut = query.has('closed');
+  hoppers.forEach((h, i) => h.set(i === 0 && !shut, score.toLocaleString('en-US'), i === 0 && swallowing ? 1 - ((given * 9) % 1) : 0));
+  mouthGlow.visible = pad.visible = pool.visible = mouth.visible = !shut;
+  mouthGlow.material.opacity = 0.3 + (swallowing ? 0.4 : 0) + (opened >= 0 ? 0.4 * Math.max(0, 1 - opened) : 0);
 
   shade.uDark.value += (dark - shade.uDark.value) * (paused ? 1 : 1 - Math.exp(-5 * dt));
   shade.uLights.value[0].set(me.x, me.y, 7.5);
@@ -208,7 +227,7 @@ function draw(t: number, dt: number): void {
   scene.environmentIntensity = 0.5 * (1 - 0.6 * shade.uDark.value);
 
   zoom += ((near ? 1 : 0) - zoom) * (paused ? 1 : 1 - Math.exp(-4 * dt));
-  const it = query.has('hopper') ? { x: home.x, y: home.body.y } : me;
+  const it = atHopper ? { x: home.x, y: home.body.y + 0.6 } : me;
   const [fx, fz] = [focus.x + (it.x - focus.x) * zoom, focus.z + (it.y - focus.z) * zoom];
   const far = away * (1 - 0.68 * zoom);
   camera.position.set(fx, Math.sin(PITCH) * far + 0.6 * zoom, fz + Math.cos(PITCH) * far);

@@ -214,11 +214,11 @@ flickers.** So a glance tells what a thing is: real and matt is scenery, glossy 
 
 | Element | Look |
 |---|---|
-| Board | Real electronics up close: dark green, solder, gold traces, printed lettering, chips with legs, capacitors, resistors. It is alive: light pulses run along the traces towards the open hopper, small LEDs blink, and a delivery sends a wave of light out across the board |
-| Light | Dark and glowing. One soft lamp from the side; the pulses, the hopper and the tears light up what is around them |
+| Board | Real electronics up close: dark green, solder, traces, printed lettering, chips with legs, capacitors, resistors, small LEDs that blink slowly. The traces are dark until something happens: a delivery sends a wave of light out across the board, and a hopper that opens lights its own traces once, from the hopper outwards. (Pulses running all the time were tried: too busy) |
+| Light | Dark and glowing. One soft lamp from the side; the hopper, the tears and the waves of light on the traces light up what is around them |
 | Robot | Boxy yellow toy on treads, as in the concept picture. A screen face whose two glowing eyes show how it feels, and a basket on its back. **[assumed]** faces: calm, happy on a delivery, wide-eyed when hunted, dizzy after a hit, tired in the last 10 seconds |
 | Fruit | Glossy toys without faces, told apart by shape as well as color. The crown is shiny gold and sparkles |
-| Hoppers | Big glossy toy machines plugged into the board: red funnel, chutes, a small counter screen. Asleep and dark while closed. The open one wakes up, chomps each fruit and burps out light |
+| Hoppers | A clean glossy funnel on a low base, without a face. You can see down into it. Its main feature is a big screen on the front with the total score, which counts up as fruit goes in. A small squash and light from inside for each fruit. Closed ones are dark with the screen off. Color still to be chosen from three. (A red and cream machine with eyes and toothed jaws was tried: weird) |
 | Skulls | Bone white with chunks missing or shifted sideways, magenta and cyan at the edges. They break into blocks when smashed |
 | Visitors | As in their own games, torn and flickering at the edges. The yeti and the helicopter use their real models. Hot Diggity Dog is drawn flat, so its sausage dog gets a new 3D model with head, ears, paws and tail |
 | Tears | Broken blocks round the rim, and a real place inside: a frozen lake (ice), a night sky (low battery), a deep pit (tilt), a swirling tunnel (wrap) |
@@ -226,7 +226,7 @@ flickers.** So a glance tells what a thing is: real and matt is scenery, glossy 
 
 **Limits [assumed]**
 
-- The board must stay darker than everything on it, also where pulses run. Low battery must still be clearly darker.
+- The board must stay darker than everything on it, except for the moment a wave of light passes. Low battery must still be clearly darker.
 - Flicker never flashes: pieces shift at most twice a second, and Calm glitches holds them still.
 - Glow comes from soft spots and bright materials first. Extra picture passes only if the maintainer's iPhone keeps 60 fps.
 - Warnings (strips, circles, skulls' eyes, the target ring) are drawn over everything and keep their own red.

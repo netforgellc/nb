@@ -164,91 +164,69 @@ export class Robot {
 }
 
 // ---------- the hopper ----------
+const LEAN = (38 * Math.PI) / 180;
 export class HopperModel {
   readonly root = new THREE.Group();
-  private jaws: THREE.Group[];
-  private screen = drawn(256, 104);
-  private eyes = drawn(128, 64);
+  private body = new THREE.Group();
+  private screen = drawn(512, 152);
   private shown = '';
   private looks: THREE.MeshStandardMaterial[] = [];
+  private rim = new THREE.Mesh(new THREE.TorusGeometry(0.985, 0.035, 8, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#b4ff39', toneMapped: false }));
+  private throat: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
 
-  constructor() {
-    const body = model('hopper');
-    this.jaws = [-1, 1].map((s) => {
-      const j = model('hopper_jaw');
-      j.position.set(s * 1.05, 2.2, -0.02);
-      if (s > 0) j.rotation.y = Math.PI;
-      return j;
-    });
-    this.root.add(body, ...this.jaws);
-    // Its own copies of the materials, so that it can go dark when it sleeps.
-    const own = new Map<THREE.Material, THREE.Material>();
-    this.root.traverse((o) => {
+  constructor(name = 'hopper_a') {
+    this.body.add(model(name));
+    // Its own copies of the materials, so that it can go dark when it is closed.
+    const own = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+    this.body.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
-      const from = o.material as THREE.Material;
-      if (!own.has(from)) own.set(from, dims(from.clone()));
+      const from = o.material as THREE.MeshStandardMaterial;
+      if (!own.has(from)) {
+        const copy = dims(from.clone());
+        copy.userData.shine = copy.envMapIntensity;
+        own.set(from, copy);
+      }
       o.material = own.get(from)!;
     });
-    for (const m of own.values()) (m as THREE.Material).userData.shine = (m as THREE.MeshStandardMaterial).envMapIntensity;
-    this.looks = [...own.values()] as THREE.MeshStandardMaterial[];
-    const plate = (w: number, h: number, x: number, y: number, z: number, tilt: number, map: THREE.Texture, u: [number, number]) => {
-      const g = new THREE.PlaneGeometry(w, h).rotateX(-tilt);
-      const uv = g.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setX(i, u[0] + uv.getX(i) * (u[1] - u[0]));
-      const p = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false }));
-      p.position.set(x, y, z);
-      this.root.add(p);
-    };
-    const lean = (10 * Math.PI) / 180;
-    plate(0.94, 0.38, 0, 0.94, 1.105, lean, this.screen[0], [0, 1]);
-    plate(0.46, 0.46, -1.03, 0.965, 1.03, lean, this.eyes[0], [0, 0.5]);
-    plate(0.46, 0.46, 1.03, 0.965, 1.03, lean, this.eyes[0], [0.5, 1]);
+    this.looks = [...own.values()];
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.24, 0.665).rotateX(-LEAN), new THREE.MeshBasicMaterial({ map: this.screen[0], transparent: true, toneMapped: false }));
+    plate.position.set(0, 0.944 + 0.056 * Math.sin(LEAN), 0.768 + 0.056 * Math.cos(LEAN));
+    this.rim.position.set(0, 1.84, -0.22);
+    this.throat = new THREE.Mesh(new THREE.CircleGeometry(0.5, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ toneMapped: false }));
+    this.throat.position.set(0, 1.14, -0.22);
+    this.body.add(plate, this.rim, this.throat);
+    this.root.add(this.body);
   }
 
-  /** `gape` 0 is shut and 1 wide open. */
-  set(awake: boolean, gape: number, words: string): void {
-    this.jaws[0].rotation.z = gape * 1.9;
-    this.jaws[1].rotation.z = gape * 1.9;
-    const key = `${awake}${words}`;
+  /** `gulp` goes from 1 to 0 after each fruit it swallows: a small squash, and light from inside. */
+  set(open: boolean, words: string, gulp: number): void {
+    this.body.scale.set(1 + gulp * 0.05, 1 - gulp * 0.09, 1 + gulp * 0.05);
+    this.throat.material.color.set(open ? '#3d5a10' : '#020303').lerp(new THREE.Color('#d8ff7a'), open ? gulp : 0);
+    const key = `${open}${words}`;
     if (key === this.shown) return;
     this.shown = key;
+    this.rim.visible = open;
     for (const m of this.looks) {
-      m.color.setScalar(awake ? 1 : 0.42);
-      if ('envMapIntensity' in m) m.envMapIntensity = m.userData.shine * (awake ? 1 : 0.4);
+      m.color.setScalar(open ? 1 : 0.34);
+      m.envMapIntensity = m.userData.shine * (open ? 1 : 0.35);
     }
     const [t, g] = this.screen;
-    g.clearRect(0, 0, 256, 104);
-    g.fillStyle = g.shadowColor = awake ? '#b4ff39' : '#35502a';
-    g.shadowBlur = awake ? 14 : 0;
-    g.font = '800 76px ui-monospace, Menlo, Consolas, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(awake ? words : 'zzz', 128, 56);
-    t.needsUpdate = true;
-    const [e, k] = this.eyes;
-    k.clearRect(0, 0, 128, 64);
-    for (const x of [32, 96]) {
-      k.beginPath();
-      k.arc(x, 32, 29, 0, 7);
-      k.fillStyle = awake ? '#fffbe0' : '#4a3326';
-      k.fill();
-      k.beginPath();
-      if (awake) {
-        k.arc(x, 38, 14, 0, 7);
-        k.fillStyle = '#10140c';
-        k.fill();
-        k.beginPath();
-        k.arc(x + 5, 32, 4.5, 0, 7);
-        k.fillStyle = '#fff';
-        k.fill();
-      } else {
-        k.arc(x, 26, 17, 0.2, Math.PI - 0.2);
-        k.lineWidth = 5;
-        k.strokeStyle = '#0d0a08';
-        k.stroke();
-      }
+    g.clearRect(0, 0, 512, 152);
+    if (open) {
+      // Solid behind the digits, or lamps reflect in the glass and wash them out.
+      g.shadowBlur = 0;
+      g.fillStyle = '#0a120b';
+      g.beginPath();
+      g.roundRect(0, 0, 512, 152, 14);
+      g.fill();
+      g.fillStyle = g.shadowColor = '#b4ff39';
+      g.shadowBlur = 16;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = '800 124px ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace';
+      g.fillText(words, 256, 82, 480);
     }
-    e.needsUpdate = true;
+    t.needsUpdate = true;
   }
 }
 

@@ -1,4 +1,5 @@
-// The circuit board: solder mask, traces that lead to the hoppers, light pulses, printing and small parts.
+// The circuit board: solder mask, traces that lead to the hoppers, printing and small parts. The traces are dark, and
+// light up only when something happens.
 import * as THREE from 'three';
 import { HALF_H, HALF_W, PAD_R, rngFrom, type Board, type Rng } from './board';
 import { pieces, LOOKS } from './models';
@@ -121,7 +122,7 @@ const flat = (color: string, rough: number, metal = 0, shine = 1) => dims(new TH
 
 export class Ground {
   readonly root = new THREE.Group();
-  readonly u = { uTime: { value: 0 }, uOpen: { value: 0 }, uWave: { value: new THREE.Vector3(0, 0, -1) }, uWaveAt: { value: 0 } };
+  readonly u = { uOpen: { value: 0 }, uWake: { value: -1 }, uWave: { value: new THREE.Vector3(0, 0, -1) }, uWaveAt: { value: 0 } };
   private lens: THREE.InstancedMesh;
   private leds = 0;
 
@@ -140,7 +141,7 @@ export class Ground {
     this.root.add(base);
 
     const { lines, vias } = plan(board, rng);
-    const traces = new THREE.Mesh(ribbons(lines, 0.055, 0.008), flat('#7d6129', 0.45, 0.6, 1.2));
+    const traces = new THREE.Mesh(ribbons(lines, 0.055, 0.008), flat('#54431f', 0.5, 0.6, 1));
     traces.receiveShadow = true;
     const pulses = new THREE.Mesh(
       ribbons(lines, 0.26, 0.02),
@@ -154,18 +155,18 @@ export class Ground {
         fragmentShader: `
           varying vec3 vInfo;
           varying vec2 vAt;
-          uniform float uTime, uOpen, uWaveAt;
+          uniform float uOpen, uWake, uWaveAt;
           uniform vec3 uWave;
           void main() {
-            // Bright in front, fading behind, running towards the open hopper.
-            float along = fract((vInfo.x + uTime * 7.) / 13.);
-            float pulse = smoothstep(.0, .03, along) * pow(1. - along, 9.) * step(abs(vInfo.z - uOpen), .5) * smoothstep(46., 8., vInfo.x);
+            // Once, when a hopper opens: light runs out from it along its own traces, and fades behind.
+            float behind = uWake - vInfo.x;
+            float pulse = step(0., uWake) * step(0., behind) * exp(-behind * .16) * step(abs(vInfo.z - uOpen), .5);
             float ring = exp(-pow((distance(vAt, uWave.xy) - uWaveAt) * .7, 2.)) * step(0., uWave.z);
             float across = abs(vInfo.y);
             float core = smoothstep(.3, .1, across);
             float halo = exp(-across * across * 7.) * .3;
             vec3 color = mix(vec3(.45, 1., .2), vec3(1., .85, .35), ring);
-            gl_FragColor = vec4(color * (core * .75 + halo * .7) * (pulse * .8 + ring * .8), 1.);
+            gl_FragColor = vec4(color * (core * .75 + halo * .7) * (pulse + ring * .8), 1.);
             #include <colorspace_fragment>
           }`,
       }),
@@ -258,8 +259,9 @@ export class Ground {
     return lens;
   }
 
-  update(time: number, open: number): void {
-    this.u.uTime.value = time;
+  /** `wake` is how far the light of a newly opened hopper has run, or -1. */
+  update(time: number, open: number, wake: number): void {
+    this.u.uWake.value = wake;
     this.u.uOpen.value = open;
     const c = new THREE.Color();
     // Slow and out of step. Never a flash.
