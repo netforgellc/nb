@@ -32,6 +32,7 @@ repo. Favor small, understandable changes and explain what you did in plain lang
     `src/mountain.ts` if a change makes old challenge links unfair. Runs full window (`fill`).
   - `glitch-harvest/prebuilt/`: built output only; the source is lost. **Do not edit these files.**
     If a change is requested here, explain that the game can't be changed yet.
+- `app/`: the Android and iPhone app, a packed copy of the site. See `app/README.md`. `app/games.json` lists its games.
 - `scripts/build-site.mjs`: builds every game into `dist/`. `scripts/serve.mjs` serves it.
 
 ## Commands

@@ -14,6 +14,8 @@ const CODE_TO_BTN = {
   Enter: 'start',
   Escape: 'start',
 };
+/** A game's address. The phone app (app/) has no server to turn a folder into its index.html. */
+const page = (game) => `/${game.slug}/${globalThis.nbApp ? 'index.html' : ''}`;
 /** False when the browser blocked the frame (X-Frame-Options / frame-ancestors). */
 function canReach(frame) {
   try {
@@ -43,7 +45,7 @@ export class Player {
     const f = document.createElement('iframe');
     f.title = game.name.join(' ');
     f.allow = 'autoplay; fullscreen; gamepad';
-    f.src = `/${game.slug}/`;
+    f.src = page(game);
     this.frame = f;
     return new Promise((res) => {
       f.addEventListener(
@@ -69,7 +71,7 @@ export class Player {
   openPage(game) {
     // Drop the #game from the address first, or the Back button would launch it again.
     history.replaceState(null, '', location.pathname + location.search);
-    location.assign(`/${game.slug}/`);
+    location.assign(page(game));
   }
   buttonFor(code) {
     const k = this.game?.keys ?? {};

@@ -1,0 +1,55 @@
+// The self-test CI runs on a simulated phone (build-www.mjs --smoke). It is not in normal builds.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(test, ms) {
+  for (const end = Date.now() + ms; Date.now() < end; await wait(250)) {
+    const got = test();
+    if (got) return got;
+  }
+  return null;
+}
+const say = (text) => console.log(`NBSMOKE ${text}`);
+
+export async function smoke({ keep, Preferences, KEY }) {
+  let bad = 0;
+  const check = (ok, text) => {
+    if (!ok) bad++;
+    say(`${ok ? 'ok' : 'FAIL'} ${text}`);
+  };
+  const nb = await until(() => window.__nb, 20000);
+  check(nb, 'console started');
+  if (nb) {
+    for (const [i, slug] of window.nbApp.games.entries()) {
+      nb.insert(i);
+      const doc = await until(() => {
+        const d = nb.player.frame?.contentDocument;
+        return d?.readyState === 'complete' && d.location.pathname.startsWith(`/${slug}/`) && d.querySelector('canvas') && d;
+      }, 60000);
+      check(doc, `${slug} loaded with its canvas`);
+      const w = nb.player.frame?.contentWindow;
+      const errors = [];
+      w?.addEventListener('error', (e) => errors.push(e.message));
+      w?.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+      check(typeof w?.navigator.share === 'function' && w.navigator.vibrate(5), `${slug} has the app's helpers`);
+      await wait(8000);
+      check(!errors.length, `${slug} ran without errors ${errors.join(' | ')}`);
+      say(`shot ${slug}`);
+      await wait(6000);
+      nb.eject();
+      check(await until(() => !nb.player.frame, 15000), `${slug} ejected`);
+      await wait(2500); // the cartridge slides back
+    }
+    // Save from inside a frame, as a game does, and see that the copy follows
+    const f = document.createElement('iframe');
+    f.src = `/${window.nbApp.games[0]}/index.html`;
+    document.body.append(f);
+    await new Promise((r) => (f.onload = r));
+    f.contentWindow.localStorage.setItem('nb-smoke', 'kept');
+    await wait(2500);
+    const { value } = await Preferences.get({ key: KEY });
+    check(JSON.parse(value ?? '{}')['nb-smoke'] === 'kept', 'a save was copied to safe storage');
+    f.remove();
+    localStorage.removeItem('nb-smoke');
+    await keep();
+  }
+  say(bad ? `DONE ${bad} failed` : 'DONE all passed');
+}

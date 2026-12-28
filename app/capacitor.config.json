@@ -1,0 +1,17 @@
+{
+  "appId": "com.netforgellc.natesbox",
+  "appName": "Nate's Box",
+  "webDir": "www",
+  "backgroundColor": "#3a3f37",
+  "loggingBehavior": "debug",
+  "zoomEnabled": false,
+  "plugins": {
+    "SystemBars": {
+      "hidden": true
+    }
+  },
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false
+  }
+}
