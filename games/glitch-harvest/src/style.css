@@ -44,6 +44,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-
 #rip i { position: absolute; left: 0; right: 0; opacity: .5; background: linear-gradient(90deg, #ff2bd6 0 18%, transparent 18% 40%, #00f0ff 40% 71%, transparent 71% 84%, #ff2bd6 84%); }
 #say { position: absolute; top: 134px; left: 0; right: 0; margin: 0; padding: 0 16px; text-align: center; font-size: 21px; font-weight: 700; text-shadow: 0 2px 6px #000, 0 0 3px #000; opacity: 0; transition: opacity .3s; }
 #say.on { opacity: 1; }
+#hint { position: absolute; top: 134px; left: 50%; transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100% - 104px); padding: 8px 16px; border-radius: 7px; background: #0b3a27f2; box-shadow: 0 0 0 2px var(--gold); text-align: center; font-size: 18px; }
 #marks > * { position: absolute; left: 0; top: 0; white-space: nowrap; }
 .arrow { width: 0; text-align: center; }
 .arrow span { display: block; width: 44px; margin-left: -22px; font-size: 34px; line-height: 44px; }
@@ -97,7 +98,7 @@ nav { display: grid; grid-template-columns: 1fr 1fr; gap: 11px 10px; }
 nav button, #practice button, #back { background: #1b1f27; color: var(--silk); box-shadow: 0 3px 0 #080a0e, inset 0 0 0 1px #ffffff2b; padding: 10px 8px; font-size: 16px; }
 nav button:active, #practice button:active, #back:active { box-shadow: 0 0 0 #080a0e, inset 0 0 0 1px #ffffff2b; }
 #exit, #share, #normal, [data-at='pause'] nav [data-page='settings'] { grid-column: 1 / -1; }
-#hud:has(~ #card[data-at='start']:not([hidden])) :is(#rules, #marks, #say) { visibility: hidden; }
+#hud:has(~ #card[data-at='start']:not([hidden])) :is(#rules, #marks, #say, #hint) { visibility: hidden; }
 #how ol { margin: 0; padding: 0; list-style: none; counter-reset: n; display: grid; gap: 11px; font-size: 16px; }
 #how li { counter-increment: n; position: relative; padding-left: 40px; }
 #how li::before { content: counter(n); position: absolute; left: 0; top: 1px; width: 27px; height: 27px; border-radius: 50%; display: grid; place-items: center; border: 4px solid var(--gold); font-size: 14px; font-weight: 700; background: var(--deep); }
@@ -140,7 +141,7 @@ input[type='range']::-moz-range-thumb { width: 20px; height: 26px; border: 0; bo
 
 /* ---------- upgrades: real chips with legs in copper, silver or gold ---------- */
 #chips { position: fixed; inset: 0; display: grid; place-items: center; background: #010604c9; }
-.choosing :is(#say, #marks, #stick, #throw, #rules) { visibility: hidden; }
+.choosing :is(#say, #hint, #marks, #stick, #throw, #rules) { visibility: hidden; }
 #chips > div { width: min(780px, calc(100vw - 24px)); display: grid; gap: 16px; text-align: center; }
 #chips h1 { color: var(--metal); text-shadow: 0 2px 8px #000; }
 #why { margin: 0; font-size: 16px; }
@@ -177,7 +178,7 @@ input[type='range']::-moz-range-thumb { width: 20px; height: 26px; border: 0; bo
 @media (max-width: 400px) { #card > div { padding: 22px 18px 18px; gap: 11px; } section { gap: 11px; } #how ol { gap: 8px; font-size: 15px; } }
 @media (max-height: 460px) {
   #clock { width: 100px; padding: 5px 9px 6px; } #digits svg { height: 34px; } #clock i { margin-top: 5px; }
-  #rules { top: 72px; } #say { top: 110px; }
+  #rules { top: 72px; } #say { top: 110px; } #hint { top: 78px; font-size: 16px; padding: 5px 12px; }
   #owned { grid-template-rows: repeat(5, auto); gap: 5px 14px; }
   #card > div { width: min(720px, calc(100vw - 32px)); margin: 4px 4px 14px; padding: 14px 26px 12px; gap: 9px; }
   #card > div::after { height: 9px; bottom: -9px; }

@@ -1,10 +1,8 @@
 # Glitch Harvest: redesign concept and spec
 
-**Status:** a playable version is in `next/`, with the glitches, the visitors, the upgrades and the final models. Still to
-come: the first visit (section 11), the label and the release.
-The source of the first version is lost, so this is a new game under the old name. In `next/`: `npm install`, `npm run dev`,
-and `npm run balance` prints how scripted players do. The rules are in `next/src/sim.ts`, the board in `next/src/board.ts`, glitch timing in `next/src/glitch.ts`, visitors in `next/src/visitors.ts`, upgrades in
-`next/src/chips.ts`. Drawing starts in `next/src/view.ts`; the live game in `prebuilt/` is unchanged until this one is ready.
+**Status:** first release. The source of the first version is lost, so this is a new game under the old name. The rules are
+in `src/sim.ts`, the board in `src/board.ts`, glitch timing in `src/glitch.ts`, visitors in `src/visitors.ts`, upgrades in
+`src/chips.ts`. Drawing starts in `src/view.ts`. `npm run balance` prints how scripted players do.
 
 **Tagline:** "Haul the fruit. Mind the bugs." **[assumed]**
 **Cartridge:** NB-005, as before · **Folder and address:** `games/glitch-harvest/`, `/glitch-harvest/`
@@ -185,7 +183,7 @@ An offer never holds a chip that is already at its most. When too few are left, 
 
 Only looks: robots, baskets, paint and what is on the antenna, in any combination. Earned by playing and by doing silly
 things, never bought. They stand on shelves on the workbench as real objects to tap; locked ones are dark shapes that say
-what they need. The list is in `next/src/unlocks.ts`. Practice runs don't count.
+what they need. The list is in `src/unlocks.ts`. Practice runs don't count.
 
 | Unlock | Needs |
 |---|---|
@@ -199,14 +197,12 @@ what they need. The list is in `next/src/unlocks.ts`. Practice runs don't count.
 | Hot dog cart robot | Win back 25 fruit from the snake |
 | Traffic cone on the antenna | Lose 15 fruit at once |
 
-`?all` in the address opens everything for a look, without saving it as earned. **Remove before the release.**
-
 ## 11. First visit
 
 - The robot already stands on the board. Pushing any direction starts the run. The title is printed on the board like
   the lettering on a real one.
-- Three short hints printed on the ground on the way to the first hopper: haul, deliver, throw. They use the control
-  names of the device and stop after a few runs. **[assumed]**
+- Three short hints in the first three runs, one at a time and only until done: pick up fruit, follow the arrow, throw at
+  a bug. They use the control names of the device. How to play explains the rest.
 - The first hopper is close, and no bug comes before the first delivery or 15 seconds. **[assumed]**
 
 ## 12. Art
@@ -245,14 +241,14 @@ Clock at the top, large. Score beside it. Next to the robot, small: the fruit co
 the edge. The active glitch's name under the clock. Pause always covers the game with a clear card: Resume, Restart,
 Settings, How to play, Back to the console.
 
-Built in `next/index.html`, `next/src/style.css` and `next/src/screen.ts` (segment clock and chip icons). Cards are small
+Built in `index.html`, `src/style.css` and `src/screen.ts` (segment clock and chip icons). Cards are small
 boards with gold contacts, settings are slide switches, and a chosen upgrade flies to its place under the score. How to
 play, Practice and Settings are pages of the same card. Lettering is Chakra Petch (Open Font License, in `public/fonts`).
 
 ## 14. Sound
 
 Chiptune, chosen by the maintainer. Music and effects are made in code from pulse waves, a triangle and coarse noise
-(`next/src/tune.ts`, `music.ts`, `sound.ts`). The tune is about a minute and a half long and has five layers: bass and
+(`src/tune.ts`, `music.ts`, `sound.ts`). The tune is about a minute and a half long and has five layers: bass and
 chords, drums, running notes, the melody and a second voice. A longer line adds them at once; after a delivery they stay
 for 12 seconds and then leave one by one. It speeds up in the last 10 seconds.
 
@@ -261,7 +257,7 @@ for 12 seconds and then leave one by one. It speeds up in the last 10 seconds.
 - **Effects:** treads, a rising scale for fruit joining and delivered, a chitter from the nearest hunting bug, a different
   call for each glitch. What is to the left is heard on the left, and what is far away is quieter.
 - **Visitors** bring recordings from their own games, made a little coarser. All CC0, listed in
-  `next/assets/sounds/CREDITS.md`. No synthesized voices.
+  `assets/sounds/CREDITS.md`. No synthesized voices.
 - Music and effects have their own volume. Every cue that matters is also visible.
 
 ## 15. Controls
@@ -283,7 +279,7 @@ faster than three a second, with or without the setting.
 - Best score, longest line, longest run, unlocks and settings, on the device only. The first version's record is not
   carried over, as the points mean something else.
 - **Challenge link:** `/glitch-harvest/#c=...` holds the seed, a rules version and a score to beat, checked and limited
-  like the links of Yeti or Not. Raise `RULES_NO` in `next/src/sim.ts` when a change makes old links unfair.
+  like the links of Yeti or Not. Raise `RULES_NO` in `src/sim.ts` when a change makes old links unfair.
 
 ## 17. Technical approach
 
@@ -292,10 +288,8 @@ faster than three a second, with or without the setting.
   comes from the seed only.
 - The robot's path is stored as points, and each fruit sits at a fixed distance along it. Wrap and tears must keep that
   distance right across a jump.
-- Models are made in Blender by script into one GLB (`next/tools/models.py`). The yeti and the helicopter are copied out of their own games by `next/tools/borrow.py`. Fruit, bugs and board parts are instanced.
+- Models are made in Blender by script into one GLB (`tools/models.py`). The yeti and the helicopter are copied out of their own games by `tools/borrow.py`. Fruit, bugs and board parts are instanced.
 - **Targets to measure:** 60 fps on the maintainer's iPhone with 60 fruit, 40 bugs and one visitor. First load under 4 MB.
-- **Cartridge:** update the entry in `site/src/games.js` (tag, keys, help, `fill`) and the label art. Remove the notes
-  about the lost source from `AGENTS.md` and this folder's `README.md`.
 
 ## 18. Build order
 

@@ -186,6 +186,20 @@ function hud(dt: number): void {
     o.e.style.opacity = String(Math.min(1, (1.3 - o.age) * 3));
   }
   if ((sayFor -= dt) <= 0) $('say').classList.remove('on');
+  const tip = hint();
+  $('hint').hidden = !tip;
+  if (tip) text($('hint'), tip);
+}
+
+/** In the first runs: one hint at a time, until it is done. */
+let thrown = false;
+function hint(): string {
+  if (mode !== 'play' || practice || save.runs >= 3 || sim.over || sim.offer || sayFor > 0) return '';
+  if (!sim.deliveries && sim.line.length < 3) return 'Drive over fruit. It follows you.';
+  if (!sim.deliveries && !sim.feed) return 'Follow the green arrow to the hopper.';
+  if (!thrown && sim.line.length && sim.bugs.some((b) => b.hunting && sim.dist(b, sim.robot) < 9))
+    return `A bug! ${touchy() ? 'Tap Throw' : 'Press Space'} to throw fruit at it.`;
+  return '';
 }
 
 const met = new Set<Practice>();
@@ -201,7 +215,9 @@ function tell(e: Event): void {
   const r = sim.robot;
   switch (e.is) {
     case 'pick': return sound.pick(e.n, e.kind);
-    case 'throw': return sound.throw();
+    case 'throw':
+      thrown = true;
+      return sound.throw();
     case 'empty': return sound.empty();
     case 'splat':
       view.splat(e.x, e.y, e.kind);
@@ -445,7 +461,6 @@ function fresh(): void {
 function play(): void {
   void sound.start();
   if (mode === 'over') fresh();
-  if (mode !== 'pause' && !practice) say('Pick up fruit, then follow the arrow', 5);
   mode = 'play';
   $('card').hidden = true;
   (document.activeElement as HTMLElement | null)?.blur();
@@ -488,8 +503,7 @@ function finish(): void {
 // ---------- the workbench ----------
 let bench: Bench | null = null;
 let benching = false;
-const everything = query.has('all'); // to look at all of it without earning it
-const isMine = (i: Item) => everything || isOpen(i, save);
+const isMine = (i: Item) => isOpen(i, save);
 const isNew = (i: Item) => !!i.need && isOpen(i, save) && !save.seen.includes(key(i));
 function shelves(): void {
   bench!.show(isMine, save.wear, isNew);

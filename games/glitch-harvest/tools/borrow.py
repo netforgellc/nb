@@ -1,6 +1,6 @@
 """Copies the yeti and the helicopter out of their own games into assets/visitors.glb.
 
-    python3 tools/borrow.py        (from the next/ folder; needs nothing installed)
+    python3 tools/borrow.py        (from this game's folder; needs nothing installed)
 
 Run it again if those games get new models. The numbers are copied as they are, so nothing is lost or rounded twice.
 """
@@ -8,7 +8,7 @@ import json
 import struct
 from pathlib import Path
 
-GAMES = Path(__file__).resolve().parents[3]
+GAMES = Path(__file__).resolve().parents[2]
 WANT = [
     ("yeti-or-not", ["yeti_body", "yeti_head", "yeti_jaw", "yeti_arm_l", "yeti_arm_r", "yeti_leg_l", "yeti_leg_r"], {"plain": "soft"}),
     ("apache-thunder", ["heli", "rotor", "tail_rotor", "chin_gun"], {"plain": "matt", "metal": "metal", "glass": "glass"}),
