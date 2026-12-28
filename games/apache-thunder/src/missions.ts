@@ -457,7 +457,7 @@ export class Missions {
       j.foes = train.parts;
       train.wake();
       // The codes you stole tell where the engine is weak
-      if (this.jobs.find((q) => q.kind === 'capture' && q.main)?.state === 'done') train.parts[0].hp = train.parts[0].full = 450;
+      if (this.jobs.find((q) => q.kind === 'capture' && q.main)?.state === 'done') train.parts[0].hp = train.parts[0].full = 580;
       return j;
     }
     const s = this.site('port')!;

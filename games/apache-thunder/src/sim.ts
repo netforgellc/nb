@@ -1083,6 +1083,8 @@ export class Sim {
     // In a campaign they mean it, and more so with every alert level. Hunters are as they are
     const l = this.jobs && f.kind !== 'hind' ? this.net!.level : 0;
     if (l) Object.assign(gun, { harm: gun.harm * (f.kind === 'pickup' ? 1.25 : TOUGH), off: gun.off * (1.05 - l * 0.09), rest: gun.rest * (1.05 - l * 0.11) });
+    const hard = this.jobs && f.kind !== 'hind' ? (this.zone.hard ?? 0) : 0;
+    if (hard) Object.assign(gun, { harm: gun.harm * (1 + 0.3 * hard), off: gun.off * (1 - 0.2 * hard) });
     const o = { x: f.x + Math.sin(f.aim) * gun.fwd, y: f.y + gun.high, z: f.z + Math.cos(f.aim) * gun.fwd };
     const t = far / gun.fast;
     // They lead you, but not perfectly: speed and turns make them miss

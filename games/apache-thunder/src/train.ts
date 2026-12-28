@@ -8,14 +8,14 @@ import type { Block, Rail } from './zone';
 
 /** From the front: what stands on the car, as an enemy, how high, how strong, and how high the car blocks sight. */
 const CARS: [Mount | undefined, Kind, number, number, number][] = [
-  [undefined, 'loco', 0, 700, 4.2], ['aa', 'flak', 1.7, 110, 1.8], ['gun', 'naval', 1.7, 260, 1.8], [undefined, 'wagon', 0, 160, 4], ['sam', 'sam', 1.7, 130, 1.8], [undefined, 'coach', 0, 320, 4.2], ['aa', 'flak', 1.7, 110, 1.8],
+  [undefined, 'loco', 0, 900, 4.2], ['aa', 'flak', 1.7, 160, 1.8], ['gun', 'naval', 1.7, 360, 1.8], [undefined, 'wagon', 0, 200, 4], ['sam', 'sam', 1.7, 180, 1.8], [undefined, 'coach', 0, 420, 4.2], ['aa', 'flak', 1.7, 160, 1.8],
 ];
 /** From one car's middle to the next. */
 export const GAP = 17.2;
 const FAST = 13;
 const BRAKE = 2.2;
 /** Seconds for a full crew to mend plain track, and a bridge. */
-const MEND = [48, 85];
+const MEND = [40, 75];
 const CREW = 4;
 
 export interface Cut extends Spot {

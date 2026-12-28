@@ -97,6 +97,8 @@ export class Network {
         if (d < best && d < 20 && s.kind !== 'landmark' && s.kind !== 'town') [best, f.site] = [d, i];
       });
     }
+    // Further into the war they are on guard from the start
+    this.level = 1 + (zone.hard ?? 0);
     this.findParts();
     this.fixed = foes.length;
     this.startTraffic();
@@ -157,7 +159,7 @@ export class Network {
     for (const p of this.parts) p.down = !p.foes.some((f) => f.alive);
     const gone = (role: Role) => !this.has(role);
     [this.fuel, this.power, this.radio] = [!gone('fuel'), !gone('power'), !gone('mast')];
-    this.level = clamp(level, 1, 4);
+    this.level = clamp(Math.max(level, 1 + (this.sim.zone.hard ?? 0)), 1, 4);
     for (const f of this.traffic) {
       if (!f.trip) continue;
       if (!this.fuel && f.trip.job !== 'civil') f.trip.fuel = 0;

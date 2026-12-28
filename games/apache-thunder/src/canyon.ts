@@ -514,6 +514,22 @@ export function attempt(seed: number, tries: number): { zone: Zone; finish: () =
     for (const [kind, x, z] of [['trooper', 5, 3], ['trooper', -6, -3], ['pickup', -9, 8]] as const) units.push({ kind, ...turned(c, x, z), yaw: p.yaw + x });
   }
 
+  // ---------- gun posts along the loop, between the railway and the road ----------
+  const nests: Spot[] = [];
+  for (let i = 0; i < 400 && nests.length < 7; i++) {
+    const p = turned(onMain.place(r() * onMain.length), span(12, 24), 0);
+    if (flat(p, home) < 420 || nests.some((q) => flat(q, p) < 330) || bank.at(p) < 24 || railway.at(p) < 9 || roadway.at(p) < 9 || height(p) > 13 || bumps(p, 5, 5) > 1.5) continue;
+    if (sites.some((s) => !s.high && flat(s, p) < Math.max(s.w, s.d) + 45) || !clearOf(p, 6)) continue;
+    nests.push(p);
+    const at = { ...p, yaw: r() * 6.28 };
+    units.push({ kind: 'flak', ...p, yaw: at.yaw }, { kind: 'trooper', ...turned(at, 5, 2), yaw: 1 }, { kind: 'trooper', ...turned(at, -4, -4), yaw: 4 });
+    for (const [x, z, a] of [[0, 4.6, 0], [0, -4.6, Math.PI]]) {
+      const q = turned(at, x, z);
+      put('sandbags', q.x, height(q), q.z, at.yaw + a);
+    }
+    solids.push({ ...p, r: 7 });
+  }
+
   // ---------- a ledge halfway up, where the crew came down ----------
   let ledge: Spot | null = null;
   let low = 1e9;
@@ -548,7 +564,7 @@ export function attempt(seed: number, tries: number): { zone: Zone; finish: () =
   };
   const zone: Zone = {
     seed, tries, name: 'Canyon country', half: HALF, cell: CELL, side: SIDE, edge: EDGE, h, paint, more, roads, bridges, rail: { points: track.at, y: track.y }, slides, sites, blocks, units, crew, props: {},
-    home: { x: home.x, z: home.z }, anchorage: null, objectives, mission: false, faults: [],
+    home: { x: home.x, z: home.z }, anchorage: null, objectives, hard: 1, mission: false, faults: [],
   };
   const trip = convoy(zone);
   add('destroy', 'Knock out a radar', find('radar'));
