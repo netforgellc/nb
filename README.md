@@ -14,7 +14,7 @@ games and send them back as pull requests.
 | Neon Drift | [`games/neon-drift`](games/neon-drift) | One big plain JavaScript file | ✅ yes |
 | Skyburst | [`games/skyburst`](games/skyburst) | TypeScript + Three.js + Vite | ✅ yes, has tests |
 | Yeti or Not | [`games/yeti-or-not`](games/yeti-or-not) | TypeScript + Three.js + Vite | ✅ yes, has tests |
-| Glitch Harvest | [`games/glitch-harvest`](games/glitch-harvest) | Only the built files survive | ❌ not yet (see its README) |
+| Glitch Harvest | [`games/glitch-harvest`](games/glitch-harvest) | TypeScript + Three.js + Vite | ✅ yes, has tests |
 
 The home page (a console you plug the games into) lives in [`site/`](site).
 
