@@ -106,10 +106,16 @@ nav button:active, #practice button:active, #back:active { box-shadow: 0 0 0 #08
 label { display: flex; gap: 14px; align-items: center; min-height: 40px; cursor: pointer; }
 label small { display: block; opacity: .8; }
 /* A slide switch */
-input { appearance: none; flex: none; position: relative; width: 54px; height: 28px; margin: 0; border-radius: 5px; background: #0b0d12; box-shadow: inset 0 0 0 2px #59616e; cursor: pointer; }
-input::before { content: ''; position: absolute; left: 4px; top: 4px; width: 22px; height: 20px; border-radius: 3px; background: #8f969f; transition: transform .12s; }
+input[type='checkbox'] { appearance: none; flex: none; position: relative; width: 54px; height: 28px; margin: 0; border-radius: 5px; background: #0b0d12; box-shadow: inset 0 0 0 2px #59616e; cursor: pointer; }
+input[type='checkbox']::before { content: ''; position: absolute; left: 4px; top: 4px; width: 22px; height: 20px; border-radius: 3px; background: #8f969f; transition: transform .12s; }
 input:checked { background: #35590c; box-shadow: inset 0 0 0 2px var(--lime); }
 input:checked::before { transform: translateX(24px); background: var(--lime); }
+
+/* Volume: a fader with a row of lights */
+.slide span { width: 74px; }
+input[type='range'] { appearance: none; -webkit-appearance: none; flex: 1; min-width: 0; height: 32px; margin: 0; border-radius: 5px; cursor: pointer; touch-action: none; background: repeating-linear-gradient(90deg, transparent 0 6px, #0b0d12 6px 9px), linear-gradient(90deg, var(--lime) calc(var(--v) * 10%), #2a3a30 0) ; background-size: 100% 100%; border: 10px solid #0b0d12; border-left-width: 6px; border-right-width: 6px; box-shadow: 0 0 0 1px #59616e; }
+input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 26px; margin: 0; border-radius: 3px; background: linear-gradient(90deg, #8f969f 8px, #1b1f27 8px 12px, #8f969f 12px); box-shadow: 0 2px 5px #000a; }
+input[type='range']::-moz-range-thumb { width: 20px; height: 26px; border: 0; border-radius: 3px; background: linear-gradient(90deg, #8f969f 8px, #1b1f27 8px 12px, #8f969f 12px); }
 
 /* ---------- upgrades: real chips with legs in copper, silver or gold ---------- */
 #chips { position: fixed; inset: 0; display: grid; place-items: center; background: #010604c9; }
@@ -165,7 +171,7 @@ input:checked::before { transform: translateX(24px); background: var(--lime); }
   h1, [data-at='start'][data-page='main'] h1 { font-size: 28px; line-height: 1; width: auto; }
   #how ol { grid-template-columns: 1fr 1fr; gap: 7px 20px; font-size: 14px; }
   #practice > div { grid-template-columns: 1fr 1fr 1fr; gap: 8px; } #practice button { padding: 8px 10px; }
-  #settings { grid-template-columns: 1fr 1fr; }
+  #settings { grid-template-columns: 1fr 1fr; gap: 6px 26px; }
   #back { padding: 7px; }
   #offer { padding: 12px 10px; }
   #offer button { min-height: 160px; padding: 12px; gap: 5px; } #offer svg { width: 38px; height: 38px; } #chips > div { gap: 8px; } #offer span { font-size: 14px; } #chips h1 { font-size: 26px; }

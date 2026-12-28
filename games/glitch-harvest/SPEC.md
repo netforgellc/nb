@@ -1,7 +1,7 @@
 # Glitch Harvest: redesign concept and spec
 
 **Status:** a playable version is in `next/`, with the glitches, the visitors, the upgrades and the final models. Still to
-come: real sounds and music, unlocks and records, and balance from real runs.
+come: unlocks and records, and balance from real runs.
 The source of the first version is lost, so this is a new game under the old name. In `next/`: `npm install`, `npm run dev`,
 and `npm run balance` prints how scripted players do. The rules are in `next/src/sim.ts`, the board in `next/src/board.ts`, glitch timing in `next/src/glitch.ts`, visitors in `next/src/visitors.ts`, upgrades in
 `next/src/chips.ts`. Drawing starts in `next/src/view.ts`; the live game in `prebuilt/` is unchanged until this one is ready.
@@ -249,9 +249,18 @@ play, Practice and Settings are pages of the same card. Lettering is Chakra Petc
 
 ## 14. Sound
 
-Treads, a rising note for each fruit joining and each fruit delivered, bug rattles, a warning for each glitch, and a
-sound for each visitor. Music is chip-like and gains layers as the line grows. **[assumed]** During a glitch it breaks
-up. Recordings must be free to use and credited. No synthesized voices. Every cue that matters is also visible.
+Chiptune, chosen by the maintainer. Music and effects are made in code from pulse waves, a triangle and coarse noise
+(`next/src/tune.ts`, `music.ts`, `sound.ts`). The tune is about a minute and a half long and has five layers: bass and
+chords, drums, running notes, the melody and a second voice. A longer line adds them at once; after a delivery they stay
+for 12 seconds and then leave one by one. It speeds up in the last 10 seconds.
+
+- **Glitches break the music up:** ice makes it high and echoing, wrap repeats half of each bar, low battery sags to bass
+  and drums, tilt bends it.
+- **Effects:** treads, a rising scale for fruit joining and delivered, a chitter from the nearest hunting bug, a different
+  call for each glitch. What is to the left is heard on the left, and what is far away is quieter.
+- **Visitors** bring recordings from their own games, made a little coarser. All CC0, listed in
+  `next/public/sounds/CREDITS.md`. No synthesized voices.
+- Music and effects have their own volume. Every cue that matters is also visible.
 
 ## 15. Controls
 

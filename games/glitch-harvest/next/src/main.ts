@@ -1,12 +1,12 @@
 // Puts it together: the frame loop, the numbers on the screen and the cards.
 import './style.css';
-import { beep, mute, note, wake } from './beeps';
 import { Controls } from './input';
 import { CHIPS, EVERY, TIERS, tierFor, worth, type Chip, type Offer } from './chips';
 import { Sim, T, lineBonus, type Event, type Practice } from './sim';
 import { WHO, type Who } from './visitors';
 import { G, RULES, type Rule } from './glitch';
 import { SegmentClock, icon } from './screen';
+import { Sound } from './sound';
 import { loadModels } from './models';
 import { TINT, View } from './view';
 
@@ -20,6 +20,10 @@ const newSeed = () => Number(query.get('seed')) || Math.floor(Math.random() * 1e
 let sim = new Sim(newSeed());
 let mode: 'start' | 'play' | 'pause' | 'over' = 'start';
 let practice: Practice | null = null;
+const saved = (key: string, or: number) => { try { return Number(localStorage.getItem(`glitch-harvest:${key}`) ?? or); } catch { return or; } };
+const sound = new Sound(saved('effects', 8) / 10, saved('tunes', 7) / 10);
+/** Seen from the robot, for how loud something is and from which side. */
+const from = (p: { x: number; y: number }) => sim.delta(sim.robot, p);
 let left = 0;
 let ripFor = 0;
 let sayFor = 0;
@@ -183,76 +187,82 @@ function rip(): void {
 function tell(e: Event): void {
   const r = sim.robot;
   switch (e.is) {
-    case 'pick': return beep(note(e.n - 1), undefined, 0.09, 0.08);
-    case 'throw': return beep(700, 220, 0.12, 0.08);
-    case 'empty': return beep(120, 100, 0.08, 0.06, 'square');
-    case 'splat': return view.splat(e.x, e.y, e.kind);
+    case 'pick': return sound.pick(e.n, e.kind);
+    case 'throw': return sound.throw();
+    case 'empty': return sound.empty();
+    case 'splat':
+      view.splat(e.x, e.y, e.kind);
+      return sound.splat(from(e));
     case 'smash':
       view.smash(e.x, e.y, e.fake);
       if (e.fake) pop(e.x, e.y, 'A crown!', '#ffd23a');
-      return beep(240, 60, 0.2, 0.16, 'square');
+      return sound.smash(from(e), e.fake);
     case 'fake':
       if (!met.has('fake')) say(`${FAKE[0]}! ${FAKE[1]}`, 4);
       else pop(e.x, e.y, 'Fake!', '#ff8a7a');
       met.add('fake');
-      return beep(260, 720, 0.3, 0.14, 'square');
+      return sound.fake(from(e));
     case 'cut':
       view.jolt(0.25);
       pop(e.x, e.y, `Cut! ${e.n} loose`, '#ff8a7a');
-      return beep(420, 110, 0.25, 0.12, 'sawtooth');
+      return sound.cut();
     case 'hit':
       view.jolt(0.5);
       pop(r.x, r.y, 'Hit! Grab them back', '#ff8a7a');
-      return beep(200, 45, 0.4, 0.2, 'sawtooth');
+      return sound.hit();
     case 'deliver': {
       const h = sim.board.hoppers[sim.feed?.hopper ?? sim.open];
       view.deliver(h.x, h.y);
+      sound.deliver(e.n);
       return pop(r.x, r.y, `+${e.points.toLocaleString('en-US')}  +${Math.round(e.seconds)}s`, '#d8ff8a');
     }
     case 'feed':
       view.swallow();
-      return beep(note(e.i), undefined, 0.12, 0.12);
+      return sound.feed(e.i);
     case 'warp':
       view.burst(r.x, r.y, TINT.wrap, 10);
-      return beep(300, 1200, 0.18, 0.1);
+      return sound.warp();
     case 'tear':
       // The first of each kind says what it does.
       if (!met.has(e.tear.rule)) say(TEARS[e.tear.rule], 4);
       met.add(e.tear.rule);
-      return beep(180, 90, 0.25, 0.08, 'sawtooth');
+      return sound.tear();
     case 'warn':
       say(NAMES[e.rule][1], 4);
-      return beep(520, 260, 0.35, 0.14, 'square');
+      return sound.warn(e.rule);
     case 'glitch':
       rip();
-      return beep(90, 700, 0.3, 0.14, 'sawtooth');
-    case 'tip': return beep(150, 75, 0.45, 0.12, 'sawtooth');
-    case 'calm': return beep(700, 350, 0.2, 0.08);
+      return sound.glitch();
+    case 'tip': return sound.tip();
+    case 'calm': return sound.calm();
     case 'visitor':
       if (!met.has(e.who)) say(GUESTS[e.who][1], 5);
       else say(`${GUESTS[e.who][0]}!`, 2);
       met.add(e.who);
-      return beep(140, 420, 0.5, 0.14, 'sawtooth');
+      return sound.visitor(e.who);
     case 'bye': return;
     case 'munch':
       view.burst(e.x, e.y, '#ff8aa0', 6);
-      return beep(180, 120, 0.12, 0.14, 'square');
+      return sound.munch(from(e), sim.visitors.now?.kind === 'snake');
     case 'full':
       pop(r.x, r.y, 'Full! He left a crown', '#cfe4f5');
-      return beep(200, 90, 0.6, 0.12);
-    case 'strafe': return beep(90, 70, 1.3, 0.12, 'square');
+      return sound.full();
+    case 'strafe': {
+      const v = sim.visitors.now;
+      return sound.strafe(v ? from(v) : { x: 0, y: 0 });
+    }
     case 'burst':
       view.boom(e.x, e.y);
-      return beep(160, 40, 0.45, 0.2, 'square');
+      return sound.burst(from(e));
     case 'drop':
       if (e.n) pop(e.x, e.y, `Dropped ${e.n}`, '#d8ff8a');
-      return beep(500, 200, 0.2, 0.12, 'square');
+      return sound.drop(from(e));
     case 'saved':
       pop(e.x, e.y, 'Tough stems!', '#d8ff8a');
-      return beep(600, 800, 0.12, 0.1);
-    case 'refund': return beep(700, 1000, 0.1, 0.08);
-    case 'offer': return beep(440, 880, 0.35, 0.12);
-    case 'over': return beep(330, 55, 0.9, 0.18, 'sawtooth');
+      return sound.saved();
+    case 'refund': return sound.refund();
+    case 'offer': return sound.offer(sim.tier);
+    case 'over': return sound.over(e.why);
   }
 }
 
@@ -352,7 +362,7 @@ function choose(i: number): void {
   document.body.classList.remove('choosing');
   (document.activeElement as HTMLElement | null)?.blur();
   controls.live = true;
-  beep(660, 990, 0.15, 0.12);
+  sound.plug();
 }
 /** The upgrades you have, as small chips under the score. */
 function board(): void {
@@ -385,11 +395,12 @@ function fresh(): void {
   met.clear();
   board();
   view.build(sim);
+  sound.music?.restart();
   ticked = 0;
   for (const o of pops) o.age = 9;
 }
 function play(): void {
-  wake();
+  void sound.start();
   if (mode === 'over') fresh();
   if (mode !== 'pause' && !practice) say('Pick up fruit, then follow the arrow', 5);
   mode = 'play';
@@ -446,13 +457,33 @@ calm.onchange = () => {
   try { localStorage.setItem('glitch-harvest:calm', calm.checked ? '1' : '0'); } catch { /* private window */ }
 };
 $('pause').onclick = pause;
-$('mute').onchange = () => mute($<HTMLInputElement>('mute').checked);
+for (const id of ['tunes', 'effects'] as const) {
+  const e = $<HTMLInputElement>(id);
+  e.value = String(saved(id, id === 'tunes' ? 7 : 8));
+  const show = () => e.style.setProperty('--v', e.value);
+  show();
+  e.oninput = () => {
+    show();
+    sound.volume($<HTMLInputElement>('effects').valueAsNumber / 10, $<HTMLInputElement>('tunes').valueAsNumber / 10);
+    if (id === 'effects') sound.press();
+    try { localStorage.setItem(`glitch-harvest:${id}`, e.value); } catch { /* private window */ }
+  };
+}
+// The first press of any kind turns the sound on, and the first one after coming back.
+for (const what of ['pointerdown', 'pointerup', 'keydown'] as const) addEventListener(what, () => void sound.start(), true);
+addEventListener('click', (e) => {
+  if ((e.target as Element).closest('#card button, #pause')) sound.press();
+});
 $('showfps').onchange = () => ($('fps').hidden = !$<HTMLInputElement>('showfps').checked);
 $('exit').hidden = parent === window;
 $('exit').onclick = () => parent.postMessage('nb:exit', location.origin);
 addEventListener('resize', () => view.resize());
-addEventListener('blur', pause);
-document.addEventListener('visibilitychange', () => document.hidden && pause());
+const away = () => {
+  pause();
+  sound.rest();
+};
+addEventListener('blur', away);
+document.addEventListener('visibilitychange', () => document.hidden && away());
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') {
     e.preventDefault();
@@ -467,6 +498,13 @@ addEventListener('keydown', (e) => {
   const all = [...box.querySelectorAll<HTMLElement>('button, input')].filter((b) => b.offsetParent);
   const at = all.indexOf(document.activeElement as HTMLElement);
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.code];
+  const slider = all[at] as HTMLInputElement | undefined;
+  if (step && slider?.type === 'range' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+    e.preventDefault();
+    slider.valueAsNumber += step;
+    slider.oninput!(e);
+    return;
+  }
   if (step) {
     e.preventDefault();
     all[(at + step + all.length) % all.length].focus();
@@ -477,6 +515,37 @@ addEventListener('keydown', (e) => {
 });
 // Some browsers click a focused button when Space is let go. It has already been pressed above.
 addEventListener('keyup', (e) => e.code === 'Space' && e.preventDefault());
+
+// ---------- what the sound needs to know ----------
+const falling = new WeakSet<object>();
+function listen(dt: number): void {
+  const { robot, visitors, glitches } = sim;
+  const v = visitors.now;
+  const live = mode === 'play' && !sim.offer && !sim.over;
+  if (v?.kind === 'fireworks')
+    for (const m of v.marks) {
+      if (falling.has(m)) continue;
+      falling.add(m);
+      sound.shell(from(m), m.left);
+    }
+  let hunter: { x: number; y: number } | null = null;
+  if (live)
+    for (const b of sim.bugs) {
+      if (!b.hunting || b.stun > 0 || b.rise > 0) continue;
+      const p = from(b);
+      if (!hunter || Math.hypot(p.x, p.y) < Math.hypot(hunter.x, hunter.y)) hunter = p;
+    }
+  sound.update({
+    line: sim.line.length,
+    rule: glitches.board.find((g) => g.warn <= 0)?.rule ?? null,
+    slope: glitches.slope.x || glitches.slope.y ? Math.max(-1, Math.min(1, glitches.slope.x + glitches.slope.y)) : 0,
+    hurry: sim.clock <= 10,
+    as: mode === 'play' && sim.over ? 'off' : live ? 'full' : 'quiet',
+    speed: live ? Math.hypot(robot.vx, robot.vy) : 0,
+    hunter,
+    heli: live && v?.kind === 'heli' ? from(v) : null,
+  }, dt);
+}
 
 // ---------- the frame loop ----------
 const frames = { n: 0, t: 0 };
@@ -491,13 +560,14 @@ function frame(dt: number, input = controls.read(view.toScreen(sim.robot.x, sim.
     if (sim.offer && $('chips').hidden) showOffer(sim.offer);
     if (offerWait > 0 && (offerWait -= dt) <= 0) $('chips').classList.remove('wait');
     const s = Math.ceil(sim.clock);
-    if (s <= 10 && s !== ticked && !sim.over) beep(s <= 3 ? 1200 : 900, undefined, 0.05, 0.1, 'square');
+    if (s <= 10 && s !== ticked && !sim.over) sound.tick(s <= 3);
     ticked = s;
     // A moment to see what happened before the card covers it.
     overFor = sim.over ? overFor + dt : 0;
     if (overFor > 1.1) finish();
   }
   view.draw(sim, mode === 'pause' || sim.offer ? 0 : dt);
+  listen(dt);
   hud(dt);
 }
 
@@ -520,4 +590,4 @@ const loop = (now: number) => {
 requestAnimationFrame(loop);
 
 // With ?test in the address a script moves time along instead.
-if (query.has('test')) Object.assign(window, { gh: { get sim() { return sim; }, get mode() { return mode; }, frame, view, controls } });
+if (query.has('test')) Object.assign(window, { gh: { get sim() { return sim; }, get mode() { return mode; }, frame, view, controls, sound, Sound } });
