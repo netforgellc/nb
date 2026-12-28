@@ -30,7 +30,8 @@ export async function smoke({ keep, Preferences, KEY }) {
         const log = w.console.error;
         w.console.error = (...a) => (errors.push(a.map(String).join(' ')), log.apply(w.console, a));
       }, 20);
-      nb.insert(i);
+      // The console ignores a new cartridge while the last one slides back, so ask until it starts
+      await until(() => (nb.player.frame ? true : (nb.insert(i), false)), 40000);
       const doc = await until(() => {
         const d = nb.player.frame?.contentDocument;
         return d?.readyState === 'complete' && d.location.pathname.startsWith(`/${slug}/`) && d.querySelector('canvas') && !d.querySelector('#boot-splash') && d;
@@ -44,8 +45,7 @@ export async function smoke({ keep, Preferences, KEY }) {
       say(`shot ${slug}`);
       await wait(6000);
       nb.eject();
-      check(await until(() => !nb.player.frame, 15000), `${slug} ejected`);
-      await wait(2500); // the cartridge slides back
+      check(await until(() => !nb.player.frame, 30000), `${slug} ejected`);
     }
     // Save from inside a frame, as a game does, and see that the copy follows
     const f = document.createElement('iframe');
