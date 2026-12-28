@@ -512,7 +512,7 @@ export class Sim {
       const s = clamp(out / 30) * 60;
       if (Math.abs(me.x) > this.land.edge) wx -= Math.sign(me.x) * s;
       if (Math.abs(me.z) > this.land.edge) wz -= Math.sign(me.z) * s;
-      this.radio(land.floor(me.x, me.z) > 0 ? 'edge' : 'edgeSea', 3);
+      this.radio(land.wet(me.x, me.z) ? 'edgeSea' : 'edge', 3);
     }
     const lifting = this.under;
     if (push < 0.1) {
@@ -914,9 +914,9 @@ export class Sim {
         [q.x, q.z] = [clamp(q.x, -m, m), clamp(q.z, -m, m)];
         const top = land.top(q.x, q.z);
         if (q.y > top) continue;
-        if (top <= 0.01) {
+        if (land.wet(q.x, q.z) && top <= land.water(q.x, q.z) + 0.01) {
           q.state = 'gone';
-          this.events.push({ k: 'puff', x: q.x, y: 0, z: q.z, wet: true });
+          this.events.push({ k: 'puff', x: q.x, y: top, z: q.z, wet: true });
           this.radio('sunkLoad', 3.5);
           continue;
         }
@@ -1200,7 +1200,7 @@ export class Sim {
       const floor = this.land.top(s.x, s.z);
       if (s.y <= floor && s.age > 0.04) {
         s.life = 0;
-        const wet = floor <= 0.01;
+        const wet = this.land.wet(s.x, s.z) && floor <= this.land.water(s.x, s.z) + 0.01;
         if (big) {
           this.boom(s.x, floor + 0.3, s.z, s.kind === 'sam' ? 1 : 0.7, s.kind as 'rocket');
           if (s.mine) this.burst({ ...s, y: floor });

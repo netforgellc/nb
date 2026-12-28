@@ -270,9 +270,9 @@ export class Effects {
         const floor = this.land.top(b.p.x, b.p.z) + 0.1;
         if (b.p.y < floor) {
           b.p.y = floor;
-          if (floor < 0.2) {
+          if (this.land.wet(b.p.x, b.p.z) && floor < this.land.water(b.p.x, b.p.z) + 0.2) {
             // Into the water, gone
-            this.add({ x: b.p.x, y: 0.2, z: b.p.z, vy: 2.5, life: 0.35, size: 0.4, grow: 1.4, a: 0.5, r: 0.75, g: 0.78, b: 0.74, fall: 9 });
+            this.add({ x: b.p.x, y: floor + 0.1, z: b.p.z, vy: 2.5, life: 0.35, size: 0.4, grow: 1.4, a: 0.5, r: 0.75, g: 0.78, b: 0.74, fall: 9 });
             [b.t, b.still] = [LIE + 1.5, true];
             return;
           }
@@ -315,7 +315,7 @@ export class Effects {
 
   private scorch(x: number, z: number, size: number): void {
     const y = this.land.floor(x, z);
-    if (y < 0.1) return;
+    if (this.land.wet(x, z)) return;
     const s = this.land.onBridge(x, z) ? { x: 0, z: 0 } : this.land.slope(x, z);
     if (Math.hypot(s.x, s.z) > 0.7) return;
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-s.x, 1, -s.z).normalize());
@@ -360,8 +360,9 @@ export class Effects {
   /** Sand blown about by the rotor or by wheels. */
   dust(x: number, z: number, vx: number, vz: number, size: number, a: number): void {
     const y = this.land.floor(x, z);
-    const wet = y < 0.05;
-    this.add({ x, y: y + 0.4, z, vx, vy: wet ? 0.3 : 0.7, vz, life: 0.8 + this.r() * 0.7, tile: 3, size: size * 1.5, grow: size * 2.6, a: wet ? a * 0.6 : a, drag: 1.7, r: wet ? 0.5 : 0.5, g: wet ? 0.56 : 0.355, b: wet ? 0.54 : 0.215 });
+    const wet = this.land.wet(x, z);
+    const { green } = this.land.zone;
+    this.add({ x, y: y + 0.4, z, vx, vy: wet ? 0.3 : 0.7, vz, life: 0.8 + this.r() * 0.7, tile: 3, size: size * 1.5, grow: size * 2.6, a: wet ? a * 0.6 : a, drag: 1.7, r: wet ? 0.5 : green ? 0.36 : 0.5, g: wet ? 0.56 : green ? 0.35 : 0.355, b: wet ? 0.54 : green ? 0.2 : 0.215 });
   }
 
   update(dt: number, camera: THREE.Camera): void {

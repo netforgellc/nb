@@ -1,8 +1,9 @@
 // Zone 3, the river delta. High country in the north holds a lake behind a dam. Below it one river fans out into channels
 // that run south to the sea, between low fields, villages on mounds and steep limestone hills.
 import { Line, rounded } from './land';
-import { CELL, HALF, SIDE, Slow, Trace } from './terrain';
+import { CELL, EDGE, HALF, SIDE, Slow, Trace } from './terrain';
 import { clamp, flat, mix, noise, rng, rough, smooth, type Spot } from './util';
+import { openSky, Props, type Site, type Zone } from './zone';
 
 /** The lake's surface. The rest of the water lies at 0. */
 export const LAKE = 17;
@@ -216,4 +217,22 @@ export function ground(seed: number, tries: number): Ground {
     });
   }
   return { h, dam, channels, places, hills, bank };
+}
+
+/** Everything on the ground. For now that is only the ground. */
+export function makeDelta(seed: number): Zone {
+  const { h, dam, places, bank } = ground(seed, 0);
+  const paint = new Uint8Array(SIDE * SIDE * 4);
+  const more = new Uint8Array(SIDE * SIDE * 4);
+  for (let k = 0; k < SIDE * SIDE; k++) {
+    const [x, z] = [(k % SIDE) * CELL - HALF, Math.floor(k / SIDE) * CELL - HALF];
+    if (bank.far[k] < 50) paint[k * 4 + 2] = 255 * smooth(26, 5, bank.far[k] + noise(x * 0.07, z * 0.07, 7) * 11);
+  }
+  openSky(h, SIDE, CELL, more);
+  const sites: Site[] = places.map((p) => ({ kind: p.what, name: p.what, x: p.x, z: p.z, y: p.y, yaw: 0, w: p.r * 0.7, d: p.r * 0.7 }));
+  const home = places.find((p) => p.what === 'home')!;
+  return {
+    seed, tries: 0, name: 'River delta', half: HALF, cell: CELL, side: SIDE, edge: EDGE, h, paint, more, roads: [{ kind: 'road', points: Array.from({ length: 30 }, (_, i) => ({ x: -1180 + i * 12, z: -1180 })) }], bridges: [], sites, blocks: [], units: [], crew: [], props: new Props().done(),
+    lake: { ...dam, y: LAKE, flood: FLOOD }, green: true, home: { x: home.x, z: home.z }, anchorage: null, objectives: [], hard: 2, mission: false, faults: [],
+  };
 }

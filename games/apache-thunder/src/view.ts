@@ -120,6 +120,11 @@ export class View {
     this.ground?.dispose();
     this.ground = new Ground(sim.land, this.pic, this.time);
     this.scene.add(this.ground.group);
+    const { green } = sim.zone;
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.set(green ? 0xb3beb6 : 0xc9ad88);
+    (this.scene.background as THREE.Color).set(green ? 0xa9b5ad : 0xb99f7d);
+    [fog.near, fog.far] = green ? [80, 330] : [110, 420];
     this.reset(sim);
   }
 

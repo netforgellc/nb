@@ -71,6 +71,10 @@ export interface Zone {
   roads: Road[];
   bridges: Bridge[];
   rail?: Rail;
+  /** The lake behind the dam: everything north of `z` has its water at `y`. When the dam breaks, the low land floods to `flood`. */
+  lake?: Spot & { half: number; y: number; flood: number };
+  /** Green country with grey rock, instead of desert. */
+  green?: boolean;
   /** Loose boulders on top of a rock, and the piece of road they fall on. */
   slides?: (Spot & { to: Spot })[];
   sites: Site[];

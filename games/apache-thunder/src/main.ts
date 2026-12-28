@@ -264,7 +264,7 @@ function zones(): void {
 let worker: Worker | null = null;
 function makeZone(seed: number): Promise<Zone> {
   worker?.terminate();
-  const here = async () => (zoneId === 'canyon' ? (await import('./canyon')).makeCanyon(seed) : (await import('./coast')).makeCoast(seed));
+  const here = async () => (zoneId === 'delta' ? (await import('./delta')).makeDelta(seed) : zoneId === 'canyon' ? (await import('./canyon')).makeCanyon(seed) : (await import('./coast')).makeCoast(seed));
   return new Promise((done, fail) => {
     try {
       worker = new Worker(new URL('./maker.ts', import.meta.url), { type: 'module' });
