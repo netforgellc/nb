@@ -4,9 +4,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { check } from '../src/check';
 import * as canyon from '../src/canyon';
 import * as coast from '../src/coast';
+import * as delta from '../src/delta';
 
-// ZONE=canyon makes canyons instead of coasts
-const { attempt, make } = process.env.ZONE === 'canyon' ? { attempt: canyon.attempt, make: canyon.makeCanyon } : { attempt: coast.attempt, make: coast.makeCoast };
+// ZONE=canyon and ZONE=delta make those instead of coasts
+const { attempt, make } = process.env.ZONE === 'delta' ? { attempt: delta.attempt, make: delta.makeDelta } : process.env.ZONE === 'canyon' ? { attempt: canyon.attempt, make: canyon.makeCanyon } : { attempt: coast.attempt, make: coast.makeCoast };
 const [n, first, out] = [+(process.argv[2] ?? 20), +(process.argv[3] ?? 1), process.argv[4]];
 const why = new Map<string, number>();
 let [clean, failed, tries, most, time, slow] = [0, 0, 0, 0, 0, 0];

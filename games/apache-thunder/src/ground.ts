@@ -42,7 +42,7 @@ function groundLook(land: Land, pic: Pictures, paint: THREE.DataTexture, more: T
     s.vertexShader = `varying vec3 vAt; varying vec3 vN;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vN = normal;');
     s.fragmentShader = `uniform sampler2D uPaint, uMore, uDetail, uCliff, uSandN, uCliffN; varying vec3 vAt; varying vec3 vN;
       float ss(float a, float b, float x) { return smoothstep(a, b, x); }
-      vec3 bumpy; \n${s.fragmentShader}`
+      vec3 bumpy; float wetness = 0.; \n${s.fragmentShader}`
       .replace(
         '#include <map_fragment>',
         `vec3 n = normalize(vN);
@@ -77,7 +77,12 @@ function groundLook(land: Land, pic: Pictures, paint: THREE.DataTexture, more: T
         float crop = ss(.16, .3, m.r + rag * .06);
         float rows = sin((m.r > .68 ? vAt.x : vAt.z) * 2.9 + (near.r - .5) * 1.5) * .5 + .5;
         vec3 green = m.r > .82 ? vec3(.36, .285, .10) : m.r > .5 ? vec3(.105, .145, .035) : vec3(.17, .185, .06);
-        c = mix(c, mix(vec3(.20, .135, .08), green, ss(.25, .7, rows + (near.b - .5) * .6)) * (.65 + near.g * .7), crop * .92);
+        ${land.zone.green ? `// Rice: young plants in shallow water, tall green, or ripe. A low bank runs round each field
+        float shoots = ss(.45, .8, rows * .75 + near.b * .5);
+        vec3 rice = m.r > .82 ? mix(vec3(.20, .165, .045), vec3(.34, .29, .085), shoots) : m.r > .5 ? mix(vec3(.045, .085, .015), vec3(.115, .185, .030), shoots) : mix(vec3(.10, .135, .135), vec3(.085, .145, .030), shoots * .75);
+        wetness = crop * (1. - ss(.44, .5, m.r)) * (1. - shoots * .7);
+        c = mix(c, rice * (.75 + near.g * .5), crop * .95);
+        c = mix(c, vec3(.16, .125, .07) * (.7 + near.g * .6), ss(.02, .10, m.r) * (1. - ss(.16, .30, m.r)) * .8);` : 'c = mix(c, mix(vec3(.20, .135, .08), green, ss(.25, .7, rows + (near.b - .5) * .6)) * (.65 + near.g * .7), crop * .92);'}
         // Packed earth in the yards, and the track
         vec3 packed = vec3(.345, .262, .178) * (.68 + near.g * .5 + (mid.r - .5) * .35);
         c = mix(c, packed, p.a * .85);
@@ -93,6 +98,8 @@ function groundLook(land: Land, pic: Pictures, paint: THREE.DataTexture, more: T
         ${land.zone.green ? `// Grey limestone, stained dark, with green on every ledge
         rock = mix(vec3(.20, .195, .175), vec3(.44, .43, .385), clamp(face.g * 1.5 + (mid.r - .5) * .8, 0., 1.)) * (.5 + face.r * .9);
         rock = mix(rock, vec3(.050, .078, .022) * (.6 + near.g), ss(.47, .60, mid.g * .55 + near.b * .45 + n.y * .12));` : 'c = mix(c, mix(vec3(.34, .205, .112), vec3(.46, .295, .17), mid.r) * (.55 + near.g * .8), high * .8);'}
+        ${land.zone.green ? `// Riverbanks are earth with roots and grass, not rock
+        rock = mix(rock, mix(vec3(.13, .092, .05), vec3(.075, .098, .026), ss(.4, .62, mid.g * .5 + near.b * .5)) * (.6 + near.g * .8), 1. - ss(5.4, 8.5, vAt.y + rag * 2.));` : ''}
         c = mix(c, rock, steep);
         diffuseColor.rgb = c * mix(.42, 1., m.b);
         vec3 sn = texture2D(uSandN, vAt.xz / 13.).xyz * 2. - 1.;
@@ -100,7 +107,8 @@ function groundLook(land: Land, pic: Pictures, paint: THREE.DataTexture, more: T
         vec3 side = abs(n.x) > abs(n.z) ? vec3(0., cn.y, cn.x) : vec3(cn.x, cn.y, 0.);
         bumpy = normalize(n + mix(vec3(sn.x, 0., -sn.y) * .55, side * .9, steep));`,
       )
-      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(bumpy, 0.)).xyz);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .16, wetness);')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(mix(bumpy, vec3(0., 1., 0.), wetness * .85), 0.)).xyz);');
   };
   return mat;
 }

@@ -1,9 +1,15 @@
 // Zone 3, the river delta. High country in the north holds a lake behind a dam. Below it one river fans out into channels
 // that run south to the sea, between low fields, villages on mounds and steep limestone hills.
-import { Line, rounded } from './land';
+import { check, convoy, DEFENDED, EXPOSED, exposure } from './check';
+import { Land, Line, rounded } from './land';
+import { Grid, relax, RoadNet, type Shortcut } from './paths';
+import { build, LAYOUTS, SCENERY, turned, type Layout } from './sites';
+import { houses } from './towns';
 import { CELL, EDGE, HALF, SIDE, Slow, Trace } from './terrain';
 import { clamp, flat, mix, noise, rng, rough, smooth, type Spot } from './util';
-import { openSky, Props, type Site, type Zone } from './zone';
+import { openSky, Props, type Block, type Bridge, type Objective, type Road, type Site, type SiteKind, type Unit, type Zone } from './zone';
+
+const Q = Math.PI / 2;
 
 /** The lake's surface. The rest of the water lies at 0. */
 export const LAKE = 17;
@@ -12,6 +18,8 @@ export const FLOOD = 3.4;
 /** Fields, and the ground villages and bases stand on. */
 const FIELD = 2.1;
 export const MOUND = 6;
+/** The flat-topped hills under radars and the mast. */
+const TABLE = 25;
 
 export interface Channel {
   points: Spot[];
@@ -23,7 +31,7 @@ export interface Channel {
   at: number;
 }
 export interface Place extends Spot {
-  what: 'home' | 'base' | 'town' | 'prison' | 'depot' | 'power' | 'port';
+  what: 'home' | 'base' | 'town' | 'prison' | 'depot' | 'power' | 'sam' | 'radar' | 'mast';
   r: number;
   y: number;
 }
@@ -120,6 +128,12 @@ export function ground(seed: number, tries: number): Ground {
   seek('prison', 44, MOUND, [-300, 800], 130, apart);
   seek('depot', 46, MOUND, [-200, 850], 130, apart);
   seek('power', 42, MOUND, [-350, 500], 120, apart);
+  // Missiles close to what they cover, radars and the radio mast on flat-topped hills
+  const by = (k: Place['what']) => places.find((p) => p.what === k)!;
+  for (const k of ['base', 'depot', 'prison'] as const) seek('sam', 30, MOUND, [-420, 900], 45, (p) => Math.abs(flat(p, by(k)) - 215) + Math.max(0, 480 - flat(p, by('home'))) + r() * 20);
+  seek('radar', 24, TABLE, [-380, 850], 60, (p) => -flat(p, by('home')) * 0.4 + r() * 200);
+  seek('radar', 24, TABLE, [-380, 850], 60, (p) => -flat(p, places[places.length - 1]) * 0.6 + Math.max(0, 600 - flat(p, by('home'))) + r() * 80);
+  seek('mast', 22, TABLE, [-380, 850], 60, (p) => apart(p) + Math.max(0, 600 - flat(p, by('home'))));
 
   // ---------- limestone hills: tall, steep, alone or in rows ----------
   const hills: (Spot & { r: number })[] = [];
@@ -205,7 +219,7 @@ export function ground(seed: number, tries: number): Ground {
     for (let j = cell(p.z - far); j <= cell(p.z + far); j++) for (let i = cell(p.x - far); i <= cell(p.x + far); i++) f(j * SIDE + i, i * CELL - HALF, j * CELL - HALF);
   };
   for (const p of places) around(p, p.r + 34, (k, x, z) => {
-    h[k] = mix(h[k], p.y, smooth(p.r + 26, p.r, Math.hypot(x - p.x, z - p.z) + noise(x * 0.05, z * 0.05, S + 10) * 5) * smooth(1, 12, bank.far[k]));
+    h[k] = mix(h[k], p.y, smooth(p.r + (p.y === TABLE ? 8 : 26), p.r, Math.hypot(x - p.x, z - p.z) + noise(x * 0.05, z * 0.05, S + 10) * 5) * smooth(1, 12, bank.far[k]));
   });
   for (const p of hills) {
     const tall = span(20, 36) * mix(0.75, 1.1, (p.r - 13) / 17);
@@ -219,20 +233,407 @@ export function ground(seed: number, tries: number): Ground {
   return { h, dam, channels, places, hills, bank };
 }
 
-/** Everything on the ground. For now that is only the ground. */
-export function makeDelta(seed: number): Zone {
-  const { h, dam, places, bank } = ground(seed, 0);
+const SYLLABLES = [['Ban', 'Nam', 'Kho', 'Pak', 'Tha', 'Mae', 'Lum', 'Sao'], [' Lai', ' Rin', ' Moa', ' Tien', ' Vang', ' Song', ' Khet']];
+const NAMES = { home: 'Home base', base: 'Main base', prison: 'Prison camp', depot: 'Fuel depot', power: 'Power station', mast: 'Radio mast' };
+const DECK = 5.8;
+
+/** Everything on the ground. `finish` paints it and scatters plants, once the map has passed its checks. */
+export function attempt(seed: number, tries: number): { zone: Zone; finish: () => void } {
+  const g = ground(seed, tries);
+  const { h, dam, channels, places, bank } = g;
+  const r = rng(seed ^ Math.imul(tries + 1, 0x51f15e35));
+  const S = (r() * 1e6) | 0;
+  const span = (a: number, b: number) => a + r() * (b - a);
+  const pick = <T>(l: T[]): T => l[(r() * l.length) | 0];
+  const cell = (v: number) => clamp(Math.round((v + HALF) / CELL), 0, SIDE - 1);
+  const height = (p: Spot) => h[cell(p.z) * SIDE + cell(p.x)];
+  const around = (p: Spot, far: number, f: (k: number, x: number, z: number) => void) => {
+    for (let j = cell(p.z - far); j <= cell(p.z + far); j++) for (let i = cell(p.x - far); i <= cell(p.x + far); i++) f(j * SIDE + i, i * CELL - HALF, j * CELL - HALF);
+  };
+  const bumps = (p: Spot, w: number, q: number) => {
+    let [lo, hi] = [99, -99];
+    for (let a = -1; a <= 1; a += 0.5) for (let b = -1; b <= 1; b += 0.5) {
+      const y = height({ x: p.x + a * w, z: p.z + b * q });
+      [lo, hi] = [Math.min(lo, y), Math.max(hi, y)];
+    }
+    return hi - lo;
+  };
+
+  // ---------- places ----------
+  const sites: Site[] = [];
+  const towns: Site[] = [];
+  const layouts = new Map<Site, Layout>();
+  const middle = { x: 0, z: 150 };
+  let sams = 0;
+  const radars: Site[] = [];
+  for (const p of places) {
+    if (p.what === 'town') {
+      let name = pick(SYLLABLES[0]) + pick(SYLLABLES[1]);
+      while (towns.some((q) => q.name === name)) name = pick(SYLLABLES[0]) + pick(SYLLABLES[1]);
+      const s: Site = { kind: 'town', name, x: p.x, z: p.z, y: p.y, yaw: 0, w: p.r * 0.86, d: p.r * 0.86 };
+      towns.push(s);
+      sites.push(s);
+      continue;
+    }
+    const high = p.y === TABLE;
+    const l = pick(LAYOUTS[p.what]);
+    // Gates look towards the middle of the map, where the roads are
+    const yaw = high ? r() * 6.28 : Math.round(Math.atan2(middle.x - p.x, middle.z - p.z) / Q) * Q + span(-0.12, 0.12);
+    const name = p.what === 'sam' ? `SAM site ${'ABC'[sams++]}` : p.what === 'radar' ? 'Radar' : NAMES[p.what];
+    const s: Site = { kind: p.what, name, x: p.x, z: p.z, y: p.y, yaw, w: l.w, d: l.d, ...(high ? { high } : {}) };
+    if (p.what === 'radar') radars.push(s);
+    layouts.set(s, l);
+    sites.push(s);
+  }
+  const across = Math.abs(radars[0].x - radars[1].x) > Math.abs(radars[0].z - radars[1].z);
+  radars.sort((a, b) => (across ? a.x - b.x : a.z - b.z));
+  [radars[0].name, radars[1].name] = across ? ['West radar', 'East radar'] : ['North radar', 'South radar'];
+  const home = sites.find((s) => s.kind === 'home')!;
+  const yard = (s: Site, soft: number, hard: number) => {
+    if (s.kind === 'town') return;
+    const [c, q] = [Math.cos(s.yaw), Math.sin(s.yaw)];
+    around(s, Math.hypot(s.w, s.d) + soft + 4, (k, x, z) => {
+      const [dx, dz] = [x - s.x, z - s.z];
+      const o = Math.hypot(Math.max(0, Math.abs(dx * c - dz * q) - s.w - hard), Math.max(0, Math.abs(dx * q + dz * c) - s.d - hard));
+      h[k] = mix(h[k], s.y, smooth(s.high ? 7 : soft, 0, o) * smooth(1, 12, bank.far[k]));
+    });
+  };
+  sites.forEach((s) => yard(s, 20, 3));
+
+  // ---------- roads: along the ground, and over the channels where a bridge fits ----------
+  const grid = new Grid(HALF, 12);
+  const base = new Float32Array(grid.size);
+  const inYard = (p: Spot, s: Site, gap: number) => {
+    const [dx, dz, c, q] = [p.x - s.x, p.z - s.z, Math.cos(s.yaw), Math.sin(s.yaw)];
+    return Math.abs(dx * c - dz * q) < s.w + gap && Math.abs(dx * q + dz * c) < s.d + gap;
+  };
+  for (let k = 0; k < grid.size; k++) {
+    const p = grid.spot(k);
+    const y = height(p);
+    let steep = 0;
+    for (const [a, b] of [[10, 0], [-10, 0], [0, 10], [0, -10]]) steep = Math.max(steep, Math.abs(height({ x: p.x + a, z: p.z + b }) - y) / 10);
+    const shut = bank.at(p) < 14 || y < 1.2 || y > 11 || p.z < -470 || sites.some((s) => s.kind !== 'town' && inYard(p, s, 12));
+    base[k] = shut ? Infinity : 12 * (1 + 60 * steep * steep + noise(p.x / 90, p.z / 90, S + 30) * 0.3 + smooth(4, 2, y) * 0.6);
+  }
+  const shortcuts = new Map<number, Shortcut[]>();
+  const spans: { mid: Spot; yaw: number; half: number; used: boolean; from: number; to: number }[] = [];
+  for (const c of channels) {
+    const line = new Line(c.points);
+    for (let s = 70; s < line.length - 60; s += 12) {
+      const [a, p, b] = [line.place(s - 22), line.place(s), line.place(s + 22)];
+      if (Math.hypot((a.x + b.x) / 2 - p.x, (a.z + b.z) / 2 - p.z) > 5 || p.z < -430 || p.z > 930 || Math.abs(p.x) > 1080) continue;
+      const way = Math.atan2(b.x - a.x, b.z - a.z);
+      const [nx, nz] = [Math.cos(way), -Math.sin(way)];
+      const end = (k: number, q: number) => ({ x: p.x + nx * k * q, z: p.z + nz * k * q });
+      let half = 12;
+      while (half < 39 && Math.min(bank.at(end(-1, half)), bank.at(end(1, half))) < 9) half++;
+      if (half > 38) continue;
+      const ends = [end(-1, half + 24), end(-1, half + 6), end(1, half + 6), end(1, half + 24)];
+      if (ends.some((e) => !Number.isFinite(base[grid.at(e)]) || bank.at(e) < 13)) continue;
+      const [from, to] = [grid.at(ends[0]), grid.at(ends[3])];
+      if (from === to || spans.some((q) => (q.from === from && q.to === to) || (q.from === to && q.to === from))) continue;
+      spans.push({ mid: { x: p.x, z: p.z }, yaw: Math.atan2(-nz, nx), half, used: false, from, to });
+      const through = [ends[0], end(-1, half), end(1, half), ends[3]];
+      for (const [x, y, t] of [[from, to, through], [to, from, [...through].reverse()]] as const) shortcuts.set(x, [...(shortcuts.get(x) ?? []), { to: y, cost: 260, through: [...t] }]);
+    }
+  }
+  const roads: Road[] = [];
+  const bridges: Bridge[] = [];
+  const onNet = new Uint8Array(grid.size);
+  const nearBridge = (p: Spot, q: number) => bridges.some((b) => flat(b, p) < b.half + q);
+  const onto = (p: Spot): Spot => {
+    let [low, at] = [1e9, p];
+    for (const q of roads) for (const a of q.points) {
+      const f = flat(a, p);
+      if (f < low && !nearBridge(a, 12)) [low, at] = [f, a];
+    }
+    return at;
+  };
+  const lay = (kind: Road['kind'], found: ReturnType<Grid['route']>, lead: Spot[], tail: Spot[] | 'net') => {
+    if (!found) throw new Error('no road');
+    const fixed = new Set<Spot>(lead);
+    const l = [...lead];
+    found.nodes.forEach((k, i) => {
+      const cut = found.via[i];
+      if (!cut) {
+        if (i || !lead.length) l.push(grid.spot(k));
+        return;
+      }
+      if (!fixed.has(l[l.length - 1])) l.pop();
+      for (const p of cut.through) {
+        const q = { ...p };
+        fixed.add(q);
+        l.push(q);
+      }
+      const was = found.nodes[i - 1];
+      const s = spans.find((b) => (b.from === k && b.to === was) || (b.to === k && b.from === was))!;
+      if (!s.used) bridges.push({ ...s.mid, y: DECK, yaw: s.yaw, half: s.half });
+      s.used = true;
+    });
+    const last = l[l.length - 1];
+    if (l.length > 2 && !fixed.has(last)) l.pop();
+    for (const p of tail === 'net' ? [onto(last)] : tail) {
+      const q = { ...p };
+      fixed.add(q);
+      l.push(q);
+    }
+    const points = rounded(relax(l, fixed), 2);
+    roads.push({ kind, points });
+    const line = new Line(points);
+    for (let s = 0; s < line.length; s += 6) if (!nearBridge(line.place(s), 30)) onNet[grid.at(line.place(s))] = 1;
+  };
+  const gate = (s: Site): Spot[] => (s.kind === 'town' ? [{ x: s.x, z: s.z }] : [turned(s, 0, s.d - 14), turned(s, 0, s.d), turned(s, 0, s.d + 26)]);
+  const open = (p: Spot): number => {
+    let [low, k] = [1e9, grid.at(p)];
+    if (Number.isFinite(base[k])) return k;
+    around(p, 60, (_, x, z) => {
+      const q = grid.at({ x, z });
+      const f = flat(grid.spot(q), p);
+      if (f < low && Number.isFinite(base[q])) [low, k] = [f, q];
+    });
+    return k;
+  };
+  const start = (s: Site) => [open(gate(s)[gate(s).length - 1])];
+  // The big town and home first, then everything else, the nearest first
+  const goal = start(towns[0])[0];
+  lay('road', grid.route(start(home), (k) => k === goal, base, shortcuts), gate(home), gate(towns[0]));
+  const rest = sites.filter((s) => s !== home && s !== towns[0] && !s.high).sort((a, b) => flat(a, towns[0]) - flat(b, towns[0]));
+  for (const s of rest) lay(s.kind === 'sam' || s.kind === 'prison' ? 'track' : 'road', grid.route(start(s), (k) => onNet[k] === 1, base, shortcuts), gate(s), 'net');
+  // Ways round, so that one lost bridge doesn't cut the map in two
+  const hubs = sites.filter((s) => ['town', 'base', 'depot', 'power', 'home'].includes(s.kind));
+  const pairs = hubs.flatMap((a, i) => hubs.slice(i + 1).map((b) => [a, b] as const)).sort((p, q) => flat(...p) - flat(...q));
+  let loops = 0;
+  for (const [a, b] of pairs) {
+    if (loops >= 4 || flat(a, b) > 1100) break;
+    const net = new RoadNet(roads);
+    if (net.from(net.near(a)).far[net.near(b)] < flat(a, b) * 1.7 + 160) continue;
+    const to = start(b)[0];
+    const found = grid.route(start(a), (k) => k === to, base.map((c, k) => (onNet[k] ? c * 0.45 : c)), shortcuts);
+    if (!found) continue;
+    // Only the longest stretch that is new
+    let [from, best, len] = [-1, -1, 0];
+    found.nodes.forEach((k, i) => {
+      if (onNet[k]) from = i;
+      else if (i - from > len && found.nodes.slice(i).some((q) => onNet[q])) [best, len] = [from, i - from];
+    });
+    if (best < 0 || len < 12) continue;
+    const till = found.nodes.findIndex((k, i) => i > best && onNet[k]);
+    if (till < 0) continue;
+    const part = { nodes: found.nodes.slice(best, till + 1), via: found.via.slice(best, till + 1), cost: 0 };
+    part.via[0] = null;
+    const p = onto(grid.spot(part.nodes[0]));
+    if (flat(p, grid.spot(part.nodes[0])) > 30) continue;
+    lay('road', part, [{ ...p }], 'net');
+    loops++;
+  }
+
+  // ---------- roads on the ground: on low banks through the fields ----------
+  const [roadway, trackway] = [new Trace(), new Trace()];
+  const done: (Spot & { y: number })[] = [];
+  for (const road of roads) {
+    const line = new Line(road.points);
+    const n = Math.max(2, Math.round(line.length / 4));
+    const at = Array.from({ length: n + 1 }, (_, i) => line.place((i / n) * line.length));
+    const pins = new Map<number, number>();
+    at.forEach((p, i) => {
+      const s = sites.find((q) => q.kind !== 'town' && !q.high && inYard(p, q, 3));
+      if (s) pins.set(i, s.y);
+      if ((i === 0 || i === n) && !pins.has(i)) {
+        const j = done.find((q) => flat(q, p) < 5);
+        if (j) pins.set(i, j.y);
+      }
+      if (nearBridge(p, 7)) pins.set(i, DECK);
+    });
+    let y = at.map((p, i) => pins.get(i) ?? Math.max(2.7, height(p) + 0.3));
+    for (let k = 0; k < 260; k++) y = y.map((v, i) => pins.get(i) ?? (i && i < n ? v * 0.4 + (y[i - 1] + y[i + 1]) * 0.3 : v));
+    let part: (Spot & { v: number })[] = [];
+    const flush = () => {
+      if (part.length > 1) (road.kind === 'road' ? roadway : trackway).draw(part, 40);
+      part = [];
+    };
+    at.forEach((p, i) => (bridges.some((b) => flat(b, p) < b.half - 1) ? flush() : part.push({ x: p.x, z: p.z, v: y[i] })));
+    flush();
+    at.forEach((p, i) => done.push({ x: p.x, z: p.z, y: y[i] }));
+  }
+  for (let k = 0; k < SIDE * SIDE; k++) {
+    const [a, b] = [roadway.far[k], trackway.far[k]];
+    if (a > 38 && b > 38) continue;
+    const [f, y, wide] = a < b + 3 ? [a, roadway.val[k], 6] : [b, trackway.val[k], 4.4];
+    h[k] = mix(h[k], y, smooth(wide + clamp(4 + Math.abs(h[k] - y) * 1.9, 6, 32), wide, f) * smooth(-1, 6, bank.far[k]));
+  }
+  sites.forEach((s) => yard(s, 5, 1));
+
+  // ---------- a hidden way in: more limestone between the guns and the fields ----------
+  const ways = (p: Spot) => Math.min(roadway.at(p), trackway.at(p));
+  const land = new Land({ h, half: HALF, side: SIDE, cell: CELL, edge: EDGE, blocks: [], bridges: [], lake: { ...dam, y: LAKE, flood: FLOOD } } as unknown as Zone);
+  const crag = (p: Spot, size: number) => {
+    if (bank.at(p) < size + 12 || ways(p) < size + 14 || p.z < -520 || sites.some((s) => flat(s, p) < (s.kind === 'town' || s.high ? Math.max(s.w, s.d) + 10 : Math.hypot(s.w, s.d)) + size + 4)) return false;
+    const tall = span(24, 33);
+    around(p, size + 14, (k, x, z) => {
+      const f = Math.hypot(x - p.x, z - p.z) - size + noise(x * 0.06, z * 0.06, S + 1) * 8 + noise(x * 0.15, z * 0.15, S + 2) * 3;
+      h[k] = Math.max(h[k], 2 + tall * (0.1 * smooth(12, 0, f) + 0.55 * smooth(2, -2.4, f) + 0.25 * smooth(0, -7, f) + 0.1 * smooth(-4, -size, f)));
+    });
+    return true;
+  };
+  for (const s of sites) {
+    if (!DEFENDED.includes(s.kind)) continue;
+    for (let k = 0; k < 14 && exposure(land, s) > EXPOSED * 0.85; k++)
+      for (let i = 0; i < 60; i++) {
+        const [a, f] = [r() * 6.283, span(75, 185)];
+        if (crag({ x: s.x + Math.sin(a) * f, z: s.z + Math.cos(a) * f }, span(13, 22))) break;
+      }
+    if (exposure(land, s) > EXPOSED * 1.3) throw new Error(`${s.kind} in plain sight`);
+  }
+
+  // ---------- standing things ----------
+  const props = new Props();
+  const blocks: Block[] = [];
+  const units: Unit[] = [];
+  const put = (name: string, x: number, y: number, z: number, yaw = 0, s = 1) => props.put(name, x, y, z, yaw, s);
+  for (const [s, l] of layouts) build(l, s, { units, blocks, put });
+  const solids: { x: number; z: number; r: number }[] = [];
+  const stand = (name: string, p: Spot, yaw: number, y = height(p)) => {
+    put(name, p.x, y, p.z, yaw);
+    const s = SCENERY[name];
+    if (!s) return;
+    blocks.push({ ...p, w: s[0], d: s[1], yaw, top: y + s[2] });
+    solids.push({ ...p, r: Math.hypot(s[0], s[1]) });
+  };
+  const clearOf = (p: Spot, size: number, gap = 1.5) => !solids.some((s) => flat(s, p) < s.r + size + gap) && bank.at(p) > size + 6 && height(p) > FLOOD + 0.6 && height(p) < 12;
+  let posts = 0;
+  for (const b of bridges) {
+    const road = roads.find((q) => q.kind === 'road' && q.points.some((p) => flat(p, b) < 12));
+    if (!road || posts > 3) continue;
+    const line = new Line(road.points);
+    const s = line.near(b) + (b.half + 26) * (r() < 0.5 ? -1 : 1);
+    if (s < 10 || s > line.length - 10) continue;
+    const p = line.place(s);
+    if (sites.some((q) => flat(q, p) < Math.max(q.w, q.d) + 30) || bank.at(p) < 14) continue;
+    posts++;
+    const c: Site = { kind: 'checkpoint', name: 'Checkpoint', x: p.x, z: p.z, y: height(p), yaw: p.yaw, w: 12, d: 10 };
+    sites.push(c);
+    put('barrier', p.x, c.y, p.z, p.yaw);
+    solids.push({ x: p.x, z: p.z, r: 12 });
+    for (const [kind, x, z] of [['trooper', 5, 3], ['trooper', -6, -3], ['pickup', -9, 8]] as const) if (bank.at(turned(c, x, z)) > 5) units.push({ kind, ...turned(c, x, z), yaw: p.yaw + x });
+  }
+  houses(towns, { r, roads, roadway, trackway, solids, bank: (p) => bank.at(p), dry: () => 999, height, bumps, stand, put, clearOf });
+
+  // ---------- where the crew came down ----------
+  let [low, crash]: [number, Spot | null] = [1e9, null];
+  for (let i = 0; i < 3000; i++) {
+    const p = { x: span(-950, 950), z: span(-380, 880) };
+    if (height(p) < 3 || height(p) > 9 || bank.at(p) < 34 || ways(p) < 30 || flat(p, home) < 600 || bumps(p, 13, 13) > 1.6 || sites.some((s) => flat(s, p) < Math.max(s.w, s.d) + 110)) continue;
+    const v = r() * 60 + bumps(p, 13, 13) * 20;
+    if (v < low) [low, crash] = [v, p];
+  }
+  const crew: Spot[] = [];
+  if (crash) {
+    sites.push({ kind: 'crash', name: 'Crash site', ...crash, y: height(crash), yaw: 0, w: 20, d: 20 });
+    put('downed', crash.x + 4, height(crash), crash.z - 5, 2.2);
+    crew.push({ x: crash.x - 7, z: crash.z + 4 }, { x: crash.x - 9, z: crash.z + 1 });
+    solids.push({ ...crash, r: 15 });
+  }
+
+  // ---------- rice fields, square to each other ----------
   const paint = new Uint8Array(SIDE * SIDE * 4);
   const more = new Uint8Array(SIDE * SIDE * 4);
-  for (let k = 0; k < SIDE * SIDE; k++) {
-    const [x, z] = [(k % SIDE) * CELL - HALF, Math.floor(k / SIDE) * CELL - HALF];
-    if (bank.far[k] < 50) paint[k * 4 + 2] = 255 * smooth(26, 5, bank.far[k] + noise(x * 0.07, z * 0.07, 7) * 11);
+  for (let i = 0, n = 0; i < 2600 && n < 520; i++) {
+    const p = { x: Math.round(span(-1150, 1150) / 27) * 27, z: Math.round(span(-430, 960) / 21) * 21 };
+    if (noise(p.x / 230, p.z / 230, S + 40) < -0.18 || height(p) > 6.3 || height(p) < 1.2 || bank.at(p) < 24 || ways(p) < 19 || bumps(p, 13, 10) > 1.5 || more[(cell(p.z) * SIDE + cell(p.x)) * 4] || sites.some((s) => flat(s, p) < Math.hypot(s.w, s.d) + 12)) continue;
+    n++;
+    const shade = 90 + r() * 165;
+    around(p, 18, (k, x, z) => {
+      if (Math.abs(x - p.x) < 12.4 && Math.abs(z - p.z) < 9.4) more[k * 4] = shade;
+    });
   }
-  openSky(h, SIDE, CELL, more);
-  const sites: Site[] = places.map((p) => ({ kind: p.what, name: p.what, x: p.x, z: p.z, y: p.y, yaw: 0, w: p.r * 0.7, d: p.r * 0.7 }));
-  const home = places.find((p) => p.what === 'home')!;
-  return {
-    seed, tries: 0, name: 'River delta', half: HALF, cell: CELL, side: SIDE, edge: EDGE, h, paint, more, roads: [{ kind: 'road', points: Array.from({ length: 30 }, (_, i) => ({ x: -1180 + i * 12, z: -1180 })) }], bridges: [], sites, blocks: [], units: [], crew: [], props: new Props().done(),
-    lake: { ...dam, y: LAKE, flood: FLOOD }, green: true, home: { x: home.x, z: home.z }, anchorage: null, objectives: [], hard: 2, mission: false, faults: [],
+
+  const objectives: Objective[] = [];
+  const add = (job: Objective['job'], name: string, p: Spot | undefined | null) => {
+    if (p && objectives.length < 6 && !objectives.some((o) => flat(o, p) < 150)) objectives.push({ job, name, x: p.x, z: p.z });
   };
+  const get = (k: SiteKind) => sites.find((s) => s.kind === k);
+  const zone: Zone = {
+    seed, tries, name: 'River delta', half: HALF, cell: CELL, side: SIDE, edge: EDGE, h, paint, more, roads, bridges, sites, blocks, units, crew, props: {},
+    lake: { ...dam, y: LAKE, flood: FLOOD }, green: true, home: { x: home.x, z: home.z }, anchorage: null, objectives, hard: 2, mission: false, faults: [],
+  };
+  const trip = convoy(zone);
+  add('destroy', 'Knock out a radar', get('radar'));
+  add('rescue', 'Free the prisoners', get('prison'));
+  add('capture', 'Lift out the radio codes', get('mast'));
+  add('hunt', 'Stop the convoy', trip?.[Math.floor(trip.length / 2)]);
+  add('protect', `Defend ${towns[1].name}`, towns[1]);
+  add('destroy', 'Burn the fuel depot', get('depot'));
+  add('destroy', 'Black out the power station', get('power'));
+  add('rescue', 'Bring back the downed crew', crash);
+
+  const finish = () => {
+    for (let k = 0; k < SIDE * SIDE; k++) {
+      const [x, z] = [(k % SIDE) * CELL - HALF, Math.floor(k / SIDE) * CELL - HALF];
+      const [a, b, q] = [roadway.far[k], trackway.far[k], bank.far[k]];
+      if (a < 8) paint[k * 4] = 255 * smooth(5.2, 3.4, a + noise(x * 0.4, z * 0.4, 5) * 0.7);
+      if (b < 6) paint[k * 4 + 1] = 255 * smooth(3.6, 1.6, b + noise(x * 0.3, z * 0.3, 6) * 0.8);
+      if (q < 50) paint[k * 4 + 2] = 255 * smooth(26, 5, q + noise(x * 0.07, z * 0.07, 7) * 11);
+      if (h[k] > 12) more[k * 4 + 3] = 255;
+    }
+    for (const s of sites) {
+      if (s.kind === 'crash') continue;
+      const [c, q] = [Math.cos(s.yaw), Math.sin(s.yaw)];
+      around(s, Math.hypot(s.w, s.d) + 20, (k, x, z) => {
+        const [dx, dz] = [x - s.x, z - s.z];
+        const n = noise(x * 0.12, z * 0.12, 8) * 0.12;
+        const o = s.kind === 'town' ? Math.hypot(dx, dz) / s.w + noise(x * 0.03, z * 0.03, 9) * 0.35 : Math.max(Math.abs(dx * c - dz * q) / s.w, Math.abs(dx * q + dz * c) / s.d);
+        paint[k * 4 + 3] = Math.max(paint[k * 4 + 3], 255 * (s.kind === 'town' ? 0.6 * smooth(1.05, 0.6, o + n) : smooth(1.12, 0.92, o + n)));
+      });
+    }
+    openSky(h, SIDE, CELL, more);
+    for (const road of roads) {
+      if (road.kind !== 'road') continue;
+      const line = new Line(road.points);
+      for (let q = 20; q < line.length; q += 42) {
+        const p = line.place(q);
+        const at = turned(p, -8.5, 0);
+        if (nearBridge(p, 6) || ways(at) < 7 || bank.at(at) < 4 || sites.some((s) => flat(s, at) < Math.max(s.w, s.d) + 3) || solids.some((s) => flat(s, at) < s.r)) continue;
+        put('pole', at.x, height(at) - 0.1, at.z, p.yaw);
+      }
+    }
+    const taken = new Uint8Array(SIDE * SIDE);
+    for (const s of solids) around(s, s.r, (k, x, z) => { if (Math.hypot(x - s.x, z - s.z) < s.r) taken[k] = 1; });
+    const m = 4 * SIDE;
+    for (let i = 0; i < 420000; i++) {
+      const [x, z] = [(r() - 0.5) * (HALF * 2 - 40), (r() - 0.5) * (HALF * 2 - 40)];
+      const k = cell(z) * SIDE + cell(x);
+      const y = h[k];
+      if (y < (z < dam.z ? LAKE + 0.5 : 0.7) || taken[k] || more[k * 4] || paint[k * 4] > 5 || paint[k * 4 + 1] > 5 || paint[k * 4 + 3] > 130) continue;
+      const steep = Math.hypot(h[k + 1] - h[k - 1], h[k + SIDE] - h[k - SIDE]) / 4;
+      if (steep > 0.6) continue;
+      const dice = r();
+      const wood = smooth(0.05, 0.5, noise(x * 0.014, z * 0.014, S + 41));
+      const wet = paint[k * 4 + 2] / 255;
+      if (Math.max(h[k + 4], h[k - 4], h[k + m], h[k - m]) - y > 6 && dice < 0.2) put(`rock_${(r() * 4) | 0}`, x, y - 0.2, z, r() * 6.3, 0.5 + r() * r() * 2.2);
+      else if (dice < 0.03 + wood * 0.16 + wet * 0.1) put(`bush_${r() < 0.6 ? 1 : 0}`, x, y - 0.05, z, r() * 6.3, 0.7 + r() * 1.2);
+      else if (z < 1000 && dice > 0.985 - wood * 0.07 - wet * 0.03) put(`palm_${(r() * 3) | 0}`, x, y - 0.1, z, r() * 6.3, 0.85 + r() * 0.45);
+    }
+    zone.props = props.done();
+  };
+  return { zone, finish };
+}
+
+/** Makes maps from one seed until one passes every check. */
+export function makeDelta(seed: number, most = 14): Zone {
+  let best: ReturnType<typeof attempt> | null = null;
+  for (let tries = 0; tries < most; tries++) {
+    let made: ReturnType<typeof attempt>;
+    try {
+      made = attempt(seed, tries);
+    } catch (e) {
+      if (e instanceof TypeError || e instanceof RangeError) throw e;
+      continue;
+    }
+    made.zone.faults = check(made.zone);
+    if (!best || made.zone.faults.length < best.zone.faults.length) best = made;
+    if (!made.zone.faults.length) break;
+  }
+  if (!best) throw new Error(`Seed ${seed} makes no map`);
+  best.finish();
+  return best.zone;
 }
