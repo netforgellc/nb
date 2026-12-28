@@ -1684,6 +1684,304 @@ m = Model("hook", 0.2, 0.2)
 m.cyl(0.09, 0.13, 0.3, (0, 0, 0), (0, 0, 0), 0xB89A3C, n=8)
 m.lathe([(0.3, -0.12), (0.36, -0.06), (0.3, 0.0), (0.24, -0.06), (0.3, -0.12)], 12, (0, 0, 0), (0, 0, 0), 0xC8742A)
 
+# ---------- the oil fields ----------
+OILW, OILG, RIG = 0xB9B4A6, 0x6F7472, 0xB8862E
+VIP, VIP2, VRED = 0x1B1D21, 0x2A2D32, 0xB01C18
+
+
+def lattice(m, y0, y1, w0, w1, n, r=0.1, col=STEEL, col2=None, x=0, z=0):
+    """A square tower of bars, `w` being half its width."""
+    at = lambda k: (w0 + (w1 - w0) * k / n, y0 + (y1 - y0) * k / n)
+    for k in range(n):
+        (a, ya), (b, yb) = at(k), at(k + 1)
+        c = col2 if col2 and k % 2 else col
+        q = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+        for i in range(4):
+            (sx, sz), (tx, tz) = q[i], q[(i + 1) % 4]
+            m.pipe([(x + sx * a, ya, z + sz * a), (x + sx * b, yb, z + sz * b)], r, c, n=4)
+            m.pipe([(x + sx * a, ya, z + sz * a), (x + tx * b, yb, z + tz * b)], r * 0.55, c, n=3)
+            m.pipe([(x + sx * b, yb, z + sz * b), (x + tx * b, yb, z + tz * b)], r * 0.6, c, n=3)
+
+
+def rail(m, pts, y, h=1.0, col=RIG):
+    """A handrail along a line of (x, z) points."""
+    for (xa, za), (xb, zb) in zip(pts, pts[1:]):
+        for k in (0.5, 1):
+            m.pipe([(xa, y + h * k, za), (xb, y + h * k, zb)], 0.045, col, n=3)
+        n = max(1, round(math.hypot(xb - xa, zb - za) / 2.4))
+        for i in range(n):
+            t = i / n
+            m.pipe([(xa + (xb - xa) * t, y, za + (zb - za) * t), (xa + (xb - xa) * t, y + h, za + (zb - za) * t)], 0.045, col, n=3)
+
+
+def column(m, x, z, r, h, rings, col=OILW):
+    m.cyl(r * 1.25, r * 1.25, 0.8, (x, 0, z), (0, 0, 0), CONC2, n=14)
+    m.lathe([(r, 0.8), (r, h - r * 0.7), (r * 0.8, h - r * 0.25), (r * 0.35, h), (0.001, h)], 16, (x, 0, z), (0, 0, 0), col, "metal")
+    for i, y in enumerate(rings):
+        m.lathe([(r * 1.02, y - 0.12), (r + 1.0, y - 0.12), (r + 1.0, y), (r * 1.02, y)], 14, (x, 0, z), (0, 0, 0), OILG, smooth=False)
+        for q in (0.5, 1.0):
+            m.lathe([(r + 0.93, y + q - 0.04), (r + 1.0, y + q), (r + 0.93, y + q + 0.04)], 14, (x, 0, z), (0, 0, 0), RIG, smooth=False)
+    m.pipe([(x + r + 0.25, 0.4, z), (x + r + 0.25, h - 1, z), (x + r * 0.3, h + 0.3, z)], 0.2, RUST, "metal", 6)
+
+
+m = Model("ref_columns", 0.6, 1.8)  # three tall columns on one slab, 16 x 9
+block(m, 17, 0.4, 10, (0, 0.2, 0), CONC2, edge=0.08)
+column(m, -5, 0, 1.7, 21, (7, 12, 17))
+column(m, 0.3, -1, 1.2, 17, (6, 11.5))
+column(m, 5, 0.6, 1.45, 13, (5, 9.5), 0xA79F8C)
+m.pipe([(-5, 21, 0), (-5, 22, 0), (-2, 22, -0.5), (0.3, 19, -1), (0.3, 17, -1)], 0.24, STEEL, "metal", 7)
+m.pipe([(0.3, 10, 0.2), (2.6, 10, 0.6), (3.6, 10, 0.6)], 0.2, STEEL, "metal", 6)
+for z in (2.9, 3.6, 4.2):
+    m.pipe([(-8, 1.1, z), (8, 1.1, z)], 0.2, [RUST, STEEL, OILW][int(z * 2) % 3], "metal", 6)
+for x in (-6, -2, 2, 6):
+    block(m, 0.3, 1.0, 2.4, (x, 0.6, 3.6), CONC)
+for x in (-2.4, 2.8):
+    m.cyl(0.75, 0.75, 3.2, (x - 1.6, 1.5, -3.6), (0, 0, -P2), OILW, "metal", 12)
+    for k in (-1, 1):
+        block(m, 0.3, 1.1, 1.2, (x + k, 0.7, -3.6), CONC)
+
+m = Model("ref_furnace", 0.6, 1.8)  # a fired heater with two stacks, 13 x 8
+block(m, 14, 0.4, 9, (0, 0.2, 0), CONC2, edge=0.08)
+hull(m, [(3.2, 5.6, 1.8, 7.0, 0.2), (-3.2, 5.6, 1.8, 7.0, 0.2)], 0x857D6D)
+hull(m, [(2.4, 4.6, 7.0, 9.0, 0.9), (-2.4, 4.6, 7.0, 9.0, 0.9)], OILG)
+for x in (-5, -2.5, 0, 2.5, 5):
+    for z in (-3, 3):
+        block(m, 0.35, 6.8, 0.35, (x, 3.6, z * 1.09), RUST)
+    for z in (-3.27, 3.27):
+        block(m, 1.3, 0.55, 0.08, (x * 0.88, 2.5, z), 0xE8843A, edge=0.01, mat="glow")
+for x in (-2.4, 2.4):
+    m.lathe([(0.95, 0), (0.8, 8.6), (0.92, 8.7), (0.92, 9.1), (0.7, 9.1), (0.7, 8.0)], 14, (x, 8.9, 0), (0, 0, 0), 0x8E8676)
+    m.lathe([(0.97, 6.4), (0.94, 7.6)], 14, (x, 8.9, 0), (0, 0, 0), RED)
+rail(m, [(-5.8, 3.6), (5.8, 3.6)], 7.0)
+m.pipe([(-6.5, 1.0, 3.9), (-6.5, 5.5, 3.9), (-5.6, 5.5, 2)], 0.22, STEEL, "metal", 6)
+
+m = Model("ref_sphere", 0.6, 1.6)  # pressurized gas
+m.ball(4.4, (0, 6.0, 0), 0xD6D1C4, n=24)
+m.lathe([(4.43, 5.75), (4.45, 6.0), (4.43, 6.25)], 24, (0, 0, 0), (0, 0, 0), RED, smooth=False)
+for k in range(8):
+    a = k * TAU / 8
+    c, s = math.cos(a), math.sin(a)
+    m.pipe([(c * 4.3, 0, s * 4.3), (c * 4.2, 6.0, s * 4.2)], 0.2, OILG, n=6)
+    d = (k + 1) * TAU / 8
+    m.pipe([(c * 4.3, 0.6, s * 4.3), (math.cos(d) * 4.25, 4.2, math.sin(d) * 4.25)], 0.06, OILG, n=3)
+m.cyl(4.9, 4.9, 0.25, (0, 0, 0), (0, 0, 0), CONC2, n=24)
+m.pipe([(5.2, 0.2, 0), (5.2, 6, 0), (4.0, 9.2, 0), (0.8, 10.6, 0)], 0.09, RIG, n=4)
+m.pipe([(0, 1.6, 0), (0, 0.8, 0), (0, 0.8, 5.6)], 0.24, STEEL, "metal", 7)
+m.cyl(0.9, 0.9, 0.15, (0, 10.35, 0), (0, 0, 0), OILG, n=12)
+
+m = Model("oil_tank", 0.6, 2.0)  # crude, 16 m across, inside a low bank
+m.cyl(8.6, 8.6, 0.3, (0, 0, 0), (0, 0, 0), CONC2, n=32)
+m.lathe([(8.0, 0.3), (8.0, 9.0), (8.15, 9.0), (8.15, 9.2), (7.8, 9.2), (7.8, 8.2), (0.001, 8.35)], 32, (0, 0, 0), (0, 0, 0), 0xC4BDAC, smooth=False)
+m.lathe([(8.05, 6.6), (8.05, 7.6)], 32, (0, 0, 0), (0, 0, 0), 0x2F5D62, smooth=False)
+for y in (2.4, 4.8):
+    m.lathe([(8.02, y), (8.12, y + 0.06), (8.02, y + 0.12)], 32, (0, 0, 0), (0, 0, 0), OILG, smooth=False)
+for k in range(22):
+    a = 0.4 + k * 0.075
+    block(m, 1.0, 0.1, 0.55, (math.cos(a) * 8.55, 0.7 + k * 0.39, math.sin(a) * 8.55), RIG, (0, -a, 0), 0.01)
+m.pipe([(math.cos(0.4 + k * 0.15) * 9.0, 1.7 + k * 0.78, math.sin(0.4 + k * 0.15) * 9.0) for k in range(12)], 0.05, RIG, n=3)
+m.pipe([(-7.9, 1.0, 0), (-10.2, 1.0, 0), (-10.2, 0.1, 0)], 0.3, STEEL, "metal", 8)
+m.cyl(0.45, 0.45, 0.12, (-9.2, 1.4, 0), (0, 0, 0), RED, n=10)
+
+m = Model("pipe_rack", 0.55, 1.2)  # 12 m along x, pipes on two floors
+for x in (-5, 0, 5):
+    for z in (-1.7, 1.7):
+        block(m, 0.28, 5.4, 0.28, (x, 2.7, z), RUST, edge=0.03)
+    for y in (3.3, 5.3):
+        block(m, 0.26, 0.26, 3.9, (x, y, 0), RUST, edge=0.03)
+for i, z in enumerate((-1.3, -0.6, 0.1, 0.9)):
+    m.pipe([(-6, 3.66, z), (6, 3.66, z)], 0.22, [OILW, STEEL, 0x8E8676, RIG][i], "metal", 7)
+for i, z in enumerate((-1.0, 0, 1.0)):
+    m.pipe([(-6, 5.7, z), (6, 5.7, z)], 0.27, [STEEL, OILW, 0x2F5D62][i], "metal", 7)
+
+m = Model("flare_stack", 0.5, 1.2)  # the flame burns at (0, 24.4, 0)
+block(m, 5, 0.6, 5, (0, 0.3, 0), CONC2, edge=0.08)
+lattice(m, 0.6, 21, 1.9, 0.7, 8, 0.11, RED, WHITE)
+m.pipe([(0, 0.6, 0), (0, 23.4, 0)], 0.32, STEEL, "metal", 8)
+m.lathe([(0.34, 0), (0.55, 0.5), (0.55, 1.0), (0.42, 1.0)], 10, (0, 23.2, 0), (0, 0, 0), CHAR)
+m.lathe([(0.35, 20.9), (1.5, 20.9), (1.5, 21.05), (0.35, 21.05)], 10, (0, 0, 0), (0, 0, 0), OILG, smooth=False)
+
+m = Model("pumpjack", 0.6, 1.4)  # the beam turns round x at (0, 6.2, 0), the well is at z 4.6
+block(m, 3.0, 0.5, 11.5, (0, 0.25, -0.4), CONC2, edge=0.08)
+for s in (-1, 1):
+    block(m, 0.3, 0.35, 10, (s * 0.8, 0.65, -0.5), RIG)
+    m.pipe([(s * 1.25, 0.7, 1.5), (s * 0.35, 6.0, 0.05)], 0.16, RIG, n=5)
+    m.pipe([(s * 1.25, 0.7, -1.7), (s * 0.35, 6.0, -0.05)], 0.16, RIG, n=5)
+    m.pipe([(s * 0.85, 3.0, 0.75), (s * 0.85, 3.0, -0.9)], 0.09, RIG, n=4)
+m.pipe([(-0.6, 6.2, 0), (0.6, 6.2, 0)], 0.2, DARK, "metal", 8)
+block(m, 1.5, 1.5, 1.7, (0, 1.6, -3.6), OILG, edge=0.12)
+block(m, 1.1, 1.0, 1.3, (0, 1.35, -5.4), 0x2F5D62, edge=0.1)
+m.cyl(0.55, 0.55, 0.5, (0, 0.5, 4.6), (0, 0, 0), RUST, "metal", 10)
+m.cyl(0.22, 0.18, 1.4, (0, 1.0, 4.6), (0, 0, 0), RUST, "metal", 8)
+m.pipe([(0, 1.5, 4.6), (1.4, 1.5, 4.6), (1.4, 0.3, 4.6)], 0.13, STEEL, "metal", 6)
+m = Model("pump_crank", 0.5, 0.8)  # turns round x at (0, 1.9, -3.6)
+for s in (-1, 1):
+    block(m, 0.18, 0.55, 3.4, (s * 0.95, 0, 0.5), OILG, edge=0.04)
+    m.cyl(0.95, 0.95, 0.3, (s * 0.95 - s * 0.0, 0, -0.9), (0, 0, -s * P2), RED, n=14)
+m = Model("pump_beam", 0.5, 1.0)  # at (0, 6.2, 0)
+hull(m, [(4.0, 0.22, 0.1, 0.65, 0.04), (0, 0.28, 0.05, 0.85, 0.04), (-3.8, 0.22, 0.1, 0.65, 0.04)], RIG)
+m.cast([(3.7, 1.5), (4.45, 1.0), (4.75, 0.2), (4.6, -0.7), (4.2, -1.3), (3.9, -0.4), (3.6, 0.2)], 0.6, col=RED, edge=0.03)
+for s in (-1, 1):
+    m.pipe([(s * 0.12, 0.2, 4.62), (s * 0.12, -3.0, 4.6)], 0.035, DARK, n=3)
+    m.pipe([(s * 0.75, 0.2, -3.6), (s * 0.95, -3.3, -3.6)], 0.09, OILG, n=5)
+block(m, 1.7, 0.3, 0.3, (0, 0.3, -3.6), OILG)
+
+m = Model("wellhead", 0.55, 0.9)  # stands in a burnt crater when it blows; the flame starts at (0, 2.4, 0)
+m.lathe([(4.6, 0.02), (3.6, 0.75), (2.6, 0.7), (1.6, 0.06), (0.001, 0.05)], 18, (0, 0, 0), (0, 0, 0), CHAR, cols=[0x4A3B2C, 0x2E2721, 0x1D1A18, 0x120F0E, 0x120F0E], smooth=False)
+m.cyl(0.6, 0.6, 0.35, (0, 0.05, 0), (0, 0, 0), RUST, "metal", 10)
+m.cyl(0.3, 0.3, 2.1, (0, 0.3, 0), (0.05, 0, 0.04), RUST, "metal", 8)
+for y in (0.9, 1.6):
+    m.cyl(0.48, 0.48, 0.16, (0, y, 0), (0.05, 0, 0.04), CHAR, "metal", 10)
+m.pipe([(0, 1.25, 0), (1.2, 1.3, 0.2), (1.9, 0.7, 0.5)], 0.14, RUST, "metal", 6)
+for k in range(9):
+    a = k * 2.4
+    block(m, 0.9, 0.25, 0.4, (math.cos(a) * (3.4 + k % 3), 0.35, math.sin(a) * (3.4 + k % 3)), [RUST, CHAR][k % 2], (0.4, a, 0.3), 0.02)
+
+m = Model("derrick", 0.55, 1.4)  # a drilling tower
+for sx in (-1, 1):
+    for sz in (-1, 1):
+        block(m, 0.6, 3.4, 0.6, (sx * 3.4, 1.7, sz * 3.4), OILG)
+block(m, 9, 0.45, 9, (0, 3.6, 0), RUST, edge=0.05)
+rail(m, [(-4.4, 4.4), (4.4, 4.4), (4.4, -4.4), (-4.4, -4.4), (-4.4, 4.4)], 3.8)
+lattice(m, 3.8, 21, 3.0, 0.9, 7, 0.14, WHITE, RED)
+block(m, 2.6, 0.6, 2.6, (0, 21.3, 0), OILG)
+m.pipe([(0, 21, 0), (0, 0, 0)], 0.16, STEEL, "metal", 6)
+block(m, 1.0, 1.6, 1.0, (0, 12, 0), RIG, edge=0.1)
+block(m, 2.6, 2.4, 3.0, (-2.8, 5.0, -2.4), OILW, edge=0.08)
+block(m, 1.6, 0.7, 0.06, (-2.8, 5.4, -0.88), GLASS, edge=0.01, mat="glass")
+m.add([(1.2, 0, 8.8), (2.8, 0, 8.8), (2.8, 3.7, 4.4), (1.2, 3.7, 4.4), (1.2, 0.2, 8.8), (2.8, 0.2, 8.8), (2.8, 3.9, 4.4), (1.2, 3.9, 4.4)], [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], vary(OILG, 0.03), "plain", False, solid=True)
+
+m = Model("platform", 0.6, 2.2)  # stands in the sea, water at y = 0, main deck at 9, landing deck at 12.5
+for x in (-10, 10):
+    for z in (-7, 7):
+        m.cyl(1.05, 1.05, 21, (x, -12.4, z), (0, 0, 0), 0x8F8F86, n=14)
+        m.lathe([(1.09, -0.6), (1.09, 1.8)], 14, (x, 0, z), (0, 0, 0), RUST)
+        m.lathe([(1.08, 6.4), (1.08, 7.4)], 14, (x, 0, z), (0, 0, 0), RIG)
+for z in (-7, 7):
+    m.pipe([(-10, 0.8, z), (0, 7.8, z)], 0.34, 0x8F8F86, n=7)
+    m.pipe([(10, 0.8, z), (0, 7.8, z)], 0.34, 0x8F8F86, n=7)
+    m.pipe([(-10, 1.2, z), (10, 1.2, z)], 0.3, 0x8F8F86, n=7)
+for x in (-10, 10):
+    m.pipe([(x, 0.8, -7), (x, 7.6, 7)], 0.3, 0x8F8F86, n=7)
+block(m, 27, 1.1, 20, (0, 8.45, 0), OILG, edge=0.12)
+block(m, 26.4, 0.12, 19.4, (0, 9.04, 0), 0x5B5F58, edge=0.02)
+rail(m, [(-13.3, 9.8), (13.3, 9.8), (13.3, -9.8), (-13.3, -9.8), (-13.3, 9.8)], 9.1)
+block(m, 9, 5.4, 6.5, (-8, 11.8, -5.8), OILW, edge=0.12)
+block(m, 9.4, 0.3, 6.9, (-8, 14.6, -5.8), OILG)
+for y in (10.8, 13.2):
+    for k in range(4):
+        block(m, 1.1, 0.8, 0.08, (-11.2 + k * 2.1, y, -2.53), GLASS, edge=0.02, mat="glass")
+        block(m, 1.1, 0.8, 0.08, (-11.2 + k * 2.1, y, -9.07), GLASS, edge=0.02, mat="glass")
+m.cyl(4.6, 4.6, 0.35, (8.2, 12.2, 4.6), (0, 0, 0), 0x565B58, n=8)
+m.lathe([(3.1, 12.57), (3.5, 12.57)], 24, (8.2, 0, 4.6), (0, 0, 0), 0xD8C24A, smooth=False)
+for a in (0.4, 2.0, 3.5, 5.1):
+    m.pipe([(8.2 + math.cos(a) * 3.6, 9, 4.6 + math.sin(a) * 3.6), (8.2 + math.cos(a) * 4.0, 12.2, 4.6 + math.sin(a) * 4.0)], 0.16, OILG, n=5)
+block(m, 0.35, 0.03, 2.2, (7.5, 12.58, 4.6), WHITE, edge=0.005)
+block(m, 0.35, 0.03, 2.2, (8.9, 12.58, 4.6), WHITE, edge=0.005)
+block(m, 1.1, 0.03, 0.35, (8.2, 12.58, 4.6), WHITE, edge=0.005)
+lattice(m, 9.1, 22, 2.1, 0.7, 5, 0.13, RED, WHITE, 4.5, -5.0)
+block(m, 1.8, 0.5, 1.8, (4.5, 22.2, -5.0), OILG)
+for k in range(3):
+    m.cyl(1.0, 1.0, 3.4, (-9.4 + k * 2.5, 9.1, 5.6), (0, 0, 0), [OILW, 0x2F5D62, OILW][k], "metal", 12)
+block(m, 4.6, 1.8, 2.2, (-1.2, 10.0, 0.6), RIG, edge=0.08)
+m.pipe([(-9.4, 10, 5.6), (-9.4, 10, 2.4), (-2, 10, 2.4), (-2, 10, 1.6)], 0.2, STEEL, "metal", 6)
+m.cyl(0.7, 0.6, 3.2, (11.4, 9.1, -6.6), (0, 0, 0), RIG, n=10)
+block(m, 1.7, 1.5, 1.9, (11.4, 13.0, -6.6), RIG, edge=0.1)
+m.pipe([(11.4, 13.0, -6.0), (15.5, 19.0, 1.5)], 0.2, RIG, n=4)
+m.pipe([(11.4, 14.6, -7.0), (15.5, 19.0, 1.5)], 0.05, DARK, n=3)
+m.pipe([(15.5, 19.0, 1.5), (15.5, 14.0, 1.5)], 0.04, DARK, n=3)
+m.pipe([(-13, 9.2, -1.0), (-22, 15.5, -1.0)], 0.2, OILG, n=5)
+m.pipe([(-13, 9.0, -1.0), (-13, 12.4, -1.0), (-22, 15.6, -1.0)], 0.09, OILG, n=4)
+m.lathe([(0.3, 0), (0.42, 0.4), (0.42, 0.9), (0.32, 0.9)], 9, (-22, 15.4, -1.0), (0, 0, 0), CHAR)
+
+m = Model("pipeline", 0.5, 0.9)  # 12 m along x
+m.pipe([(-6, 1.25, -0.55), (6, 1.25, -0.55)], 0.48, OILW, "metal", 10)
+m.pipe([(-6, 1.25, 0.6), (6, 1.25, 0.6)], 0.36, RUST, "metal", 9)
+for x in (-3, 3):
+    block(m, 0.45, 0.9, 2.5, (x, 0.35, 0), CONC, edge=0.05)
+for x in (-5.9, 0):
+    m.cyl(0.6, 0.6, 0.2, (x, 1.25, -0.55), (0, 0, -P2), OILG, "metal", 10)
+
+m = Model("searchlight", 0.55, 1.0)  # a stand; the lamp turns at (0, 4.6, 0)
+for a in (0.5, 2.6, 4.7):
+    m.pipe([(math.cos(a) * 1.5, 0, math.sin(a) * 1.5), (math.cos(a) * 0.35, 3.9, math.sin(a) * 0.35)], 0.1, OILG, n=5)
+m.cyl(0.8, 0.8, 0.2, (0, 3.85, 0), (0, 0, 0), OILG, n=12)
+block(m, 1.0, 0.8, 0.7, (1.5, 0.4, -1.2), OLIVE2)
+m.pipe([(1.3, 0.6, -1.0), (0.2, 3.8, -0.1)], 0.04, DARK, n=3)
+m = Model("searchlight_top", 0.45, 0.8)  # at (0, 4.6, 0), shines towards +z
+for s in (-1, 1):
+    block(m, 0.12, 1.3, 0.35, (s * 0.95, 0.1, 0), OILG, edge=0.03)
+m.cyl(0.55, 0.82, 1.0, (0, 0.25, -0.5), (P2, 0, 0), OLIVE2, n=16)
+m.cyl(0.82, 0.86, 0.2, (0, 0.25, 0.5), (P2, 0, 0), DARK, n=16)
+m.cyl(0.76, 0.76, 0.04, (0, 0.25, 0.68), (P2, 0, 0), 0xFFF6DC, "glow", 16)
+
+m = Model("charge", 0.5, 0.8)  # what blows a burning well out, hangs on the winch
+m.cyl(0.95, 0.95, 1.9, (0, 0, 0), (0, 0, 0), RED, n=16)
+for y in (0.35, 1.45):
+    m.lathe([(0.97, y), (1.0, y + 0.05), (0.97, y + 0.1)], 16, (0, 0, 0), (0, 0, 0), DARK, smooth=False)
+m.lathe([(0.98, 0.75), (0.98, 1.15)], 16, (0, 0, 0), (0, 0, 0), RIG, smooth=False)
+for a in range(4):
+    m.pipe([(math.cos(a * P2) * 0.9, 1.9, math.sin(a * P2) * 0.9), (0, 3.0, 0)], 0.05, STEEL, "metal", 4)
+block(m, 0.6, 0.35, 0.5, (0, 2.05, 0), OLIVE2)
+
+
+def viper(m):  # the ace. Nose towards +z, rotor at (0, 2.45, 0.2)
+    B = [(7.0, 0.12, -0.45, -0.2, 0.05), (6.2, 0.42, -0.75, 0.1, 0.15), (4.8, 0.6, -0.9, 0.42, 0.2), (3.0, 0.68, -0.95, 0.8, 0.22), (1.0, 0.78, -0.95, 1.25, 0.25), (-1.6, 0.74, -0.85, 1.25, 0.25), (-3.2, 0.45, -0.4, 1.05, 0.2), (-5.0, 0.3, 0.05, 0.85, 0.14), (-8.2, 0.18, 0.35, 0.8, 0.08)]
+    hull(m, B, VIP)
+    S = [(-0.36, -0.12), (-0.26, 0.02), (-0.08, 0.24), (0.08, 0.44), (0.2, 0.56), (0.32, 0.64), (0.4, 0.62), (0.48, 0.66)]
+    hull(m, [(b[0], b[1] + 0.018, lo, hi, 0.01) for b, (lo, hi) in zip(B[1:], S)], VRED)
+    hull(m, [(5.4, 0.16, 0.12, 0.4, 0.08), (4.6, 0.4, 0.2, 0.98, 0.16), (3.5, 0.45, 0.4, 1.22, 0.16), (3.3, 0.42, 0.5, 1.15, 0.14)], 0x2A0C0C, "glass")
+    hull(m, [(3.3, 0.36, 0.6, 1.2, 0.14), (2.6, 0.5, 0.7, 1.72, 0.2), (1.5, 0.5, 0.9, 1.82, 0.2), (1.1, 0.44, 1.0, 1.6, 0.16)], 0x2A0C0C, "glass")
+    for z, w, b, t in ((4.0, 0.45, 0.3, 1.14), (3.35, 0.47, 0.5, 1.24), (2.1, 0.53, 0.8, 1.82)):
+        hull(m, [(z + 0.04, w, b, t, 0.18), (z - 0.04, w, b, t, 0.18)], VIP2)
+    hull(m, [(1.2, 0.4, 1.1, 1.75, 0.15), (0.2, 0.6, 1.1, 2.0, 0.22), (-1.8, 0.5, 1.1, 1.75, 0.2), (-3.4, 0.2, 0.9, 1.15, 0.08)], VIP2)
+    m.cyl(0.2, 0.15, 0.55, (0, 1.9, 0.2), (0, 0, 0), DARK, "metal", 10)
+    m.ball(0.26, (0, -0.7, 5.9), DARK, n=10)
+    m.pipe([(0, -1.0, 4.6), (0, -1.05, 7.3)], 0.07, DARK, "metal", 6)
+    m.ball(0.3, (0, -0.95, 4.5), VIP2, n=10)
+    for s in (-1, 1):
+        hull_at = [(1.3, 0.2, -0.2, 0.26, 0.1), (0.9, 0.34, -0.34, 0.38, 0.14), (-1.6, 0.34, -0.32, 0.36, 0.14), (-2.3, 0.24, -0.2, 0.26, 0.1)]
+        m.move(s * 0.92, 0.8, 0)
+        hull(m, hull_at, VIP2)
+        m.cyl(0.18, 0.2, 0.08, (0, 0.02, 1.28), (P2, 0, 0), 0x0E0E10, n=10)
+        m.cyl(0.2, 0.24, 0.5, (0, 0.03, -2.25), (-P2 + 0.1, s * -0.3, 0), 0x3A3632, "metal", 10)
+        m.move()
+        # Wings swept back, with red tips
+        m.add([(s * 0.7, 0.0, 1.0), (s * 3.3, -0.42, -0.3), (s * 3.3, -0.42, -1.1), (s * 0.7, 0.0, -0.9), (s * 0.7, 0.18, 0.95), (s * 3.3, -0.32, -0.34), (s * 3.3, -0.32, -1.06), (s * 0.7, 0.18, -0.85)],
+              [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], vary(VIP, 0.03), "plain", False, solid=True)
+        block(m, 0.1, 0.34, 1.3, (s * 3.33, -0.37, -0.7), VRED, edge=0.03)
+        m.cyl(0.25, 0.25, 1.7, (s * 1.75, -0.68, -0.95), (P2, 0, 0), VIP2, n=12)
+        m.cyl(0.22, 0.22, 0.03, (s * 1.75, -0.68, 0.75), (P2, 0, 0), RED, n=12)
+        for dx in (-0.16, 0.16):
+            m.cyl(0.09, 0.09, 1.9, (s * 2.65 + dx, -0.72, -1.3), (P2, 0, 0), WHITE, n=7)
+            m.ball(0.09, (s * 2.65 + dx, -0.72, 0.6), VRED, n=7, sz=1.8)
+        block(m, 0.1, 0.36, 0.7, (s * 1.75, -0.35, -0.2), DARK)
+        block(m, 0.4, 0.2, 0.7, (s * 2.65, -0.5, -0.5), DARK)
+        # Skids tucked under
+        m.pipe([(s * 0.5, -0.85, 1.6), (s * 0.95, -1.35, 1.5)], 0.06, DARK, n=5)
+        m.pipe([(s * 0.5, -0.8, -0.9), (s * 0.95, -1.35, -1.0)], 0.06, DARK, n=5)
+        m.pipe([(s * 0.95, -1.22, 2.4), (s * 0.95, -1.38, 2.0), (s * 0.95, -1.38, -1.6)], 0.07, DARK, n=5)
+        m.add([(s * 0.1, 0.62, -6.6), (s * 1.6, 0.62, -7.3), (s * 1.6, 0.62, -7.9), (s * 0.1, 0.62, -7.7), (s * 0.1, 0.7, -6.6), (s * 1.6, 0.68, -7.3), (s * 1.6, 0.68, -7.9), (s * 0.1, 0.7, -7.7)],
+              [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], vary(VIP, 0.03), "plain", False, solid=True)
+        # Red on top as well: that is the side the game shows
+        top = lambda x, f: (s * x, 0.195 - (x - 0.7) / 2.6 * 0.5, (0.95 - (x - 0.7) / 2.6 * 1.29) * (1 - f) + (-0.85 - (x - 0.7) / 2.6 * 0.21) * f)
+        q = [top(1.35, 0), top(1.95, 0), top(2.35, 1), top(1.75, 1)]
+        m.add(q + [(x, y - 0.03, z) for x, y, z in q], [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], vary(VRED, 0.03), "plain", False, solid=True)
+    hull(m, [(-0.55, 0.585, 1.1, 1.93, 0.22), (-1.05, 0.56, 1.1, 1.87, 0.22)], VRED)
+    for z0, y0, w0, z1, y1, w1 in ((6.9, -0.17, 0.05, 5.45, 0.29, 0.2), (-3.25, 1.06, 0.2, -5.0, 0.865, 0.13), (-5.0, 0.865, 0.13, -7.9, 0.815, 0.09)):
+        q = [(-w0, y0, z0), (w0, y0, z0), (w1, y1, z1), (-w1, y1, z1)]
+        m.add(q + [(x, y - 0.05, z) for x, y, z in q], [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], vary(VRED, 0.03), "plain", False, solid=True)
+    # The tail fan sits in a ring
+    m.lathe([(0.82, -0.16), (1.12, -0.16), (1.22, 0), (1.12, 0.16), (0.82, 0.16), (0.78, 0), (0.82, -0.16)], 22, (0, 1.0, -9.0), (0, 0, P2), VIP, smooth=False)
+    for k in range(5):
+        block(m, 0.06, 1.62, 0.16, (0, 1.0, -9.0), DARK, (k * math.pi / 5, 0, 0), 0.0)
+    m.ball(0.2, (0, 1.0, -9.0), VRED, n=10, sx=1.1)
+    m.add([(-0.09, 1.7, -8.1), (0.09, 1.7, -8.1), (0.09, 1.9, -9.6), (-0.09, 1.9, -9.6), (-0.05, 3.3, -9.5), (0.05, 3.3, -9.5), (0.05, 3.3, -10.3), (-0.05, 3.3, -10.3)],
+          [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], vary(VRED, 0.03), "plain", False, solid=True)
+
+
+m = Model("viper", 0.6, 1.2)
+viper(m)
+
 # ---------- shadows, export ----------
 total = 0
 for k, m in Model.all.items():
@@ -1824,4 +2122,54 @@ if PREVIEW:
     shoot("dam", D, (24, 58, 112), (0, 8, 0), 56)
     shoot("dam_broken", [("dam_broken", 0, 0, 0)], (24, 58, 112), (0, 8, 0), 56)
     shoot("flood_gate", [("flood_gate", 0, 0, 0), ("flood_door", 0, 5.0, 0), ("flood_gate", 0, 0, -34), ("flood_door", 0, -1.5, -34), ("gunboat", 34, 0, 0)], (26, 34, 54), (4, 5, -10), 56)
+    # ---------- the oil fields, close up by day and from the game's camera by night ----------
+    V = [("viper", -7, 1.45, 0), ("rotor", -7, 3.95, 0.2), ("hind", 9, 2, 0), ("rotor", 9, 4.75, 0.3)]
+    shoot("viper", V[:2], (4, 8, 13.5), (-7, 1.4, -1.2), 48)
+    shoot("viper_hind", V, (1, 20, 24), (1, 1.5, -1), 46)
+    J = [("pumpjack", 0, 0, 0), ("pump_beam", 0, 6.2, 0), ("pump_crank", 0, 1.9, -3.6)]
+    W = J + [("wellhead", 14, 0, 2), ("derrick", -17, 0, -4), ("charge", 7, 0, 5), ("searchlight", 24, 0, 0), ("searchlight_top", 24, 4.6, 0), ("trooper", 5, 0.9, 6), ("pipeline", 12, 0, -9), ("pipeline", 24, 0, -9), ("pipeline", 0, 0, -9)]
+    shoot("wells", W, (4, 24, 50), (3, 7, -3), 56)
+    shoot("light", [("searchlight", 0, 0, 0), ("searchlight_top", 0, 4.6, 0), ("trooper", 3, 0.9, 1), ("charge", -4, 0, 0)], (6, 7, 12), (0, 2.4, 0), 40)
+    F = [("ref_columns", -12, 0, -14), ("ref_furnace", 8, 0, -14), ("ref_sphere", 24, 0, -14), ("ref_sphere", 24, 0, -2), ("oil_tank", -28, 0, 8), ("oil_tank", -8, 0, 12), ("flare_stack", -34, 0, -16), ("lorry", 14, 0, 14)] + [("pipe_rack", -14 + k * 12, 0, -3) for k in range(3)]
+    shoot("refinery", F, (4, 48, 76), (-5, 7, -3), 52)
+    fl.hide_render = True
+    sea = fl.copy()
+    sea.data = fl.data.copy()
+    sea.hide_render = False
+    sc.collection.objects.link(sea)
+    wet = bpy.data.materials.new("sea")
+    wet.use_nodes = True
+    wet.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.01, 0.05, 0.07, 1)
+    wet.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.25
+    sea.data.materials.append(wet)
+    P = [("platform", 0, 0, 0), ("heli", 26, 16, 14), ("rotor", 26, 18.5, 14)]
+    shoot("platform", P, (30, 34, 52), (1, 8, 0), 44)
+    # Night, looking down like the game does
+    bg.inputs[0].default_value, bg.inputs[1].default_value = (0.10, 0.20, 0.55, 1), 0.10
+    sun.data.energy, sun.data.color = 0.9, (0.33, 0.52, 1)
+    lamps = []
+
+    def fire(x, y, z, watts, col=(1, 0.45, 0.10)):
+        li = bpy.data.lights.new("fire", "POINT")
+        li.energy, li.color, li.shadow_soft_size = watts, col, 1.2
+        o = bpy.data.objects.new("fire", li)
+        o.location = (x, -z, y)
+        sc.collection.objects.link(o)
+        lamps.append(o)
+
+    fire(-22, 18, -1, 9000)
+    fire(8, 17, 4, 1500, (1, 0.85, 0.6))
+    shoot("platform_night", P, (10, 82, 66), (2, 6, 0), 32)
+    for o in lamps:
+        bpy.data.objects.remove(o)
+    lamps.clear()
+    sea.hide_render, fl.hide_render = True, False
+    sand = bpy.data.materials.new("sand")
+    sand.use_nodes = True
+    sand.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.42, 0.29, 0.17, 1)
+    fl.data.materials.append(sand)
+    fire(-34, 27, -16, 26000)
+    for x in (-18, 4, 18):
+        fire(x, 7, 4, 1300, (1, 0.8, 0.5))
+    shoot("refinery_night", F + [("viper", 2, 20, 6), ("rotor", 2, 22.5, 6.2)], (-4, 92, 74), (-6, 3, -3), 42)
 print("DONE")
