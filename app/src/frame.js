@@ -13,4 +13,10 @@ if (app) {
   set(navigator, 'canShare', () => true);
   const write = navigator.clipboard?.writeText.bind(navigator.clipboard);
   if (write) set(navigator.clipboard, 'writeText', (text) => write(app.link(text) || text));
+  // iPhone apps open the keyboard whenever a game focuses a text box, even with no tap. Safari does not.
+  const focus = HTMLInputElement.prototype.focus;
+  HTMLInputElement.prototype.focus = function (options) {
+    const typed = /^(text|search|url|email|number|tel|password)$/.test(this.type);
+    if (!typed || window.event?.isTrusted) focus.call(this, options);
+  };
 }

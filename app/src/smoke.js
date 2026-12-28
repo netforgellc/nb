@@ -43,7 +43,7 @@ export async function smoke({ keep, Preferences, KEY }) {
       clearInterval(listen);
       check(!errors.length, `${slug} ran without errors ${errors.join(' | ')}`);
       say(`shot ${slug}`);
-      await wait(6000);
+      await wait(20000); // simulated phones can take this long over one picture
       nb.eject();
       check(await until(() => !nb.player.frame, 30000), `${slug} ejected`);
     }

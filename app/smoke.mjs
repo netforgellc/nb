@@ -20,6 +20,8 @@ let log;
 let picture;
 if (phone === 'android') {
   run('adb', 'install', '-r', file);
+  // Android explains full screen once, on top of the app
+  run('adb', 'shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed');
   run('adb', 'logcat', '-c');
   log = spawn('adb', ['logcat', '-v', 'brief']);
   run('adb', 'shell', 'am', 'start', '-n', `${ID}/.MainActivity`);
