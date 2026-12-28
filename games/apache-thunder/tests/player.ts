@@ -85,7 +85,7 @@ export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Comm
   const dry = me.fuel < far / 26 + 50;
   const low = me.hp < 40 || (me.rockets < 3 && me.missiles < 1) || me.gun < 60 || dry;
   if (me.state === 'parked') mem.home = me.hp < 99 || me.fuel < sim.gear.fuel * 0.98 || me.rockets < sim.gear.rockets - 0.5 || me.missiles < sim.gear.missiles - 0.5;
-  else if (low) mem.home = true;
+  else if (low || sim.dam?.stage === 4) mem.home = true;
   const go = (goal: Spot, k = 1): Command => {
     const to = skill.duck && sim.zone.rail && flat(goal, me) > 130 ? through(sim, mem, goal) : goal;
     const d = flat(to, me) || 1;
@@ -110,7 +110,9 @@ export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Comm
   const goal = near(goals.filter((f) => f.alive && !f.spared));
   let c: Command;
   const waiting = j && (j.kind === 'rescue' && j.freed && !truck) ? j.people.filter((a) => ['wait', 'run', 'lift'].includes(a.state)) : [];
-  const lift: Spot | undefined = aboard < sim.gear.seats ? (waiting.sort((a, b) => flat(a, me) - flat(b, me))[0] ?? (j?.kind === 'capture' && !slung ? j.cargo : undefined)) : undefined;
+  // The town's flood gate, before the dam's
+  const brake = j?.kind === 'final' && sim.dam?.brake && sim.dam.targets[0]?.kind !== 'gunboat' ? sim.dam.brake : undefined;
+  const lift: Spot | undefined = brake ?? (aboard < sim.gear.seats ? (waiting.sort((a, b) => flat(a, me) - flat(b, me))[0] ?? (j?.kind === 'capture' && !slung ? j.cargo : undefined)) : undefined);
   const guards = threats.filter((f) => f.kind !== 'trooper' || flat(f, me) < 50);
   if (mem.home || slung || (aboard && !lift) || !j) c = far < 7 ? { ...IDLE } : go(home, Math.min(1, far / 45));
   else if (lift && (flat(lift, me) > 110 || !guards.length)) c = flat(lift, me) < 5 ? { ...IDLE } : go(lift, Math.min(1, flat(lift, me) / 40));
@@ -136,7 +138,7 @@ export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Comm
     c.at = { x: mem.x + Math.sin(w * 2.3) * skill.off + (r() - 0.5) * 2, y: shot.y + 1, z: mem.z + Math.cos(w * 1.7) * skill.off + (r() - 0.5) * 2 };
     c.gun = Math.hypot(c.at.x - shot.x, c.at.z - shot.z) < 14;
     c.rocket = c.gun && !['trooper', 'tower', 'hind'].includes(shot.kind) && shot !== truck && flat(shot, me) < 90;
-    c.missile = ['tank', 'sam', 'naval', 'stack', 'hatch', 'loco', 'wagon', 'coach', 'command', 'power', 'radar', 'hind', 'staff', 'flak'].includes(shot.kind) && me.again <= 0;
+    c.missile = ['tank', 'sam', 'naval', 'stack', 'hatch', 'loco', 'wagon', 'coach', 'command', 'power', 'radar', 'hind', 'staff', 'flak', 'gunboat', 'sluice'].includes(shot.kind) && me.again <= 0;
   }
   // A rolling train: rockets on the rails in front of it
   const { train } = sim;
@@ -177,7 +179,7 @@ export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Comm
 export function campaign(zone: Zone, seed: number, skill = SHARP, limit = 120, own: Partial<Save> = {}): Log {
   const r = rng(seed * 77 + 5);
   const log: Log = { jobs: {}, crashes: [], restarts: 0, sorties: 0, minutes: 0, earned: 0, over: '', stuck: '', bought: [], harm: {}, spent: {} };
-  let save: Save = { ...fresh(String(zone.seed), zone.rail ? 'canyon' : 'coast'), ...structuredClone(own) };
+  let save: Save = { ...fresh(String(zone.seed), zone.rail ? 'canyon' : zone.lake ? 'delta' : 'coast'), ...structuredClone(own) };
   let sim = new Sim(zone, gear(save.slots, save.ups), save);
   const mem: Mem = { side: seed, home: false };
   const late: Command[] = [];

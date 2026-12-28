@@ -12,7 +12,7 @@ const TEAL = '#8fe3dc';
 const GOLD = '#ffd062';
 /** The small map shows this many meters. */
 const MAP = 700;
-const JOBS: Record<Job['kind'], string> = { destroy: 'Destroy', rescue: 'Rescue', hunt: 'Hunt', protect: 'Protect', capture: 'Capture', final: 'Last target' };
+const JOBS: Record<Job['kind'], string> = { destroy: 'Destroy', rescue: 'Rescue', hunt: 'Hunt', protect: 'Protect', capture: 'Capture', escort: 'Escort', final: 'Last target' };
 const PARTS: Record<Role, string> = { radar: '#cfa4ff', fuel: '#ff9a3a', power: '#ffe04a', mast: '#9fc0ff', command: RED, barracks: '#ff9a7a', bridge: '#d9cdb4', sam: '#ff5f9a' };
 const COLORS: Record<SiteKind, string> = { home: TEAL, town: '#fff', crash: TEAL, landmark: '#d9cdb4', checkpoint: '#ffb27a', base: RED, port: RED, prison: '#ff9a7a', depot: '#ff9a3a', power: '#ffe04a', sam: '#ff5f9a', radar: '#cfa4ff', mast: '#9fc0ff' };
 
@@ -163,13 +163,13 @@ export class Hud {
     const k = clamp(Math.min(w, h) / 700, 0.75, 1.2);
     // A thin marker, only on what is aiming at you or under your crosshair
     for (const f of sim.foes) {
-      if (!f.alive) continue;
+      if (!f.alive || f.hidden) continue;
       const danger = (SPECS[f.kind].range > 0 || (f.kind === 'hatch' && f.lock > 0)) && (f.sees || f.kind === 'hatch') && f.kind !== 'bridge' && (f.kind !== 'trooper' || flat(f, me) < 60);
       const mine = f === sim.target;
       if (!danger && !mine) continue;
       const s = this.view.toScreen({ x: f.x, y: f.y + SPECS[f.kind].tall * 0.5, z: f.z });
       if (!s.on) {
-        if (f.kind === 'sam' || f.kind === 'tank' || f.kind === 'flak' || f.kind === 'hind') this.arrow(f, RED, f.kind === 'hind' ? k * 1.4 : k);
+        if (f.kind === 'sam' || f.kind === 'tank' || f.kind === 'flak' || f.kind === 'gunboat' || f.kind === 'hind') this.arrow(f, RED, f.kind === 'hind' ? k * 1.4 : k);
         continue;
       }
       this.corners(s.x, s.y, (f.kind === 'trooper' ? 11 : 12 + SPECS[f.kind].r * 4.2) * k, mine ? GOLD : RED, mine ? 1 : 0.35 + f.sure * 0.55, k);
@@ -252,7 +252,7 @@ export class Hud {
     }
     // Good sensors see through hills
     if (sim.gear.ups.sensors > 2) for (const f of sim.foes) {
-      if (!f.alive || !SPECS[f.kind].range || f.sees || flat(f, me) > 170) continue;
+      if (!f.alive || f.hidden || !SPECS[f.kind].range || f.sees || flat(f, me) > 170) continue;
       const s = this.view.toScreen({ x: f.x, y: f.y + 1, z: f.z });
       if (s.on) this.corners(s.x, s.y, 9 * k, '#9fc0ff', 0.6, k);
     }
@@ -261,12 +261,19 @@ export class Hud {
       const s = this.view.toScreen(goal);
       if (!s.on) this.arrow(goal, GOLD, k * 1.15, `${Math.round(flat(goal, me) / 10) * 10} m`);
     }
+    // The town's flood gate, while it still has to be shut
+    const brake = sim.dam?.brake;
+    if (brake) {
+      const s = this.view.toScreen({ ...brake, y: 19 });
+      if (s.on) this.label('FLOOD GATE OPEN', s.x, s.y - 14 * k, GOLD, k * 1.05);
+    }
+    const pull = sim.dam?.pull ?? 0;
     // The winch: a ring that fills
     const man = sim.crew.find((a) => a.state === 'lift' || a.state === 'run');
     const seen = sim.crew.find((a) => a.state === 'wait' && flat(a, me) < 60) ?? sim.cargo.find((c) => c.state === 'ground' && flat(c, me) < 60);
     const hook = sim.cargo.find((c) => c.state === 'hook');
-    const full = man ? (man.state === 'lift' ? 0.35 + (man.t / (sim.gear.ups.winch ? 1 : 1.6)) * 0.65 : me.cable * 0.35) : hook ? me.cable * 0.4 + (hook.t / (sim.gear.ups.winch ? 0.6 : 1.1)) * 0.6 : 0;
-    if (man || hook) {
+    const full = man ? (man.state === 'lift' ? 0.35 + (man.t / (sim.gear.ups.winch ? 1 : 1.6)) * 0.65 : me.cable * 0.35) : hook ? me.cable * 0.4 + (hook.t / (sim.gear.ups.winch ? 0.6 : 1.1)) * 0.6 : brake ? pull : 0;
+    if (man || hook || (brake && pull > 0)) {
       const s = this.view.toScreen(me);
       p.lineWidth = 5;
       p.strokeStyle = 'rgba(20,14,8,.45)';
@@ -448,6 +455,9 @@ export class Hud {
       sim.train.lit.forEach((q) => p.lineTo(...at(q)));
       p.stroke();
     }
+    const boat = sim.boats?.hospital;
+    if (boat && (boat.state === 'wait' || boat.state === 'sail')) dot(boat, 4, '#fff');
+    if (sim.dam?.brake) dot(sim.dam.brake, 4.5, GOLD);
     if (sim.train) {
       p.fillStyle = sim.train.stage ? RED : '#c8b8a0';
       sim.train.cars.forEach((c, i) => {
@@ -475,7 +485,7 @@ export class Hud {
       p.fill();
       p.restore();
     }
-    for (const f of sim.foes) if (f.alive && !f.asleep && SPECS[f.kind].range && (f.mode !== 'calm' || flat(f, me) < (sim.gear.ups.sensors ? 260 : 120))) {
+    for (const f of sim.foes) if (f.alive && !f.asleep && !f.hidden && SPECS[f.kind].range && (f.mode !== 'calm' || flat(f, me) < (sim.gear.ups.sensors ? 260 : 120))) {
       if (sim.gear.ups.sensors > 1 && f.kind !== 'trooper' && f.kind !== 'sam') {
         const [x, y] = at(f);
         p.fillStyle = 'rgba(255,80,45,.13)';

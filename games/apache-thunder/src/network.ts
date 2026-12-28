@@ -92,6 +92,7 @@ export class Network {
     // Who belongs where
     for (const f of foes) {
       let best = 1e9;
+      if (f.sail) continue;
       zone.sites.forEach((s, i) => {
         const d = flat(s, f) - Math.max(s.w, s.d);
         if (d < best && d < 20 && s.kind !== 'landmark' && s.kind !== 'town') [best, f.site] = [d, i];

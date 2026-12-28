@@ -101,7 +101,7 @@ function tick(dt: number): void {
   sound.steady({
     on: playing && m.state !== 'gone' ? (m.state === 'parked' ? 0.5 : 1) : 0, speed: Math.hypot(m.vx, m.vz), push: m.state === 'flying' ? Math.hypot(m.ax - m.vx * 0.22, m.az - m.vz * 0.22, m.vy) : 0, lock: playing ? lock : 0,
     chased: playing && m.state === 'flying' && sim.shots.some((s) => s.kind === 'sam'), winch: playing && m.cable > 0.02 && (m.cable < 0.97 || sim.crew.some((a) => a.state === 'lift')), hp: m.hp, siren: playing && sim.net ? sim.net.siren() : 9999,
-    playing, fight: playing && !sim.over && (sim.foes.some((f) => f.alive && f.mode === 'fight') || (sim.last?.stage ?? 0) > (sim.train ? 0 : 1) || !!sim.jobs?.jobs.some((j) => j.on && j.kind === 'protect' && j.foes.length)),
+    playing, fight: playing && !sim.over && (sim.foes.some((f) => f.alive && f.mode === 'fight') || (sim.last?.stage ?? 0) > (sim.train || sim.dam ? 0 : 1) || !!sim.jobs?.jobs.some((j) => j.on && j.kind === 'protect' && j.foes.length)),
   });
 }
 
@@ -264,7 +264,7 @@ function zones(): void {
 let worker: Worker | null = null;
 function makeZone(seed: number): Promise<Zone> {
   worker?.terminate();
-  const here = async () => (zoneId === 'canyon' ? (await import('./canyon')).makeCanyon(seed) : (await import('./coast')).makeCoast(seed));
+  const here = async () => (zoneId === 'delta' ? (await import('./delta')).makeDelta(seed) : zoneId === 'canyon' ? (await import('./canyon')).makeCanyon(seed) : (await import('./coast')).makeCoast(seed));
   return new Promise((done, fail) => {
     try {
       worker = new Worker(new URL('./maker.ts', import.meta.url), { type: 'module' });

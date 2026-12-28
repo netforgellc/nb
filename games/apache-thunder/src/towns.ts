@@ -20,12 +20,14 @@ export interface Ground {
   stand: (name: string, p: Spot, yaw: number, y?: number) => void;
   put: (name: string, x: number, y: number, z: number, yaw?: number, s?: number) => void;
   clearOf: (p: Spot, size: number, gap?: number) => boolean;
+  /** Which houses this country builds. */
+  homes?: string[];
 }
 /** The first town is the big one. */
-export function houses(towns: Site[], { r, roads, roadway, trackway, solids, bank, dry, height, bumps, stand, put, clearOf }: Ground): void {
+export function houses(towns: Site[], { r, roads, roadway, trackway, solids, bank, dry, height, bumps, stand, put, clearOf, homes }: Ground): void {
   const pick = <T>(l: T[]): T => l[(r() * l.length) | 0];
   const span = (a: number, b: number) => a + r() * (b - a);
-  const HOUSES = ['house_0', 'house_1', 'house_2', 'house_3'];
+  const HOUSES = homes ?? ['house_0', 'house_1', 'house_2', 'house_3'];
   for (const t of towns) {
     const big = t === towns[0];
     const through = roads.filter((q) => q.kind !== 'lane' && q.points.some((p) => flat(p, t) < t.w));

@@ -1,10 +1,12 @@
 // The ground everything stands on. One height grid answers everything: what is drawn, what blocks sight, what stops a
 // shot and how high the helicopter flies. x grows to the right, z towards the camera, in meters.
-import { clamp, flat, mix, type Point, type Spot } from './util';
+import { clamp, flat, mix, smooth, type Point, type Spot } from './util';
 import { Scenery } from './scenery';
 import type { Block, Bridge, Zone } from './zone';
 
 export const WATER = 0;
+/** The flood rises over this many meters behind its front. */
+export const FRONT = 90;
 const SQUARE = 32;
 
 export function lineDistance(line: Spot[], x: number, z: number): number {
@@ -83,6 +85,15 @@ export class Land {
   readonly things: Scenery;
   private squares = new Map<number, Block[]>();
   private tallest = 60;
+  /** The lake's surface now, and how far the flood has come from the dam. */
+  lake = 0;
+  surge = 0;
+  /** Which of the dam's gates are gone, and whether all of it is. */
+  open = [false, false, false];
+  broken = false;
+  /** A town the flood got into: the water stands this much higher there. */
+  town: (Spot & { r: number; up: number }) | null = null;
+  private wall?: Block;
 
   constructor(readonly zone: Zone) {
     ({ h: this.h, half: this.half, side: this.side, cell: this.cell, edge: this.edge } = zone);
@@ -91,6 +102,32 @@ export class Land {
     const blocks = zone.blocks.map((b) => ({ ...b }));
     for (const b of blocks) this.add(b);
     this.things = new Scenery(zone, blocks);
+    this.lake = zone.lake?.y ?? 0;
+    if (zone.lake) this.wall = blocks.find((b) => b.w === 74);
+  }
+
+  /** How high the water stands here, or would if the ground were lower. */
+  water(x: number, z: number): number {
+    const l = this.zone.lake;
+    if (!l) return WATER;
+    if (z <= l.z) return this.lake;
+    if (!this.surge) return WATER;
+    const { town } = this;
+    const up = town ? town.up * smooth(town.r + 170, town.r + 20, Math.hypot(x - town.x, z - town.z)) : 0;
+    return (l.flood + up) * smooth(this.surge, this.surge - FRONT, Math.hypot(x - l.x, z - l.z));
+  }
+  /** The middle of the dam goes. */
+  breach(): void {
+    this.broken = true;
+    this.surge = Math.max(this.surge, 1);
+    const b = this.wall;
+    if (!b) return;
+    for (const s of [-1, 1]) this.add({ ...b, x: b.x + s * 54, w: 20 });
+    [b.w, b.top] = [34, 4];
+  }
+  /** Open water, with no bridge over it. */
+  wet(x: number, z: number): boolean {
+    return this.height(x, z) < this.water(x, z) && !this.onBridge(x, z);
   }
 
   add(b: Block): void {
@@ -138,7 +175,7 @@ export class Land {
 
   /** Where wheels and feet stand: the ground, the water or the bridge. */
   floor(x: number, z: number): number {
-    return this.onBridge(x, z)?.y ?? Math.max(WATER, this.height(x, z));
+    return this.onBridge(x, z)?.y ?? Math.max(this.water(x, z), this.height(x, z));
   }
 
   /** The top of whatever is here, buildings too. */

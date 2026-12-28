@@ -31,6 +31,7 @@ const plant = (hp: number, w: number, tall: number, rest: Rest): Make => make(hp
 export const MAKES: Record<string, Make> = {
   bush_0: plant(4, 0.8, 0.8, 'none'), bush_1: plant(4, 0.9, 0.8, 'none'),
   palm_0: plant(20, 0.6, 6.4, 'tip'), palm_1: plant(20, 0.6, 7.8, 'tip'), palm_2: plant(18, 0.6, 5.2, 'tip'),
+  tree_0: plant(45, 0.8, 7.5, 'tip'), tree_1: plant(55, 0.8, 10.5, 'tip'), reeds: plant(8, 1.6, 2, 'none'),
   pole: make(22, 0.35, 0.35, 8, 'wood', 'tip', { light: true, pay: 5 }),
   boulders: make(36, 3.6, 3.6, 3.2, 'adobe', 'none', { pay: 25 }),
   crates: make(24, 1.6, 1.5, 2.4, 'wood', 'none', { mx: 0.65, mz: 0.75, pay: 15 }),
@@ -47,6 +48,8 @@ export const MAKES: Record<string, Make> = {
   boat: make(40, 1.3, 4.2, 2, 'wood', 'none', { fine: 60 }),
   house_0: make(230, 4.1, 3.3, 3.7, 'adobe', 'heap', { soft: 0.7, fine: 150 }), house_1: make(280, 4.8, 3.7, 5.6, 'adobe', 'heap', { soft: 0.7, fine: 150 }),
   house_2: make(280, 5.8, 4.8, 3.4, 'adobe', 'heap', { soft: 0.7, mx: 0.3, fine: 150 }), house_3: make(200, 3.1, 3, 3.4, 'adobe', 'heap', { soft: 0.7, fine: 150 }),
+  hut_0: make(130, 4.1, 3.1, 6, 'wood', 'heap', { fine: 150 }), hut_1: make(160, 5.1, 4.2, 7, 'wood', 'heap', { fine: 150 }),
+  hut_2: make(170, 5.8, 4.2, 6, 'wood', 'heap', { fine: 150 }), hut_3: make(110, 3, 2.7, 5.6, 'wood', 'heap', { fine: 150 }),
   barracks: make(130, 6.4, 3.1, 4, 'concrete', 'heap', { soft: 0.5, pay: 60 }),
   containers: make(200, 6.6, 2.5, 4.4, 'metal', 'heap', { soft: 0.5, mx: 3.6, mz: 1.3, pay: 40 }),
   fuel_tank: make(45, 3.3, 3.3, 4.7, 'metal', 'fuel_wreck', { bang: 2.6, pay: 20 }),

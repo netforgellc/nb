@@ -3,7 +3,7 @@
 import { asset } from './asset';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Line, type Land } from './land';
+import { FRONT, Line, type Land } from './land';
 import { many, model } from './models';
 import { Scenery, tips, type Thing } from './scenery';
 import { clamp, rng } from './util';
@@ -42,7 +42,7 @@ function groundLook(land: Land, pic: Pictures, paint: THREE.DataTexture, more: T
     s.vertexShader = `varying vec3 vAt; varying vec3 vN;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vN = normal;');
     s.fragmentShader = `uniform sampler2D uPaint, uMore, uDetail, uCliff, uSandN, uCliffN; varying vec3 vAt; varying vec3 vN;
       float ss(float a, float b, float x) { return smoothstep(a, b, x); }
-      vec3 bumpy; \n${s.fragmentShader}`
+      vec3 bumpy; float wetness = 0.; \n${s.fragmentShader}`
       .replace(
         '#include <map_fragment>',
         `vec3 n = normalize(vN);
@@ -61,10 +61,14 @@ function groundLook(land: Land, pic: Pictures, paint: THREE.DataTexture, more: T
         // Scrub and damp soil along the river
         vec3 scrub = mix(vec3(.15, .148, .058), vec3(.25, .215, .098), near.b) * (.6 + near.g * .75);
         c = mix(c, scrub, ss(.3, .75, p.b + rag * .5) * .8);
+        ${land.zone.green ? `// Grass, worn thin in places
+        vec3 grass = mix(vec3(.060, .092, .020), vec3(.165, .190, .052), clamp(.5 + (far.r - .5) * 2.6 + (mid.r - .5) * 1.4, 0., 1.)) * (.55 + near.g * .85);
+        c = mix(c * vec3(.62, .62, .56), grass, .72 + .28 * ss(.35, .6, mid.b + rag * .5));
+        c = mix(c, vec3(.045, .080, .018) * (.6 + near.g * .9), ss(.35, .8, p.b + rag * .5) * .7);` : ''}
         // Mud by the river; by the sea a pale beach, dark where the waves reach
         float low = 1. - ss(.3, 2.6, vAt.y + rag);
         c = mix(c, vec3(.17, .125, .08) * (.6 + near.g * .7), low * ss(.02, .3, p.b) * .85);
-        float beach = (1. - ss(2.2, 4.6, vAt.y + rag)) * (1. - ss(.02, .3, p.b));
+        float beach = (1. - ss(2.2, 4.6, vAt.y + rag)) * (1. - ss(.02, .3, p.b))${land.zone.green ? ' * ss(860., 940., vAt.z + rag * 20.)' : ''};
         c = mix(c, vec3(.60, .455, .285) * (.74 + near.r * .5), beach * .85);
         c = mix(c, c * vec3(.52, .50, .50), (1. - ss(.25, .8, vAt.y + (mid.r - .5) * .5)) * beach);
         // Dry riverbeds: washed gravel
@@ -73,7 +77,12 @@ function groundLook(land: Land, pic: Pictures, paint: THREE.DataTexture, more: T
         float crop = ss(.16, .3, m.r + rag * .06);
         float rows = sin((m.r > .68 ? vAt.x : vAt.z) * 2.9 + (near.r - .5) * 1.5) * .5 + .5;
         vec3 green = m.r > .82 ? vec3(.36, .285, .10) : m.r > .5 ? vec3(.105, .145, .035) : vec3(.17, .185, .06);
-        c = mix(c, mix(vec3(.20, .135, .08), green, ss(.25, .7, rows + (near.b - .5) * .6)) * (.65 + near.g * .7), crop * .92);
+        ${land.zone.green ? `// Rice: young plants in shallow water, tall green, or ripe. A low bank runs round each field
+        float shoots = ss(.45, .8, rows * .75 + near.b * .5);
+        vec3 rice = m.r > .82 ? mix(vec3(.20, .165, .045), vec3(.34, .29, .085), shoots) : m.r > .5 ? mix(vec3(.045, .085, .015), vec3(.115, .185, .030), shoots) : mix(vec3(.10, .135, .135), vec3(.085, .145, .030), shoots * .75);
+        wetness = crop * (1. - ss(.44, .5, m.r)) * (1. - shoots * .7);
+        c = mix(c, rice * (.75 + near.g * .5), crop * .95);
+        c = mix(c, vec3(.16, .125, .07) * (.7 + near.g * .6), ss(.02, .10, m.r) * (1. - ss(.16, .30, m.r)) * .8);` : 'c = mix(c, mix(vec3(.20, .135, .08), green, ss(.25, .7, rows + (near.b - .5) * .6)) * (.65 + near.g * .7), crop * .92);'}
         // Packed earth in the yards, and the track
         vec3 packed = vec3(.345, .262, .178) * (.68 + near.g * .5 + (mid.r - .5) * .35);
         c = mix(c, packed, p.a * .85);
@@ -86,7 +95,11 @@ function groundLook(land: Land, pic: Pictures, paint: THREE.DataTexture, more: T
         vec3 face = texture2D(uCliff, u / vec2(15., 13.)).rgb;
         float band = sin(vAt.y * 1.05 + mid.r * 3. + far.g * 5.) * .5 + .5;
         vec3 rock = mix(vec3(.33, .165, .088), vec3(.54, .325, .185), band) * (.35 + dot(face, vec3(.45)) * 1.25);
-        c = mix(c, mix(vec3(.34, .205, .112), vec3(.46, .295, .17), mid.r) * (.55 + near.g * .8), high * .8);
+        ${land.zone.green ? `// Grey limestone, stained dark, with green on every ledge
+        rock = mix(vec3(.20, .195, .175), vec3(.44, .43, .385), clamp(face.g * 1.5 + (mid.r - .5) * .8, 0., 1.)) * (.5 + face.r * .9);
+        rock = mix(rock, vec3(.050, .078, .022) * (.6 + near.g), ss(.47, .60, mid.g * .55 + near.b * .45 + n.y * .12));` : 'c = mix(c, mix(vec3(.34, .205, .112), vec3(.46, .295, .17), mid.r) * (.55 + near.g * .8), high * .8);'}
+        ${land.zone.green ? `// Riverbanks are earth with roots and grass, not rock
+        rock = mix(rock, mix(vec3(.13, .092, .05), vec3(.075, .098, .026), ss(.4, .62, mid.g * .5 + near.b * .5)) * (.6 + near.g * .8), 1. - ss(5.4, 8.5, vAt.y + rag * 2.));` : ''}
         c = mix(c, rock, steep);
         diffuseColor.rgb = c * mix(.42, 1., m.b);
         vec3 sn = texture2D(uSandN, vAt.xz / 13.).xyz * 2. - 1.;
@@ -94,16 +107,22 @@ function groundLook(land: Land, pic: Pictures, paint: THREE.DataTexture, more: T
         vec3 side = abs(n.x) > abs(n.z) ? vec3(0., cn.y, cn.x) : vec3(cn.x, cn.y, 0.);
         bumpy = normalize(n + mix(vec3(sn.x, 0., -sn.y) * .55, side * .9, steep));`,
       )
-      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(bumpy, 0.)).xyz);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .16, wetness);')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(mix(bumpy, vec3(0., 1., 0.), wetness * .85), 0.)).xyz);');
   };
   return mat;
 }
-function waterLook(pic: Pictures, time: { value: number }): THREE.Material {
+function waterLook(pic: Pictures, time: { value: number }, lake: { value: THREE.Vector4 }, dam: { value: THREE.Vector2 }): THREE.Material {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.13, metalness: 0, envMapIntensity: 1.1, transparent: true });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uTime: time, uSandN: { value: pic.sandN }, uDetail: { value: pic.detail } });
-    s.vertexShader = `attribute float deep, sea; varying float vDeep, vSea; varying vec3 vAt;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeep = deep; vSea = sea; vAt = position;');
-    s.fragmentShader = `uniform float uTime; uniform sampler2D uSandN, uDetail; varying float vDeep, vSea; varying vec3 vAt;\n${s.fragmentShader}`
+    s.uniforms.uLake = lake;
+    s.uniforms.uDam = dam;
+    // The lake lies higher than the rest, and the flood comes from the dam in a ring
+    s.vertexShader = `attribute float deep, sea; uniform vec4 uLake; uniform vec2 uDam; varying float vDeep, vSea, vMud; varying vec3 vAt;\n${s.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float rise = position.z <= uLake.x ? uLake.y : uLake.z > 0. ? uLake.w * (1. - smoothstep(uLake.z - ${FRONT.toFixed(1)}, uLake.z, distance(position.xz, uDam))) : 0.;
+      transformed.y += rise; vDeep = deep + rise; vSea = sea; vMud = uLake.z > 0. ? clamp(rise, 0., 1.) : 0.; vAt = position;`);
+    s.fragmentShader = `uniform float uTime; uniform sampler2D uSandN, uDetail; varying float vDeep, vSea, vMud; varying vec3 vAt;\n${s.fragmentShader}`
       .replace(
         '#include <map_fragment>',
         `float foam = texture2D(uDetail, vAt.xz / 9. + vec2(0., -uTime * .05)).g;
@@ -114,6 +133,7 @@ function waterLook(pic: Pictures, time: { value: number }): THREE.Material {
         // Waves run up the beach
         float swash = sin(vDeep * 5.5 + uTime * .9 + foam * 3.) * .5 + .5;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .60, .52), vSea * smoothstep(1.3, .15, vDeep) * smoothstep(.62, .95, swash * .75 + foam * .45) * .8);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.17, .125, .07), vec3(.42, .36, .25), smoothstep(.55, .75, foam)), vMud * .85);
         diffuseColor.a = smoothstep(-.05, .8, vDeep) * mix(.93, .97, smoothstep(3., 6., vDeep));`,
       )
       .replace(
@@ -121,6 +141,23 @@ function waterLook(pic: Pictures, time: { value: number }): THREE.Material {
         `vec2 r1 = texture2D(uSandN, vAt.xz / 7. + vec2(.01, -.045) * uTime).xy - .5; vec2 r2 = texture2D(uSandN, vAt.zx / 11. + vec2(-.05, .02) * uTime).xy - .5;
         normal = normalize((viewMatrix * vec4(normalize(vec3(r1.x + r2.y, 1.7, r1.y + r2.x)), 0.)).xyz);`,
       );
+  };
+  return mat;
+}
+/** White water. `uv.y` is how many meters it has run. */
+function pouring(pic: Pictures, time: { value: number }): THREE.Material {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.3, envMapIntensity: 0.8, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  mat.defines = { USE_UV: '' };
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uTime: time, uDetail: { value: pic.detail } });
+    s.fragmentShader = `uniform float uTime; uniform sampler2D uDetail;\n${s.fragmentShader}`.replace(
+      '#include <map_fragment>',
+      `float a = texture2D(uDetail, vec2(vUv.x * .55, vUv.y * .045 - uTime * .42)).g;
+      float b = texture2D(uDetail, vec2(vUv.x * .9 + .3, vUv.y * .09 - uTime * .71)).r;
+      float white = smoothstep(.35, .72, a * .6 + b * .5 + vUv.y * .009);
+      diffuseColor.rgb = mix(vec3(.10, .19, .18), vec3(.80, .85, .83), white);
+      diffuseColor.a = mix(.72, .97, white) * smoothstep(25., 19., vUv.y) * smoothstep(0., .06, vUv.x) * smoothstep(1., .94, vUv.x);`,
+    );
   };
   return mat;
 }
@@ -174,6 +211,12 @@ export class Ground {
   private water: THREE.Material;
   private road: THREE.Material;
   private textures: THREE.DataTexture[];
+  /** Water running down the dam's chutes. */
+  private pours: THREE.Mesh[] = [];
+  /** The dam whole and broken, its three gates with the water that comes when they go, and the town's flood gate. */
+  private works: { whole: THREE.Object3D; broken: THREE.Object3D; gates: THREE.Object3D[]; spill: THREE.Mesh[]; door: THREE.Object3D | null } | null = null;
+  private lake = { value: new THREE.Vector4() };
+  private dam = { value: new THREE.Vector2() };
   /** Which props stand in which square. */
   private stand = new Map<number, Map<string, number[]>>();
   /** Still falling, so not lying there yet. */
@@ -194,7 +237,10 @@ export class Ground {
       return t;
     });
     this.ground = groundLook(land, pic, this.textures[0], this.textures[1]);
-    this.water = waterLook(pic, time);
+    const l = zone.lake;
+    this.dam.value.set(l?.x ?? 0, l?.z ?? 0);
+    this.flow();
+    this.water = waterLook(pic, time, this.lake, this.dam);
     this.road = roadLook(pic);
     for (const [name, at] of Object.entries(zone.props))
       for (let i = 0; i < at.length; i += 5) {
@@ -227,6 +273,48 @@ export class Ground {
       broken.visible = false;
       this.bridges[i] = { whole: [whole, ...(this.decks.get(i) ?? [])], broken };
     });
+    if (l) {
+      const falls = pouring(pic, time);
+      const pour = (x: number, wide: number, line: number[][]) => {
+        const geo = new THREE.PlaneGeometry(1, 1, 4, line.length - 1);
+        const [p, uv] = [geo.attributes.position, geo.attributes.uv];
+        for (let k = 0, run = 0; k < line.length; k++) {
+          if (k) run += Math.hypot(line[k][0] - line[k - 1][0], line[k][1] - line[k - 1][1]);
+          for (let a = 0; a < 5; a++) {
+            const i = k * 5 + a;
+            p.setXYZ(i, l.x + x + (a - 2) * wide * (k < line.length - 1 ? 1 : 1.5), line[k][0], l.z + 6 + line[k][1]);
+            uv.setXY(i, a / 4, run);
+          }
+        }
+        geo.computeVertexNormals();
+        geo.computeBoundingSphere();
+        const m = new THREE.Mesh(geo, falls);
+        m.receiveShadow = true;
+        m.renderOrder = 3;
+        this.group.add(m);
+        return m;
+      };
+      // Down the chutes, then out over their feet
+      this.pours = [-42, -32, 32, 42].map((x) => pour(x, 1.24, [[17.4, 3.9], [16.4, 5.2], [8, 10.4], [1.2, 14.7], [0.25, 17], [0.12, 23]]));
+      const set = (name: string, x: number, y: number, z: number, yaw = 0) => {
+        const o = model(name);
+        o.position.set(x, y, z);
+        o.rotation.y = yaw;
+        this.group.add(o);
+        return o;
+      };
+      const gate = zone.floodgate;
+      let door: THREE.Object3D | null = null;
+      if (gate) {
+        door = set('flood_door', gate.x, 6.5, gate.z, gate.yaw);
+        for (const o of [door, set('flood_gate', gate.x, 0, gate.z, gate.yaw)]) o.scale.x = gate.half / 23;
+      }
+      this.works = {
+        whole: set('dam', l.x, 0, l.z + 6), broken: set('dam_broken', l.x, 0, l.z + 6), door,
+        gates: [-16, 0, 16].map((x) => set('dam_gate', l.x + x, 11.5, l.z + 3.8)),
+        spill: [-16, 0, 16].map((x) => pour(x, 3.2, [[16.4, -4], [15.6, 0], [12.6, 4.5], [7, 10], [1.4, 15.4], [0.3, 19], [0.14, 30]])),
+      };
+    }
     this.group.add(makePad(land));
   }
   private key(x: number, z: number): number {
@@ -273,7 +361,17 @@ export class Ground {
   }
 
   /** Shows which bridges still stand. */
-  sync(land: Land): void {
+  sync(land: Land, door = 0): void {
+    const w = this.works;
+    if (w) {
+      this.flow();
+      w.whole.visible = !land.broken;
+      w.broken.visible = land.broken;
+      for (const m of this.pours) m.visible = !land.broken;
+      w.gates.forEach((g, i) => (g.visible = !land.broken && !land.open[i]));
+      w.spill.forEach((m, i) => (m.visible = !land.broken && land.open[i]));
+      if (w.door) w.door.position.y = 6.5 * (1 - door);
+    }
     land.bridges.forEach((b, i) => {
       const { whole, broken } = this.bridges[i];
       if (broken.visible === b.down) return;
@@ -384,6 +482,11 @@ export class Ground {
     return g;
   }
 
+  /** Tells the water how high it stands. */
+  flow(): void {
+    const l = this.land.zone.lake;
+    this.lake.value.set(l ? l.z : -1e9, this.land.lake, this.land.surge, l?.flood ?? 0);
+  }
   /** One square of ground, and of water if there is any. Past the edge of the map the last heights carry on. */
   private makeSquare(group: THREE.Group, ci: number, cj: number): void {
     const { h, side, cell, half } = this.land;
@@ -424,7 +527,8 @@ export class Ground {
       m.castShadow = m.receiveShadow = true;
       group.add(m);
     }
-    if (low < 0.3) group.add(this.makeWater(ci, cj, at));
+    const l = this.land.zone.lake;
+    if (low < 0.3 + (l ? (cj * cell - half <= l.z ? l.y : l.flood) : 0)) group.add(this.makeWater(ci, cj, at));
   }
   private makeWater(ci: number, cj: number, at: (i: number, j: number) => number): THREE.Mesh {
     const { cell, half } = this.land;
@@ -436,7 +540,7 @@ export class Ground {
         pos[o * 3] = i * cell - half;
         pos[o * 3 + 2] = j * cell - half;
         deep[o] = -at(i, j);
-        sea[o] = this.land.paint(i * cell - half, j * cell - half, 2) > 0.02 ? 0 : 1;
+        sea[o] = this.land.paint(i * cell - half, j * cell - half, 2) > 0.02 || (this.land.zone.lake && j * cell - half < 880) ? 0 : 1;
         nor[o * 4 + 1] = 127;
       }
     if (!this.index.length) {
@@ -450,6 +554,9 @@ export class Ground {
     geo.setAttribute('deep', new THREE.BufferAttribute(deep, 1));
     geo.setAttribute('sea', new THREE.BufferAttribute(sea, 1));
     geo.setIndex(this.index[0].clone());
+    // The water rises and falls in the shader, so its box has to be made taller here
+    geo.computeBoundingSphere();
+    geo.boundingSphere!.radius += this.land.zone.lake ? 20 : 0;
     const m = new THREE.Mesh(geo, this.water);
     m.receiveShadow = true;
     return m;
@@ -559,21 +666,24 @@ export function drawMap(land: Land, step: number): HTMLCanvasElement {
       const k = Math.min(side - 2, Math.max(1, j * step)) * side + Math.min(side - 2, Math.max(1, i * step));
       const y = h[k];
       const [gx, gz] = [(h[k + 1] - h[k - 1]) / (2 * cell), (h[k + side] - h[k - side]) / (2 * cell)];
-      let [r, g, b] = y > 15 ? [176, 122, 80] : [192, 153, 105];
+      let [r, g, b] = zone.green ? (y > 15 ? [92, 116, 58] : [124, 142, 70]) : y > 15 ? [176, 122, 80] : [192, 153, 105];
       const tint = (a: number, x: number, y: number, z: number) => {
         r += (x - r) * a;
         g += (y - g) * a;
         b += (z - b) * a;
       };
-      if (y < 0) {
+      const deep = land.water(i * step * cell - half, j * step * cell - half) - y;
+      if (deep > 0) {
         tint(1, 86, 140, 134);
-        tint(clamp(-y / 7), 30, 74, 94);
+        tint(clamp(deep / 7), 30, 74, 94);
       } else {
         tint((zone.more[k * 4 + 1] / 255) * 0.7, 206, 184, 140);
         tint((zone.paint[k * 4 + 2] / 255) * 0.65, 112, 110, 60);
         tint((zone.paint[k * 4 + 3] / 255) * 0.7, 146, 120, 88);
         if (zone.more[k * 4]) tint(0.8, 96, 114, 52);
-        tint(clamp((Math.hypot(gx, gz) - 0.4) * 2), 146, 88, 55);
+        const steep = clamp((Math.hypot(gx, gz) - 0.4) * 2);
+        if (zone.green) tint(steep, 122, 122, 108);
+        else tint(steep, 146, 88, 55);
         const light = clamp(0.92 + gx * 0.7 + gz * 0.3, 0.45, 1.4) * (0.6 + 0.4 * (zone.more[k * 4 + 2] / 255));
         r *= light;
         g *= light;

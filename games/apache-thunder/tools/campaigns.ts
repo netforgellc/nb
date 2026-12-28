@@ -1,13 +1,14 @@
 // Whole campaigns by the scripted player. `npm run campaigns -- 6 1 clumsy` plays maps 1 to 6 badly.
-// ZONE=canyon plays canyons, HIGH=1 never hides from the launcher off the map, and OWN=1 starts with what somebody who has beaten one zone would own.
+// ZONE=canyon plays canyons, ZONE=delta plays deltas, HIGH=1 never hides from the launcher off the map, and OWN=1 starts with what somebody who has beaten one zone would own.
 import { none } from '../src/campaign';
 import { makeCanyon } from '../src/canyon';
 import { makeCoast } from '../src/coast';
+import { makeDelta } from '../src/delta';
 import { campaign, CLUMSY, SHARP } from '../tests/player';
 
 const [n, first] = [+(process.argv[2] ?? 6), +(process.argv[3] ?? 1)];
 const skill = { ...(process.argv[4] === 'clumsy' ? CLUMSY : SHARP), duck: !process.env.HIGH };
-const make = process.env.ZONE === 'canyon' ? makeCanyon : makeCoast;
+const make = process.env.ZONE === 'canyon' ? makeCanyon : process.env.ZONE === 'delta' ? makeDelta : makeCoast;
 const own = process.env.OWN ? { ups: { ...none(), armor: 2, gun: 2, flares: 1, missiles: 1 } } : {};
 for (let seed = first; seed < first + n; seed++) {
   const l = campaign(make(seed), seed, skill, 120, own);
