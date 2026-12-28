@@ -1,7 +1,7 @@
 # Apache Thunder: design
 
-**Status:** the first of five war zones, the desert coast, is on the site. The next two, the canyon with the armored train and
-the river delta with the dam, come next. The maintainer played and approved every step.
+**Status:** three of five war zones are built: the desert coast with the warship, the canyon with the armored train, and the
+river delta with the dam. The maintainer played and approved every step.
 
 **Look:** [`docs/style-A.jpg`](docs/style-A.jpg), a Blender concept render, not a screenshot. Its pink fire is a render flaw;
 fire should be orange with a near-white core.
