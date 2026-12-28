@@ -8,6 +8,7 @@ import type { Power } from './structure';
 import { Replay, SLOW } from './replay';
 import { Sound } from './sound';
 import { View, type Quality } from './view';
+import { Workshop } from './workshop';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const ask = new URLSearchParams(location.search);
@@ -475,7 +476,7 @@ void Promise.all(loading).then(() => {
   $('load').remove();
   if (ask.has('test')) {
     // For checks: step the game by hand and draw only when asked, or with `live` watch a real game
-    Object.assign(window, { lbs: { replay, get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
+    Object.assign(window, { lbs: { Workshop, replay, get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
     if (ask.get('test') !== 'live') return;
   }
   requestAnimationFrame((t) => {

@@ -14,6 +14,7 @@ import { DomeModel } from './dome';
 import { FurnaceModel } from './furnace';
 import { Garden } from './garden';
 import { GateModel } from './gate';
+import { BALLS, BATS, Bits, roundShape, TAILS, type Tail } from './gear';
 import type { Place } from './level';
 import { Hall } from './hall';
 import { Mill } from './mill';
@@ -51,6 +52,11 @@ export class View {
   private tail = new THREE.Color();
   private links: THREE.InstancedMesh;
   private balls: THREE.Mesh[] = [];
+  /** What the balls wear, each with a glow behind it that shows how hot it is. */
+  private skins: { o: THREE.Mesh; glow: THREE.Mesh }[] = [];
+  private skin?: THREE.MeshBasicMaterial;
+  private tailLook: Tail = TAILS.light();
+  private bits?: Bits;
   private signs = {} as Record<Power, THREE.MeshBasicMaterial>;
   private marked: { b: Block; mesh: THREE.Mesh }[] = [];
   private falling: THREE.Mesh[] = [];
@@ -98,11 +104,21 @@ export class View {
     this.links.castShadow = true;
     this.scene.add(this.links);
 
-    const round = new THREE.SphereGeometry(BALL, 24, 16);
     for (let i = 0; i < 9; i++) {
-      const b = new THREE.Mesh(round, new THREE.MeshBasicMaterial());
+      const b = new THREE.Mesh(roundShape, new THREE.MeshBasicMaterial());
       this.balls.push(b);
-      this.scene.add(b);
+      const glow = new THREE.Mesh(
+        new THREE.PlaneGeometry(BALL * 7, BALL * 7),
+        new THREE.ShaderMaterial({
+          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uC: { value: new THREE.Color() } },
+          vertexShader: 'varying vec2 vU; void main() { vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+          fragmentShader: 'varying vec2 vU; uniform vec3 uC; void main() { float d = max(0.0, 1.0 - length(vU)); gl_FragColor = vec4(uC * d * d, 1.0); }',
+        }),
+      );
+      const o = new THREE.Mesh(roundShape);
+      o.visible = glow.visible = false;
+      this.skins.push({ o, glow });
+      this.scene.add(b, o, glow);
     }
     for (const p of Object.keys(POWER) as Power[]) {
       const t = new THREE.CanvasTexture(sign(p));
@@ -133,20 +149,7 @@ export class View {
     this.scene.add(this.light);
 
     this.rings = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.2, 0.6) });
-    const steel = new THREE.MeshStandardMaterial({ color: '#8d949c', roughness: 0.38, metalness: 0.9, envMapIntensity: 2.4 });
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(BAT.thick * 0.82, BAT.thick * 0.82, BAT.half * 2 - 0.4, 28), steel);
-    rod.rotation.z = Math.PI / 2;
-    this.bat.add(rod);
-    for (const s of [-1, 1]) {
-      const cap = new THREE.Mesh(new THREE.CapsuleGeometry(BAT.thick, 0.2, 10, 28), steel);
-      cap.rotation.z = Math.PI / 2;
-      cap.position.x = s * (BAT.half - 0.3);
-      const ring = new THREE.Mesh(new THREE.CylinderGeometry(BAT.thick * 0.9, BAT.thick * 0.9, 0.08, 28), this.rings);
-      ring.rotation.z = Math.PI / 2;
-      ring.position.x = s * (BAT.half - 0.62);
-      this.bat.add(cap, ring);
-    }
-    this.bat.traverse((o) => (o.castShadow = true));
+    this.bat.add(BATS.steel.make(this.rings));
     this.scene.add(this.bat);
     for (let i = 0; i < 3; i++) {
       const m = new THREE.Mesh(
@@ -162,6 +165,24 @@ export class View {
       this.scene.add(m);
     }
     this.resize();
+  }
+
+  /** Put on another bat, ball and trail. */
+  wear(bat: string, ball: string, tail: string) {
+    this.bat.clear();
+    this.bat.add(BATS[bat].make(this.rings));
+    this.skin?.dispose();
+    // The light that the ball carries would bleach its own picture, so in play it is drawn without any
+    const map = BALLS[ball].make?.().map;
+    this.skin = map ? new THREE.MeshBasicMaterial({ map, color: '#d8d8d8' }) : undefined;
+    for (const { o } of this.skins) if (this.skin) o.material = this.skin;
+    if (this.bits) this.scene.remove(this.bits.points);
+    this.tailLook = TAILS[tail]();
+    this.bits = this.tailLook.bits && new Bits(this.tailLook.bits, tail === 'leaves');
+    if (this.bits) {
+      this.bits.scale.value = this.unit;
+      this.scene.add(this.bits.points);
+    }
   }
 
   // ---------- the place ----------
@@ -255,6 +276,7 @@ export class View {
     const px = this.gl.getPixelRatio();
     this.unit = (h * px) / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
     this.fx.resize(this.unit);
+    if (this.bits) this.bits.scale.value = this.unit;
     if (this.quality === 0) return;
     if (!this.composer) {
       this.composer = new EffectComposer(this.gl, new THREE.WebGLRenderTarget(w * px, h * px, { type: THREE.HalfFloatType, samples: 4 }));
@@ -496,7 +518,22 @@ export class View {
     this.balls.forEach((m, i) => {
       const o = game.balls[i];
       m.visible = live && !!o;
+      // A power-up has to be seen, so it takes the place of what the ball wears
+      const { o: skin, glow } = this.skins[i],
+        worn = m.visible && !!this.skin && !iron && !fire && !blast;
+      skin.visible = glow.visible = worn;
       if (!m.visible) return;
+      if (worn) {
+        m.visible = false;
+        const big = 1.25 + (o === lead ? this.flash * 0.35 : 0);
+        skin.position.set(o.x, o.y, 0.1);
+        skin.scale.setScalar(big);
+        skin.rotation.x -= o.vy * dt * 0.6;
+        skin.rotation.y += o.vx * dt * 0.6;
+        glow.position.set(o.x, o.y, -0.25);
+        glow.scale.setScalar(1 + o.heat * 0.7);
+        (glow.material as THREE.ShaderMaterial).uniforms.uC.value.setRGB(0.55 + o.heat * 1.5, 0.28 + o.heat * 0.9, 0.1 + o.heat * 0.5).multiplyScalar(game.phase === 'ready' ? 0.5 : 1);
+      }
       m.position.set(o.x, o.y, 0);
       const c = (m.material as THREE.MeshBasicMaterial).color;
       // The longer the streak, the hotter the ball: from orange to white. Power-ups change its color.
@@ -554,7 +591,11 @@ export class View {
 
     for (const p of this.places.values()) if (p.group.visible) p.step(t, this.unit, this.steady);
     this.tail.setRGB(...((iron ? [0.5, 0.7, 1.1] : fire ? [2.8, 0.55, 0.05] : blast ? [2.4, 0.4, 0.7] : [2.4, 1.1, 0.35]) as [number, number, number]));
-    this.fx.step(dt, game.phase === 'play' ? game.balls.filter((b) => !b.held) : [], { x: game.bat.x, top: BAT_Y + BAT.thick, half: BAT.half }, this.tail);
+    const power = iron || fire || blast,
+      flying = game.phase === 'play' ? game.balls.filter((b) => !b.held) : [];
+    if (!power) this.tail.multiplyScalar(this.tailLook.dim ?? 1);
+    this.fx.step(dt, flying, { x: game.bat.x, top: BAT_Y + BAT.thick, half: BAT.half }, this.tail, !power && this.tailLook.ribbon === 1);
+    this.bits?.step(dt, power ? [] : flying);
 
     this.jolt = Math.max(0, this.jolt - dt * 2.6);
     const j = this.steady ? 0 : this.jolt * this.jolt * 0.11,

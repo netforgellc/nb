@@ -128,7 +128,9 @@ class Trail {
       T = 36,
       index: number[] = [];
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(T * 6), 3));
-    const fade = new Float32Array(T * 2);
+    const fade = new Float32Array(T * 2),
+      side = new Float32Array(T * 2).map((_, i) => i % 2);
+    g.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
     for (let i = 0; i < T; i++) {
       fade[i * 2] = fade[i * 2 + 1] = 1 - i / (T - 1);
       if (i) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
@@ -139,17 +141,25 @@ class Trail {
       g,
       new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-        vertexShader: 'attribute float aFade; varying float vF; void main() { vF = aFade; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        uniforms: { uHeat: { value: 0 }, uColor: { value: new THREE.Color() } },
-        fragmentShader: 'varying float vF; uniform float uHeat; uniform vec3 uColor; void main() { gl_FragColor = vec4(mix(uColor, vec3(2.6, 2.0, 1.4), uHeat * vF) * vF * vF, 1.0); }',
+        vertexShader: 'attribute float aFade, aSide; varying float vF, vS; void main() { vF = aFade; vS = aSide; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        uniforms: { uHeat: { value: 0 }, uColor: { value: new THREE.Color() }, uRainbow: { value: 0 } },
+        fragmentShader: `varying float vF, vS; uniform float uHeat, uRainbow; uniform vec3 uColor;
+          void main() {
+            vec3 c = mix(uColor, vec3(2.6, 2.0, 1.4), uHeat * vF) * vF * vF;
+            // Six clean stripes, red to violet
+            float h = floor(vS * 6.0) / 7.0;
+            vec3 r = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+            gl_FragColor = vec4(mix(c, r * r * (0.8 + uHeat * 0.3) * min(1.0, vF * 1.6), uRainbow), 1.0);
+          }`,
       }),
     );
     this.mesh.frustumCulled = false;
   }
-  step(ball: { x: number; y: number } | null, heat: number, color: THREE.Color) {
+  step(ball: { x: number; y: number } | null, heat: number, color: THREE.Color, rainbow = false) {
     const u = (this.mesh.material as THREE.ShaderMaterial).uniforms;
     u.uHeat.value = heat;
     u.uColor.value.copy(color);
+    u.uRainbow.value = +rainbow;
     if (!ball) this.past.length = 0;
     else {
       const at = new THREE.Vector3(ball.x, ball.y, 0);
@@ -160,7 +170,7 @@ class Trail {
       // Keep the trail the same length whatever the frame rate
       let far = 0,
         i = 1;
-      for (; i < this.past.length && far < 2 + heat * 5; i++) far += this.past[i].distanceTo(this.past[i - 1]);
+      for (; i < this.past.length && far < (2 + heat * 5) * (rainbow ? 1.5 : 1); i++) far += this.past[i].distanceTo(this.past[i - 1]);
       this.past.length = i;
     }
     this.mesh.visible = this.past.length > 2;
@@ -176,7 +186,7 @@ class Trail {
         dx = b.x - a.x,
         dy = b.y - a.y,
         d = Math.hypot(dx, dy) || 1,
-        r = (0.18 + heat * 0.05) * (1 - i / (T - 1)),
+        r = (rainbow ? 0.24 : 0.18 + heat * 0.05) * (1 - (i / (T - 1)) * (rainbow ? 0.45 : 1)),
         x = a.x + dx * k,
         y = a.y + dy * k;
       pos.setXYZ(i * 2, x - (dy / d) * r, y + (dx / d) * r, 0);
@@ -275,8 +285,8 @@ export class Effects {
       this.links.add(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, 0, rnd(-1.5, 1.5), rnd(-1, 1.5), rnd(0, 1), 1);
     }
   }
-  step(dt: number, balls: { x: number; y: number; heat: number }[], bat: { x: number; top: number; half: number }, color: THREE.Color) {
-    this.trails.forEach((t, i) => t.step(balls[i] ?? null, balls[i]?.heat ?? 0, color));
+  step(dt: number, balls: { x: number; y: number; heat: number }[], bat: { x: number; top: number; half: number }, color: THREE.Color, rainbow = false) {
+    this.trails.forEach((t, i) => t.step(balls[i] ?? null, balls[i]?.heat ?? 0, color, rainbow));
     for (const p of [this.stone, this.wood, this.shards, this.links]) p.step(dt, bat.x, bat.top, bat.half);
     for (const c of [this.dust, this.sparks, this.fire]) c.step(dt);
   }
