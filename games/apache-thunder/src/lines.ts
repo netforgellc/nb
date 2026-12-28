@@ -142,6 +142,22 @@ export const LINES = {
   shipStops: ['She\u2019s dead in the water. Hatches openin\u2019 up front. That\u2019s the ammunition. Shoot that.'],
   shipBlows: ['That was the magazine! Git clear, git clear!'],
   shipBack: ['She got out, and ran smack into our navy. Here she comes again. Second helpin\u2019.'],
+  // ---------- canyon country ----------
+  high: ['We\u2019re stickin\u2019 up like a rooster on a barn. Their missiles see us from way off up here. Down in the canyons they don\u2019t.'],
+  longLock: ['Somebody way off yonder\u2019s lockin\u2019 on. Git down in a canyon, or behind a big rock!', 'We\u2019re lit up like a Christmas tree. Git low or git behind a rock!', 'Big launcher up north has eyes on us. Duck!'],
+  longShot: ['Missile! Long way out, comin\u2019 from up north. Git low!', 'He sent one. We got a few seconds. Use \u2019em!', 'Missile! Flares won\u2019t fool that one. Put a rock in its way!'],
+  longLost: ['Lost us. Ha! Go bother a buzzard.', 'Shook it. My heart\u2019s down in my boots, but we shook it.'],
+  rocks: ['Timber! Well. Rocks.', 'Look out below!', 'Mother Nature\u2019s on our side today.'],
+  // ---------- the armored train ----------
+  trainNear: ['Hear that? That\u2019s their armored train. Don\u2019t pick a fight with it. Not yet.', 'Train\u2019s comin\u2019 round the mountain. Let\u2019s be elsewhere.', 'Here comes that train again. Tuck in behind somethin\u2019.'],
+  trainTough: ['We\u2019re just scratchin\u2019 the paint. Leave that train be for now.', 'Might as well throw biscuits at it. Leave it be for now.'],
+  trainTrack: ['Can\u2019t hurt it while it\u2019s rollin\u2019. Break the track out in front.', 'Shoot the track, not the train. Out in front of it.'],
+  finalTrain: ['That\u2019ll do. Just the train left. Break the track in front of it, and it\u2019s got to stop.', 'Only the train left. Can\u2019t nothin\u2019 hurt it rollin\u2019, so let\u2019s bust the track.'],
+  trackCut: ['Track\u2019s busted!', 'That there rail is a pretzel.', 'Ain\u2019t no train goin\u2019 over that.'],
+  trainStops: ['She\u2019s stopped, and she\u2019s opened up. Give her everything!', 'End of the line. She\u2019s wide open, let her have it!'],
+  trainCrew: ['Fellas climbin\u2019 down to fix the track. Don\u2019t let \u2019em.', 'Here comes the repair crew. Discourage \u2019em.'],
+  trainRolls: ['They fixed it. She\u2019s rollin\u2019 again. Bust it someplace else.', 'Well, shoot. She\u2019s movin\u2019 again. Back to bustin\u2019 track.'],
+  trainBlows: ['There goes the whole train! Git back, git back!'],
   // ---------- when nothing happens ----------
   idle: [
     'I\u2019m nervous as a long-tailed cat in a room full of rockin\u2019 chairs. Don\u2019t mind me.',

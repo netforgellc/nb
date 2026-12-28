@@ -1240,6 +1240,101 @@ for x in (-1.1, 1.1):
         m.lathe([(0.34, 0.52), (0.26, 1.0), (0.001, 1.4)], 10, (x, 0, -3 + z * 2), (0, 0, 0), WHITE)
         block(m, 0.14, 1.6, 1.6, (x * 1.95, 1.2, -3 + z * 2), NAVY, (0, 0, -0.25 * x), 0.03)
 
+# ---------- the armored train: forwards is +z, rails at y = 0, cars 17 m apart ----------
+PLATE, PLATE2, TRIM = 0x545C4C, 0x434A3E, 0x8A2F24
+
+
+def bogies(m, at=(-5.0, 5.0)):
+    for z in at:
+        block(m, 1.9, 0.45, 3.0, (0, 0.72, z), DARK, edge=0.05)
+        for q in (-0.95, 0.95):
+            for s in (-1, 1):
+                m.cyl(0.48, 0.48, 0.16, (s * 0.72, 0.48, z + q), (0, 0, -s * P2), STEEL, "metal", 14)
+
+
+def rivets(m, x, y, z0, z1, n):
+    for k in range(n):
+        m.ball(0.05, (x, y, z0 + (z1 - z0) * k / (n - 1)), STEEL, "metal", 4)
+
+
+def flatcar(m, wall=0.9):
+    bogies(m)
+    block(m, 2.9, 0.35, 15.2, (0, 1.2, 0), PLATE2, edge=0.05)
+    for s in (-1, 1):
+        block(m, 0.16, wall, 15.0, (s * 1.42, 1.35 + wall / 2, 0), PLATE, (0, 0, s * 0.06), 0.04)
+        rivets(m, s * 1.54, 1.35 + wall * 0.85, -7, 7, 16)
+    for s in (-1, 1):
+        block(m, 0.5, 0.4, 0.9, (0, 1.0, s * 7.9), DARK, edge=0.05)
+
+
+m = Model("train_loco", 0.6, 1.6)
+bogies(m, (-5.2, 0, 5.2))
+hull(m, [(8.4, 0.9, 0.45, 1.5, 0.1), (7.2, 1.55, 0.5, 2.5, 0.2), (5.6, 1.6, 0.9, 3.5, 0.35), (-8.0, 1.6, 0.9, 3.5, 0.35), (-8.3, 1.45, 1.0, 3.3, 0.3)], PLATE)
+hull(m, [(2.0, 1.3, 3.3, 3.6, 0.1), (1.2, 1.5, 3.3, 4.7, 0.25), (-2.4, 1.5, 3.3, 4.7, 0.25), (-2.8, 1.35, 3.3, 4.4, 0.2)], PLATE2)
+block(m, 2.2, 0.32, 0.1, (0, 4.25, 1.52), GLASS, (-0.6, 0, 0), 0.02, "glass")
+for s in (-1, 1):
+    block(m, 0.08, 0.32, 1.6, (s * 1.49, 4.2, -0.4), GLASS, edge=0.02, mat="glass")
+    block(m, 0.14, 1.5, 12.4, (s * 1.68, 2.1, -1.0), PLATE2, (0, 0, s * 0.05), 0.04)
+    rivets(m, s * 1.77, 2.7, -7, 5, 14)
+    m.cyl(0.26, 0.3, 0.2, (s * 0.85, 2.15, 7.25), (P2 - 0.3, 0, 0), 0xE8DDB0, "metal", 12)
+    for k in range(4):
+        block(m, 0.06, 0.7, 0.9, (s * 1.62, 2.95, -4.2 - k * 1.1), DARK, edge=0.02)
+hull(m, [(9.0, 0.3, 0.2, 0.6, 0.05), (7.6, 1.7, 0.18, 1.3, 0.05), (7.4, 1.7, 0.18, 1.3, 0.05)], TRIM)
+for z in (-4.0, -5.6, -7.0):
+    m.cyl(0.42, 0.36, 0.55, (0, 3.45, z), (0, 0, 0), CHAR, n=12)
+m.cyl(0.09, 0.14, 0.5, (0.8, 4.65, 0.6), (P2, 0, 0), STEEL, "metal", 8)
+block(m, 0.05, 0.9, 0.9, (1.78, 2.2, 3.6), WHITE, (0, 0, 0.05), 0.01)
+block(m, 0.05, 0.9, 0.9, (-1.78, 2.2, 3.6), WHITE, (0, 0, -0.05), 0.01)
+
+m = Model("train_flat", 0.6, 1.2)  # carries a gun or the missiles, whose foot stands at y = 1.7
+flatcar(m)
+m.cyl(2.0, 1.9, 0.34, (0, 1.36, 0), (0, 0, 0), PLATE2, n=18)
+for z in (-5.6, 5.6):
+    hull(m, [(z + 1.5, 1.1, 1.35, 2.5, 0.15), (z, 1.25, 1.35, 3.0, 0.2), (z - 1.5, 1.1, 1.35, 2.5, 0.15)], PLATE)
+    block(m, 1.6, 0.14, 0.05, (0, 2.45, z + (1.5 if z > 0 else -1.5)), DARK, edge=0.01)
+
+m = Model("train_tank", 0.6, 1.4)  # fuel
+flatcar(m, 0.35)
+m.lathe([(0.001, -6.6), (0.9, -6.5), (1.35, -6.0), (1.4, -5.6), (1.4, 5.6), (1.35, 6.0), (0.9, 6.5), (0.001, 6.6)], 20, (0, 2.75, 0), (P2, 0, 0), 0x6E6A5C, smooth=True)
+for z in (-4.2, 0, 4.2):
+    m.lathe([(1.41, -0.14), (1.47, -0.14), (1.47, 0.14), (1.41, 0.14)], 20, (0, 2.75, z), (P2, 0, 0), TRIM)
+m.cyl(0.55, 0.5, 0.4, (0, 4.05, 0), (0, 0, 0), PLATE2, n=12)
+m.pipe([(1.0, 4.0, -5.4), (1.0, 4.0, 5.4)], 0.05, STEEL, n=4)
+
+m = Model("train_coach", 0.6, 1.6)  # soldiers and ammunition, with firing slits
+bogies(m)
+hull(m, [(7.7, 1.35, 1.1, 3.9, 0.3), (7.2, 1.55, 1.05, 4.2, 0.4), (-7.2, 1.55, 1.05, 4.2, 0.4), (-7.7, 1.35, 1.1, 3.9, 0.3)], PLATE)
+for s in (-1, 1):
+    for k in range(6):
+        block(m, 0.06, 0.2, 1.1, (s * 1.56, 3.1, -5.5 + k * 2.2), DARK, edge=0.02)
+    rivets(m, s * 1.6, 2.4, -7, 7, 18)
+    rivets(m, s * 1.56, 1.62, -7, 7, 18)
+    block(m, 0.1, 1.9, 1.2, (s * 1.58, 2.1, 0), PLATE2, edge=0.03)
+for z in (-4.6, 0, 4.6):
+    block(m, 1.5, 0.22, 1.7, (0, 4.28, z), PLATE2, edge=0.05)
+m.pipe([(-0.9, 4.2, -6.2), (-0.9, 6.6, -6.4)], 0.04, DARK, n=4)
+
+m = Model("train_wreck", 0.75, 1.4)  # what is left of any car
+bogies(m)
+r = random.Random(21)
+block(m, 2.9, 0.35, 15.0, (0, 1.2, 0), CHAR, (0, 0, 0.03), 0.05)
+for k in range(15):
+    s = 1 if k % 2 else -1
+    block(m, r.uniform(0.1, 0.2), r.uniform(0.6, 2.3), r.uniform(0.9, 2.4), (s * r.uniform(0.9, 1.6), r.uniform(1.6, 2.4), -6.9 + k * 0.98), CHAR if k % 3 else RUST, (r.uniform(-0.3, 0.3), r.uniform(-0.4, 0.4), s * r.uniform(-0.8, 0.3)), 0.03)
+for k in range(9):
+    z = r.uniform(-6.5, 6.5)
+    m.pipe([(r.uniform(-1, 1), 1.3, z), (r.uniform(-1.8, 1.8), r.uniform(2.6, 4.3), z + r.uniform(-1.4, 1.4))], 0.08, RUST, n=4)
+
+m = Model("rail_cut", 0.6, 1.2, ground=True)  # torn track, 12 m of it along z
+r = random.Random(8)
+for s in (-1, 1):
+    for q in (-1, 1):
+        m.pipe([(s * 0.8, 0, q * 7), (s * 0.85, 0.1, q * 4.4), (s * (0.8 + r.uniform(0.2, 0.7)), r.uniform(0.7, 1.5), q * 2.6), (s * r.uniform(1.4, 2.4), r.uniform(1.3, 2.5), q * 1.5)], 0.09, STEEL, "metal", n=5)
+for k in range(10):
+    a = r.uniform(0, TAU)
+    d = r.uniform(0.6, 3.6)
+    block(m, 0.26, 0.18, 2.3, (math.cos(a) * d, r.uniform(0.05, 0.4), math.sin(a) * d), CHAR if k % 2 else WOOD, (r.uniform(-0.5, 0.5), a, r.uniform(-0.4, 0.4)), 0.02)
+
 # ---------- people: legs swing, so they are their own part ----------
 def trooper(m, coat, hat, gun=True):  # hips at y = 0
     hull(m, [(0.13, 0.2, 0.0, 0.52, 0.08), (-0.16, 0.22, -0.02, 0.56, 0.08)], coat)
@@ -1314,6 +1409,10 @@ for v, col in enumerate((0x7D7546, 0x6A6A3A)):
         c = [x * r.uniform(0.7, 1.25) for x in lin(col)]
         q = [tuple(-s * 0.4), tuple(s * 0.4), tuple(d * 0.7 + s), tuple(d), tuple(d * 0.7 - s)]
         m.add(q, [[0, 1, 2, 3, 4], [4, 3, 2, 1, 0]], c, "plain")
+m = Model("boulders", 0.6, 1.6, ground=True)  # a loose pile, wedged with a beam
+for k, (x, y, z, q) in enumerate(((-1.9, 0.9, 0.6, 1.6), (1.6, 1.0, 1.1, 1.8), (0.1, 0.9, -1.8, 1.7), (-0.2, 2.3, 0.1, 1.35), (2.9, 0.4, -1.4, 0.8), (-2.8, 0.4, -1.6, 0.9))):
+    m.rock(q, 70 + k * 5, (x, y, z), 0.85, (0xB07A4E, 0x9A6642, 0xC08A5C)[k % 3], 3, 0.5)
+m.pipe([(-3.6, 0.1, 2.4), (3.2, 0.9, 2.7)], 0.16, WOOD, n=6)
 m = Model("hook", 0.2, 0.2)
 m.cyl(0.09, 0.13, 0.3, (0, 0, 0), (0, 0, 0), 0xB89A3C, n=8)
 m.lathe([(0.3, -0.12), (0.36, -0.06), (0.3, 0.0), (0.24, -0.06), (0.3, -0.12)], 12, (0, 0, 0), (0, 0, 0), 0xC8742A)
@@ -1447,5 +1546,7 @@ if PREVIEW:
     S = [("warship", 0, 0.1, 0), ("ship_gun", 0, 5.2, 27), ("ship_gun_top", 0, 5.2, 27), ("ship_gun_barrel", 0, 6.9, 27), ("ship_radar", 0, 18.9, 6), ("ship_stack", 0, 7.5, -5.5), ("ship_stack", 0, 7.5, -15), ("ship_hatch_open", 0, 4.7, 19.5)]
     S += [(q, 0, 11.4 + (1.4 if "barrels" in q else 0), 10) for q in ()] + [("ship_aa", 0, 8.9, -24), ("ship_aa_top", 0, 8.9, -24), ("ship_aa_barrels", 0, 10.3, -24), ("ship_sam", 0, 8.4, 1), ("ship_sam_top", 0, 10.4, 1)]
     S += [("ship_aa", -14, 0, 20), ("ship_aa_top", -14, 0, 20), ("ship_aa_barrels", -14, 1.4, 20), ("ship_wreck", -14, 0, 12), ("ship_stack_wreck", -14, 0, 4), ("ship_hatch", -14, 0, -8), ("heli", 20, 14, 20), ("rotor", 20, 16.5, 20)]
+    T = [("train_loco", 0, 0, 26), ("train_flat", 0, 0, 9), ("ship_gun", 0, 1.7, 9), ("ship_gun_top", 0, 1.7, 9), ("ship_gun_barrel", 0, 3.4, 9), ("train_tank", 0, 0, -8), ("train_flat", 0, 0, -25), ("ship_aa", 0, 1.7, -25), ("ship_aa_top", 0, 1.7, -25), ("ship_aa_barrels", 0, 3.1, -25), ("train_coach", 12, 0, 20), ("train_wreck", 12, 0, 0), ("boulders", 22, 0, 6), ("rail_cut", 12, 0, -16)]
+    shoot("train", T, (44, 32, 34), (4, 1, 0), 52)
     shoot("ship", S, (52, 46, 50), (0, 4, 2), 58)
 print("DONE")

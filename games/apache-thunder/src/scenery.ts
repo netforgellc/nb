@@ -32,6 +32,7 @@ export const MAKES: Record<string, Make> = {
   bush_0: plant(4, 0.8, 0.8, 'none'), bush_1: plant(4, 0.9, 0.8, 'none'),
   palm_0: plant(20, 0.6, 6.4, 'tip'), palm_1: plant(20, 0.6, 7.8, 'tip'), palm_2: plant(18, 0.6, 5.2, 'tip'),
   pole: make(22, 0.35, 0.35, 8, 'wood', 'tip', { light: true, pay: 5 }),
+  boulders: make(36, 3.6, 3.6, 3.2, 'adobe', 'none', { pay: 25 }),
   crates: make(24, 1.6, 1.5, 2.4, 'wood', 'none', { mx: 0.65, mz: 0.75, pay: 15 }),
   barrels: make(12, 1.2, 0.8, 1, 'metal', 'none', { mx: 0.25, mz: 0.4, bang: 1.5, pay: 15 }),
   tent: make(16, 2.6, 3.2, 2.7, 'cloth', 'none', { pay: 15 }),
@@ -100,7 +101,7 @@ function plan(zone: Zone): Plan {
       const p = { x, z };
       if (zone.sites.some((s) => s.kind === 'home' && within(p, s, 4))) continue;
       const foe = make.pay && zone.sites.some((s) => !['home', 'town', 'crash', 'landmark'].includes(s.kind) && within(p, s, 14));
-      const t: Thing = { id: things.length, name, make, x, y, z, yaw, size, owner: foe ? 'foe' : make.fine && make.stuff !== 'leaf' ? 'town' : '' };
+      const t: Thing = { id: things.length, name, make, x, y, z, yaw, size, owner: foe || name === 'boulders' ? 'foe' : make.fine && make.stuff !== 'leaf' ? 'town' : '' };
       l[i] = t.id;
       things.push(t);
       const m = middle(t);

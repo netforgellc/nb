@@ -199,6 +199,47 @@ export class Hud {
         p.fillText('MISSILE', s.x, s.y - 21 * k);
       } else this.arrow(m, RED, k * 1.5);
     }
+    // The launcher off the map: a ring that closes round you, and where it looks from
+    const { far } = sim;
+    if (far.lock > 0.04) {
+      const s = this.view.toScreen(me);
+      const from = { x: me.x + Math.sin(far.way) * 400, z: me.z + Math.cos(far.way) * 400 };
+      const color = far.seen ? RED : TEAL;
+      p.lineWidth = 4;
+      p.strokeStyle = 'rgba(20,14,8,.4)';
+      p.beginPath();
+      p.arc(s.x, s.y, 74 * k, 0, 7);
+      p.stroke();
+      p.strokeStyle = color;
+      p.beginPath();
+      p.arc(s.x, s.y, 74 * k, -Math.PI / 2, -Math.PI / 2 + far.lock * 6.283);
+      p.stroke();
+      this.label(far.seen ? 'LONG-RANGE LOCK' : 'HIDDEN', s.x, s.y - 86 * k, color, k);
+      if (far.seen) {
+        this.label('Get low, or behind a rock', s.x, s.y + 98 * k, '#fff6e0', k);
+        this.arrow(from, RED, k * 1.2);
+      }
+    }
+    // The track to break, running towards the train
+    const lit = sim.train?.lit ?? [];
+    if (lit.length) {
+      const l = lit.map((q) => this.view.toScreen({ ...q, y: q.y + 0.4 }));
+      for (const [wide, color] of [[11, 'rgba(20,14,8,.45)'], [6, GOLD]] as const) {
+        p.strokeStyle = color;
+        p.lineWidth = wide * k;
+        p.setLineDash([16 * k, 11 * k]);
+        p.lineDashOffset = sim.t * 40;
+        p.beginPath();
+        l.forEach((s, i) => i && s.on && l[i - 1].on && (p.moveTo(l[i - 1].x, l[i - 1].y), p.lineTo(s.x, s.y)));
+        p.stroke();
+      }
+      p.setLineDash([]);
+      p.lineDashOffset = 0;
+      // Clear of the news at the top and the radio at the bottom
+      const seen = l.filter((s) => s.on && s.y > h * 0.32 && s.y < h * 0.72);
+      const mid = seen[seen.length >> 1];
+      if (mid) this.label('BREAK THE TRACK', mid.x, mid.y - 20 * k, GOLD, k * 1.1);
+    }
     // A missile lock closing in
     if (me.on && me.hold > 0) {
       const s = this.view.toScreen({ x: me.on.x, y: me.on.y + 1.5, z: me.on.z });
@@ -303,6 +344,17 @@ export class Hud {
     p.stroke();
     p.globalAlpha = 1;
   }
+  private label(words: string, x: number, y: number, color: string, k: number): void {
+    const p = this.pen;
+    p.font = `700 ${Math.round(14 * Math.max(0.95, k))}px system-ui, sans-serif`;
+    p.textAlign = 'center';
+    p.lineWidth = 4;
+    p.lineJoin = 'round';
+    p.strokeStyle = 'rgba(20,14,8,.75)';
+    p.strokeText(words, x, y);
+    p.fillStyle = color;
+    p.fillText(words, x, y);
+  }
   private diamond(x: number, y: number, r: number): void {
     const p = this.pen;
     p.lineWidth = 2.5;
@@ -375,9 +427,33 @@ export class Hud {
       p.lineWidth = 2;
       p.setLineDash([5, 5]);
       p.beginPath();
-      p.arc(x, y, ((sim.blind(sam) ? 70 : 185) / MAP) * S, 0, 7);
+      p.arc(x, y, (sim.reach(sam) / MAP) * S, 0, 7);
       p.stroke();
       p.setLineDash([]);
+    }
+    for (const s of sim.zone.slides ?? []) {
+      if (!sim.land.things.near({ x: s.x, y: sim.land.height(s.x, s.z) + 1, z: s.z }, 1).some((q) => q.t.name === 'boulders')) continue;
+      const [x, y] = at(s);
+      p.fillStyle = '#ffd062';
+      p.beginPath();
+      p.moveTo(x, y - 5);
+      p.lineTo(x + 5, y + 4);
+      p.lineTo(x - 5, y + 4);
+      p.fill();
+    }
+    if (sim.train?.lit.length) {
+      p.strokeStyle = GOLD;
+      p.lineWidth = 4;
+      p.beginPath();
+      sim.train.lit.forEach((q) => p.lineTo(...at(q)));
+      p.stroke();
+    }
+    if (sim.train) {
+      p.fillStyle = sim.train.stage ? RED : '#c8b8a0';
+      sim.train.cars.forEach((c, i) => {
+        const [x, y] = at(c);
+        p.fillRect(x - (i ? 2 : 3.5), y - (i ? 2 : 3.5), i ? 4 : 7, i ? 4 : 7);
+      });
     }
     if (sim.ship) {
       const [x, y] = at(sim.ship);
@@ -551,7 +627,7 @@ function links(p: CanvasRenderingContext2D, at: (v: number) => number, u: number
     p.strokeStyle = 'rgba(255,90,70,.75)';
     p.lineWidth = 1.2 * u;
     p.beginPath();
-    p.arc(at(f.x), at(f.z), (blind ? 70 : 185) * m, 0, 7);
+    p.arc(at(f.x), at(f.z), sim.reach(f) * m, 0, 7);
     p.fill();
     p.stroke();
     const g = net.guides.get(f.id);

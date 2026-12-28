@@ -1,6 +1,6 @@
 // What a map is. A recipe (coast.ts) or a hand-made plan (proof.ts) fills this in, and everything else reads it.
 import type { Kind } from './sim';
-import type { Point, Spot } from './util';
+import { rng, type Point, type Spot } from './util';
 
 /** Things that stand on the ground and are too solid to see, shoot or fly through. */
 export interface Block extends Spot {
@@ -15,6 +15,8 @@ export interface Bridge extends Point {
   yaw: number;
   /** Half its length. */
   half: number;
+  /** Carries the railway instead of a road. */
+  rail?: boolean;
 }
 export interface Road {
   /** Tracks are bare earth. Lanes are too, and only houses use them. */
@@ -29,6 +31,13 @@ export interface Site extends Point {
   /** Half its size, before turning. */
   w: number;
   d: number;
+  /** Up on the rim, where no road goes. */
+  high?: boolean;
+}
+/** The railway: a loop that ends where it starts, with the height of the track at every point. */
+export interface Rail {
+  points: Spot[];
+  y: number[];
 }
 export interface Unit extends Spot {
   kind: Kind;
@@ -61,6 +70,9 @@ export interface Zone {
   more: Uint8Array;
   roads: Road[];
   bridges: Bridge[];
+  rail?: Rail;
+  /** Loose boulders on top of a rock, and the piece of road they fall on. */
+  slides?: (Spot & { to: Spot })[];
   sites: Site[];
   blocks: Block[];
   units: Unit[];
@@ -71,11 +83,16 @@ export interface Zone {
   /** Where the zone's final target will lie. */
   anchorage: Spot | null;
   objectives: Objective[];
+  /** How much harder than the coast, which is 0. */
+  hard?: number;
   /** The proof's mission, with its own goals. */
   mission: boolean;
   /** What the checks found wrong. Empty for a good map. */
   faults: string[];
 }
+
+/** Which way the launcher off the map lies, always somewhere north. The rocks beside the rim's targets stand on that side. */
+export const launcher = (seed: number): number => Math.PI + (rng(seed ^ 0x1f7)() - 0.5) * 1.6;
 
 /** A list of models to stand on the map, while it is being made. */
 export class Props {

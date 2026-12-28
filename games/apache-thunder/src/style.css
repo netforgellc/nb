@@ -404,6 +404,34 @@ dl.thumbs,
   background: rgba(35, 24, 14, 0.72);
   font-size: 17px;
 }
+#zones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.paper #zones button {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: auto;
+  min-height: 52px;
+  margin: 0;
+  padding: 6px 12px;
+  background: rgba(243, 227, 195, 0.1);
+  border: 2px solid transparent;
+  color: var(--sand);
+  font-size: 16px;
+  text-align: left;
+}
+.paper #zones button[aria-checked='true'] {
+  background: rgba(243, 227, 195, 0.2);
+  border-color: var(--gold);
+}
+#zones span {
+  font-size: 13.5px;
+  font-weight: 400;
+}
 #seeds {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;

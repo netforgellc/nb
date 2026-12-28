@@ -1,5 +1,5 @@
 import { CREW, hire } from './lines';
-import { again, EXPLORE, fresh, gear, PLAIN, readAll, write, type Save } from './campaign';
+import { again, EXPLORE, gear, open as openSave, PLAIN, readAll, write, type Save, type ZoneId, ZONES } from './campaign';
 import { drawMap } from './ground';
 import { hangar } from './hangar';
 import { bigMap, Hud, jobList, partList } from './hud';
@@ -13,7 +13,7 @@ import type { Zone } from './zone';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const KEY = 'apache-thunder.next';
-const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { soft?: boolean; rate?: boolean; vol?: number; music?: number; quiet?: boolean; free?: boolean; seed?: string };
+const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { soft?: boolean; rate?: boolean; vol?: number; music?: number; quiet?: boolean; free?: boolean; seed?: string; zone?: ZoneId };
 const query = new URLSearchParams(location.search);
 /** With ?test the page can be driven step by step, for pictures and checks on machines without a graphics card. */
 const test = query.has('test');
@@ -57,6 +57,7 @@ function react(e: Happening): void {
   } else if (e.k === 'say') hud.say(e.words, e.keep, e.now);
   else if (e.k === 'aboard' || e.k === 'home' || e.k === 'hooked' || e.k === 'locked') sound.ping(true);
   else if (e.k === 'dropped' || e.k === 'saved') sound.ping(false);
+  else if (e.k === 'slide') sound.boom(1.6, at.far, at.pan);
   else if (e.k === 'crumble') sound.crumble(e.t.make.light ? 0 : (e.t.make.w * e.t.make.d) ** 0.5 + e.t.make.tall * 0.8, at.far, at.pan);
   else if (e.k === 'cash') hud.cash(e.n, e.why);
   else if (e.k === 'horn') sound.horn(at.far, at.pan);
@@ -95,12 +96,12 @@ function tick(dt: number): void {
   view.draw(sim, playing ? dt * slow : 0, bank / STEP, playing ? under : null);
   if (playing) hud.draw(sim, dt, input.touch, input.mouse);
   const m = sim.me;
-  const lock = sim.foes.reduce((a, f) => (f.kind === 'sam' && f.alive ? Math.max(a, f.lock) : a), 0);
+  const lock = sim.foes.reduce((a, f) => (f.kind === 'sam' && f.alive ? Math.max(a, f.lock) : a), sim.far.lock);
   sound.fireRate(sim.gear.ups.gun ? 4 / 60 : 5 / 60);
   sound.steady({
     on: playing && m.state !== 'gone' ? (m.state === 'parked' ? 0.5 : 1) : 0, speed: Math.hypot(m.vx, m.vz), push: m.state === 'flying' ? Math.hypot(m.ax - m.vx * 0.22, m.az - m.vz * 0.22, m.vy) : 0, lock: playing ? lock : 0,
     chased: playing && m.state === 'flying' && sim.shots.some((s) => s.kind === 'sam'), winch: playing && m.cable > 0.02 && (m.cable < 0.97 || sim.crew.some((a) => a.state === 'lift')), hp: m.hp, siren: playing && sim.net ? sim.net.siren() : 9999,
-    playing, fight: playing && !sim.over && (sim.foes.some((f) => f.alive && f.mode === 'fight') || (sim.ship?.stage ?? 0) > 1 || !!sim.jobs?.jobs.some((j) => j.on && j.kind === 'protect' && j.foes.length)),
+    playing, fight: playing && !sim.over && (sim.foes.some((f) => f.alive && f.mode === 'fight') || (sim.last?.stage ?? 0) > (sim.train ? 0 : 1) || !!sim.jobs?.jobs.some((j) => j.on && j.kind === 'protect' && j.foes.length)),
   });
 }
 
@@ -179,7 +180,7 @@ function ended(s: Save): void {
   for (const [k, v] of rows) for (const [tag, words] of [['dt', k], ['dd', v]] as const) dl.append(Object.assign(document.createElement(tag), { textContent: String(words) }));
   dl.style.display = 'grid';
   const p = document.createElement('p');
-  p.textContent = won ? `The next war zone is still being built. Fly this one again with your $${s.cash} and every upgrade, or start fresh on another map.` : 'The zone starts over on the same map. You keep your upgrades, but not the money earned here.';
+  p.textContent = won ? `Your $${s.cash} and every upgrade go with you to ${zoneId === 'coast' ? `${ZONES.canyon.name}, or to another map` : 'every other map'}. More war zones are being built.` : 'The zone starts over on the same map. You keep your upgrades, but not the money earned here.';
   $('result').replaceChildren(dl, p);
   // Won or lost, what waits here now is a new start with the same helicopter
   save = won ? { ...again(s), cash: s.cash, cash0: s.cash } : again(s);
@@ -235,17 +236,35 @@ function tab(to: keyof typeof TABS): void {
 }
 /** Other maps with a campaign under way. */
 function saves(): void {
-  const l = readAll(localStorage).filter((q) => q.seed !== save?.seed);
+  const l = readAll(localStorage).filter((q) => q.seed !== save?.seed || q.zone !== zoneId);
   const s = $<HTMLSelectElement>('saves');
-  s.replaceChildren(new Option('Choose a map', ''), ...l.map((q) => new Option(`${q.seed}: ${q.jobs.filter((j) => j.state === 'done').length} done, $${q.cash}`, q.seed)));
+  s.replaceChildren(new Option('Choose a map', ''), ...l.map((q) => new Option(`${ZONES[q.zone].name} ${q.seed}: ${q.jobs.filter((j) => j.state === 'done').length} jobs done`, `${q.zone} ${q.seed}`)));
   $('old').hidden = l.length < 1 || sim.zone.mission || $<HTMLInputElement>('free').checked;
 }
 
+let zoneId: ZoneId = ((query.get('zone') ?? saved.zone ?? '') in ZONES ? (query.get('zone') ?? saved.zone) : 'coast') as ZoneId;
+/** Pick a war zone. They are all open. */
+function zones(): void {
+  $('zones').replaceChildren(...(Object.keys(ZONES) as ZoneId[]).map((id) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.ariaChecked = String(id === zoneId);
+    b.append(ZONES[id].name, Object.assign(document.createElement('span'), { textContent: ZONES[id].hard }));
+    b.onclick = () => {
+      if (id === zoneId || $<HTMLButtonElement>('go').disabled) return;
+      zoneId = id;
+      zones();
+      void enter($<HTMLInputElement>('seed').value.trim() || anySeed());
+    };
+    return b;
+  }));
+}
 /** Asks for a map. A second request replaces the first. */
 let worker: Worker | null = null;
 function makeZone(seed: number): Promise<Zone> {
   worker?.terminate();
-  const here = async () => (await import('./coast')).makeCoast(seed);
+  const here = async () => (zoneId === 'canyon' ? (await import('./canyon')).makeCanyon(seed) : (await import('./coast')).makeCoast(seed));
   return new Promise((done, fail) => {
     try {
       worker = new Worker(new URL('./maker.ts', import.meta.url), { type: 'module' });
@@ -261,7 +280,7 @@ function makeZone(seed: number): Promise<Zone> {
     };
     // Where workers are not allowed, the page waits instead
     worker.onerror = () => here().then(done, fail);
-    worker.postMessage(seed);
+    worker.postMessage({ zone: zoneId, seed });
   });
 }
 async function enter(words: string): Promise<void> {
@@ -274,7 +293,7 @@ async function enter(words: string): Promise<void> {
     const mission = query.has('proof');
     const zone = mission ? (await import('./proof')).proof() : await makeZone(seedFrom(words));
     took = performance.now() - t;
-    save = mission || $<HTMLInputElement>('free').checked ? null : (readAll(localStorage).find((q) => q.seed === words) ?? fresh(words));
+    save = mission || $<HTMLInputElement>('free').checked ? null : openSave(localStorage, zoneId, words);
     sim = begin(zone);
     if (!view.fx) await view.load(sim, phone);
     else view.enter(sim);
@@ -289,6 +308,7 @@ async function enter(words: string): Promise<void> {
     if (!mission) {
       $<HTMLInputElement>('seed').value = words;
       query.set('seed', words);
+      query.set('zone', zoneId);
       history.replaceState(null, '', `?${query}`);
       keep();
     }
@@ -324,7 +344,7 @@ for (const [panel, id] of Object.entries(TABS)) $(id).onclick = () => tab(panel 
 /** Campaign, free flight and the old mission show different things on the card. */
 function modes(): void {
   const { mission } = sim.zone;
-  $('seeds').hidden = $('tabs').hidden = $('free').parentElement!.hidden = mission;
+  $('zones').hidden = $('seeds').hidden = $('tabs').hidden = $('free').parentElement!.hidden = mission;
   $('quiet').parentElement!.hidden = mission || !!save;
   $('tabJobs').hidden = $('tabHangar').hidden = !save;
   tab(mission ? 'keys' : save ? 'jobs' : 'parts');
@@ -336,7 +356,11 @@ $('free').onchange = () => {
 };
 $('saves').onchange = () => {
   const s = $<HTMLSelectElement>('saves').value;
-  if (s) void enter(s);
+  if (!s) return;
+  // The map's name may have spaces in it, the zone's doesn't
+  zoneId = s.slice(0, s.indexOf(' ')) as ZoneId;
+  zones();
+  void enter(s.slice(s.indexOf(' ') + 1));
 };
 $('refit').onclick = () => {
   show('pause');
@@ -406,7 +430,7 @@ addEventListener('resize', () => {
 });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-const keep = () => localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, vol: +$<HTMLInputElement>('vol').value, music: +$<HTMLInputElement>('music').value, quiet: $<HTMLInputElement>('quiet').checked, free: $<HTMLInputElement>('free').checked, seed: $<HTMLInputElement>('seed').value }));
+const keep = () => localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, vol: +$<HTMLInputElement>('vol').value, music: +$<HTMLInputElement>('music').value, quiet: $<HTMLInputElement>('quiet').checked, free: $<HTMLInputElement>('free').checked, seed: $<HTMLInputElement>('seed').value, zone: zoneId }));
 function options(): void {
   if (sim) sim.peace = !sim.zone.mission && !save && $<HTMLInputElement>('quiet').checked;
   view.calm = $<HTMLInputElement>('soft').checked;
@@ -423,6 +447,7 @@ $<HTMLInputElement>('music').value = String(clamp(saved.music ?? 0.5));
 for (const id of ['soft', 'rate', 'vol', 'music', 'quiet']) $(id).oninput = () => (options(), keep());
 
 options();
+zones();
 void enter(query.get('seed') || saved.seed || anySeed()).then(() => {
   if (test) Object.assign(window, { game: { get sim() { return sim; }, get took() { return took; }, get save() { return save; }, view, input, tick, go, react, sound, enter } });
   else requestAnimationFrame(frame);
