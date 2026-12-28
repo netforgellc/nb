@@ -11,7 +11,7 @@ for (const skill of rows) {
     skill.name.padEnd(20),
     `time ${mean((r) => r.sim.time).toFixed(0)}s (${times[Math.floor(seeds * 0.1)].toFixed(0)}-${times[Math.floor(seeds * 0.9)].toFixed(0)})`.padEnd(22),
     `score ${mean((r) => r.sim.score).toFixed(0)}`.padEnd(14),
-    `clock ${runs.filter((r) => r.sim.over === 'clock').length} skull ${runs.filter((r) => r.sim.over === 'skull').length} unfinished ${runs.filter((r) => !r.sim.over).length}`.padEnd(36),
+    `clock ${runs.filter((r) => r.sim.over === 'clock').length} bug ${runs.filter((r) => r.sim.over === 'bug').length} unfinished ${runs.filter((r) => !r.sim.over).length}`.padEnd(36),
     `deliveries ${mean((r) => r.sim.deliveries).toFixed(1)} fruit ${mean((r) => r.sim.delivered).toFixed(0)} cuts ${mean((r) => r.cuts).toFixed(1)} hits ${mean((r) => r.hits).toFixed(1)} lost ${mean((r) => r.lost).toFixed(0)} thrown ${mean((r) => r.thrown).toFixed(0)} smashed ${mean((r) => r.sim.smashed).toFixed(0)} stuck ${mean((r) => r.still).toFixed(1)} visitors ${mean((r) => r.visitors).toFixed(1)}`,
   );
 }

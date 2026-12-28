@@ -40,11 +40,12 @@ const NAMES: Record<Rule, [string, string]> = {
 };
 const GUESTS: Record<Who, [string, string]> = {
   yeti: ['Yeti', 'He eats your line. Three throws fill him up'],
-  heli: ['Helicopter', 'Stay off the red strip, or lure skulls onto it'],
+  heli: ['Helicopter', 'Stay off the red strip, or lure bugs onto it'],
   fireworks: ['Fireworks', 'Get out of the red circles'],
   snake: ['Hot dog snake', 'It steals fruit. Hit it to make it drop them'],
 };
-const title = (p: Practice) => (p in NAMES ? NAMES[p as Rule] : GUESTS[p as Who])[0];
+const FAKE = ['Fake fruit', 'Hit it and it drops a crown'];
+const title = (p: Practice) => p === 'fake' ? FAKE[0] : (p in NAMES ? NAMES[p as Rule] : GUESTS[p as Who])[0];
 const TEARS: Record<Rule, string> = {
   ice: 'Ice tear: good fruit, but you slide',
   wrap: 'Linked tears: in one, out of the other',
@@ -119,7 +120,7 @@ function hud(dt: number): void {
   $('throw').classList.toggle('none', !sim.line.length);
   const h = sim.board.hoppers[sim.open];
   arrow(home, h.x, h.y, `${Math.round(sim.dist(h, r))} m`);
-  const after = sim.skulls.filter((s) => s.hunting).sort((a, b) => sim.dist(a, r) - sim.dist(b, r));
+  const after = sim.bugs.filter((s) => s.hunting).sort((a, b) => sim.dist(a, r) - sim.dist(b, r));
   threats.forEach((e, i) => (after[i] ? arrow(e, after[i].x, after[i].y) : (e.hidden = true)));
   tears.forEach((e, i) => {
     const t = sim.glitches.tears[i];
@@ -184,8 +185,14 @@ function tell(e: Event): void {
     case 'empty': return beep(120, 100, 0.08, 0.06, 'square');
     case 'splat': return view.splat(e.x, e.y, e.kind);
     case 'smash':
-      view.smash(e.x, e.y);
+      view.smash(e.x, e.y, e.fake);
+      if (e.fake) pop(e.x, e.y, 'A crown!', '#ffd23a');
       return beep(240, 60, 0.2, 0.16, 'square');
+    case 'fake':
+      if (!met.has('fake')) say(`${FAKE[0]}! ${FAKE[1]}`, 4);
+      else pop(e.x, e.y, 'Fake!', '#ff8a7a');
+      met.add('fake');
+      return beep(260, 720, 0.3, 0.14, 'square');
     case 'cut':
       view.jolt(0.25);
       pop(e.x, e.y, `Cut! ${e.n} loose`, '#ff8a7a');
@@ -350,7 +357,7 @@ function finish(): void {
     ['Time', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`],
     ['Fruit delivered', String(sim.delivered)],
     ['Longest line', String(sim.longest)],
-    ['Skulls smashed', String(sim.smashed)],
+    ['Bugs smashed', String(sim.smashed)],
   ], 'Again');
 }
 
@@ -362,7 +369,7 @@ const begin = (rule: Practice | null) => {
 };
 $('go').onclick = () => (mode === 'over' ? begin(null) : play());
 $('again').onclick = () => begin(practice);
-for (const rule of [...RULES, ...WHO] as Practice[]) {
+for (const rule of [...RULES, ...WHO, 'fake'] as Practice[]) {
   const b = document.createElement('button');
   b.textContent = title(rule);
   b.onclick = () => begin(rule);
@@ -432,7 +439,7 @@ function frame(dt: number, input = controls.read(view.toScreen(sim.robot.x, sim.
 }
 
 view.build(sim);
-card('Glitch Harvest', 'Haul fruit to the open hopper before the clock runs out. Longer lines pay much more. Skulls cut your line, and a hit with no fruit ends the run.', how(), 'Start');
+card('Glitch Harvest', 'Haul fruit to the open hopper before the clock runs out. Longer lines pay much more. Bugs cut your line, and a hit with no fruit ends the run.', how(), 'Start');
 
 let last = performance.now();
 const loop = (now: number) => {

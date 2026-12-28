@@ -1,6 +1,6 @@
-// Scripted players. They find their way with a flood fill and steer round skulls.
+// Scripted players. They find their way with a flood fill and steer round bugs.
 import { HALF_H, HALF_W, makeBoard, pushOut, rngFrom, type Board, type Point } from '../src/board';
-import { FRUIT, Sim, T, type Input, type Practice, type Skull } from '../src/sim';
+import { FRUIT, Sim, T, type Input, type Practice, type Bug } from '../src/sim';
 import { V } from '../src/visitors';
 
 export interface Skill { name: string; line: number; react: number; wobble: number; fear: number; throws: boolean }
@@ -53,7 +53,7 @@ export function play(seed: number, skill: Skill, most = 1200, practice: Practice
         let best = -1;
         for (const f of sim.fruit) {
           const d = Math.hypot(f.x - r.x, f.y - r.y);
-          const danger = sim.skulls.filter((s) => Math.hypot(s.x - f.x, s.y - f.y) < 4).length;
+          const danger = sim.bugs.filter((s) => Math.hypot(s.x - f.x, s.y - f.y) < 4).length;
           const v = (20 + FRUIT[f.kind].value) / (d + 2) / (1 + danger);
           if (v > best && open[cell(f)]) [best, goal] = [v, f];
         }
@@ -69,9 +69,9 @@ export function play(seed: number, skill: Skill, most = 1200, practice: Practice
       const to = far[cell(r)] <= 3 && far[cell(r)] >= 0 ? goal : { x: (at % W) + 0.5 - HALF_W, y: Math.floor(at / W) + 0.5 - HALF_H };
       const d = Math.hypot(to.x - r.x, to.y - r.y) || 1;
       let [x, y] = [(to.x - r.x) / d, (to.y - r.y) / d];
-      for (const s of sim.skulls) {
+      for (const s of sim.bugs) {
         const gap = Math.hypot(s.x - r.x, s.y - r.y);
-        if (s.rise > 0 || s.stun > 0 || gap > skill.fear) continue;
+        if (s.rise > 0 || s.stun > 0 || s.fake === 'asleep' || gap > skill.fear) continue;
         const k = (skill.fear - gap) / gap;
         x += (r.x - s.x) * k * 0.6 - (r.y - s.y) * k * 0.3;
         y += (r.y - s.y) * k * 0.6 + (r.x - s.x) * k * 0.3;
@@ -93,7 +93,7 @@ export function play(seed: number, skill: Skill, most = 1200, practice: Practice
       input.x = Math.cos(a);
       input.y = Math.sin(a);
       const s = sim.target;
-      input.throw = skill.throws && !!s && ((s as Skull).hunting ?? true) && Math.hypot(s.x - r.x, s.y - r.y) < 8 && !input.throw;
+      input.throw = skill.throws && !!s && ((s as Bug).hunting ?? true) && Math.hypot(s.x - r.x, s.y - r.y) < 8 && !input.throw;
     }
     sim.step(input);
     if ((check += T.step) > 5) {

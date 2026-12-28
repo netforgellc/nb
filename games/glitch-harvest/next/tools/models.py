@@ -381,24 +381,6 @@ for s in (-1, 1):
 m = Model("led_lens", 0, 0.3)
 m.lathe([(0.13, 0), (0.125, 0.05), (0.08, 0.1), (0, 0.12)], (0, 0, 0.1), "ffffff", "glow", n=12)
 
-# ---------- the skull. It looks up a little, so that the camera sees its face. The origin is the middle of the head ----------
-BONE, BONE2, HOLE = "f3ead2", "e2d5b4", "120a18"
-m = Model("skull", 0.6, 0.4)
-m.ball(0.62, (-0.08, 0, 0.13), BONE, scale=(1.02, 0.94, 0.92), n=20)
-m.box((0.56, 0.74, 0.46), (0.25, 0, -0.17), BONE, edge=0.17, seg=4, taper=1.1)
-for q in (-1, 1):
-    m.ball(0.17, (0.4, q * 0.33, -0.1), BONE, scale=(1, 0.9, 0.7), n=12)
-    m.ball(0.225, (0.42, q * 0.24, 0.15), HOLE, "matt", (0.72, 1.0, 0.95), (q * 14, -20, q * 10), 14)
-    m.ball(0.07, (0.535, q * 0.045, -0.13), HOLE, "matt", (0.5, 0.7, 1.3), (q * 14, 0, 0), 8)
-for i in range(5):
-    m.box((0.13, 0.115, 0.19), (0.47 - abs(i - 2) * 0.035, (i - 2) * 0.13, -0.42), BONE2 if i % 2 else BONE, edge=0.035, seg=2)
-m = Model("skull_jaw", 0.5, 0.3)  # hinged at the back
-m.box((0.5, 0.62, 0.17), (0.32, 0, -0.2), BONE, edge=0.08, seg=3)
-for q in (-1, 1):
-    m.box((0.2, 0.12, 0.34), (0.08, q * 0.3, -0.09), BONE, "toy", (0, -18, 0), 0.05, 2)
-for i in range(5):
-    m.box((0.11, 0.11, 0.15), (0.51 - abs(i - 2) * 0.03, (i - 2) * 0.12, -0.08), BONE2 if i % 2 == 0 else BONE, edge=0.03, seg=1)
-
 # ---------- the sausage dog from Hot Diggity Dog, after its flat drawings ----------
 FUR, FUR2, EAR, CREAMY, SAUSAGE, BUN, BUN2, MUSTARD = "c06f3c", "d98e58", "8f4a26", "fff1d6", "e2521c", "efc27a", "d9a052", "ffc52e"
 m = Model("dog_head", 0.5, 0.4)  # origin at the neck
@@ -428,25 +410,31 @@ m.ball(0.2, (0.04, 0, 0.12), FUR, scale=(1.25, 0.95, 0.65), n=12)
 for q in (-1, 0, 1):
     m.ball(0.075, (0.24, q * 0.1, 0.08), FUR2, n=8)
 
-# ---------- candidates to take the skull's place: a bug and a rotten fruit. Their origin is on the ground / in the middle ----------
-SHELL, SHELL2, HIDE, WIRE = "2f6bff", "1c44c4", "161b36", "5fe9ff"
-m = Model("bug_body", 0.55, 0.4)
-m.ball(0.5, (-0.16, 0, 0.42), HIDE, scale=(1.12, 0.9, 0.5), n=18)
-m.ball(0.45, (-0.2, 0, 0.5), "ff2a3c", "glow", (1.1, 0.8, 0.5), n=16)  # shows when the wings open
+# ---------- the bug: a little beetle. Its origin is on the ground. The game adds the pupils ----------
+SHELL, HIDE, WIRE = "2f6bff", "2a3a7c", "5fe9ff"
+m = Model("bug_body", 0.45, 0.35)
+m.ball(0.45, (-0.2, 0, 0.42), "1b2450", scale=(1.05, 0.95, 0.56), n=18)
+m.ball(0.41, (-0.22, 0, 0.51), "ff3a4c", "glow", (1.02, 0.84, 0.52), n=16)  # shows when the wings open
 for i in range(3):
-    m.tube([(-0.1 - i * 0.2, -0.3 + i * 0.05, 0.6 - i * 0.03), (-0.1 - i * 0.2, 0, 0.735 - i * 0.03), (-0.1 - i * 0.2, 0.3 - i * 0.05, 0.6 - i * 0.03)], 0.03, HIDE, "matt", 6)
-m.ball(0.37, (0.34, 0, 0.46), SHELL2, scale=(0.72, 1.12, 0.78), n=18)
-m.ball(0.3, (0.62, 0, 0.43), HIDE, scale=(0.9, 1.08, 0.85), n=16)
+    m.tube([(-0.12 - i * 0.18, -0.28 + i * 0.05, 0.6 - i * 0.03), (-0.12 - i * 0.18, 0, 0.735 - i * 0.03), (-0.12 - i * 0.18, 0.28 - i * 0.05, 0.6 - i * 0.03)], 0.028, "1b2450", "matt", 6)
+m.ball(0.42, (0.47, 0, 0.49), HIDE, scale=(0.9, 1.1, 0.88), n=22)  # a big head
 for q in (-1, 1):
-    m.ball(0.17, (0.68, q * 0.2, 0.62), CREAM, scale=(1, 1, 0.9), n=14)
-    m.tube([(0.8, q * 0.16, 0.32), (0.98, q * 0.2, 0.3), (1.1, q * 0.06, 0.29)], 0.055, CREAM, "toy", 8, 0.012)
-    m.tube([(0.6, q * 0.08, 0.66), (0.72, q * 0.16, 0.92), (0.92, q * 0.34, 1.02)], 0.026, HIDE, "toy", 6)
-    m.ball(0.06, (0.93, q * 0.35, 1.03), WIRE, "glow", n=8)
+    m.ball(0.215, (0.65, q * 0.2, 0.73), "fffaf0", scale=(0.95, 1, 1), n=16)
+    m.ball(0.04, (0.862, q * 0.2 + 0.05, 0.905), "ffffff", "glow", n=8)
+    m.ball(0.085, (0.8, q * 0.33, 0.44), "ff8fb0", scale=(0.45, 1, 0.75), rot=(0, 0, q * 42), n=10)
+    m.tube([(0.44, q * 0.1, 0.84), (0.42, q * 0.17, 1.05), (0.5, q * 0.3, 1.18)], 0.028, HIDE, "toy", 6)
+    m.ball(0.085, (0.51, q * 0.31, 1.2), WIRE, "glow", n=10)
+m.tube([(0.79, -0.13, 0.4), (0.845, -0.06, 0.355), (0.855, 0, 0.345), (0.845, 0.06, 0.355), (0.79, 0.13, 0.4)], 0.022, "0c1024", "matt", 6)
+for q in (-1, 1):
+    m.box((0.05, 0.065, 0.075), (0.862, q * 0.036, 0.315), "ffffff", edge=0.016, seg=2)
+m = Model("bug_brows", 0, 0.3)  # only while it hunts
+for q in (-1, 1):
+    m.box((0.2, 0.3, 0.09), (0.72, q * 0.21, 0.93), HIDE, "toy", (q * 26, 28, 0), 0.04, 2)
 
 
 def case(q):
     """One wing case with circuit lines on it. The origin is its hinge at the front, in the middle."""
-    long, wide, high = 0.62, 0.56, 0.42
+    long, wide, high = 0.54, 0.56, 0.44
 
     def at(u, b, k=1.0):
         r = math.sin(u)
@@ -476,42 +464,38 @@ case(1)
 case(-1)
 m = Model("bug_leg", 0.3, 0.2)  # reaches out to its left (+y)
 m.tube([(0, 0, 0), (0, 0.2, 0.12), (0, 0.36, 0.14)], 0.055, HIDE, "toy", 7, 0.05)
-m.tube([(0, 0.35, 0.145), (0.02, 0.5, -0.05), (0.04, 0.6, -0.33)], 0.05, SHELL2, "toy", 7, 0.025)
+m.tube([(0, 0.35, 0.145), (0.01, 0.46, 0.0), (0.02, 0.5, -0.24)], 0.06, HIDE, "toy", 7, 0.05)
+m.ball(0.095, (0.05, 0.51, -0.25), SHELL, scale=(1.2, 1, 0.75), n=9)
 
-ROT, ROT2, ROT3, MOLD, GUM = "a8707c", "744a63", "c4967a", "c8f0cc", "3d0a1c"
+# ---------- the fake fruit, awake: an apple gone bad. The origin is its middle ----------
+ROT, ROT2, ROT3, MOLD, GUM = "c77f98", "9a5f86", "dba489", "c8f5d4", "5a1230"
 
 
 def rotten(p):
     a = math.sin(p.x * 7 + 1) * math.sin(p.y * 6 + 2) + math.sin(p.z * 8 + p.x * 3)
-    return ROT2 if a > 0.55 else ROT3 if a < -0.8 else ROT
+    return ROT2 if a > 0.75 else ROT3 if a < -0.9 else ROT
 
 
-def fangs(m, r, z, up, n, big):
-    for i in range(n):
-        a = math.radians(-78 + 156 * i / (n - 1))
-        k = big * (1 if i % 2 else 0.72)
-        m.lathe([(0.075 * k, 0), (0.05 * k, 0.13 * k), (0, 0.27 * k)], (math.cos(a) * r, math.sin(a) * r, z), CREAM, "toy", (0 if up else 180, 0, 0), 7)
-
-
-m = Model("rot_top", 0.55, 0.4)
+m = Model("fake_top", 0.45, 0.35)
 m.lathe([(0, 0.0), (0.56, 0.0), (0.63, 0.05), (0.62, 0.2), (0.53, 0.38), (0.37, 0.49), (0.22, 0.5), (0.1, 0.44), (0, 0.38)], col=ROT, n=26, paint=lambda p: GUM if p.z < 0.02 else rotten(p), wave=lambda a, z: 1 + 0.035 * math.cos(a * 5))
-fangs(m, 0.565, 0.03, False, 9, 1.0)
+for i in range(5):
+    a = math.radians(-52 + 26 * i)
+    m.ball(0.085, (math.cos(a) * 0.55, math.sin(a) * 0.55, -0.02), "fffaf0", scale=(0.75, 0.9, 1.25), rot=(0, 0, math.degrees(a)), n=10)
 for q in (-1, 1):
-    m.ball(0.17, (0.49, q * 0.23, 0.26), "120a10", "matt", (0.6, 1, 0.9), (0, -25, q * 22), 12)
-    m.tube([(0.58, q * 0.06, 0.32), (0.55, q * 0.22, 0.42), (0.42, q * 0.4, 0.46)], 0.05, ROT2, "toy", 7, 0.03)
-m.tube([(0, 0, 0.36), (-0.02, 0.02, 0.6), (-0.12, 0.06, 0.74), (-0.24, 0.08, 0.72)], 0.05, "4a3323", "matt", 8, 0.04)
-m.leaf(0.42, 0.13, (-0.04, 0.02, 0.6), (0, 25, 130), "7a6a2a", 0.7)
-for a, z, k, r in ((140, 0.36, 0.56, 0.17), (165, 0.2, 0.63, 0.12), (-112, 0.34, 0.57, 0.15), (-80, 0.2, 0.63, 0.1), (-150, 0.44, 0.45, 0.1), (75, 0.42, 0.48, 0.11)):
+    m.ball(0.205, (0.42, q * 0.215, 0.36), "fffaf0", n=16)
+    m.ball(0.036, (0.62, q * 0.215 + 0.045, 0.52), "ffffff", "glow", n=8)
+    m.ball(0.085, (0.53, q * 0.41, 0.14), "ff7fa0", scale=(0.45, 1, 0.75), rot=(0, 0, q * 40), n=10)
+m.tube([(0, 0, 0.36), (-0.02, 0.02, 0.58), (-0.1, 0.05, 0.7)], 0.05, "6b4a30", "matt", 8, 0.045)
+m.leaf(0.44, 0.15, (-0.04, 0.02, 0.58), (0, 10, 150), "8f9a3a", 0.6)
+for a, z, k, r in ((140, 0.36, 0.56, 0.16), (168, 0.2, 0.63, 0.11), (-112, 0.34, 0.57, 0.14), (-150, 0.42, 0.46, 0.1), (85, 0.4, 0.5, 0.1)):
     c, d = math.cos(math.radians(a)), math.sin(math.radians(a))
-    m.ball(r, (c * k, d * k, z), MOLD, "matt", (1, 1, 0.4), (0, 90 - math.degrees(math.atan2(z, k)) * 1.2, a), 10)
-    for t in range(5):
-        m.ball(0.03, (c * k * 1.06 + math.cos(t * 1.26) * r * 0.5 * d, d * k * 1.06 - math.cos(t * 1.26) * r * 0.5 * c, z + 0.03 + math.sin(t * 1.26) * r * 0.5), "8fc79a", "matt", n=6)
-m = Model("rot_jaw", 0.55, 0.4)  # hinged at the back
-m.lathe([(0, -0.44), (0.2, -0.46), (0.34, -0.42), (0.5, -0.27), (0.58, -0.1), (0.58, -0.03), (0.53, 0.0), (0, -0.02)], (0.5, 0, 0), ROT2, n=26, paint=lambda p: GUM if p.z > -0.025 else rotten(p), wave=lambda a, z: 1 + 0.035 * math.cos(a * 5))
-for i in range(8):
-    a = math.radians(-70 + 20 * i)
-    m.lathe([(0.07, 0), (0.045, 0.12), (0, 0.23)], (0.5 + math.cos(a) * 0.49, math.sin(a) * 0.49, -0.02), CREAM, "toy", n=7)
-m.ball(0.24, (0.62, 0, 0.0), "e0486a", scale=(1.25, 0.9, 0.28), n=12)
+    m.ball(r, (c * k, d * k, z), MOLD, "matt", (1, 1, 0.4), (0, 90 - math.degrees(math.atan2(z, k)) * 1.2, a), 12)
+m = Model("fake_jaw", 0.45, 0.35)  # hinged at the back
+m.lathe([(0, -0.44), (0.2, -0.46), (0.34, -0.42), (0.5, -0.27), (0.58, -0.1), (0.58, -0.03), (0.53, 0.0), (0, -0.02)], (0.5, 0, 0), ROT, n=26, paint=lambda p: GUM if p.z > -0.025 else rotten(p), wave=lambda a, z: 1 + 0.035 * math.cos(a * 5))
+for i in range(4):
+    a = math.radians(-39 + 26 * i)
+    m.ball(0.075, (0.5 + math.cos(a) * 0.49, math.sin(a) * 0.49, 0.03), "fffaf0", scale=(0.75, 0.9, 1.2), rot=(0, 0, math.degrees(a)), n=10)
+m.ball(0.24, (0.62, 0, 0.0), "ff6f92", scale=(1.25, 0.9, 0.28), n=12)
 
 # ---------- shadows, export ----------
 total = 0

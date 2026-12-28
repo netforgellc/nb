@@ -152,8 +152,8 @@ export class Visitors {
     const { sim } = this;
     const down = sim.glitches.downhill(v);
     const k = 1 - Math.exp(-(sim.glitches.at('ice', v) ? 0.9 : 5) * dt);
-    v.vx += (wx + down.x * T.slideSkull - v.vx) * k;
-    v.vy += (wy + down.y * T.slideSkull - v.vy) * k;
+    v.vx += (wx + down.x * T.slideBug - v.vx) * k;
+    v.vy += (wy + down.y * T.slideBug - v.vy) * k;
     v.x += v.vx * dt;
     v.y += v.vy * dt;
     sim.through(v);
@@ -264,10 +264,10 @@ export class Visitors {
     return v.shells > 0 || v.marks.length > 0;
   }
 
-  /** Smashes skulls, hits the robot or cuts its line. */
+  /** Smashes bugs, hits the robot or cuts its line. */
   private blast(p: Point, r: number): void {
     const { sim } = this;
-    for (const s of sim.skulls.filter((s) => s.rise <= 0 && sim.dist(s, p) < r + T.skullR)) sim.smash(s);
+    for (const s of sim.bugs.filter((s) => s.rise <= 0 && sim.dist(s, p) < r + T.bugR)) sim.smash(s);
     if (sim.robot.safe > 0) return;
     if (sim.dist(sim.robot, p) < r + T.robotR * 0.6) {
       sim.hurt();

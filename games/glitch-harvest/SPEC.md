@@ -50,7 +50,7 @@ A decent run lasts 3 to 5 minutes and a great one 10 or more. There is no ending
 - One board, about 3 by 3 screens on a computer **[assumed]**, seen from a fixed high angle. The camera follows the
   robot, looks a little ahead, and never rotates.
 - Dark green with gold traces. It stays dark and plain so that fruit and threats stand out.
-- **Scenery is electronics:** chips, capacitors and resistors are solid. They block the robot, skulls and shots, so they
+- **Scenery is electronics:** chips, capacitors and resistors are solid. They block the robot, bugs and shots, so they
   are cover. The line follows the robot's own path and never snags. **[assumed]**
 - The edge of the board is a low wall.
 - The layout is made from a seed for each run. Every place on it must be reachable, with no dead ends narrower than the
@@ -75,7 +75,7 @@ Fruit kinds differ only in delivery value. **[assumed]** numbers:
 | Strawberry, lemon | 20 | Everywhere |
 | Orange, apple | 30 | Everywhere |
 | Grapes | 50 | Further from the open hopper |
-| Pineapple, melon | 80 | Far away, or near skulls |
+| Pineapple, melon | 80 | Far away, or near bugs |
 | Crown | 250 | Rare. Mostly in tears |
 
 Value is shown by size and by how strongly the fruit stands out, so it can be judged without reading. **[assumed]**
@@ -108,11 +108,12 @@ Value is shown by size and by how strongly the fruit stands out, so it can be ju
 
 | Who | Behavior | One throw |
 |---|---|---|
-| Skull | Drifts, then heads for you when near | Smashed |
-| Hunter skull, later | Goes for the middle of your line, not for you **[assumed]** | Smashed |
-| Armored skull, later | Slow, blocks narrow ways **[assumed]** | Cracks; the second one smashes it |
+| Bug | Drifts, then heads for you when near | Smashed |
+| Fake fruit | Rare, one at a time, from 60 seconds on. An apple that only shivers now and then. When a robot with fruit comes close it jumps back, grows teeth in 0.8 seconds and gives chase for 8. It never wakes for a robot without fruit, so it can't end a run by surprise | Smashed, and it drops a crown. Also in its sleep, but it is never marked as a target there |
+| Moth, later | Goes for the middle of your line, not for you **[assumed]** | Smashed |
+| Armored beetle, later | Slow, blocks narrow ways **[assumed]** | Cracks; the second one smashes it |
 
-Skulls rise out of the board with a one-second warning, never within the robot's reach. **[assumed]** Their number and
+Bugs rise out of the board with a one-second warning, never within the robot's reach. **[assumed]** Their number and
 speed grow all through the run, without a point where it stops getting harder.
 
 ### Visitors from other cartridges
@@ -123,15 +124,15 @@ whole-board glitches but may stay into one. **[assumed]** Each has its own sound
 | Visitor | What it does | How to deal with it |
 |---|---|---|
 | Yeti (Yeti or Not) | Chases the tail and eats fruit off it, one by one, chewing in between. Never hurts the robot | Each throw makes him stop to eat. After three he sits down, full, and leaves a crown as thanks **[assumed]** |
-| Helicopter (Apache Thunder) | Three passes. A red strip shows for 1.7 seconds, then it strafes along it. The strip lies across your way, never straight along it, or a long line could not get clear | Leave the strip, or lead skulls onto it. It can't be shot down **[assumed]** |
-| Fireworks (Skyburst) | 12 shells. Each lands on a red circle after 2 seconds, hits whatever is inside and blows loose fruit about | Leave the circle, or lure skulls into it |
+| Helicopter (Apache Thunder) | Three passes. A red strip shows for 1.7 seconds, then it strafes along it. The strip lies across your way, never straight along it, or a long line could not get clear | Leave the strip, or lead bugs onto it. It can't be shot down **[assumed]** |
+| Fireworks (Skyburst) | 12 shells. Each lands on a red circle after 2 seconds, hits whatever is inside and blows loose fruit about | Leave the circle, or lure bugs into it |
 | Hot dog snake (Hot Diggity Dog) | Harvests loose fruit and carries it on its back. Its body is solid. Never hurts the robot | A hit makes it drop everything it carries **[assumed]** |
 
 ## 8. Glitches
 
 **Tears, from the start.** Patches of the board break up into magenta, cyan and black blocks. The changed rule applies
 only inside, and the best fruit grows there. The first opens after 20 seconds, and
-from 90 seconds on two can be open at once, each for 25 seconds. All but wrap tears are guarded by two skulls. New ones
+from 90 seconds on two can be open at once, each for 25 seconds. All but wrap tears are guarded by two bugs. New ones
 wait while the whole board is glitching. **[assumed]**
 
 **Whole-board glitches, from minute 2 [assumed]** (first planned for minute 3, which many runs would hardly have reached)**.** A three-second warning names the rule, then the whole board
@@ -141,7 +142,7 @@ follows it for about 20 seconds.
 |---|---|---|
 | Ice | Everything slides, robot and enemies | Yes |
 | Wrap | The walls sink. Drive off one edge and come out on the other. The line, shots and enemies do too, and the hopper arrow takes the short way | A linked pair: drive into one and come out of the other, line and all. (Joined edges round one tear would have trapped you inside) |
-| Low battery | Dark except for a circle round you, the open hopper and glowing eyes. The eyes always show, whichever way a skull faces, also while it rises | Yes, inside it |
+| Low battery | Dark except for a circle round you, the open hopper and glowing eyes. The eyes always show, whichever way a bug faces, also while it rises | Yes, inside it |
 | Tilt | The board tips like a tray, another way every 5 seconds. Robot, enemies and loose fruit slide downhill, and fruit heaps up against walls and parts. The tipping camera shows the way: arrows on the board were tried and dropped as too much. The line stays on your path | A pit: everything inside slides to the middle |
 
 The whole-board glitches come in a shuffled order, so all four appear before one repeats. **[assumed]** After about
@@ -204,7 +205,7 @@ simulated runs:
   the lettering on a real one.
 - Three short hints printed on the ground on the way to the first hopper: haul, deliver, throw. They use the control
   names of the device and stop after a few runs. **[assumed]**
-- The first hopper is close, and no skull comes before the first delivery or 15 seconds. **[assumed]**
+- The first hopper is close, and no bug comes before the first delivery or 15 seconds. **[assumed]**
 
 ## 12. Art
 
@@ -218,7 +219,8 @@ flickers.** So a glance tells what a thing is: real and matt is scenery, glossy 
 | Robot | Boxy yellow toy on treads, as in the concept picture. A screen face whose two glowing eyes show how it feels, and a basket on its back. **[assumed]** faces: calm, happy on a delivery, wide-eyed when hunted, dizzy after a hit, tired in the last 10 seconds |
 | Fruit | Glossy toys without faces, told apart by shape as well as color. The crown is shiny gold and sparkles |
 | Hoppers | A clean glossy funnel on a low base, without a face. You can see down into it. Its main feature is a big screen on the front with the total score, which counts up as fruit goes in. A small squash and light from inside for each fruit. Closed ones are dark with the screen off. Dark with gold trim. The score also stays in the corner of the screen, because the hopper is often out of sight. (A red and cream machine with eyes and toothed jaws was tried: weird) |
-| Skulls | Bone white with chunks missing or shifted sideways, magenta and cyan at the edges. They break into blocks when smashed |
+| Bugs | Cute little blue beetles with circuit lines on their shells, big eyes and a smile. On the hunt they throw their wings open over a red body, and their pupils glow red. Dazed ones lie on their backs. They break into blocks when smashed. (Skulls came first: they had no tie to the theme) |
+| Fake fruit | An ordinary apple, then a moldy pink one with big eyes, round teeth and a tongue, hopping and snapping |
 | Visitors | As in their own games, torn and flickering at the edges. The yeti and the helicopter use their real models. Hot Diggity Dog is drawn flat, so its sausage dog gets a new 3D model with head, ears, paws and tail |
 | Tears | Broken blocks round the rim, and a real place inside: a frozen lake (ice), a night sky (low battery), a deep pit (tilt), a swirling tunnel (wrap) |
 | Fireworks | A shell falls with a tail of sparks into its red circle and bursts into a ball of stars in two colors, with one soft glow |
@@ -230,10 +232,10 @@ flickers.** So a glance tells what a thing is: real and matt is scenery, glossy 
 - Tearing is light: about one band in five is shifted, holes are small and dark inside, and magenta and cyan are only accents. (Twice as much was tried: too much.)
 - Flicker never flashes: pieces shift at most twice a second, and Calm glitches holds them still.
 - Glow comes from soft spots and bright materials first. Extra picture passes only if the maintainer's iPhone keeps 60 fps.
-- Warnings (strips, circles, skulls' eyes, the target ring) are drawn over everything and keep their own red.
+- Warnings (strips, circles, bugs' eyes, the target ring) are drawn over everything and keep their own red.
 
 **Order:** pictures for approval come before anything moves. First the robot, fruit, hopper and board together from the
-game's camera; then skulls and visitors; then tears; then the screen and menus.
+game's camera; then bugs and visitors; then tears; then the screen and menus.
 
 ## 13. Screen
 
@@ -243,7 +245,7 @@ Settings, How to play, Back to the console.
 
 ## 14. Sound
 
-Treads, a rising note for each fruit joining and each fruit delivered, skull rattles, a warning for each glitch, and a
+Treads, a rising note for each fruit joining and each fruit delivered, bug rattles, a warning for each glitch, and a
 sound for each visitor. Music is chip-like and gains layers as the line grows. **[assumed]** During a glitch it breaks
 up. Recordings must be free to use and credited. No synthesized voices. Every cue that matters is also visible.
 
@@ -275,20 +277,20 @@ faster than three a second, with or without the setting.
   comes from the seed only.
 - The robot's path is stored as points, and each fruit sits at a fixed distance along it. Wrap and tears must keep that
   distance right across a jump.
-- Models are made in Blender by script into one GLB (`next/tools/models.py`). The yeti and the helicopter are copied out of their own games by `next/tools/borrow.py`. Fruit, skulls and board parts are instanced.
-- **Targets to measure:** 60 fps on the maintainer's iPhone with 60 fruit, 40 skulls and one visitor. First load under 4 MB.
+- Models are made in Blender by script into one GLB (`next/tools/models.py`). The yeti and the helicopter are copied out of their own games by `next/tools/borrow.py`. Fruit, bugs and board parts are instanced.
+- **Targets to measure:** 60 fps on the maintainer's iPhone with 60 fruit, 40 bugs and one visitor. First load under 4 MB.
 - **Cartridge:** update the entry in `site/src/games.js` (tag, keys, help, `fill`) and the label art. Remove the notes
   about the lost source from `AGENTS.md` and this folder's `README.md`.
 
 ## 18. Build order
 
 1. **Proof:** a plain board with simple shapes. Drive, pick up, the line with weight and cuts, throw, moving hopper,
-   the clock and basic skulls. Playable on a computer and the iPhone.
+   the clock and basic bugs. Playable on a computer and the iPhone.
    **Stop and rethink if** the choice to turn back or carry on isn't exciting without any glitches, the line can't be
    followed on an upright phone, or throwing at the nearest threat feels random.
 2. **Glitches:** tears and the four rules, then whole-board glitches.
 3. **Visitors and upgrades,** balanced with scripted players.
-4. **Art:** robot, fruit, skulls, visitors, board and parts, tears, light.
+4. **Art:** robot, fruit, bugs, visitors, board and parts, tears, light.
 5. **Around it:** start, pause and results, workbench, unlocks, sound, music, challenge links, comfort settings.
 6. **Release:** label, phone checks, `npm run check`, replace `prebuilt/`, pull request.
 
@@ -304,7 +306,7 @@ should last 2 to 4 minutes, and sharp 8 or more. Always delivering lines of 3 mu
 1. **Three jobs for one line.** If throwing feels like a waste, players only dodge. If it is too cheap, the danger goes.
 2. **A long line on an upright phone** may leave the screen, so cuts happen unseen.
 3. **Low battery and tears against readability:** the board is dark already.
-4. **Too much at once** late in a run: a glitch, a visitor and skulls.
+4. **Too much at once** late in a run: a glitch, a visitor and bugs.
 
 ## 20. Out of scope for the first release
 

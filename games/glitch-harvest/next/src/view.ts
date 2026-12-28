@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { HALF_H, HALF_W, PAD_R, wrapX, wrapY } from './board';
 import { G, type Rule } from './glitch';
 import { Ground } from './ground';
-import { DogModel, HeliModel, Skulls, YetiModel } from './guests';
-import { Bugs, Rots } from './foes';
+import { DogModel, HeliModel, YetiModel } from './guests';
+import { Bugs, Fakes } from './foes';
 import { Frost, Hole } from './holes';
 import { HopperModel, LOOKS, Robot, chip, model, pieces, reflections, release, type Mood } from './models';
 import { dims, shade } from './shade';
@@ -16,15 +16,15 @@ import { V, type Heli } from './visitors';
 const JUICE: Record<Kind, string> = { cherry: '#f0102c', strawberry: '#ff3d5a', lemon: '#ffe93a', orange: '#ff8a1f', apple: '#8dff4a', grapes: '#b06bff', pineapple: '#ffc04a', melon: '#3fe08a', crown: '#ffd23a' };
 const PITCH = (56 * Math.PI) / 180;
 const FRUITS = 130; // of one kind
-const SKULLS = 64;
+const BUGS = 64;
 const HOPPERS = 5;
 
 /** What each rule looks like, in a tear and on the whole board. */
 export const TINT: Record<Rule, string> = { ice: '#bfeaff', wrap: '#00e5ff', dark: '#8fa8ff', tilt: '#ffa53a' };
 
 const color = (c: string) => new THREE.Color(c);
-const [BONE, PINK, CYAN, INK, GRAY, RED, AMBER, GOLD] = ['#f3ead2', '#ff2bd6', '#00f0ff', '#1a0f2e', '#7d8791', '#ff2038', '#ffb02e', '#ffd23a'].map(color);
-const [SHELL, ROT] = ['#2f6bff', '#a8707c'].map(color);
+const [PINK, CYAN, INK, RED, AMBER, GOLD] = ['#ff2bd6', '#00f0ff', '#1a0f2e', '#ff2038', '#ffb02e', '#ffd23a'].map(color);
+const [SHELL, ROT] = ['#2f6bff', '#c77f98'].map(color);
 /** What broken picture is made of: mostly dark, with a little color. */
 const BLOCKS = [INK, PINK, INK, CYAN];
 
@@ -128,13 +128,9 @@ export class View {
   private ring: THREE.Mesh;
 
   private fruits = new Map(KINDS.map((k) => [k, Swarm.of(k, FRUITS)]));
-  private skulls = new Skulls(this.scene);
   private bugs = new Bugs(this.scene);
-  private rots = new Rots(this.scene);
-  /** MOCKUP: which enemy to draw. */
-  private foe = new URLSearchParams(location.search).get('foe') ?? 'skull';
-  private foeOf = (id: number) => (this.foe === 'all' ? ['skull', 'bug', 'rot'][id % 3] : this.foe);
-  /** Skulls' eyes in the dark: drawn over everything, so a skull facing away or behind a part still shows. */
+  private fakes = new Fakes(this.scene);
+  /** Bugs' eyes in the dark: drawn over everything, so a bug facing away or behind a part still shows. */
   private glints: Swarm;
   private halos: Swarm;
   private stains: Swarm;
@@ -212,9 +208,9 @@ export class View {
 
     const facing = () => new THREE.PlaneGeometry(1, 1).rotateX(PITCH - Math.PI / 2);
     const light = (over = false) => new THREE.MeshBasicMaterial({ map: soft, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: !over, toneMapped: false });
-    this.stains = Swarm.shape(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.5, depthWrite: false }), SKULLS, 3);
-    this.halos = Swarm.shape(facing(), light(true), SKULLS + 1, 8);
-    this.glints = Swarm.shape(new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshBasicMaterial({ depthTest: false, transparent: true, toneMapped: false }), SKULLS * 2, 9);
+    this.stains = Swarm.shape(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.5, depthWrite: false }), BUGS, 3);
+    this.halos = Swarm.shape(facing(), light(true), BUGS + 1, 8);
+    this.glints = Swarm.shape(new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshBasicMaterial({ depthTest: false, transparent: true, toneMapped: false }), BUGS * 2, 9);
     this.bits = Swarm.shape(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), 900);
     this.sparks = Swarm.shape(facing(), light(), 900, 6);
     this.shells = Swarm.shape(new THREE.CapsuleGeometry(0.26, 0.5, 4, 12), new THREE.MeshStandardMaterial({ roughness: 0.3 }), 4);
@@ -326,9 +322,9 @@ export class View {
       this.flying.push({ x, y: 0.8, z: y, vx: Math.cos(a) * v, vy: 3 + Math.random() * 6, vz: Math.sin(a) * v, left: 0.6 + Math.random() * 0.4, size: size * (0.6 + Math.random() * 0.9), color: c(i) });
     }
   }
-  /** A skull breaks into blocks. */
-  smash(x: number, y: number): void {
-    this.blocks(x, y, (i) => (i % 9 === 4 ? PINK : i % 9 === 8 ? CYAN : this.foe === 'bug' ? SHELL : this.foe === 'rot' ? ROT : BONE), 26, 6, 0.27);
+  /** A bug breaks into blocks. */
+  smash(x: number, y: number, fake: boolean): void {
+    this.blocks(x, y, (i) => (i % 9 === 4 ? PINK : i % 9 === 8 ? CYAN : fake ? ROT : i % 3 ? SHELL : INK), 26, 6, 0.27);
   }
   splat = (x: number, y: number, kind: Kind) => this.burst(x, y, JUICE[kind], 9);
   jolt = (much: number) => void (this.shake = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : much);
@@ -413,7 +409,7 @@ export class View {
     }
     for (const b of sim.shots) this.fruit(b.kind, b.x, b.y, 0.45, 1.1, t * 5, t * 11);
 
-    this.undead(sim, t);
+    this.foes(sim, t);
 
     this.flying = this.flying.filter((b) => {
       b.vy -= 18 * dt;
@@ -442,7 +438,7 @@ export class View {
     }
     this.visitor(sim, t, dt);
     for (const w of [...this.fruits.values(), ...this.loose]) w.done();
-    for (const w of [this.skulls, this.bugs, this.rots]) w.done();
+    for (const w of [this.bugs, this.fakes]) w.done();
 
     this.ring.visible = !!sim.target && sim.line.length > 0 && !sim.over;
     if (sim.target) this.ring.position.set(nearX(sim.target.x), 0.06, nearY(sim.target.y));
@@ -467,13 +463,13 @@ export class View {
     const moving = Math.hypot(r.vx, r.vy) > 1;
     root.position.set(x, moving ? Math.abs(Math.sin(t * 22)) * 0.03 : 0, z);
     root.rotation.y = -r.face;
-    root.visible = sim.over === 'skull' ? Math.sin(t * 20) > 0 : r.safe <= 0 || !!sim.feed || Math.sin(t * 19) > -0.3;
+    root.visible = sim.over === 'bug' ? Math.sin(t * 20) > 0 : r.safe <= 0 || !!sim.feed || Math.sin(t * 19) > -0.3;
     head.rotation.set(0, moving ? 0 : Math.sin(t * 0.9) * 0.18, Math.sin(t * 6) * 0.015);
     head.position.y = 1.26 + (moving ? Math.sin(t * 9) * 0.012 : 0);
     arms.forEach((a, i) => (a.rotation.z = sim.feed ? 1.5 + Math.sin(t * 12 + i) * 0.2 : Math.sin(t * 3 + i * 2) * 0.12));
     this.basket.forEach((f, i) => (f.visible = sim.line.length > i * 4));
     this.beam.position.set(x + Math.cos(r.face) * 1.3, 0.9, z + Math.sin(r.face) * 1.3);
-    const mood: Mood = sim.over || (r.safe > 0 && !sim.feed && sim.time > 2) ? 'dizzy' : sim.feed || this.since.given < 1 ? 'happy' : sim.skulls.some((a) => a.hunting) ? 'alarmed' : sim.clock <= 10 ? 'tired' : 'calm';
+    const mood: Mood = sim.over || (r.safe > 0 && !sim.feed && sim.time > 2) ? 'dizzy' : sim.feed || this.since.given < 1 ? 'happy' : sim.bugs.some((a) => a.hunting) ? 'alarmed' : sim.clock <= 10 ? 'tired' : 'calm';
     this.robot.feel(mood, mood === 'calm' && t % 3.4 < 0.12);
   }
 
@@ -510,27 +506,37 @@ export class View {
     (this.mouthGlow.material as THREE.SpriteMaterial).opacity = 0.3 + Math.max(0, 0.4 * (1 - Math.abs(since.opened)));
   }
 
-  private undead(sim: Sim, t: number): void {
-    for (const a of sim.skulls) {
-      const out = 1 - Math.max(0, a.rise) / T.skullRise;
-      if (out < 1) {
+  private foes(sim: Sim, t: number): void {
+    for (const a of sim.bugs) {
+      const seed = (a.id * 13) % 61;
+      if (a.fake === 'asleep') {
+        // Just an apple, except that it shivers now and then.
+        const shiver = Math.max(0, Math.sin(t * 1.9 + a.id)) ** 12;
+        this.fruit('apple', a.x, a.y, 0.1 + Math.sin(t * 2.4 + a.id) * 0.07, 1, t * 0.6 + a.id, Math.sin(t * 46) * 0.2 * shiver);
+        continue;
+      }
+      const to = sim.delta(a, sim.robot);
+      const dazed = a.stun > 0;
+      const out = 1 - Math.max(0, a.rise) / (a.fake ? T.fakeWakes : T.bugRise);
+      if (out < 1 && !a.fake) {
         // Where one is coming up, the board breaks open.
         this.stains.add(a.x, 0.045, a.y, 0.4 + 0.7 * out);
         for (let i = 0; i < 7; i++) this.bits.add(a.x + Math.cos(i * 0.9 + a.id) * 1.05, 0.12 + 0.35 * out * (i % 3), a.y + Math.sin(i * 0.9 + a.id) * 1.05, 0.24, i, BLOCKS[i % 4]);
       }
-      const to = sim.delta(a, sim.robot);
-      const dazed = a.stun > 0;
-      const face = dazed ? t * 8 : a.hunting ? Math.atan2(to.y, to.x) : Math.atan2(a.vy, a.vx);
-      const y = 0.98 * out - 0.7 * (1 - out) + Math.sin(t * 2.6 + a.id) * 0.09;
-      const look = dazed ? GRAY : a.hunting ? RED : AMBER;
-const foe = this.foeOf(a.id);
-      if (foe === 'skull') this.skulls.add(nearX(a.x), y, nearY(a.y), face, dazed ? 0.6 : a.hunting ? 0.35 + Math.abs(Math.sin(t * 7 + a.id)) * 0.65 : 0.08, (a.id * 13) % 61, look);
-      else (foe === 'bug' ? this.bugs : this.rots).add(nearX(a.x), -1.5 * (1 - out), nearY(a.y), face, a.hunting && !dazed ? 1 : 0, (a.id * 13) % 61, look, t, dazed);
+      const face = dazed && !a.fake ? a.id : a.hunting || a.fake ? Math.atan2(to.y, to.x) : Math.atan2(a.vy, a.vx);
+      const angry = a.hunting && !dazed;
+      if (a.fake) {
+        // Swells up past its size, then settles.
+        const big = Math.min(1, out * 1.6);
+        const pop = big + Math.sin(big * Math.PI) * 0.35;
+        if (out < 0.3) this.fruit('apple', a.x, a.y, 0.1, 1 + out, t);
+        else this.fakes.add(nearX(a.x), nearY(a.y), face, angry, seed, t, dazed, pop);
+      } else this.bugs.add(nearX(a.x), -1.5 * (1 - out), nearY(a.y), face, angry, seed, t, dazed);
       if (this.much.dark <= 0.5 && !sim.glitches.at('dark', a)) continue;
       // Two eyes side by side on the screen whichever way it faces, leaning towards where it is going.
       const tint = a.hunting ? RED : AMBER;
-      this.halos.add(a.x, y + 0.2, a.y, (a.hunting ? 3 : 2.2) * out, 0, tone.copy(tint).multiplyScalar(0.4));
-      for (const side of [-1, 1]) this.glints.add(a.x + 0.25 * side + Math.cos(face) * 0.22, y + 0.2, a.y + Math.sin(face) * 0.22, (a.hunting ? 0.72 : 0.66) * (0.3 + 0.7 * out), 0, tint);
+      this.halos.add(a.x, 1.1, a.y, (a.hunting ? 3 : 2.2) * out, 0, tone.copy(tint).multiplyScalar(0.4));
+      for (const side of [-1, 1]) this.glints.add(a.x + 0.25 * side + Math.cos(face) * 0.22, 1.1, a.y + Math.sin(face) * 0.22, (a.hunting ? 0.72 : 0.66) * (0.3 + 0.7 * out), 0, tint);
     }
   }
 

@@ -27,18 +27,25 @@ export const T = {
   throwRange: 13,
   throwWait: 0.2,
   fruitOnBoard: 75,
-  skullR: 0.6,
-  skullSees: 9,
-  skullRise: 1,
+  bugR: 0.6,
+  bugSees: 9,
+  bugRise: 1,
   stun: 1.6,
   hopperApart: 20,
   iceGrip: 1.1,
   door: 1.2, // this close to the middle of a wrap tear takes you through
   // How fast a full tilt carries things along.
   slideRobot: 3.4,
-  slideSkull: 2.8,
+  slideBug: 2.8,
   slideFruit: 5,
   tearFruit: 7,
+  // The fake fruit
+  fakeFrom: 60,
+  fakeWait: 40, // and up to as long again
+  fakeSees: 4.2,
+  fakeWakes: 0.8, // harmless while it grows its teeth
+  fakeChases: 8,
+  fakeQuick: 1.1, // compared to a bug
 };
 
 export type Kind = 'cherry' | 'strawberry' | 'lemon' | 'orange' | 'apple' | 'grapes' | 'pineapple' | 'melon' | 'crown';
@@ -57,7 +64,7 @@ export const FRUIT: Record<Kind, { value: number; often: number; from: number }>
 export const KINDS = Object.keys(FRUIT) as Kind[];
 
 export interface Fruit extends Point { id: number; kind: Kind; vx: number; vy: number; age: number; /** Seconds left, for scattered fruit. */ ttl: number; /** Seconds until it can be picked up. */ wait: number }
-export interface Skull extends Point { id: number; vx: number; vy: number; rise: number; stun: number; hunting: boolean; turn: number }
+export interface Bug extends Point { id: number; vx: number; vy: number; rise: number; stun: number; hunting: boolean; turn: number; /** A fake fruit: an apple until the robot comes close. */ fake?: 'asleep' | 'awake'; /** Seconds a fake has been in this state. */ since?: number }
 export interface Shot extends Point { kind: Kind; vx: number; vy: number; left: number; target: Mark | null }
 export interface Feed { hopper: number; items: Fruit[]; bonus: number; next: number; count: number }
 
@@ -65,7 +72,8 @@ export type Event =
   | { is: 'pick'; kind: Kind; n: number }
   | { is: 'throw' }
   | { is: 'empty' }
-  | { is: 'smash'; x: number; y: number }
+  | { is: 'smash'; x: number; y: number; fake: boolean }
+  | { is: 'fake'; x: number; y: number }
   | { is: 'splat'; x: number; y: number; kind: Kind }
   | { is: 'cut'; x: number; y: number; n: number }
   | { is: 'hit'; n: number }
@@ -77,17 +85,17 @@ export type Event =
   | { is: 'saved'; x: number; y: number }
   | { is: 'refund' }
   | { is: 'offer' }
-  | { is: 'over'; why: 'clock' | 'skull' };
+  | { is: 'over'; why: 'clock' | 'bug' };
 
 export interface Input { x: number; y: number; throw: boolean }
 
 export const lineBonus = (n: number) => Math.min(5, 1 + Math.max(0, n - 4) * 0.25);
 export const secondsPerFruit = (t: number) => T.perFruitSeconds / (1 + t / T.fade);
-export const skullsWanted = (t: number) => 4 + t * 0.06;
-export const skullSpeed = (t: number) => 3.6 + 4.4 * (1 - 1 / (1 + t / 300));
+export const bugsWanted = (t: number) => 4 + t * 0.06;
+export const bugSpeed = (t: number) => 3.6 + 4.4 * (1 - 1 / (1 + t / 300));
 
-/** One kind of glitch or visitor to practice. */
-export type Practice = Rule | Who;
+/** One kind of glitch or visitor to practice, or the fake fruit. */
+export type Practice = Rule | Who | 'fake';
 const isRule = (p: Practice | null): p is Rule => RULES.includes(p as Rule);
 
 export class Sim {
@@ -97,12 +105,12 @@ export class Sim {
   time = 0;
   clock = T.clock;
   score = 0;
-  over: 'clock' | 'skull' | null = null;
+  over: 'clock' | 'bug' | null = null;
   robot = { x: 0, y: 0, vx: 0, vy: 0, face: -Math.PI / 2, safe: 0 };
   /** The line. The first fruit is next to the robot, the last one is the tail. */
   line: Fruit[] = [];
   fruit: Fruit[] = [];
-  skulls: Skull[] = [];
+  bugs: Bug[] = [];
   shots: Shot[] = [];
   feed: Feed | null = null;
   open = 0;
@@ -118,6 +126,8 @@ export class Sim {
   /** Tough stems: whether the next cut is still free. */
   private stems = false;
   private luck: Rng;
+  private lies: Rng;
+  private fakeWait = 0;
   deliveries = 0;
   delivered = 0;
   longest = 0;
@@ -129,7 +139,7 @@ export class Sim {
   private trail: Trail;
   private throwWait = 0;
   private held = false;
-  private skullWait = 0;
+  private bugWait = 0;
   private fruitWait = 0;
 
   /** A practice run has one kind of glitch, soon and often. */
@@ -138,8 +148,9 @@ export class Sim {
     this.board = makeBoard(this.rng);
     // Its own dice, so that glitches don't change what else happens on a seed.
     this.glitches = new Glitches(rngFrom(seed ^ 0x5f3759df), isRule(practice) ? practice : null);
-    this.visitors = new Visitors(this, rngFrom(seed ^ 0x1b873593), isRule(practice) ? null : practice);
+    this.visitors = new Visitors(this, rngFrom(seed ^ 0x1b873593), isRule(practice) || practice === 'fake' ? null : practice);
     this.luck = rngFrom(seed ^ 0x2545f491);
+    this.lies = rngFrom(seed ^ 0x6c078965);
     if (practice) this.clock = T.clockMax;
     Object.assign(this.robot, this.board.start);
     this.trail = new Trail(this.robot, 0, 1);
@@ -197,7 +208,8 @@ export class Sim {
     this.loop = this.glitches.on('wrap');
     this.drive(input, dt);
     this.pull(dt);
-    this.moveSkulls(dt);
+    this.moveBugs(dt);
+    this.pretend(dt);
     this.visitors.step(dt);
     if (this.over) return;
     this.aim();
@@ -215,7 +227,7 @@ export class Sim {
     }
   }
 
-  private end(why: 'clock' | 'skull'): void {
+  private end(why: 'clock' | 'bug'): void {
     this.over = why;
     this.events.push({ is: 'over', why });
   }
@@ -308,36 +320,43 @@ export class Sim {
     }
   }
 
-  private moveSkulls(dt: number): void {
+  private moveBugs(dt: number): void {
     const r = this.robot;
-    const top = skullSpeed(this.time);
-    for (const s of this.skulls) {
+    const top = bugSpeed(this.time);
+    for (const s of this.bugs) {
+      if (s.fake === 'asleep') continue;
       if (s.rise > 0) {
         s.rise -= dt;
+        if (!s.fake) continue;
+        // A fake jumps back while it grows its teeth.
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        this.keep(s, T.bugR);
         continue;
       }
       let [wx, wy, ease] = [0, 0, this.glitches.at('ice', s) ? 0.7 : 3];
       const to = this.delta(s, r);
       const d = Math.hypot(to.x, to.y);
-      s.hunting = s.stun <= 0 && d < T.skullSees * (s.hunting ? 1.35 : 1);
+      s.hunting = s.stun <= 0 && (!!s.fake || d < T.bugSees * (s.hunting ? 1.35 : 1));
       if (s.stun > 0) {
         s.stun -= dt;
       } else if (s.hunting) {
-        wx = (to.x / d) * top;
-        wy = (to.y / d) * top;
+        const quick = top * (s.fake ? T.fakeQuick : 1);
+        wx = (to.x / d) * quick;
+        wy = (to.y / d) * quick;
       } else {
         s.turn += (this.rng() - 0.5) * 6 * dt;
         wx = Math.cos(s.turn) * 2;
         wy = Math.sin(s.turn) * 2;
       }
       const down = this.glitches.downhill(s);
-      wx += down.x * T.slideSkull;
-      wy += down.y * T.slideSkull;
+      wx += down.x * T.slideBug;
+      wy += down.y * T.slideBug;
       s.vx += (wx - s.vx) * (1 - Math.exp(-ease * dt));
       s.vy += (wy - s.vy) * (1 - Math.exp(-ease * dt));
-      for (const o of this.skulls) {
+      for (const o of this.bugs) {
         const gap = Math.hypot(o.x - s.x, o.y - s.y);
-        if (o !== s && gap < 1.5 && gap > 0) {
+        if (o !== s && o.fake !== 'asleep' && gap < 1.5 && gap > 0) {
           s.x += ((s.x - o.x) / gap) * dt * 2;
           s.y += ((s.y - o.y) / gap) * dt * 2;
         }
@@ -345,12 +364,43 @@ export class Sim {
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       this.through(s);
-      if (this.keep(s, T.skullR) && !s.hunting) s.turn += 2 * dt;
+      if (this.keep(s, T.bugR) && !s.hunting) s.turn += 2 * dt;
       this.offPads(s);
     }
   }
 
-  /** Skulls and visitors can't sit on a pad. */
+  /** Now and then one fruit is a fake. It only wakes for a robot that has something to lose. */
+  private pretend(dt: number): void {
+    const r = this.robot;
+    const f = this.bugs.find((s) => s.fake);
+    if (!f) {
+      if (this.time < (this.practice === 'fake' ? 2 : T.fakeFrom)) return;
+      this.fakeWait -= dt;
+      if (this.fakeWait > 0) return;
+      const p = this.place(0.8, this.lies);
+      const d = this.dist(p, r);
+      if (d < 10 || d > 22 || this.board.hoppers.some((h) => Math.hypot(h.x - p.x, h.y - p.y) < PAD_R + 5) || this.fruit.some((o) => this.dist(o, p) < 1)) return;
+      this.fakeWait = this.practice === 'fake' ? 3 : T.fakeWait * (1 + this.lies());
+      this.bugs.push({ id: this.ids++, ...p, vx: 0, vy: 0, rise: 0, stun: 0, hunting: false, turn: 0, fake: 'asleep', since: 0 });
+      return;
+    }
+    f.since! += dt;
+    const to = this.delta(r, f);
+    const d = Math.hypot(to.x, to.y) || 1;
+    if (f.fake === 'asleep') {
+      if (d < T.fakeSees && this.line.length && r.safe <= 0) {
+        Object.assign(f, { fake: 'awake', since: 0, rise: T.fakeWakes, vx: (to.x / d) * 6, vy: (to.y / d) * 6 });
+        this.events.push({ is: 'fake', x: f.x, y: f.y });
+        // Never found: it tries another place.
+      } else if (f.since! > 40 && d > 24) this.bugs.splice(this.bugs.indexOf(f), 1);
+    } else if (f.since! > T.fakeChases) {
+      // Out of breath
+      this.bugs.splice(this.bugs.indexOf(f), 1);
+      this.events.push({ is: 'splat', x: f.x, y: f.y, kind: 'apple' });
+    }
+  }
+
+  /** Bugs and visitors can't sit on a pad. */
   offPads(p: Point): void {
     for (const h of this.board.hoppers) {
       const g = Math.hypot(h.x - p.x, h.y - p.y);
@@ -361,7 +411,7 @@ export class Sim {
     }
   }
 
-  /** Picks the nearest skull within 45 degrees of where the robot is heading, with a clear path to it. */
+  /** Picks the nearest bug within 45 degrees of where the robot is heading, with a clear path to it. */
   private aim(): void {
     const r = this.robot;
     let best = this.range;
@@ -375,8 +425,9 @@ export class Sim {
         this.target = s;
       }
     };
-    // A dazed skull can wait, unless it is the only one. So can visitors, a little: they don't end the run.
-    for (const s of this.skulls) if (s.rise <= 0) look(s, s.stun > 0 ? T.throwRange / 2 : 0);
+    // A dazed bug can wait, unless it is the only one. So can visitors, a little: they don't end the run.
+    // A sleeping fake is never marked: that would give it away.
+    for (const s of this.bugs) if (s.rise <= 0 && s.fake !== 'asleep') look(s, s.stun > 0 ? T.throwRange / 2 : 0);
     for (const v of this.visitors.marks()) look(v, 2);
   }
 
@@ -405,13 +456,13 @@ export class Sim {
     }
     const shoot = (a: number, target: Mark | null) => this.shots.push({ kind: f.kind, x: r.x, y: r.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, left: this.range + 2, target });
     shoot(a, s);
-    // The second shot goes to one side, and looks for another skull there.
+    // The second shot goes to one side, and looks for another bug there.
     if (this.owned.double) {
       let [b, other, best] = [a + 0.3, null as Mark | null, this.range];
-      for (const o of this.skulls) {
+      for (const o of this.bugs) {
         const to = this.delta(r, o);
         const [d, way] = [Math.hypot(to.x, to.y), Math.atan2(to.y, to.x)];
-        if (o !== s && o.rise <= 0 && d < best && Math.cos(way - r.face) > 0.5) [b, other, best] = [way, o, d];
+        if (o !== s && o.rise <= 0 && o.fake !== 'asleep' && d < best && Math.cos(way - r.face) > 0.5) [b, other, best] = [way, o, d];
       }
       shoot(b, other);
     }
@@ -420,8 +471,8 @@ export class Sim {
 
   private moveShots(dt: number): void {
     this.shots = this.shots.filter((b) => {
-      // A gentle curve towards the marked skull, so a fair throw doesn't just miss.
-      if (b.target && ((this.skulls as Mark[]).includes(b.target) || this.visitors.marks().includes(b.target))) {
+      // A gentle curve towards the marked bug, so a fair throw doesn't just miss.
+      if (b.target && ((this.bugs as Mark[]).includes(b.target) || this.visitors.marks().includes(b.target))) {
         const a = Math.atan2(b.vy, b.vx);
         const to = this.delta(b, b.target);
         const off = Math.atan2(to.y, to.x) - a;
@@ -433,7 +484,7 @@ export class Sim {
       b.y += b.vy * dt;
       b.left -= this.throwSpeed * dt;
       this.through(b);
-      const s = this.skulls.find((q) => q.rise <= 0 && this.dist(q, b) < T.skullR + 0.5);
+      const s = this.bugs.find((q) => q.rise <= 0 && this.dist(q, b) < T.bugR + 0.5);
       if (s) {
         this.smash(s);
         this.payBack(b);
@@ -458,16 +509,17 @@ export class Sim {
     this.events.push({ is: 'refund' });
   }
 
-  smash(s: Skull): void {
-    this.skulls.splice(this.skulls.indexOf(s), 1);
+  smash(s: Bug): void {
+    this.bugs.splice(this.bugs.indexOf(s), 1);
     this.smashed++;
-    this.events.push({ is: 'smash', x: s.x, y: s.y });
+    this.events.push({ is: 'smash', x: s.x, y: s.y, fake: !!s.fake });
+    if (s.fake) this.gift(s);
   }
 
   /** The robot is hit: the whole line scatters, or the run ends if there is none. */
   hurt(): void {
     if (this.robot.safe > 0 || this.over) return;
-    if (!this.line.length) return this.end('skull');
+    if (!this.line.length) return this.end('bug');
     this.robot.safe = T.safe;
     this.events.push({ is: 'hit', n: this.line.length });
     this.scatter(0);
@@ -486,26 +538,26 @@ export class Sim {
     this.scatter(i);
   }
 
-  /** Skulls against the robot and its line. */
+  /** Bugs against the robot and its line. */
   private touch(): void {
     const r = this.robot;
-    for (const s of this.skulls) {
+    for (const s of this.bugs) {
       if (r.safe > 0) return;
-      if (s.rise > 0 || s.stun > 0) continue;
-      if (this.dist(s, r) < T.robotR + T.skullR) {
+      if (s.rise > 0 || s.stun > 0 || s.fake === 'asleep') continue;
+      if (this.dist(s, r) < T.robotR + T.bugR) {
         this.stop(s, r);
         this.hurt();
         return;
       }
-      const i = this.line.findIndex((f) => this.dist(s, f) < T.skullR + 0.35);
+      const i = this.line.findIndex((f) => this.dist(s, f) < T.bugR + 0.35);
       if (i < 0) continue;
       this.stop(s, this.line[i]);
       this.cutAt(i, s);
     }
   }
 
-  /** The skull bounces off and is dazed for a moment. */
-  private stop(s: Skull, from: Point): void {
+  /** The bug bounces off and is dazed for a moment. */
+  private stop(s: Bug, from: Point): void {
     const to = this.delta(from, s);
     const d = Math.hypot(to.x, to.y) || 1;
     s.vx = (to.x / d) * 9;
@@ -598,7 +650,7 @@ export class Sim {
     this.robot.safe = Math.max(this.robot.safe, 1);
   }
 
-  /** Grows new fruit and raises new skulls. */
+  /** Grows new fruit and raises new bugs. */
   private fill(dt: number): void {
     this.fruitWait -= dt;
     if (this.fruitWait <= 0 && this.fruit.length < T.fruitOnBoard) {
@@ -606,9 +658,9 @@ export class Sim {
       this.fruitWait = 0.22;
     }
     if (!this.deliveries && this.time < 15 && !this.practice) return;
-    this.skullWait -= dt;
-    if (this.skullWait > 0 || this.skulls.length >= Math.min(60, skullsWanted(this.time + (this.practice ? 60 : 0)))) return;
-    this.skullWait = Math.max(0.6, 2.2 - this.time / 200);
+    this.bugWait -= dt;
+    if (this.bugWait > 0 || this.bugs.filter((s) => !s.fake).length >= Math.min(60, bugsWanted(this.time + (this.practice ? 60 : 0)))) return;
+    this.bugWait = Math.max(0.6, 2.2 - this.time / 200);
     const p = this.place(1);
     const d = this.dist(p, this.robot);
     if (d < 9 || d > 26) return;
@@ -617,10 +669,10 @@ export class Sim {
 
   private raise(p: Point): void {
     if (this.dist(p, this.robot) < 7 || this.line.some((f) => this.dist(f, p) < 5)) return;
-    this.skulls.push({ id: this.ids++, ...p, vx: 0, vy: 0, rise: T.skullRise, stun: 0, hunting: false, turn: this.rng() * 6.28 });
+    this.bugs.push({ id: this.ids++, ...p, vx: 0, vy: 0, rise: T.bugRise, stun: 0, hunting: false, turn: this.rng() * 6.28 });
   }
 
-  /** Fills a new tear with good fruit, and skulls to guard it. Doorways are left empty. */
+  /** Fills a new tear with good fruit, and bugs to guard it. Doorways are left empty. */
   private stock(t: Tear): void {
     if (t.mate) return;
     const inside = () => {
@@ -638,11 +690,11 @@ export class Sim {
     for (let i = 0; i < 2; i++) this.raise(inside());
   }
 
-  private place(r: number): Point {
+  private place(r: number, rng = this.rng): Point {
     const p = { x: 0, y: 0 };
     for (let i = 0; i < 20; i++) {
-      p.x = (this.rng() * 2 - 1) * (HALF_W - r);
-      p.y = (this.rng() * 2 - 1) * (HALF_H - r);
+      p.x = (rng() * 2 - 1) * (HALF_W - r);
+      p.y = (rng() * 2 - 1) * (HALF_H - r);
       if (!pushOut(this.board, { ...p }, r)) break;
     }
     pushOut(this.board, p, r);

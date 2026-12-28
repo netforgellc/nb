@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HALF_H, HALF_W, makeBoard, pushOut, rngFrom } from '../src/board';
 import { G, Glitches, RULES, type Rule, type Tear } from '../src/glitch';
-import { FRUIT, KINDS, Sim, T, lineBonus, skullSpeed, type Fruit, type Input, type Kind } from '../src/sim';
+import { FRUIT, KINDS, Sim, T, lineBonus, bugSpeed, type Fruit, type Input, type Kind } from '../src/sim';
 import { CHIPS, TIERS, deal, none, tierFor, type Chip, type Tier } from '../src/chips';
 import { V, WHO, type Heli, type Snake, type Who, type Yeti } from '../src/visitors';
 import { CLUMSY, IDLE, flood, openCells, play } from './bot';
@@ -11,7 +11,7 @@ const run = (sim: Sim, seconds: number, input: Input = STILL) => {
   for (let i = 0; i < seconds / T.step; i++) sim.step(input);
 };
 const fruit = (id: number, kind: Kind = 'cherry'): Fruit => ({ id, kind, x: 0, y: 0, vx: 0, vy: 0, age: 1, ttl: Infinity, wait: 1 });
-/** A quiet board: nothing loose, no skulls, and a line of this many. */
+/** A quiet board: nothing loose, no bugs, and a line of this many. */
 function quiet(n: number, seed = 1): Sim {
   const sim = new Sim(seed);
   sim.fruit = [];
@@ -21,9 +21,9 @@ function quiet(n: number, seed = 1): Sim {
   sim.events = [];
   return sim;
 }
-const skullAt = (sim: Sim, x: number, y: number) => {
+const bugAt = (sim: Sim, x: number, y: number) => {
   const s = { id: 5000, x, y, vx: 0, vy: 0, rise: 0, stun: 0, hunting: false, turn: 0 };
-  sim.skulls.push(s);
+  sim.bugs.push(s);
   return s;
 };
 const is = (sim: Sim, what: string) => sim.events.filter((e) => e.is === what);
@@ -54,7 +54,7 @@ describe('the clock', () => {
     run(sim, 10);
     expect(from - sim.clock).toBeCloseTo(10, 1);
     sim.clock = 0.5;
-    sim.skulls = [];
+    sim.bugs = [];
     run(sim, 1);
     expect(sim.over).toBe('clock');
     expect(sim.clock).toBe(0);
@@ -96,7 +96,7 @@ describe('the line', () => {
   it('loses exactly what is behind the cut', () => {
     const sim = quiet(10);
     const { x, y } = sim.line[6];
-    skullAt(sim, x + 0.7, y);
+    bugAt(sim, x + 0.7, y);
     sim.step(STILL);
     const cut = is(sim, 'cut')[0] as { n: number };
     expect(cut.n + sim.line.length).toBe(10);
@@ -107,22 +107,22 @@ describe('the line', () => {
   });
   it('scatters when the robot is hit, and a blinking robot and its line are safe', () => {
     const sim = quiet(5);
-    skullAt(sim, sim.robot.x + 1, sim.robot.y);
+    bugAt(sim, sim.robot.x + 1, sim.robot.y);
     sim.step(STILL);
     expect(is(sim, 'hit')).toHaveLength(1);
     expect(sim.line).toHaveLength(0);
     for (let t = 0; t < T.safe - 0.1; t += T.step) {
-      sim.skulls = [];
-      skullAt(sim, sim.robot.x + 0.5, sim.robot.y);
+      sim.bugs = [];
+      bugAt(sim, sim.robot.x + 0.5, sim.robot.y);
       sim.step(STILL);
       expect(sim.over).toBeNull();
     }
   });
   it('ends the run on a hit with nothing in the line', () => {
     const sim = quiet(0);
-    skullAt(sim, sim.robot.x + 1, sim.robot.y);
+    bugAt(sim, sim.robot.x + 1, sim.robot.y);
     sim.step(STILL);
-    expect(sim.over).toBe('skull');
+    expect(sim.over).toBe('bug');
   });
   it('makes the robot slower, but only so far', () => {
     expect(quiet(0).speed).toBe(T.speed);
@@ -131,9 +131,9 @@ describe('the line', () => {
   });
   it('can be picked up again after a hit, for a while', () => {
     const sim = quiet(6);
-    skullAt(sim, sim.robot.x + 1, sim.robot.y);
+    bugAt(sim, sim.robot.x + 1, sim.robot.y);
     sim.step(STILL);
-    sim.skulls = [];
+    sim.bugs = [];
     expect(sim.fruit.filter((f) => f.ttl < Infinity)).toHaveLength(6);
     run(sim, T.scatterLife + 0.1);
     expect(sim.fruit.filter((f) => f.ttl < Infinity)).toHaveLength(0);
@@ -152,7 +152,7 @@ describe('turning', () => {
       run(sim, 0.5, go);
       const off = sim.robot.face - a;
       expect(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))), `direction ${i}`).toBeLessThan(0.05);
-      const s = skullAt(sim, sim.robot.x + go.x * 7, sim.robot.y + go.y * 7);
+      const s = bugAt(sim, sim.robot.x + go.x * 7, sim.robot.y + go.y * 7);
       sim.step(go);
       expect(sim.target, `direction ${i}`).toBe(s);
       sim.step({ ...go, throw: true });
@@ -170,16 +170,16 @@ describe('turning', () => {
 });
 
 describe('throwing', () => {
-  it('uses the tail fruit and hits the skull ahead', () => {
+  it('uses the tail fruit and hits the bug ahead', () => {
     const sim = quiet(3);
     sim.line[2].kind = 'crown';
     sim.robot.face = -Math.PI / 2;
-    const s = skullAt(sim, sim.robot.x + 1, sim.robot.y - 6);
+    const s = bugAt(sim, sim.robot.x + 1, sim.robot.y - 6);
     sim.step({ ...STILL, throw: true });
     expect(sim.line.map((f) => f.id)).toEqual([1000, 1001]);
     expect(sim.shots[0].kind).toBe('crown');
     run(sim, 0.6);
-    expect(sim.skulls).not.toContain(s);
+    expect(sim.bugs).not.toContain(s);
     expect(sim.smashed).toBe(1);
   });
   it('throws once for each press', () => {
@@ -187,18 +187,18 @@ describe('throwing', () => {
     run(sim, 1, { ...STILL, throw: true });
     expect(sim.line).toHaveLength(4);
   });
-  it('ignores a skull behind the robot', () => {
+  it('ignores a bug behind the robot', () => {
     const sim = quiet(3);
     sim.robot.face = -Math.PI / 2;
-    skullAt(sim, sim.robot.x + 6, sim.robot.y + 7);
+    bugAt(sim, sim.robot.x + 6, sim.robot.y + 7);
     sim.step(STILL);
     expect(sim.target).toBeNull();
   });
-  it('goes for a hunting skull before a nearer dazed one', () => {
+  it('goes for a hunting bug before a nearer dazed one', () => {
     const sim = quiet(3);
     sim.robot.face = -Math.PI / 2;
-    skullAt(sim, sim.robot.x - 1, sim.robot.y - 4).stun = 1;
-    const s = skullAt(sim, sim.robot.x + 1, sim.robot.y - 6);
+    bugAt(sim, sim.robot.x - 1, sim.robot.y - 4).stun = 1;
+    const s = bugAt(sim, sim.robot.x + 1, sim.robot.y - 6);
     sim.step(STILL);
     expect(sim.target).toBe(s);
   });
@@ -280,11 +280,11 @@ describe('glitches', () => {
     for (const f of sim.line) expect(Math.abs(f.x)).toBeLessThanOrEqual(HALF_W);
     expect(sim.line).toHaveLength(10);
   });
-  it('lets skulls hunt and shots fly across the joined edges', () => {
+  it('lets bugs hunt and shots fly across the joined edges', () => {
     const sim = quiet(3);
     sim.board.parts.length = 0;
     Object.assign(sim.robot, { x: HALF_W - 2, y: 0, face: 0 });
-    const s = skullAt(sim, -HALF_W + 4, 0);
+    const s = bugAt(sim, -HALF_W + 4, 0);
     sim.step(STILL);
     expect(s.hunting).toBe(false);
     force(sim, 'wrap');
@@ -314,11 +314,11 @@ describe('glitches', () => {
     run(sim, 1, RIGHT);
     expect(sim.line.every((f) => Math.abs(f.y - 10) < 0.5)).toBe(true);
   });
-  it('slides the robot, skulls and loose fruit downhill, but never off the board', () => {
+  it('slides the robot, bugs and loose fruit downhill, but never off the board', () => {
     const sim = quiet(0);
     sim.board.parts.length = 0;
     Object.assign(sim.robot, { x: 0, y: 0 });
-    const s = skullAt(sim, 14, 8);
+    const s = bugAt(sim, 14, 8);
     for (let i = 0; i < 12; i++) sim.fruit.push({ ...fruit(i), x: -20 + i * 3, y: -9, wait: 0 });
     force(sim, 'tilt');
     run(sim, 1);
@@ -331,7 +331,7 @@ describe('glitches', () => {
       sim.clock = 60;
       sim.robot.safe = 2;
       run(sim, 1);
-      for (const p of [sim.robot, ...sim.skulls, ...sim.fruit]) {
+      for (const p of [sim.robot, ...sim.bugs, ...sim.fruit]) {
         expect(Math.abs(p.x)).toBeLessThanOrEqual(HALF_W);
         expect(Math.abs(p.y)).toBeLessThanOrEqual(HALF_H);
       }
@@ -368,15 +368,15 @@ describe('glitches', () => {
     run(sim, 3, RIGHT);
     expect(sim.robot.x).toBeGreaterThan(G.tearR);
   });
-  it('stocks a tear with good fruit and raises no skull near the robot', () => {
+  it('stocks a tear with good fruit and raises no bug near the robot', () => {
     const sim = new Sim(5);
     let tears = 0;
     for (let t = 0; t < 110; t += T.step) {
-      const before = sim.skulls.length;
+      const before = sim.bugs.length;
       sim.clock = 60;
       sim.robot.safe = 1;
       sim.step(STILL);
-      for (const s of sim.skulls.slice(before)) expect(sim.dist(s, sim.robot)).toBeGreaterThan(6.9);
+      for (const s of sim.bugs.slice(before)) expect(sim.dist(s, sim.robot)).toBeGreaterThan(6.9);
       for (const e of sim.events.splice(0))
         if (e.is === 'tear') {
           tears++;
@@ -396,17 +396,17 @@ function meet<K>(who: Who, line: number): { sim: Sim; v: K } {
   for (let i = 0; i < line; i++) sim.line.push(fruit(1000 + i));
   while (!sim.visitors.now) {
     sim.step(STILL);
-    sim.skulls = [];
+    sim.bugs = [];
     sim.fruit = [];
   }
   sim.events = [];
   return { sim, v: sim.visitors.now as K };
 }
-/** Steps without skulls or new fruit getting in the way. */
+/** Steps without bugs or new fruit getting in the way. */
 const alone = (sim: Sim, seconds: number, input = STILL, each = () => {}) => {
   for (let t = 0; t < seconds && !sim.over; t += T.step) {
     sim.clock = 60;
-    sim.skulls = [];
+    sim.bugs = [];
     sim.step(input);
     each();
   }
@@ -419,7 +419,7 @@ describe('visitors', () => {
     for (let t = 0; t < 330; t += T.step) {
       sim.clock = 60;
       sim.robot.safe = 9;
-      sim.skulls = [];
+      sim.bugs = [];
       sim.step(STILL);
       for (const e of sim.events.splice(0)) if (e.is === 'visitor') seen.push(e.who);
     }
@@ -459,7 +459,7 @@ describe('visitors', () => {
     alone(sim, 2);
     expect(sim.visitors.now).toBeNull();
   });
-  it('can be thrown at like a skull', () => {
+  it('can be thrown at like a bug', () => {
     const { sim, v } = meet<Yeti>('yeti', 3);
     alone(sim, V.rise + 0.1);
     Object.assign(v, { x: sim.robot.x, y: sim.robot.y - 7, vx: 0, vy: 0 });
@@ -470,32 +470,32 @@ describe('visitors', () => {
     alone(sim, 0.6);
     expect(v.fed).toBe(1);
   });
-  it('helicopter shows its line first, smashes skulls on it and spares a robot beside it', () => {
+  it('helicopter shows its line first, smashes bugs on it and spares a robot beside it', () => {
     const { sim, v } = meet<Heli>('heli', 4);
     while (v.phase !== 'aim') sim.step(STILL);
     const from = sim.time;
     const [l, r] = [v.line, sim.robot];
-    // Step aside, and leave a skull on the line.
+    // Step aside, and leave a bug on the line.
     Object.assign(r, { x: l.x - l.dy * 4, y: l.y + l.dx * 4, vx: 0, vy: 0 });
     sim.line = [];
     while (v.phase === 'aim') {
-      sim.skulls = [];
+      sim.bugs = [];
       sim.step(STILL);
     }
     expect(sim.time - from).toBeGreaterThan(1.3);
-    sim.skulls = [];
-    const s = skullAt(sim, l.x + l.dx * 3, l.y + l.dy * 3);
+    sim.bugs = [];
+    const s = bugAt(sim, l.x + l.dx * 3, l.y + l.dy * 3);
     s.stun = 9;
     while (v.phase === 'run') sim.step(STILL);
-    expect(sim.skulls).not.toContain(s);
+    expect(sim.bugs).not.toContain(s);
     expect(sim.over).toBeNull();
     // The next pass hits a robot that stays on the line.
     while (v.phase !== 'aim') sim.step(STILL);
-    sim.skulls = [];
+    sim.bugs = [];
     sim.line.push(fruit(1));
     Object.assign(r, { x: v.line.x, y: v.line.y, vx: 0, vy: 0, safe: 0 });
     while (v.phase !== 'turn') {
-      sim.skulls = [];
+      sim.bugs = [];
       sim.step(STILL);
     }
     expect(is(sim, 'hit')).toHaveLength(1);
@@ -643,8 +643,8 @@ describe('chips', () => {
     const back = quiet(0);
     own(back, 'refund', 1);
     for (let i = 0; i < 300; i++) {
-      back.skulls = [];
-      skullAt(back, 5, 5);
+      back.bugs = [];
+      bugAt(back, 5, 5);
       back.shots = [{ kind: 'crown', x: 5, y: 5, vx: 1, vy: 0, left: 5, target: null }];
       back.robot.safe = 9;
       back.clock = 60;
@@ -691,8 +691,8 @@ describe('scoring', () => {
 });
 
 describe('whole runs', () => {
-  it('never lets skulls stop getting faster', () => {
-    for (let t = 0; t < 1200; t += 30) expect(skullSpeed(t + 30)).toBeGreaterThan(skullSpeed(t));
+  it('never lets bugs stop getting faster', () => {
+    for (let t = 0; t < 1200; t += 30) expect(bugSpeed(t + 30)).toBeGreaterThan(bugSpeed(t));
   });
   it('gives nothing for doing nothing, and ends within about a minute', () => {
     for (let seed = 1; seed <= 15; seed++) {
@@ -704,6 +704,72 @@ describe('whole runs', () => {
   });
   it('gives the same run for the same seed and steering', () => {
     const [a, b] = [play(7, CLUMSY, 60).sim, play(7, CLUMSY, 60).sim];
-    expect([a.score, a.time, a.robot, a.skulls]).toEqual([b.score, b.time, b.robot, b.skulls]);
+    expect([a.score, a.time, a.robot, a.bugs]).toEqual([b.score, b.time, b.robot, b.bugs]);
+  });
+});
+
+describe('the fake fruit', () => {
+  /** A quiet board with a fake asleep this far to the right of the robot. */
+  const withFake = (n: number, away: number) => {
+    const sim = quiet(n);
+    sim.bugs = [];
+    sim.board.parts = [];
+    [sim.robot.x, sim.robot.y] = [-10, 10];
+    const f = { ...bugAt(sim, -10 + away, 10), fake: 'asleep' as 'asleep' | 'awake', since: 0 };
+    sim.bugs = [f];
+    return { sim, f };
+  };
+
+  it('comes one at a time, not in the first minute, and away from hoppers', () => {
+    const sim = new Sim(3);
+    let seen = 0;
+    for (let i = 0; i < 200 / T.step; i++) {
+      sim.clock = 60;
+      sim.robot.safe = 1;
+      sim.step(STILL);
+      const fakes = sim.bugs.filter((b) => b.fake);
+      expect(fakes.length).toBeLessThan(2);
+      if (!fakes.length) continue;
+      seen++;
+      expect(sim.time).toBeGreaterThan(T.fakeFrom);
+      for (const h of sim.board.hoppers) expect(Math.hypot(h.x - fakes[0].x, h.y - fakes[0].y)).toBeGreaterThan(6.9);
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+  it('sleeps on beside a robot with nothing to lose, and is harmless and unmarked', () => {
+    const { sim, f } = withFake(0, 1);
+    sim.robot.face = 0;
+    run(sim, 1);
+    expect(f.fake).toBe('asleep');
+    expect(sim.over).toBeNull();
+    expect(sim.target).toBeNull();
+  });
+  it('wakes for a robot with a line, leaves a moment to react, then bites', () => {
+    const { sim, f } = withFake(6, 3);
+    sim.step(STILL);
+    expect(f.fake).toBe('awake');
+    expect(is(sim, 'fake')).toHaveLength(1);
+    run(sim, T.fakeWakes - 0.1);
+    expect(sim.line).toHaveLength(6);
+    expect(sim.dist(f, sim.robot)).toBeGreaterThan(4);
+    run(sim, 3);
+    expect(is(sim, 'hit').length + is(sim, 'cut').length).toBeGreaterThan(0);
+  });
+  it('drops a crown that stays when it is smashed, also in its sleep', () => {
+    for (const fake of ['asleep', 'awake'] as const) {
+      const { sim, f } = withFake(0, 8);
+      f.fake = fake;
+      sim.smash(f);
+      expect(sim.fruit.map((o) => [o.kind, o.ttl])).toEqual([['crown', Infinity]]);
+    }
+  });
+  it('gives up after a while', () => {
+    const { sim, f } = withFake(6, 3);
+    for (let i = 0; i < (T.fakeChases + 1) / T.step; i++) {
+      sim.robot.safe = i ? 1 : 0;
+      sim.clock = 60;
+      sim.step(STILL);
+    }
+    expect(sim.bugs).not.toContain(f);
   });
 });

@@ -1,4 +1,4 @@
-// Skulls, and the visitors from other cartridges. They all face +x until turned.
+// The visitors from other cartridges. They all face +x until turned.
 import * as THREE from 'three';
 import { dims } from './shade';
 import { TornKit, type TornSwarm } from './torn';
@@ -9,44 +9,6 @@ const e = new THREE.Euler();
 const q = new THREE.Quaternion();
 const v = new THREE.Vector3();
 const size = new THREE.Vector3();
-
-/** All skulls together. */
-export class Skulls {
-  private kit = new TornKit({ bands: 4.2, shift: 0.11, chunk: 4.6, holes: 0.03 });
-  private heads = this.kit.swarm('skull', 64);
-  private jaws = this.kit.swarm('skull_jaw', 64);
-  private eyes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.105, 10, 8), new THREE.MeshBasicMaterial({ toneMapped: false }), 128);
-  private n = 0;
-
-  constructor(scene: THREE.Scene) {
-    this.eyes.frustumCulled = false;
-    this.eyes.setColorAt(0, new THREE.Color());
-    scene.add(...this.heads.meshes, ...this.jaws.meshes, this.eyes);
-  }
-
-  /** `face` is the direction in the rules' angles, and `gape` from 0 to 1 opens the jaw. */
-  add(x: number, y: number, z: number, face: number, gape: number, seed: number, color: THREE.Color, scale = 1.12): void {
-    if (this.n >= 128) return;
-    // Looking up a little, towards the camera
-    place.compose(v.set(x, y, z), q.setFromEuler(e.set(0, -face, 0.48, 'YXZ')), size.setScalar(scale));
-    this.heads.add(place, seed);
-    local.makeRotationZ(-gape * 0.55).setPosition(-0.05, -0.3, 0);
-    this.jaws.add(local.premultiply(place), seed);
-    for (const s of [-1, 1]) {
-      local.makeTranslation(0.55, 0.19, s * 0.245).premultiply(place);
-      this.eyes.setMatrixAt(this.n, local);
-      this.eyes.setColorAt(this.n++, color);
-    }
-  }
-  done(): void {
-    this.heads.done();
-    this.jaws.done();
-    this.eyes.count = this.n;
-    this.eyes.instanceMatrix.needsUpdate = true;
-    this.eyes.instanceColor!.needsUpdate = true;
-    this.n = 0;
-  }
-}
 
 /** The yeti from Yeti or Not, with its own parts and joints. */
 export class YetiModel {
