@@ -10,6 +10,7 @@ import { HALF, hook } from './fall';
 import { DomeModel } from './dome';
 import { Garden } from './garden';
 import type { Place } from './level';
+import { Mill } from './mill';
 import { BALL, BAT, BAT_Y, TOP, type Game, type Happened } from './game';
 import { Blocks, iron, linkShape, noise, POWER, sign, tex } from './pieces';
 import { HITS, type Block, type Power } from './structure';
@@ -20,6 +21,12 @@ export type Quality = 0 | 1 | 2;
 const TALL = 18.8,
   WIDE = 13.8,
   HIGHEST = 16.9;
+
+const LIGHT: Record<Place, { sky: string; ground: string; bright: number; sun: string; strong: number; fill: string }> = {
+  glasshouse: { sky: '#bcd6cf', ground: '#33402a', bright: 0.85, sun: '#ffe3b4', strong: 2.9, fill: '#a9d8d0' },
+  mill: { sky: '#a99a94', ground: '#4a2f1c', bright: 0.75, sun: '#ffd6a4', strong: 3.9, fill: '#8a9cc0' },
+  castle: { sky: '#7f92b8', ground: '#2a1c12', bright: 0.5, sun: '#ffd9ac', strong: 2, fill: '#7fa6ff' },
+};
 
 export class View {
   gl: THREE.WebGLRenderer;
@@ -45,7 +52,7 @@ export class View {
   private flames: THREE.Mesh[] = [];
   private torches: THREE.PointLight[] = [];
   private castle = new THREE.Group();
-  private garden?: Garden;
+  private places = new Map<Place, Garden | Mill>();
   private dome?: DomeModel;
   /** For the replay: how far the camera has moved (0 to 1), and what it looks at. */
   look = { k: 0, x: 0, y: 8 };
@@ -289,19 +296,20 @@ export class View {
   }
   /** Go to the place a level is in. */
   private go(place: Place) {
-    const garden = place === 'glasshouse';
-    if (garden && !this.garden) {
-      this.garden = new Garden(this.quality < 2);
-      this.scene.add(this.garden.group);
+    if (place === 'glasshouse' && !this.places.has(place)) this.places.set(place, new Garden(this.quality < 2));
+    if (place === 'mill' && !this.places.has(place)) this.places.set(place, new Mill(this.quality < 2));
+    this.castle.visible = place === 'castle';
+    for (const [name, p] of this.places) {
+      if (!p.group.parent) this.scene.add(p.group);
+      p.group.visible = name === place;
     }
-    this.castle.visible = !garden;
-    if (this.garden) this.garden.group.visible = garden;
-    this.sky.color.set(garden ? '#bcd6cf' : '#7f92b8');
-    this.sky.groundColor.set(garden ? '#33402a' : '#2a1c12');
-    this.sky.intensity = garden ? 0.85 : 0.5;
-    this.sun.color.set(garden ? '#ffe3b4' : '#ffd9ac');
-    this.sun.intensity = garden ? 2.9 : 2;
-    this.cool.color.set(garden ? '#a9d8d0' : '#7fa6ff');
+    const l = LIGHT[place];
+    this.sky.color.set(l.sky);
+    this.sky.groundColor.set(l.ground);
+    this.sky.intensity = l.bright;
+    this.sun.color.set(l.sun);
+    this.sun.intensity = l.strong;
+    this.cool.color.set(l.fill);
   }
 
   // ---------- size ----------
@@ -580,7 +588,7 @@ export class View {
       (k.material as THREE.ShaderMaterial).uniforms.uA.value = 0.3 + near * 1.2;
     });
 
-    if (this.garden?.group.visible) this.garden.step(t, this.unit, this.steady);
+    for (const p of this.places.values()) if (p.group.visible) p.step(t, this.unit, this.steady);
     this.torches.forEach((l, i) => (l.intensity = 52 + Math.sin(t * 9 + i * 4) * 6 + Math.sin(t * 23 + i) * 4));
     ((this.flames[0].material as THREE.ShaderMaterial).uniforms.uT as { value: number }).value = t;
     this.tail.setRGB(...((iron ? [0.5, 0.7, 1.1] : fire ? [2.8, 0.55, 0.05] : blast ? [2.4, 0.4, 0.7] : [2.4, 1.1, 0.35]) as [number, number, number]));

@@ -1,5 +1,6 @@
 import { BAT, BAT_Y, Game, STEP } from './game';
 import { build, NAMES, PAR, PLACE } from './level';
+import { CraneModel } from './crane';
 import { HALF } from './fall';
 import { loading, POWER, sign } from './pieces';
 import type { Power } from './structure';
@@ -117,11 +118,18 @@ $('pause').onclick = () => {
 };
 $('leave').hidden = parent === window;
 $('leave').onclick = () => parent.postMessage('nb:exit', location.origin);
+const WORLDS = { glasshouse: 'The Glasshouse', mill: 'The Timber Mill', castle: 'Trial walls' };
 NAMES.forEach((name, i) => {
   const o = document.createElement('option');
   o.value = String(i);
   o.textContent = `${i + 1}. ${name}`;
-  $('wall').append(o);
+  let world = $('wall').lastElementChild as HTMLOptGroupElement | null;
+  if (world?.label !== WORLDS[PLACE[i]]) {
+    world = document.createElement('optgroup');
+    world.label = WORLDS[PLACE[i]];
+    $('wall').append(world);
+  }
+  world.append(o);
 });
 $<HTMLSelectElement>('wall').onchange = () => {
   wall = +$<HTMLSelectElement>('wall').value;
@@ -391,7 +399,7 @@ void Promise.all(loading).then(() => {
   $('load').remove();
   if (ask.has('test')) {
     // For checks: step the game by hand and draw only when asked, or with `live` watch a real game
-    Object.assign(window, { lbs: { replay, get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
+    Object.assign(window, { CraneModel, lbs: { replay, get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
     if (ask.get('test') !== 'live') return;
   }
   requestAnimationFrame((t) => {

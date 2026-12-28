@@ -3,9 +3,10 @@
 A brick breaker in the tradition of Breakout and Arkanoid. Get the ball in behind the wall, and it runs
 wild: faster, hotter and worth more with every block, until it finds its way back to you.
 
-**Status:** steps 1 and 2 are built and liked. Step 3, the Glasshouse, is complete enough to play from start to
-finish: seven levels, the Great Dome, sounds and music picked by the maintainer, and the slow-motion replay.
-It is waiting to be tried. The three castle trial walls stay in the wall picker until their worlds are built.
+**Status:** steps 1 to 3 are built and liked: the rules, and the Glasshouse with its seven levels, the Great Dome,
+sounds, music and replay. Step 4 is under way: the Timber Mill and its first seven levels can be played. The
+Log Crane is only a model so far, and the mill still uses the Glasshouse's sounds. The three castle trial walls
+stay in the wall picker until their worlds are built.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
 came down. The maintainer found that less fun than the original games' best moment: a good bounce that
@@ -236,8 +237,9 @@ four blocks break at the end, and with "Less shaking". **[assumed: the angles]**
   like one sound repeated. Only free recordings we may use, listed in a credits file.
 - **Creaks and groans** warn you what is under strain. They matter for play, so they come through
   clearly.
-- **Music builds with the streak:** one calm layer to begin with, more instruments as it climbs, then calm
-  again. Each world has its own instruments.
+- **Music builds with the streak:** a calm level to begin with, fuller as the streak climbs. It stays up for
+  14 seconds after a streak and then steps down one level at a time: dropping back at once left it muffled
+  for three quarters of a level. Each world has its own instruments.
   **[assumed]**
 - Very many sounds at once are thinned out, so the loudest and nearest are heard.
 

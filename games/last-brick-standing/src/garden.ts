@@ -1,9 +1,9 @@
 // The Glasshouse: a Victorian greenhouse in morning sun. Everything behind the blocks stays darker and softer than they are.
 import * as THREE from 'three';
+import { drift, FLAT, motes, shafts } from './air';
 import { HALF } from './fall';
 import { noise, tex } from './pieces';
 
-const FLAT = 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 type Bar = [x: number, y: number, z: number, w: number, h: number, d: number, turn?: number];
 
 /** Where each plant is in the picture, and how wide it is for its height. Made from Poly Haven models: see public/CREDITS.md. */
@@ -46,8 +46,9 @@ export class Garden {
     this.outside();
     this.frame();
     this.plant(few);
-    this.shafts();
-    this.pollen = this.dust(few ? 70 : 150);
+    this.group.add(shafts([[-9, 3], [-4.5, 1.8], [0, 3.4], [6, 2.2], [11, 3]], 'vec3(0.62, 0.47, 0.25)', 0.5));
+    this.pollen = motes(few ? 70 : 150, 'vec3(0.9, 0.7, 0.36)');
+    this.group.add(this.pollen);
   }
 
   /** The garden behind the panes: misty, out of focus, with the sun low on the left. */
@@ -232,46 +233,9 @@ export class Garden {
     line(hook, new THREE.Vector3(x, 26, z));
   }
 
-  private shafts() {
-    const m = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: FLAT,
-      fragmentShader: `varying vec2 vU; void main() {
-        float s = smoothstep(0.0, 0.4, vU.x) * (1.0 - smoothstep(0.6, 1.0, vU.x));
-        gl_FragColor = vec4(vec3(0.62, 0.47, 0.25) * s * smoothstep(0.0, 0.8, vU.y) * 0.13, 1.0); }`,
-    });
-    for (const [x, sw] of [[-9, 3], [-4.5, 1.8], [0, 3.4], [6, 2.2], [11, 3]]) {
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(sw, 30), m);
-      p.position.set(x, 8, -4.2);
-      p.rotation.z = 0.5;
-      this.group.add(p);
-    }
-  }
-
-  private dust(n: number) {
-    const at = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) at.set([(noise(i) - 0.5) * 30, noise(i + 500) * 18, -1.5 - noise(i + 900) * 4], i * 3);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(at, 3));
-    const p = new THREE.Points(
-      g,
-      new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: { value: 0 }, uPx: { value: 1 } },
-        vertexShader: `uniform float uT, uPx; varying float vA; void main() { vec3 p = position;
-          p.x += sin(uT * 0.21 + position.y * 3.0) * 0.9; p.y = mod(p.y - uT * 0.12 + sin(uT * 0.4 + position.x) * 0.2, 18.0);
-          vA = 0.35 + 0.35 * sin(uT * 0.9 + position.x * 9.0); vec4 q = modelViewMatrix * vec4(p, 1.0);
-          gl_Position = projectionMatrix * q; gl_PointSize = 0.11 * uPx / -q.z; }`,
-        fragmentShader: 'varying float vA; void main() { float d = max(0.0, 1.0 - length(gl_PointCoord - 0.5) * 2.0); gl_FragColor = vec4(vec3(0.9, 0.7, 0.36) * d * d * vA, 1.0); }',
-      }),
-    );
-    p.frustumCulled = false;
-    this.group.add(p);
-    return p;
-  }
   /** `px`: how many pixels one unit is, one unit away from the camera. */
   step(t: number, px: number, steady: boolean) {
-    const u = (this.pollen.material as THREE.ShaderMaterial).uniforms;
-    u.uT.value = t;
-    u.uPx.value = px;
+    drift(this.pollen, t, px);
     if (!steady) this.breeze.value = t;
   }
 }

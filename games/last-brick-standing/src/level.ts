@@ -1,6 +1,6 @@
 // The walls, as small drawings. One letter per block:
 //   s stone, r red stone, w wood, H hard stone with iron bands, i ice, S steel, a dot is empty,
-//   g clear glass, and a, v, e for amber, violet and green glass.
+//   g clear glass, and a, v, e for amber, violet and green glass, p and d for pale and dark planks.
 // A capital letter from the list in GIFTS hides a power-up in a block.
 import { Dome } from './boss';
 import { HITS, type Block, type Chain, type Kind, type Power } from './structure';
@@ -10,7 +10,7 @@ export interface Level {
   chains: Chain[];
   boss?: Dome;
 }
-export type Place = 'glasshouse' | 'castle';
+export type Place = 'glasshouse' | 'mill' | 'castle';
 /** A platform on two chains: which row it hangs in, from which row, where, and what stands on it. */
 interface Hang {
   row: number;
@@ -176,6 +176,131 @@ sggs.ssrrrrss.sggs`,
     boss: 'dome',
     wall: `${'.\n'.repeat(15)}....ggMvaavBgg....`,
   },
+  // ---------- 2. the Timber Mill ----------
+  {
+    // Stacks of planks with wide alleys between them
+    name: 'The lumber yard',
+    place: 'mill',
+    par: [22, 38],
+    wall: `
+.pppp.wwwwww.pppp.
+.wFww.dddddd.wwww.
+.dddd.wwwwww.dddd.
+.pppppppppTpppppp.
+.wwww.wwwwww.wwww.
+.dddd.dddddd.dddd.
+.ssss.ssssss.ssss.`,
+  },
+  {
+    // A channel up each side, and a load to drop in the middle
+    name: 'The log flume',
+    place: 'mill',
+    par: [26, 42],
+    hang: [{ row: 6, from: 3, load: ['wddw', 'ww'] }],
+    wall: `
+..wwwwwwwwwwwwww..
+..dwwBwwddwwwwwd..
+..wwppppwwppppww..
+..w............w..
+..d............d..
+..w............w..
+..d............d..
+..wwwwwwwwwwwwww..
+..dppppddddpMppd..
+..HHwwwHHHHwwwHH..
+..sswwwsssswwwss..`,
+  },
+  {
+    // A plank floor to break through, with stone at the corners
+    name: 'The sawpit',
+    place: 'mill',
+    par: [28, 46],
+    wall: `
+.wwwwwwwwwwwwwwww.
+.dppppppddppppppd.
+.dpwwPwpddpwwwwpd.
+.dpwwwwpddpwwwwpd.
+..................
+..................
+.HwwwwwHHHHwwwwwH.
+.swddddwsswddddws.
+.swwwwwwsswFwwwws.
+.HHwwwwwwwwwwwwHH.`,
+  },
+  {
+    // Racks of boards with air between them
+    name: 'The drying shed',
+    place: 'mill',
+    par: [32, 50],
+    wall: `
+.wwwwwwwwwwwwwwww.
+.p..............p.
+.ddTddd....dddddd.
+.p..............p.
+.wwwwwMwwwwwwwwww.
+.p..............p.
+.dddddd....dddddd.
+.p..............p.
+.wwwwwwwwwwwBwwww.
+.s..............s.
+.ssHHwwsssswwHHss.`,
+  },
+  {
+    // Two platforms, each loaded on one side
+    name: 'Tipping point',
+    place: 'mill',
+    par: [38, 60],
+    hang: [{ row: 6.5, from: 3, x: -3.6, load: ['wwwd', 'ss'] }, { row: 6.5, from: 3, x: 3.6, load: ['dwww', 'ss'] }],
+    wall: `
+wwwwwwwwwwwwwwwwww
+ddpPpwwddddwwpppdd
+wwwwwwwwwwwwwwwwww
+w.......ss.......w
+w.......ss.......w
+d.......ss.......d
+d.......ss.......d
+w.......ss.......w
+wwFw..wssssw..wwww
+ddpw..wssssw..wpdd
+HHww..wHHHHw..wwHH`,
+  },
+  {
+    // A roof on top, a loft inside, and one door
+    name: 'The hayloft',
+    place: 'mill',
+    par: [34, 54],
+    hang: [{ row: 6.4, from: 4, load: ['pppppp', 'dppd'] }],
+    wall: `
+......dddddd......
+....ddddwwdddd....
+..ddddwwwwwwdddd..
+.ddwTwppppppwwwdd.
+.w..............w.
+.w..............w.
+.w..............w.
+.w..............w.
+.wwwwwwppppwPwwww.
+.ddddddwwwwdddddd.
+.sHwMwHs..sHwwwHs.
+.ssddsss..sssddss.`,
+  },
+  {
+    // Steel rails between the timbers keep the ball in
+    name: 'The saw floor',
+    place: 'mill',
+    par: [30, 50],
+    wall: `
+.wwwwwwwwwwwwwwww.
+.ddBdppppppppdddd.
+.wwwwwwwwwwwwwwww.
+..................
+.SSww..wwww..wwSS.
+.wwFw..wwww..wwww.
+..................
+.w..wwSSSSSSww..w.
+.d..ddwwwwwwdT..d.
+..................`,
+  },
   // ---------- trial walls for later worlds ----------
   {
     name: 'The shaft',
@@ -252,7 +377,10 @@ const GIFTS: Record<string, Power> = { P: 'plough', F: 'fire', T: 'three', B: 'b
 const KINDS: Record<string, { kind: Kind; tint?: string }> = {
   s: { kind: 'stone' },
   r: { kind: 'stone', tint: '#a8694f' },
+  // Pine, and pale and dark planks
   w: { kind: 'wood' },
+  p: { kind: 'wood', tint: '#ffe9c4' },
+  d: { kind: 'wood', tint: '#c07a4a' },
   H: { kind: 'hard' },
   // Clear glass, and four colors of stained glass
   g: { kind: 'glass' },

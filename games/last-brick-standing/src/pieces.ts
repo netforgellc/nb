@@ -29,6 +29,10 @@ export const tex = {
   woodN: texture('wood_n', false),
   wall: texture('wall'),
   wallN: texture('wall_n', false),
+  boards: texture('boards'),
+  boardsN: texture('boards_n', false),
+  bark: texture('bark'),
+  barkN: texture('bark_n', false),
   plants: texture('plants', true, 'webp'),
 };
 

@@ -42,6 +42,8 @@ Bars 17 to 48, split into three frequency bands that add up to the original.
 | `stone` | [medieval_wall_01](https://polyhaven.com/a/medieval_wall_01) |
 | `wood` | [rough_wood](https://polyhaven.com/a/rough_wood) |
 | `wall` | [stone_block_wall](https://polyhaven.com/a/stone_block_wall) |
+| `boards` | [weathered_planks](https://polyhaven.com/a/weathered_planks) |
+| `bark` | [pine_bark](https://polyhaven.com/a/pine_bark) |
 
 ## Plants, from Poly Haven
 
