@@ -10,32 +10,50 @@
   <body>
     <div id="view"></div>
     <div id="hud">
-      <div id="clock"><b>60</b><i></i></div>
+      <div id="clock"><b>60</b><span id="digits"></span><i></i></div>
       <div id="rules"></div>
-      <div id="score">0</div>
-      <div id="next" hidden></div>
-      <button id="pause" aria-label="Pause">II</button>
+      <div id="points"><small>Score</small><div id="score">0</div><div id="next" hidden><i></i><i></i><i></i><span></span></div></div>
+      <div id="owned"></div>
+      <button id="pause" aria-label="Pause"><i></i></button>
       <output id="fps" hidden></output>
       <p id="say" aria-live="polite"></p>
       <div id="marks"></div>
       <div id="stick"><i></i></div>
-      <button id="throw">Throw</button>
+      <button id="throw"><span>Throw</span></button>
     </div>
     <div id="rip"><i></i><i></i><i></i><i></i></div>
     <div id="card">
       <div>
         <h1 id="title">Glitch Harvest</h1>
-        <p id="info"></p>
-        <div id="rows"></div>
-        <button id="go" disabled>Loading…</button>
-        <button id="again">Restart</button>
-        <div id="practice"><span>Practice</span></div>
-        <div id="checks">
-          <label><input id="calm" type="checkbox" /> Calm glitches</label>
-          <label><input id="mute" type="checkbox" /> No sound</label>
-          <label><input id="showfps" type="checkbox" /> Show frame rate</label>
-        </div>
-        <button id="exit" hidden>Back to the console</button>
+        <section id="main">
+          <p id="info"></p>
+          <div id="total" hidden><small>Score</small><b></b><em hidden>New best!</em></div>
+          <div id="rows"></div>
+          <button id="go" disabled>Loading…</button>
+          <nav>
+            <button id="again">Restart</button>
+            <button data-page="how">How to play</button>
+            <button data-page="practice">Practice</button>
+            <button data-page="settings">Settings</button>
+            <button id="exit" hidden>Back to the console</button>
+          </nav>
+        </section>
+        <section id="how" hidden>
+          <ol>
+            <li><b>Collect fruit.</b> It follows you in a line. Bigger fruit is worth more.</li>
+            <li><b>Follow the green arrow</b> to the open hopper before the clock runs out. Every fruit adds time.</li>
+            <li><b>Haul long lines.</b> They pay up to 5 times as much, but slow you down.</li>
+            <li><b>Throw fruit at bugs.</b> They cut your line. A hit with no fruit ends the run.</li>
+            <li><b>Every 3 deliveries</b> you choose an upgrade. More fruit means better ones.</li>
+          </ol>
+        </section>
+        <section id="practice" hidden><p>Meet one of them soon and often. These runs don't count.</p></section>
+        <section id="settings" hidden>
+          <label><input id="calm" type="checkbox" /><span>Calm glitches<small>Less tearing, shaking and tilting</small></span></label>
+          <label><input id="mute" type="checkbox" /><span>No sound</span></label>
+          <label><input id="showfps" type="checkbox" /><span>Show frame rate</span></label>
+        </section>
+        <button id="back" hidden>Back</button>
       </div>
     </div>
     <div id="chips" hidden>

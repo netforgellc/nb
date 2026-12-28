@@ -1,7 +1,7 @@
 # Glitch Harvest: redesign concept and spec
 
 **Status:** a playable version is in `next/`, with the glitches, the visitors, the upgrades and the final models. Still to
-come: the screen and menus in the board's style, real sounds and music, unlocks and records, and balance from real runs.
+come: real sounds and music, unlocks and records, and balance from real runs.
 The source of the first version is lost, so this is a new game under the old name. In `next/`: `npm install`, `npm run dev`,
 and `npm run balance` prints how scripted players do. The rules are in `next/src/sim.ts`, the board in `next/src/board.ts`, glitch timing in `next/src/glitch.ts`, visitors in `next/src/visitors.ts`, upgrades in
 `next/src/chips.ts`. Drawing starts in `next/src/view.ts`; the live game in `prebuilt/` is unchanged until this one is ready.
@@ -242,6 +242,10 @@ game's camera; then bugs and visitors; then tears; then the screen and menus.
 Clock at the top, large. Score beside it. Next to the robot, small: the fruit count and line bonus. The hopper arrow at
 the edge. The active glitch's name under the clock. Pause always covers the game with a clear card: Resume, Restart,
 Settings, How to play, Back to the console.
+
+Built in `next/index.html`, `next/src/style.css` and `next/src/screen.ts` (segment clock and chip icons). Cards are small
+boards with gold contacts, settings are slide switches, and a chosen upgrade flies to its place under the score. How to
+play, Practice and Settings are pages of the same card. Lettering is Chakra Petch (Open Font License, in `public/fonts`).
 
 ## 14. Sound
 

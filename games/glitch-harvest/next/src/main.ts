@@ -6,6 +6,7 @@ import { CHIPS, EVERY, TIERS, tierFor, worth, type Chip, type Offer } from './ch
 import { Sim, T, lineBonus, type Event, type Practice } from './sim';
 import { WHO, type Who } from './visitors';
 import { G, RULES, type Rule } from './glitch';
+import { SegmentClock, icon } from './screen';
 import { loadModels } from './models';
 import { TINT, View } from './view';
 
@@ -97,7 +98,7 @@ function arrow(e: HTMLElement, x: number, y: number, label?: string): void {
   // Below: clear of the thumbs on a phone.
   const touch = document.body.classList.contains('touch');
   const tall = view.high > view.wide;
-  const at = view.edge(x, y, { top: Math.max(sim.glitches.board.length ? 150 : 136, sayFor > 0 ? sayEnds + 34 : 0), side: touch && !tall ? 170 : 36, bottom: touch && tall ? 190 : 60 });
+  const at = view.edge(x, y, { top: Math.max(sim.glitches.board.length ? 162 : 144, sayFor > 0 ? sayEnds + 34 : 0), side: touch && !tall ? 170 : 36, bottom: touch && tall ? 190 : 60 });
   e.hidden = !at;
   if (!at) return;
   put(e, at.x, at.y - 22);
@@ -105,17 +106,19 @@ function arrow(e: HTMLElement, x: number, y: number, label?: string): void {
   if (label) text(e.lastElementChild!, label);
 }
 
+const digits = new SegmentClock($('digits'));
 function hud(dt: number): void {
   const r = sim.robot;
   // Rounded up, so that it says 0 only when time is really out.
   text($('clock').firstElementChild!, String(Math.ceil(sim.clock)));
-  ($('clock').lastElementChild as HTMLElement).style.transform = `scaleX(${sim.clock / T.clockMax})`;
+  digits.set(Math.ceil(sim.clock));
+  ($('clock').lastElementChild as HTMLElement).style.setProperty('--k', (sim.clock / T.clockMax).toFixed(3));
   $('clock').classList.toggle('low', sim.clock <= 10);
   text($('score'), Math.round(sim.score).toLocaleString('en-US'));
   // How far the next upgrade is, and how good it will be so far.
   const done = sim.deliveries % EVERY;
   $('next').hidden = !sim.deliveries;
-  text($('next'), `${'●'.repeat(done)}${'○'.repeat(EVERY - done)} ${sim.haul} fruit`);
+  [...$('next').children].forEach((e, i) => (i < EVERY ? e.classList.toggle('on', i < done) : text(e, `${sim.haul} fruit`)));
   $('next').style.color = METAL[tierFor(sim.haul)];
   $('throw').classList.toggle('none', !sim.line.length);
   const h = sim.board.hoppers[sim.open];
@@ -259,8 +262,9 @@ const how = (): [string, string][] => [
   ['Drive', touchy() ? 'Left thumb' : 'Arrows, WASD, or hold the mouse button'],
   ['Throw last fruit', touchy() ? 'Throw button' : 'Space or right mouse button'],
 ];
+let heading = '';
 function card(title: string, info: string, rows: [string, string][], go: string): void {
-  text($('title'), title);
+  heading = title;
   text($('info'), info);
   $('rows').replaceChildren(...rows.flatMap(([a, b]) => {
     const [x, y] = [document.createElement('span'), document.createElement('b')];
@@ -270,12 +274,30 @@ function card(title: string, info: string, rows: [string, string][], go: string)
   $('go').textContent = go;
   $<HTMLButtonElement>('go').disabled = false;
   $('again').hidden = mode !== 'pause';
-  $('practice').hidden = mode === 'pause';
+  $('total').hidden = mode !== 'over';
+  document.querySelector<HTMLElement>('[data-page="practice"]')!.hidden = mode === 'pause';
+  $('card').dataset.at = mode;
   $('card').hidden = false;
   controls.live = false;
   controls.clear();
-  $('go').focus();
+  page('main');
 }
+const PAGES = { main: '', how: 'How to play', practice: 'Practice', settings: 'Settings' };
+type Page = keyof typeof PAGES;
+function page(to: Page): void {
+  const from = $('card').dataset.page as Page;
+  $('card').dataset.page = to;
+  for (const p of Object.keys(PAGES)) $(p).hidden = p !== to;
+  $('back').hidden = to === 'main';
+  text($('title'), PAGES[to] || heading);
+  $('title').dataset.t = $('title').textContent!;
+  $('card').scrollTop = 0;
+  // Back on the button that led there
+  const came = to === 'main' && from !== 'main' ? document.querySelector<HTMLElement>(`#main [data-page="${from}"]`) : null;
+  (to === 'main' ? came ?? $('go') : $('back')).focus();
+}
+for (const b of document.querySelectorAll<HTMLElement>('#main [data-page]')) b.onclick = () => page(b.dataset.page as Page);
+$('back').onclick = () => page('main');
 
 // ---------- upgrades ----------
 const METAL = ['#e08a4a', '#d5dde6', '#ffd23a'];
@@ -291,11 +313,20 @@ function showOffer(offer: Offer[]): void {
       const chip = o in CHIPS ? CHIPS[o as Chip] : null;
       const [name, what] = chip ? [chip.name, chip.what] : o === 'points' ? [`${tier.points} points`, 'Straight onto your score'] : [`${tier.seconds} seconds`, 'Straight onto the clock'];
       const n = chip ? worth(o as Chip, sim.tier, sim.owned) : 1;
-      for (const [tag, words] of [['b', n > 1 ? `${name} ×${n}` : name], ['span', what], ['small', chip && chip.most > 1 ? `${sim.owned[o as Chip]} of ${chip.most} so far` : '']]) {
+      b.innerHTML = icon(o);
+      for (const [tag, words] of [['b', n > 1 ? `${name} ×${n}` : name], ['span', what]]) {
         const e = document.createElement(tag);
         e.textContent = words;
-        if (words) b.append(e);
+        b.append(e);
       }
+      // One light for each time it can be picked: those you have, and what this pick adds.
+      const lights = document.createElement('em');
+      if (chip && chip.most > 1) {
+        const have = sim.owned[o as Chip];
+        for (let k = 0; k < chip.most; k++) lights.append(Object.assign(document.createElement('i'), { className: k < have ? 'on' : k < have + n ? 'new' : '' }));
+        lights.setAttribute('aria-label', `${have} of ${chip.most} so far`);
+      }
+      b.append(lights);
       b.onclick = () => choose(i);
       return b;
     }),
@@ -312,12 +343,38 @@ function showOffer(offer: Offer[]): void {
 }
 function choose(i: number): void {
   if (offerWait > 0 || !sim.offer?.[i]) return;
+  const from = $('offer').children[i].getBoundingClientRect();
+  const what = sim.offer[i];
   sim.choose(i);
+  board();
+  plug(what, from);
   $('chips').hidden = true;
   document.body.classList.remove('choosing');
   (document.activeElement as HTMLElement | null)?.blur();
   controls.live = true;
   beep(660, 990, 0.15, 0.12);
+}
+/** The upgrades you have, as small chips under the score. */
+function board(): void {
+  $('owned').replaceChildren(...(Object.keys(CHIPS) as Chip[]).filter((c) => sim.owned[c]).map((c) => {
+    const e = document.createElement('div');
+    e.innerHTML = icon(c) + (sim.owned[c] > 1 ? `<small>${sim.owned[c]}</small>` : '');
+    e.dataset.chip = c;
+    e.title = CHIPS[c].name;
+    return e;
+  }));
+}
+/** The chosen chip flies to its place. Points and seconds fly to the score and the clock. */
+function plug(o: Offer, from: DOMRect): void {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const to = (o === 'points' ? $('score') : o === 'seconds' ? $('clock') : document.querySelector(`#owned [data-chip="${o}"]`)!).getBoundingClientRect();
+  const e = document.createElement('div');
+  e.className = 'plug';
+  e.innerHTML = icon(o);
+  e.style.cssText = `left:${from.x}px;top:${from.y}px;width:${from.width}px;height:${from.height}px;--metal:${$('chips').style.getPropertyValue('--metal')}`;
+  document.body.append(e);
+  const [dx, dy] = [to.x + to.width / 2 - from.x - from.width / 2, to.y + to.height / 2 - from.y - from.height / 2];
+  e.animate([{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px) scale(${28 / from.width})`, opacity: 0.9 }], { duration: 380, easing: 'cubic-bezier(.5,0,.8,.6)' }).onfinish = () => e.remove();
 }
 const owned = (): [string, string][] => (Object.keys(CHIPS) as Chip[]).filter((c) => sim.owned[c]).map((c) => [CHIPS[c].name, CHIPS[c].most > 1 ? `×${sim.owned[c]}` : '✓']);
 
@@ -326,6 +383,7 @@ function fresh(): void {
   $('chips').hidden = true;
   document.body.classList.remove('choosing');
   met.clear();
+  board();
   view.build(sim);
   ticked = 0;
   for (const o of pops) o.age = 9;
@@ -351,8 +409,9 @@ function finish(): void {
   const best = store.best;
   if (score > best && !practice) store.best = score;
   const t = Math.floor(sim.time);
-  card(sim.over === 'clock' ? 'Out of time' : 'Caught with no fruit', practice ? `Practice: ${title(practice)}. Not counted.` : score > best && best ? 'A new best!' : '', [
-    ['Score', score.toLocaleString('en-US')],
+  text($('total').querySelector('b')!, score.toLocaleString('en-US'));
+  $('total').querySelector('em')!.hidden = !(score > best && best && !practice);
+  card(sim.over === 'clock' ? 'Out of time' : 'Caught with no fruit', practice ? `Practice: ${title(practice)}. Not counted.` : '', [
     ['Best', store.best.toLocaleString('en-US')],
     ['Time', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`],
     ['Fruit delivered', String(sim.delivered)],
@@ -369,12 +428,15 @@ const begin = (rule: Practice | null) => {
 };
 $('go').onclick = () => (mode === 'over' ? begin(null) : play());
 $('again').onclick = () => begin(practice);
+const meet = document.createElement('div');
 for (const rule of [...RULES, ...WHO, 'fake'] as Practice[]) {
   const b = document.createElement('button');
   b.textContent = title(rule);
+  b.style.setProperty('--dot', rule in TINT ? TINT[rule as Rule] : rule === 'fake' ? '#ff7fa0' : '#ff5a4d');
   b.onclick = () => begin(rule);
-  $('practice').append(b);
+  meet.append(b);
 }
+$('practice').append(meet);
 const calm = $<HTMLInputElement>('calm');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 try { calm.checked = (localStorage.getItem('glitch-harvest:calm') ?? (still ? '1' : '0')) === '1'; } catch { calm.checked = still; }
@@ -394,7 +456,8 @@ document.addEventListener('visibilitychange', () => document.hidden && pause());
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') {
     e.preventDefault();
-    if (mode === 'play') pause();
+    if (!$('card').hidden && $('card').dataset.page !== 'main') page('main');
+    else if (mode === 'play') pause();
     else if (mode === 'pause') play();
     return;
   }
@@ -439,7 +502,7 @@ function frame(dt: number, input = controls.read(view.toScreen(sim.robot.x, sim.
 }
 
 view.build(sim);
-card('Glitch Harvest', 'Haul fruit to the open hopper before the clock runs out. Longer lines pay much more. Bugs cut your line, and a hit with no fruit ends the run.', how(), 'Start');
+card('Glitch Harvest', 'Haul the fruit to the open hopper before the clock runs out. Mind the bugs.', store.best ? [['Best', store.best.toLocaleString('en-US')], ...how()] : how(), 'Start');
 
 let last = performance.now();
 const loop = (now: number) => {
