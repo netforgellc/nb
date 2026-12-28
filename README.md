@@ -9,7 +9,7 @@ games and send them back as pull requests.
 | Game | Folder | What it's made with | Can you edit it? |
 |---|---|---|---|
 | Hot Diggity Dog | [`games/hot-diggity-dog`](games/hot-diggity-dog) | TypeScript + PixiJS + Vite | ✅ yes, has tests |
-| Apache Thunder | [`games/apache-thunder`](games/apache-thunder) | TypeScript + PixiJS + Vite | ✅ yes |
+| Apache Thunder | [`games/apache-thunder`](games/apache-thunder) | TypeScript + Three.js + Vite | ✅ yes, has tests |
 | Scorched Earth | [`games/scorched-earth`](games/scorched-earth) | Plain JavaScript, no build step | ✅ yes, easiest to start with |
 | Neon Drift | [`games/neon-drift`](games/neon-drift) | One big plain JavaScript file | ✅ yes |
 | Skyburst | [`games/skyburst`](games/skyburst) | TypeScript + Three.js + Vite | ✅ yes, has tests |
@@ -39,7 +39,7 @@ Rebuilding the whole site every time is slow, so while you're changing a game, r
 | Game | Commands | Then open |
 |---|---|---|
 | Hot Diggity Dog | `cd games/hot-diggity-dog` → `npm install` → `npm run dev` | the URL it prints |
-| Apache Thunder | `cd games/apache-thunder` → `npm install` → `npm run dev` | http://localhost:5173/apache-thunder/ |
+| Apache Thunder | `cd games/apache-thunder` → `npm install` → `npm run dev` | http://localhost:5176/apache-thunder/ |
 | Scorched Earth / Neon Drift | `npm start` from the top folder | http://localhost:8080/scorched-earth/ (or `/neon-drift/`) |
 
 `npm run dev` reloads the page every time you save a file.

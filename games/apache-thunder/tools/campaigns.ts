@@ -1,0 +1,14 @@
+// Whole campaigns by the scripted player. `npm run campaigns -- 6 1 clumsy` plays maps 1 to 6 badly.
+import { makeCoast } from '../src/coast';
+import { campaign, CLUMSY, SHARP } from '../tests/player';
+
+const [n, first] = [+(process.argv[2] ?? 6), +(process.argv[3] ?? 1)];
+const skill = process.argv[4] === 'clumsy' ? CLUMSY : SHARP;
+for (let seed = first; seed < first + n; seed++) {
+  const l = campaign(makeCoast(seed), seed, skill);
+  const by: Record<string, number> = {};
+  for (const c of l.crashes) by[c] = (by[c] ?? 0) + 1;
+  console.log(`${seed}: ${l.stuck ? 'STUCK ' + l.stuck : l.over} in ${Math.round(l.minutes)} min, ${l.sorties} landings, ${l.restarts} restarts, earned ${l.earned}, bought ${l.bought.join(' ')}`);
+  console.log(`   crashes ${JSON.stringify(by)} harm ${JSON.stringify(l.harm)}`);
+  console.log(`   ${Object.entries(l.jobs).map(([k, v]) => `${k} ${v} ${(l.spent[k] ?? 0).toFixed(1)}m`).join(', ')}`);
+}

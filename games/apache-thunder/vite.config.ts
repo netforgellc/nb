@@ -1,49 +1,19 @@
-import { fileURLToPath, URL } from 'node:url';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
-/**
- * Deploy root. Defaults to `/apache-thunder/`; override per environment:
- *
- *   BASE_PATH=/ npm run build            -> domain root
- *   BASE_PATH=/games/thunder npm run build
- *   BASE_PATH=https://cdn.example.com/thunder npm run build
- *
- * Gameplay code must never hardcode this. Runtime asset URLs are built from
- * `import.meta.env.BASE_URL`, which Vite derives from the value below.
- */
-const DEFAULT_BASE = '/apache-thunder';
-
-/**
- * Vite requires a leading and trailing slash (or a full origin). Accepts
- * `apache-thunder`, `/apache-thunder`, or `/apache-thunder/` and normalises.
- */
-function normalizeBase(raw: string): string {
-  const trimmed = raw.trim();
-  if (trimmed === '' || trimmed === '/') return '/';
-
-  // Absolute origins are passed through; only the trailing slash is enforced.
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
-    return trimmed.endsWith('/') ? trimmed : `${trimmed}/`;
-  }
-
-  const withLead = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
-  return withLead.endsWith('/') ? withLead : `${withLead}/`;
+// Files in public/ keep their names, so browsers may hold on to old ones. The address of each carries this stamp, which changes
+// whenever any of them does.
+const stamp = createHash('sha256');
+const dir = new URL('./public', import.meta.url);
+for (const f of (readdirSync(dir, { recursive: true }) as string[]).sort()) {
+  const path = `${dir.pathname}/${f}`;
+  if (statSync(path).isFile()) stamp.update(f).update(readFileSync(path));
 }
 
 export default defineConfig({
-  base: normalizeBase(process.env.BASE_PATH ?? DEFAULT_BASE),
-  publicDir: 'public',
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
-    },
-  },
-  server: {
-    port: 5173,
-  },
-  build: {
-    target: 'es2022',
-    outDir: 'dist',
-    assetsInlineLimit: 0,
-  },
+  base: process.env.BASE_PATH ?? '/apache-thunder/',
+  define: { __ASSETS__: JSON.stringify(stamp.digest('hex').slice(0, 10)) },
+  server: { port: 5176 },
+  build: { target: 'es2022', chunkSizeWarningLimit: 900 },
 });
