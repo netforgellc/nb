@@ -5,6 +5,10 @@ import { CHIPS, EVERY, TIERS, tierFor, worth, type Chip, type Offer } from './ch
 import { Sim, T, lineBonus, type Event, type Practice } from './sim';
 import { WHO, type Who } from './visitors';
 import { G, RULES, type Rule } from './glitch';
+import { Bench } from './bench';
+import { fromHash, toHash, type Challenge } from './challenge';
+import { counts, fresh as unseen, load as loadSave, record, store } from './save';
+import { done, isOpen, key, next, soFar, type Count, type Item } from './unlocks';
 import { SegmentClock, icon } from './screen';
 import { Sound } from './sound';
 import { loadModels } from './models';
@@ -13,13 +17,24 @@ import { TINT, View } from './view';
 const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
 const query = new URLSearchParams(location.search);
 await loadModels();
-const view = new View($('view'));
+const save = loadSave();
+const view = new View($('view'), save.wear);
 const controls = new Controls($('view'), $('stick'), $('throw'));
-const newSeed = () => Number(query.get('seed')) || Math.floor(Math.random() * 1e9);
+/** A friend's board and score, from a link. */
+let challenge: Challenge | null = null;
+let oldLink = false;
+{
+  const c = fromHash(location.hash);
+  if (c === 'old') oldLink = true;
+  else challenge = c;
+}
+const newSeed = () => (challenge && !practice ? challenge.seed : Number(query.get('seed')) || 1 + Math.floor(Math.random() * 1e9));
 
+let practice: Practice | null = null;
 let sim = new Sim(newSeed());
 let mode: 'start' | 'play' | 'pause' | 'over' = 'start';
-let practice: Practice | null = null;
+/** What this run adds to the totals. */
+let tally = counts();
 const saved = (key: string, or: number) => { try { return Number(localStorage.getItem(`glitch-harvest:${key}`) ?? or); } catch { return or; } };
 const sound = new Sound(saved('effects', 8) / 10, saved('tunes', 7) / 10);
 /** Seen from the robot, for how loud something is and from which side. */
@@ -31,11 +46,6 @@ let sayFor = 0;
 let sayEnds = 0;
 let overFor = 0;
 let ticked = 0;
-
-const store = {
-  get best() { try { return Number(localStorage.getItem('glitch-harvest:rough-best')) || 0; } catch { return 0; } },
-  set best(v: number) { try { localStorage.setItem('glitch-harvest:rough-best', String(v)); } catch { /* private window */ } },
-};
 
 const NAMES: Record<Rule, [string, string]> = {
   ice: ['Ice', 'Everything slides'],
@@ -123,6 +133,8 @@ function hud(dt: number): void {
   const done = sim.deliveries % EVERY;
   $('next').hidden = !sim.deliveries;
   [...$('next').children].forEach((e, i) => (i < EVERY ? e.classList.toggle('on', i < done) : text(e, `${sim.haul} fruit`)));
+  $('target').hidden = !challenge || !!practice;
+  if (challenge) text($('target'), sim.score > challenge.score ? 'You are ahead!' : `Beat ${challenge.score.toLocaleString('en-US')}`);
   $('next').style.color = METAL[tierFor(sim.haul)];
   $('throw').classList.toggle('none', !sim.line.length);
   const h = sim.board.hoppers[sim.open];
@@ -203,10 +215,12 @@ function tell(e: Event): void {
       met.add('fake');
       return sound.fake(from(e));
     case 'cut':
+      tally.lost = Math.max(tally.lost, e.n);
       view.jolt(0.25);
       pop(e.x, e.y, `Cut! ${e.n} loose`, '#ff8a7a');
       return sound.cut();
     case 'hit':
+      tally.lost = Math.max(tally.lost, e.n);
       view.jolt(0.5);
       pop(r.x, r.y, 'Hit! Grab them back', '#ff8a7a');
       return sound.hit();
@@ -214,6 +228,7 @@ function tell(e: Event): void {
       const h = sim.board.hoppers[sim.feed?.hopper ?? sim.open];
       view.deliver(h.x, h.y);
       sound.deliver(e.n);
+      tally.crowns += e.crowns;
       return pop(r.x, r.y, `+${e.points.toLocaleString('en-US')}  +${Math.round(e.seconds)}s`, '#d8ff8a');
     }
     case 'feed':
@@ -245,6 +260,7 @@ function tell(e: Event): void {
       view.burst(e.x, e.y, '#ff8aa0', 6);
       return sound.munch(from(e), sim.visitors.now?.kind === 'snake');
     case 'full':
+      tally.fed++;
       pop(r.x, r.y, 'Full! He left a crown', '#cfe4f5');
       return sound.full();
     case 'strafe': {
@@ -255,6 +271,7 @@ function tell(e: Event): void {
       view.boom(e.x, e.y);
       return sound.burst(from(e));
     case 'drop':
+      tally.loot += e.n;
       if (e.n) pop(e.x, e.y, `Dropped ${e.n}`, '#d8ff8a');
       return sound.drop(from(e));
     case 'saved':
@@ -273,12 +290,13 @@ const how = (): [string, string][] => [
   ['Throw last fruit', touchy() ? 'Throw button' : 'Space or right mouse button'],
 ];
 let heading = '';
-function card(title: string, info: string, rows: [string, string][], go: string): void {
+function card(title: string, info: string, rows: [string, string, boolean?][], go: string): void {
   heading = title;
   text($('info'), info);
-  $('rows').replaceChildren(...rows.flatMap(([a, b]) => {
+  $('rows').replaceChildren(...rows.flatMap(([a, b, isNew]) => {
     const [x, y] = [document.createElement('span'), document.createElement('b')];
     [x.textContent, y.textContent] = [a, b];
+    if (isNew) x.append(Object.assign(document.createElement('em'), { textContent: 'Record!' }));
     return [x, y];
   }));
   $('go').textContent = go;
@@ -286,12 +304,35 @@ function card(title: string, info: string, rows: [string, string][], go: string)
   $('again').hidden = mode !== 'pause';
   $('total').hidden = mode !== 'over';
   document.querySelector<HTMLElement>('[data-page="practice"]')!.hidden = mode === 'pause';
+  $('tobench').hidden = mode === 'pause';
+  badge();
+  if (mode !== 'over') $('news').hidden = $('soon').hidden = true;
+  $('share').hidden = mode !== 'over' || !!practice || !sim.score;
+  text($('share'), 'Challenge a friend');
+  $('normal').hidden = !challenge || mode === 'pause';
+  text($('keys'), how().map(([a, b]) => `${a}: ${b}.`).join(' '));
   $('card').dataset.at = mode;
   $('card').hidden = false;
   controls.live = false;
   controls.clear();
   page('main');
 }
+/** How many new things wait on the workbench. */
+function badge(): void {
+  const n = unseen(save).length;
+  $('tobench').classList.toggle('new', n > 0);
+  $('tobench').dataset.new = String(n);
+}
+const minutes = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const welcome = (): void => {
+  const facts: [string, string][] = save.runs
+    ? [['Best score', save.best.toLocaleString('en-US')], ['Longest line', String(save.line)], ['Longest run', minutes(save.time)]]
+    : how();
+  const words = challenge
+    ? `A friend scored ${challenge.score.toLocaleString('en-US')} on this board. Beat it!`
+    : `${oldLink ? 'That challenge was made for an older version. ' : ''}Haul the fruit to the open hopper before the clock runs out. Mind the bugs.`;
+  card(challenge ? 'Challenge' : 'Glitch Harvest', words, facts, 'Start');
+};
 const PAGES = { main: '', how: 'How to play', practice: 'Practice', settings: 'Settings' };
 type Page = keyof typeof PAGES;
 function page(to: Page): void {
@@ -390,6 +431,7 @@ const owned = (): [string, string][] => (Object.keys(CHIPS) as Chip[]).filter((c
 
 function fresh(): void {
   sim = new Sim(newSeed(), practice);
+  tally = counts();
   $('chips').hidden = true;
   document.body.classList.remove('choosing');
   met.clear();
@@ -417,19 +459,127 @@ function pause(): void {
 function finish(): void {
   mode = 'over';
   const score = Math.round(sim.score);
-  const best = store.best;
-  if (score > best && !practice) store.best = score;
-  const t = Math.floor(sim.time);
+  let records: string[] = [];
+  let opened: Item[] = [];
+  if (!practice) {
+    ({ records, opened } = record(save, { ...tally, runs: 1, fruit: sim.delivered, laps: sim.laps, best: score, line: sim.longest, time: sim.time }));
+    store(save);
+  }
+  const isNew = (k: Count) => records.includes(k);
   text($('total').querySelector('b')!, score.toLocaleString('en-US'));
-  $('total').querySelector('em')!.hidden = !(score > best && best && !practice);
-  card(sim.over === 'clock' ? 'Out of time' : 'Caught with no fruit', practice ? `Practice: ${title(practice)}. Not counted.` : '', [
-    ['Best', store.best.toLocaleString('en-US')],
-    ['Time', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`],
+  $('total').querySelector('em')!.hidden = !isNew('best');
+  const beat = challenge && !practice ? (score > challenge.score ? `You beat your friend's ${challenge.score.toLocaleString('en-US')}!` : `${(challenge.score - score + 1).toLocaleString('en-US')} more would have beaten your friend.`) : '';
+  card(sim.over === 'clock' ? 'Out of time' : 'Caught with no fruit', practice ? `Practice: ${title(practice)}. Not counted.` : beat, [
+    ['Best', save.best.toLocaleString('en-US')],
+    ['Time', minutes(sim.time), isNew('time')],
+    ['Longest line', String(sim.longest), isNew('line')],
     ['Fruit delivered', String(sim.delivered)],
-    ['Longest line', String(sim.longest)],
     ['Bugs smashed', String(sim.smashed)],
   ], 'Again');
+  $('news').hidden = !opened.length;
+  text($('news'), `New on the workbench: ${opened.map((i) => i.name).join(', ')}`);
+  const goal = next(save);
+  $('soon').hidden = !!practice || !!opened.length || !goal;
+  if (goal) text($('soon'), `Next: ${goal.name}. ${goal.need![2]} (${soFar(goal, save)})`);
+  if (opened.length) sound.offer(2);
 }
+
+// ---------- the workbench ----------
+let bench: Bench | null = null;
+let benching = false;
+const everything = query.has('all'); // to look at all of it without earning it
+const isMine = (i: Item) => everything || isOpen(i, save);
+const isNew = (i: Item) => !!i.need && isOpen(i, save) && !save.seen.includes(key(i));
+function shelves(): void {
+  bench!.show(isMine, save.wear, isNew);
+  const i = bench!.item;
+  const wears = save.wear[i.slot] === i.id;
+  text($('what'), i.name);
+  text($('need'), wears ? 'In use' : isMine(i) ? (touchy() ? 'Tap to use' : 'Click or press Space to use') : `${i.need![2]} (${soFar(i, save)})`);
+  $('bar').classList.toggle('none', isMine(i));
+  ($('bar').firstElementChild as HTMLElement).style.width = `${100 * done(i, save)}%`;
+}
+function toBench(first?: Item): void {
+  bench ??= new Bench(view.renderer, view.scene.environment, save.wear);
+  benching = true;
+  $('card').hidden = true;
+  $('bench').hidden = false;
+  document.body.classList.add('benching');
+  (document.activeElement as HTMLElement | null)?.blur();
+  if (first) bench.pick(first);
+  shelves();
+}
+function use(i: Item): void {
+  bench!.pick(i);
+  if (!save.seen.includes(key(i)) && isMine(i)) save.seen.push(key(i));
+  if (isMine(i) && save.wear[i.slot] !== i.id) {
+    save.wear[i.slot] = i.id;
+    view.wear(save.wear);
+    bench!.happy();
+    sound.plug();
+  } else if (isMine(i)) sound.press();
+  else sound.empty();
+  store(save);
+  shelves();
+}
+function leave(): void {
+  benching = false;
+  $('bench').hidden = true;
+  $('card').hidden = false;
+  document.body.classList.remove('benching');
+  badge();
+  $('news').hidden = true;
+  $('go').focus();
+}
+$('tobench').onclick = () => toBench(unseen(save)[0]);
+$('news').onclick = () => toBench(unseen(save)[0]);
+$('leave').onclick = leave;
+$('bench').onclick = (e) => {
+  if ((e.target as Element).closest('#label')) return;
+  const i = bench!.touch(e.clientX, e.clientY);
+  if (i) use(i);
+};
+/** Keys on the workbench. Below the last shelf is the Back button. */
+function benchKey(e: KeyboardEvent): void {
+  const back = document.activeElement === $('leave');
+  const [x, y] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code] ?? [0, 0];
+  if (x || y) {
+    e.preventDefault();
+    if (back) return void (y !== 1 && $('leave').blur());
+    if (!bench!.move(x, y)) $('leave').focus();
+    sound.press();
+    shelves();
+  } else if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
+    e.preventDefault();
+    if (back) leave();
+    else use(bench!.item);
+  }
+}
+
+// ---------- sending a challenge ----------
+$('share').onclick = async () => {
+  const url = `${location.origin}${location.pathname}${toHash({ seed: sim.seed, score: Math.round(sim.score) })}`;
+  const words = `I scored ${Math.round(sim.score).toLocaleString('en-US')} in Glitch Harvest. Same board, can you beat it?`;
+  try {
+    if (touchy() && navigator.share) return void (await navigator.share({ text: words, url }));
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') return;
+  }
+  // Works without https too, unlike navigator.clipboard
+  const box = Object.assign(document.createElement('textarea'), { value: url });
+  box.style.cssText = 'position:fixed;opacity:0';
+  document.body.append(box);
+  box.select();
+  const ok = document.execCommand('copy');
+  box.remove();
+  $('share').focus();
+  text($('share'), ok ? 'Link copied. Send it to a friend!' : url);
+};
+$('normal').onclick = () => {
+  challenge = null;
+  history.replaceState(null, '', location.pathname + location.search);
+  begin(null);
+};
 
 const begin = (rule: Practice | null) => {
   practice = rule;
@@ -472,7 +622,7 @@ for (const id of ['tunes', 'effects'] as const) {
 // The first press of any kind turns the sound on, and the first one after coming back.
 for (const what of ['pointerdown', 'pointerup', 'keydown'] as const) addEventListener(what, () => void sound.start(), true);
 addEventListener('click', (e) => {
-  if ((e.target as Element).closest('#card button, #pause')) sound.press();
+  if ((e.target as Element).closest('#card button, #pause, #leave')) sound.press();
 });
 $('showfps').onchange = () => ($('fps').hidden = !$<HTMLInputElement>('showfps').checked);
 $('exit').hidden = parent === window;
@@ -485,6 +635,7 @@ const away = () => {
 addEventListener('blur', away);
 document.addEventListener('visibilitychange', () => document.hidden && away());
 addEventListener('keydown', (e) => {
+  if (benching) return e.code === 'Escape' || e.code === 'KeyP' ? (e.preventDefault(), leave()) : benchKey(e);
   if (e.code === 'Escape' || e.code === 'KeyP') {
     e.preventDefault();
     if (!$('card').hidden && $('card').dataset.page !== 'main') page('main');
@@ -566,13 +717,17 @@ function frame(dt: number, input = controls.read(view.toScreen(sim.robot.x, sim.
     overFor = sim.over ? overFor + dt : 0;
     if (overFor > 1.1) finish();
   }
+  if (benching) {
+    bench!.draw(dt, $('bench').querySelector('h1')!.getBoundingClientRect().bottom + 4, innerHeight - $('label').getBoundingClientRect().top + 8);
+    return listen(dt);
+  }
   view.draw(sim, mode === 'pause' || sim.offer ? 0 : dt);
   listen(dt);
   hud(dt);
 }
 
 view.build(sim);
-card('Glitch Harvest', 'Haul the fruit to the open hopper before the clock runs out. Mind the bugs.', store.best ? [['Best', store.best.toLocaleString('en-US')], ...how()] : how(), 'Start');
+welcome();
 
 let last = performance.now();
 const loop = (now: number) => {
@@ -590,4 +745,4 @@ const loop = (now: number) => {
 requestAnimationFrame(loop);
 
 // With ?test in the address a script moves time along instead.
-if (query.has('test')) Object.assign(window, { gh: { get sim() { return sim; }, get mode() { return mode; }, frame, view, controls, sound, Sound } });
+if (query.has('test')) Object.assign(window, { gh: { get sim() { return sim; }, get mode() { return mode; }, frame, view, controls, sound, Sound, save, get bench() { return bench; } } });

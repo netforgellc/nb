@@ -6,7 +6,8 @@ Writes models.glb. Run it in a background Blender, never in an open session: it 
 
 Blender's axes: z is up. Characters face +x. The front of a hopper is -y, which is towards the camera in the game.
 Colors are baked into the corners of each shape together with soft shadows, so no textures are needed.
-Materials are only names (toy, metal, matt, glow). src/models.ts decides how each looks.
+Materials are only names (toy, metal, matt, glow, paint). src/models.ts decides how each looks. What is `paint` is white
+here, and gets the color that the player chose.
 pack() comes from Yeti or Not's tools/models.py.
 """
 import json
@@ -29,7 +30,7 @@ if not bpy.app.background:
 for ob in list(bpy.data.objects):
     bpy.data.objects.remove(ob, do_unlink=True)
 TAU = math.tau
-MATS = ["toy", "metal", "matt", "glow"]
+MATS = ["toy", "metal", "matt", "glow", "paint"]
 for n in MATS:
     bpy.data.materials.new(n)
 
@@ -186,31 +187,143 @@ class Model:
 YELLOW, CREAM, DARK, RUBBER, STEEL, RED = "ffb01f", "fff1d6", "15171f", "23262f", "aab2bd", "e5262b"
 LEAF, LEAF2, STEM, GOLD = "35b84a", "1f8a3a", "7a4a26", "ffc02a"
 
-# ---------- the robot ----------
+# ---------- the robot, in parts that can be swapped: body, head, basket and what is on the antenna ----------
+WHITE = "ffffff"
+
+
+def treads(m):
+    for s in (-1, 1):
+        # Treads: a rounded loop with ribs, and wheels showing at the side
+        m.box((1.42, 0.32, 0.56), (0, s * 0.53, 0.29), RUBBER, "matt", edge=0.25, seg=5)
+        for i in range(9):
+            for z in (0.565, 0.02):
+                m.box((0.07, 0.35, 0.045), (-0.44 + i * 0.11, s * 0.53, z), "3a3f4c", "matt", edge=0.012, seg=1)
+        for i in range(-2, 3):
+            a = i * 0.55
+            for e in (-1, 1):
+                m.box((0.045, 0.35, 0.07), (e * (0.45 + 0.265 * math.cos(a)), s * 0.53, 0.29 + 0.265 * math.sin(a)), "3a3f4c", "matt", (0, -e * math.degrees(a), 0), 0.012, 1)
+        for x in (-0.43, 0, 0.43):
+            m.lathe([(0, 0), (0.16, 0), (0.17, 0.015), (0.15, 0.04), (0.07, 0.045), (0.06, 0.07), (0, 0.075)], (x, s * 0.685, 0.29), CREAM if x else YELLOW, "toy", (-s * 90, 0, 0), 14)
+        m.box((0.9, 0.12, 0.1), (0, s * 0.36, 0.62), DARK, "matt", edge=0.03, seg=2)
+
+
+def torso(m):
+    m.box((1.02, 0.74, 0.62), (0.03, 0, 0.84), WHITE, "paint", edge=0.17, seg=5)
+    m.box((0.12, 0.5, 0.26), (0.52, 0, 0.8), CREAM, edge=0.05)
+    for i in range(3):
+        m.box((0.03, 0.34, 0.03), (0.585, 0, 0.73 + i * 0.07), DARK, "matt", edge=0.01, seg=1)
+    m.box((0.2, 0.9, 0.14), (0.56, 0, 0.5), DARK, "matt", edge=0.06)
+    for s in (-1, 1):
+        m.ball(0.055, (0.6, s * 0.31, 0.92), "ff5a3c", "glow", n=10)
+        m.lathe([(0, 0), (0.17, 0), (0.19, 0.03), (0.15, 0.08), (0, 0.09)], (0.12, s * 0.36, 0.95), CREAM, "toy", (-s * 90, 0, 0), 14)
+    m.lathe([(0.2, 0), (0.22, 0.05), (0.2, 0.1), (0.22, 0.15), (0.19, 0.2)], (0.1, 0, 1.12), DARK, "matt", n=16)
+
+
+def screen(m):
+    """The face plate. It leans back, so the camera above can see it. The game draws the eyes."""
+    m.box((0.12, 0.94, 0.56), (0.35, 0, 0.385), CREAM, "toy", (0, -14, 0), 0.055, 3)
+    m.box((0.1, 0.84, 0.46), (0.375, 0, 0.392), "0a0d14", "toy", (0, -14, 0), 0.045, 3)
+
+
+def head(m):
+    m.box((0.74, 1.06, 0.68), (0.02, 0, 0.36), WHITE, "paint", edge=0.2, seg=6)
+    m.box((0.12, 0.94, 0.56), (0.35, 0, 0.385), CREAM, "toy", (0, -14, 0), 0.055, 3)
+    m.box((0.1, 0.84, 0.46), (0.375, 0, 0.392), "0a0d14", "toy", (0, -14, 0), 0.045, 3)
+    for s in (-1, 1):
+        m.lathe([(0, 0), (0.17, 0), (0.18, 0.04), (0.13, 0.09), (0, 0.1)], (0, s * 0.51, 0.36), DARK, "matt", (-s * 90, 0, 0), 16)
+        m.lathe([(0, 0), (0.08, 0), (0.07, 0.03), (0, 0.035)], (0, s * 0.61, 0.36), RED, "toy", (-s * 90, 0, 0), 12)
+    m.lathe([(0.09, 0), (0.08, 0.05), (0, 0.055)], (-0.12, 0.24, 0.68), DARK, "matt", n=12)
+
+
 m = Model("robot_body")
-for s in (-1, 1):
-    # Treads: a rounded loop with ribs, and wheels showing at the side
-    m.box((1.42, 0.32, 0.56), (0, s * 0.53, 0.29), RUBBER, "matt", edge=0.25, seg=5)
-    for i in range(9):
-        for z in (0.565, 0.02):
-            m.box((0.07, 0.35, 0.045), (-0.44 + i * 0.11, s * 0.53, z), "3a3f4c", "matt", edge=0.012, seg=1)
-    for i in range(-2, 3):
-        a = i * 0.55
-        for e in (-1, 1):
-            m.box((0.045, 0.35, 0.07), (e * (0.45 + 0.265 * math.cos(a)), s * 0.53, 0.29 + 0.265 * math.sin(a)), "3a3f4c", "matt", (0, -e * math.degrees(a), 0), 0.012, 1)
-    for x in (-0.43, 0, 0.43):
-        m.lathe([(0, 0), (0.16, 0), (0.17, 0.015), (0.15, 0.04), (0.07, 0.045), (0.06, 0.07), (0, 0.075)], (x, s * 0.685, 0.29), CREAM if x else YELLOW, "toy", (-s * 90, 0, 0), 14)
-    m.box((0.9, 0.12, 0.1), (0, s * 0.36, 0.62), DARK, "matt", edge=0.03, seg=2)
-m.box((1.02, 0.74, 0.62), (0.03, 0, 0.84), YELLOW, edge=0.17, seg=5)
-m.box((0.12, 0.5, 0.26), (0.52, 0, 0.8), CREAM, edge=0.05)
-for i in range(3):
-    m.box((0.03, 0.34, 0.03), (0.585, 0, 0.73 + i * 0.07), DARK, "matt", edge=0.01, seg=1)
-m.box((0.2, 0.9, 0.14), (0.56, 0, 0.5), DARK, "matt", edge=0.06)
-for s in (-1, 1):
-    m.ball(0.055, (0.6, s * 0.31, 0.92), "ff5a3c", "glow", n=10)
-    m.lathe([(0, 0), (0.17, 0), (0.19, 0.03), (0.15, 0.08), (0, 0.09)], (0.12, s * 0.36, 0.95), CREAM, "toy", (-s * 90, 0, 0), 14)
-m.lathe([(0.2, 0), (0.22, 0.05), (0.2, 0.1), (0.22, 0.15), (0.19, 0.2)], (0.1, 0, 1.12), DARK, "matt", n=16)
-# The basket on its back: woven bands round posts, open at the top
+treads(m)
+torso(m)
+m = Model("robot_head")  # origin at the neck
+head(m)
+m = Model("antenna", 0)  # on the head
+m.tube([(-0.12, 0.24, 0.7), (-0.15, 0.26, 0.9), (-0.2, 0.3, 1.08)], 0.026, STEEL, "metal", 6)
+m.ball(0.1, (-0.21, 0.31, 1.15), "ff4a3a", "glow", n=12)
+
+# Toaster: two slices in its head
+m = Model("toaster_head")
+m.box((0.76, 1.2, 0.8), (-0.1, 0, 0.4), WHITE, "paint", edge=0.24, seg=7)
+screen(m)
+m.box((0.72, 1.24, 0.1), (-0.08, 0, 0.05), DARK, "matt", edge=0.045)
+for x in (-0.28, 0.0):
+    m.box((0.17, 0.8, 0.05), (x, 0, 0.79), "0a0b10", "matt", edge=0.02, seg=1)
+    m.box((0.1, 0.66, 0.42), (x, 0, 0.86), "b8702e", edge=0.045, seg=3)
+    m.box((0.115, 0.52, 0.32), (x, 0, 0.86), "f2c27a", edge=0.04, seg=3)
+m.box((0.08, 0.06, 0.4), (-0.12, -0.6, 0.42), DARK, "matt", edge=0.02, seg=1)
+m.box((0.2, 0.16, 0.09), (-0.12, -0.67, 0.5), RED, edge=0.04)
+m.lathe([(0, 0), (0.12, 0), (0.12, 0.05), (0.09, 0.08), (0, 0.08)], (-0.1, 0.59, 0.36), CREAM, "toy", (-90, 0, 0), 14)
+
+# Lawnmower: a deck on four wheels, an engine and handlebars round the basket
+m = Model("mower_body")
+m.box((1.55, 1.12, 0.3), (0.05, 0, 0.42), WHITE, "paint", edge=0.13, seg=4)
+m.box((1.4, 1.0, 0.14), (0.05, 0, 0.24), DARK, "matt", edge=0.05)
+for x, r in ((0.62, 0.24), (-0.52, 0.34)):
+    for q in (-1, 1):
+        m.lathe([(0, 0), (r * 0.8, 0), (r, 0.04), (r, 0.18), (r * 0.8, 0.22), (0, 0.22)], (x, q * 0.55, r), RUBBER, "matt", (-q * 90, 0, 0), 20)
+        m.lathe([(0, 0), (r * 0.6, 0), (r * 0.55, 0.05), (0, 0.06)], (x, q * 0.77, r), CREAM, "toy", (-q * 90, 0, 0), 16)
+        for k in range(10):
+            a = k / 10 * TAU
+            m.box((0.07, 0.22, 0.05), (x + math.cos(a) * r, q * 0.66, r + math.sin(a) * r), "3a3f4c", "matt", (0, 90 - math.degrees(a), 0), 0.012, 1)
+m.box((0.8, 0.7, 0.44), (0.04, 0, 0.82), "3a3f4c", "matt", edge=0.08)
+for i in range(5):
+    m.box((0.84, 0.76, 0.03), (0.04, 0, 0.66 + i * 0.09), STEEL, "metal", edge=0.012, seg=1)
+m.lathe([(0.24, 0), (0.26, 0.06), (0.2, 0.18), (0.2, 0.22)], (0.08, 0, 1.03), DARK, "matt", n=18)
+m.lathe([(0, 0), (0.08, 0), (0.08, 0.2), (0, 0.2)], (0.48, -0.3, 0.86), STEEL, "metal", (0, 90, 0), 12)
+for q in (-1, 1):
+    m.tube([(-0.35, q * 0.58, 0.55), (-0.75, q * 0.62, 0.95), (-1.18, q * 0.58, 1.42)], 0.04, STEEL, "metal", 8)
+m.tube([(-1.18, -0.6, 1.42), (-1.18, 0.6, 1.42)], 0.045, STEEL, "metal", 8)
+for q in (-1, 1):
+    m.tube([(-1.18, q * 0.3, 1.42), (-1.18, q * 0.62, 1.42)], 0.07, RED, "toy", 10)
+for i in range(16):
+    a = i * 2.4
+    m.leaf(0.2, 0.03, (0.05 + math.cos(a) * 0.72, math.sin(a) * 0.5, 0.56), (0, -35, i * 70), LEAF if i % 2 else LEAF2, 0.5)
+
+# Snowplow: the usual body behind a big striped blade, and a warning light
+m = Model("plow_body")
+treads(m)
+torso(m)
+for k in range(6):
+    a = math.radians(-38 + k * 17)
+    for i in range(8):
+        y = (i - 3.5) * 0.235
+        m.box((0.07, 0.237, 0.17), (1.32 - math.cos(a) * 0.42 + abs(i - 3.5) * -0.03, y, 0.38 + math.sin(a) * 0.46), "ffd21f" if (i + (k // 2)) % 2 else "20232c", "toy", (0, -math.degrees(a), 0), 0.015, 1)
+m.box((0.1, 1.9, 0.09), (1.0, 0, 0.07), STEEL, "metal", edge=0.03)
+for q in (-1, 1):
+    m.tube([(0.35, q * 0.34, 0.4), (0.88, q * 0.42, 0.36)], 0.065, STEEL, "metal", 8)
+m = Model("plow_head")
+head(m)
+m.lathe([(0, 0), (0.2, 0), (0.2, 0.06), (0.16, 0.08), (0, 0.08)], (-0.06, -0.12, 0.69), DARK, "matt", n=16)
+m.lathe([(0.15, 0), (0.15, 0.16), (0.1, 0.23), (0, 0.25)], (-0.06, -0.12, 0.76), "ff8a1a", "glow", n=16)
+
+# Hot dog cart: stripes, two big wheels, and lunch on its head
+m = Model("cart_body")
+for i in range(9):
+    m.box((1.22, 0.102, 0.66), (0.02, (i - 4) * 0.1, 0.8), "e5262b" if i % 2 == 0 else "fff6e6", edge=0.02 if 0 < i < 8 else 0.045, seg=1)
+m.box((1.34, 1.02, 0.1), (0.02, 0, 1.13), WHITE, "paint", edge=0.045)
+m.box((1.3, 0.98, 0.12), (0.02, 0, 0.45), WHITE, "paint", edge=0.05)
+for q in (-1, 1):
+    m.tube([(-0.12 + math.cos(k / 20 * TAU) * 0.38, q * 0.62, 0.42 + math.sin(k / 20 * TAU) * 0.38) for k in range(21)], 0.055, RUBBER, "matt", 8)
+    for k in range(4):
+        a = k / 4 * math.pi
+        m.tube([(-0.12 + math.cos(a) * 0.36, q * 0.62, 0.42 + math.sin(a) * 0.36), (-0.12 - math.cos(a) * 0.36, q * 0.62, 0.42 - math.sin(a) * 0.36)], 0.022, GOLD, "metal", 6)
+    m.ball(0.09, (-0.12, q * 0.64, 0.42), GOLD, "metal", n=10)
+m.lathe([(0, 0), (0.13, 0), (0.16, 0.04), (0.16, 0.12), (0.13, 0.16), (0, 0.16)], (0.55, 0.08, 0.16), RUBBER, "matt", (90, 0, 0), 14)
+m.lathe([(0.2, 0), (0.22, 0.05), (0.2, 0.1)], (0.1, 0, 1.17), DARK, "matt", n=16)
+for y, c in ((0.36, "ffc52e"), (0.2, RED)):
+    m.lathe([(0, 0), (0.06, 0), (0.06, 0.16), (0.02, 0.21), (0.012, 0.28), (0, 0.28)], (0.52, y, 1.17), c, n=10)
+m = Model("cart_head")
+head(m)
+for q in (-1, 1):
+    m.ball(0.2, (-0.06 + q * 0.17, -0.06, 0.8), "efc27a", scale=(0.95, 2.9, 0.85), n=14)
+m.ball(0.17, (-0.06, -0.06, 0.92), "e2521c", scale=(0.95, 4.0, 0.95), n=14)
+m.tube([(-0.06 + math.sin(k * 1.35) * 0.07, -0.56 + k * 0.077, 1.085 - 0.6 * abs((k - 6.5) / 14) ** 2) for k in range(14)], 0.032, "ffc52e", "toy", 6)
+
+# ---------- baskets, on the back of any body ----------
+m = Model("basket_wicker")
 WICKER, WICKER2 = "d9924a", "b8703a"
 bx, bw, bl = -0.62, 0.92, 0.66
 m.box((bl, bw, 0.08), (bx, 0, 0.72), WICKER2, edge=0.03, seg=1)
@@ -231,22 +344,61 @@ for i in range(33):
     rim.append((bx + c * r * bl / 2 * 1.17, q * r * bw / 2 * 1.17, 1.21))
 m.tube(rim, 0.06, "f0b060", "toy", 8)
 
-m = Model("robot_head")  # origin at the neck. The screen leans back, so the camera above can see it.
-m.box((0.74, 1.06, 0.68), (0.02, 0, 0.36), YELLOW, edge=0.2, seg=6)
-m.box((0.12, 0.94, 0.56), (0.35, 0, 0.385), CREAM, "toy", (0, -14, 0), 0.055, 3)
-m.box((0.1, 0.84, 0.46), (0.375, 0, 0.392), "0a0d14", "toy", (0, -14, 0), 0.045, 3)
-for s in (-1, 1):
-    m.lathe([(0, 0), (0.17, 0), (0.18, 0.04), (0.13, 0.09), (0, 0.1)], (0, s * 0.51, 0.36), DARK, "matt", (-s * 90, 0, 0), 16)
-    m.lathe([(0, 0), (0.08, 0), (0.07, 0.03), (0, 0.035)], (0, s * 0.61, 0.36), RED, "toy", (-s * 90, 0, 0), 12)
-m.lathe([(0.09, 0), (0.08, 0.05), (0, 0.055)], (-0.12, 0.24, 0.68), DARK, "matt", n=12)
-m.tube([(-0.12, 0.24, 0.7), (-0.15, 0.26, 0.9), (-0.2, 0.3, 1.08)], 0.026, STEEL, "metal", 6)
-m.ball(0.1, (-0.21, 0.31, 1.15), "ff4a3a", "glow", n=12)
+
+def loop(kx, ky, z, power=5, n=28):
+    out = []
+    for i in range(n + 1):
+        a = i / n * TAU
+        c, q = math.cos(a), math.sin(a)
+        r = 1 / (abs(c) ** power + abs(q) ** power) ** (1 / power)
+        out.append((bx + c * r * kx, q * r * ky, z))
+    return out
+
+
+m = Model("basket_cart", 0)  # a shopping cart
+for k in range(4):
+    m.tube(loop(0.3 + k * 0.035, 0.42 + k * 0.045, 0.74 + k * 0.16), 0.022 if k < 3 else 0.036, STEEL, "metal", 6)
+low, high = loop(0.3, 0.42, 0.74), loop(0.405, 0.555, 1.22)
+for i in range(0, 28, 2):
+    m.tube([low[i], high[i]], 0.017, STEEL, "metal", 5)
+for i in range(-2, 3):
+    m.tube([(bx - 0.29, i * 0.15, 0.74), (bx + 0.29, i * 0.15, 0.74)], 0.017, STEEL, "metal", 5)
+for q in (-1, 1):
+    m.tube([(bx - 0.36, q * 0.46, 1.2), (bx - 0.56, q * 0.46, 1.36)], 0.03, STEEL, "metal", 6)
+m.tube([(bx - 0.56, -0.5, 1.36), (bx - 0.56, 0.5, 1.36)], 0.06, RED, "toy", 10)
+m = Model("basket_tophat")
+m.lathe([(0, 0), (0.36, 0), (0.4, 0.03), (0.4, 0.44), (0.42, 0.5), (0.62, 0.52), (0.66, 0.56), (0.62, 0.59), (0.4, 0.57), (0.36, 0.5), (0.36, 0.08), (0, 0.08)], (bx, 0, 0.68), "2b2140", n=32, scale=(0.95, 1.05, 1))
+m.lathe([(0.405, 0.32), (0.425, 0.33), (0.425, 0.45), (0.405, 0.46)], (bx, 0, 0.68), RED, n=32, scale=(0.95, 1.05, 1))
+m = Model("basket_bath")
+tub = [(0, 0), (0.25, 0), (0.33, 0.06), (0.4, 0.42), (0.47, 0.46), (0.47, 0.51), (0.41, 0.52), (0.36, 0.46), (0.3, 0.1), (0, 0.07)]
+m.lathe(tub, (bx, 0, 0.72), "fdfbf5", n=32, scale=(0.9, 1.32, 1))
+for a in (45, 135, 225, 315):
+    c, q = math.cos(math.radians(a)), math.sin(math.radians(a))
+    m.ball(0.075, (bx + c * 0.27, q * 0.4, 0.72), GOLD, "metal", (1, 1, 1.1), n=10)
+m.tube([(bx, -0.62, 1.2), (bx, -0.62, 1.42), (bx, -0.52, 1.5), (bx, -0.42, 1.42)], 0.04, GOLD, "metal", 8)
+m.ball(0.13, (bx - 0.02, 0.6, 1.33), "ffd21f", scale=(1.25, 0.95, 0.85), n=12)  # a duck on the rim
+m.ball(0.09, (bx + 0.1, 0.6, 1.48), "ffd21f", n=12)
+m.leaf(0.09, 0.05, (bx + 0.17, 0.6, 1.46), (0, 0, 0), "ff7a1a", 0.1)
+for q in (-1, 1):
+    m.ball(0.018, (bx + 0.165, 0.6 + q * 0.045, 1.51), "15171f", n=6)
+
+m = Model("cone", 0.4, 0.4)  # over the antenna. Origin at its foot
+m.box((0.46, 0.46, 0.05), (0, 0, 0.025), "ff5a14", edge=0.022, seg=2)
+m.lathe([(0.19, 0.04), (0.14, 0.2), (0.1, 0.34), (0.045, 0.54), (0, 0.55)], (0, 0, 0), "ff5a14", n=20)
+m.lathe([(0.16, 0.16), (0.145, 0.16 + 0.05), (0.118, 0.3)], (0, 0, 0), "fff6e6", n=20, scale=(1.03, 1.03, 1))
+m = Model("pot", 0.5, 0.4)  # a pot of paint for the workbench
+m.lathe([(0, 0), (0.34, 0), (0.36, 0.03), (0.34, 0.06), (0.34, 0.58), (0.37, 0.61), (0.37, 0.65), (0.33, 0.65), (0.33, 0.58), (0, 0.58)], (0, 0, 0), STEEL, "metal", n=28)
+m.lathe([(0, 0.02), (0.325, 0.02), (0.325, 0), (0, 0)], (0, 0, 0.61), WHITE, "paint", n=28)
+m.lathe([(0.342, 0.14), (0.346, 0.14), (0.346, 0.46), (0.342, 0.46)], (0, 0, 0), WHITE, "paint", n=28)
+for a, long in ((-70, 0.2), (-95, 0.12), (-50, 0.1)):
+    c, q = math.cos(math.radians(a)), math.sin(math.radians(a))
+    m.tube([(c * 0.37, q * 0.37, 0.64), (c * 0.375, q * 0.375, 0.6), (c * 0.36, q * 0.36, 0.6 - long)], 0.035, WHITE, "paint", 6, 0.045)
 
 m = Model("robot_arm")  # origin at the shoulder, hanging to its left side (+y) and reaching forwards
 m.ball(0.13, (0, 0.05, 0), DARK, "matt", n=12)
 m.tube([(0, 0.06, 0), (0.1, 0.12, -0.12), (0.22, 0.15, -0.22)], 0.075, STEEL, "metal", 8)
 m.ball(0.1, (0.23, 0.15, -0.23), DARK, "matt", n=10)
-m.tube([(0.23, 0.15, -0.23), (0.42, 0.12, -0.2)], 0.075, YELLOW, "toy", 8, 0.1)
+m.tube([(0.23, 0.15, -0.23), (0.42, 0.12, -0.2)], 0.075, WHITE, "paint", 8, 0.1)
 m.lathe([(0.1, 0), (0.13, 0.03), (0.13, 0.08), (0.08, 0.1), (0, 0.1)], (0.42, 0.12, -0.2), CREAM, "toy", (0, 80, 0), 12)
 for a in (-35, 85, 205):
     q = math.radians(a)

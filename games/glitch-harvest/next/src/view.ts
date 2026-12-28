@@ -10,6 +10,7 @@ import { HopperModel, LOOKS, Robot, chip, model, pieces, reflections, release, t
 import { dims, shade } from './shade';
 import { KINDS, T, type Kind, type Sim } from './sim';
 import { tornTime } from './torn';
+import type { Look } from './unlocks';
 import { V, type Heli } from './visitors';
 
 /** The color of its juice, and of the blocks it bursts into. */
@@ -117,7 +118,8 @@ export class View {
   private frost = new Frost();
   private holes: Hole[];
 
-  private robot = new Robot();
+  private robot: Robot;
+  private antenna: THREE.Sprite;
   private basket: THREE.Group[];
   private beam = new THREE.PointLight('#7ff0ff', 3.2, 5, 1.8);
   private hoppers = Array.from({ length: HOPPERS }, () => new HopperModel());
@@ -159,7 +161,8 @@ export class View {
   private gulp = 0;
   private open = -1;
 
-  constructor(host: HTMLElement) {
+  constructor(host: HTMLElement, look: Look) {
+    this.robot = new Robot(look);
     host.append(this.renderer.domElement);
     const { scene, renderer, lamp } = this;
     renderer.toneMapping = THREE.NeutralToneMapping;
@@ -183,7 +186,9 @@ export class View {
       to.add(g);
       return g;
     };
-    glow('#ff4a3a', 0.9, 0.7, this.robot.head).position.set(-0.11, 1.15, -0.31);
+    this.antenna = glow('#ff4a3a', 0.9, 0.7, this.robot.head);
+    this.antenna.position.set(-0.11, 1.15, -0.31);
+    this.wear(look);
     this.basket = (['apple', 'orange', 'lemon'] as Kind[]).map((k, i) => {
       const f = model(k);
       f.scale.setScalar(0.62);
@@ -242,6 +247,12 @@ export class View {
 
   private get loose(): Swarm[] {
     return [this.stains, this.halos, this.glints, this.bits, this.sparks, this.shells];
+  }
+
+  /** Changes what the robot looks like. */
+  wear(look: Look): void {
+    this.robot.wear(look);
+    this.antenna.visible = look.top !== 'cone';
   }
 
   resize(): void {

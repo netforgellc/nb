@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { dims } from './shade';
+import { find, type Look } from './unlocks';
 
 /** Toys are glossy, real parts are matt or metal, and what glows ignores the light. */
 export const LOOKS: Record<string, THREE.Material> = {
@@ -10,6 +11,8 @@ export const LOOKS: Record<string, THREE.Material> = {
   metal: dims(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.5, envMapIntensity: 2.6 })),
   matt: dims(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, envMapIntensity: 0.55 })),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
+  /** Each robot and each pot has its own copy in its own color. */
+  paint: dims(new THREE.MeshStandardMaterial({ vertexColors: true, color: '#ffb01f', roughness: 0.24, envMapIntensity: 0.9 })),
   /** Fur, and other things that visitors bring along. */
   soft: dims(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, envMapIntensity: 0.7 })),
   glass: dims(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.1, metalness: 0.2, envMapIntensity: 2 })),
@@ -111,15 +114,31 @@ function drawn(w: number, h: number): [THREE.CanvasTexture, CanvasRenderingConte
 export type Mood = 'calm' | 'happy' | 'alarmed' | 'dizzy' | 'tired';
 const TILT = (14 * Math.PI) / 180;
 
+const BODY: Record<string, string> = { mower: 'mower_body', plow: 'plow_body', cart: 'cart_body' };
+const HEAD: Record<string, string> = { toaster: 'toaster_head', plow: 'plow_head', cart: 'cart_head' };
+/** Sets the color of everything painted in a model. */
+export function coat(o: THREE.Object3D, id: string, was?: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const mat = was ?? dims((LOOKS.paint as THREE.MeshStandardMaterial).clone());
+  const chrome = id === 'chrome';
+  mat.color.set(find('paint', id)!.color!);
+  Object.assign(mat, chrome ? { roughness: 0.1, metalness: 0.92, envMapIntensity: 3 } : { roughness: 0.24, metalness: 0, envMapIntensity: 0.9 });
+  o.traverse((m) => {
+    if (m instanceof THREE.Mesh && (m.material === LOOKS.paint || m.material === mat)) m.material = mat;
+  });
+  return mat;
+}
+
 export class Robot {
   readonly root = new THREE.Group();
-  readonly head = model('robot_head');
+  readonly head = new THREE.Group();
   readonly arms: THREE.Group[];
+  private parts = new THREE.Group();
+  private hat = new THREE.Group();
+  private paint?: THREE.MeshStandardMaterial;
   private face = drawn(192, 104);
   private shown = '';
 
-  constructor() {
-    const body = model('robot_body');
+  constructor(look: Look) {
     this.head.position.set(0.1, 1.26, 0);
     this.arms = [1, -1].map((s) => {
       const a = model('robot_arm');
@@ -129,8 +148,23 @@ export class Robot {
     });
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.42).rotateY(Math.PI / 2).rotateZ(TILT), new THREE.MeshBasicMaterial({ map: this.face[0], transparent: true, toneMapped: false }));
     screen.position.set(0.375 + 0.058 * Math.cos(TILT), 0.392 + 0.058 * Math.sin(TILT), 0);
-    this.head.add(screen);
-    this.root.add(body, this.head, ...this.arms);
+    this.head.add(this.hat, screen);
+    this.root.add(this.parts, this.head, ...this.arms);
+    this.wear(look);
+  }
+
+  wear(look: Look): void {
+    this.parts.clear();
+    this.hat.clear();
+    this.parts.add(model(BODY[look.robot] ?? 'robot_body'), model(`basket_${look.basket}`));
+    this.hat.add(model(HEAD[look.robot] ?? 'robot_head'), model('antenna'));
+    if (look.top === 'cone') {
+      const c = model('cone');
+      c.position.set(-0.17, 0.72, -0.26);
+      c.rotation.set(-0.16, 0.3, 0.12);
+      this.hat.add(c);
+    }
+    this.paint = coat(this.root, look.paint, this.paint);
   }
 
   feel(mood: Mood, blink = false): void {

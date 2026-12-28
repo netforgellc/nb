@@ -71,7 +71,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
 #throw.none { opacity: .45; }
 
 /* ---------- cards: a small board with gold contacts, like a cartridge ---------- */
-#card { z-index: 2; position: fixed; inset: 0; display: grid; place-items: center; background: #010604a6; overflow: auto; }
+#card { z-index: 2; position: fixed; inset: 0; display: grid; place-items: center; background: #010604a6; overflow: auto; touch-action: pan-y; }
 #card > div { position: relative; width: min(430px, calc(100vw - 28px)); margin: 10px 10px 24px; padding: 24px 28px 22px; border-radius: 12px; background: radial-gradient(circle at 14px 14px, #020805 4px, var(--gold) 4.5px 8px, transparent 8.5px), radial-gradient(circle at calc(100% - 14px) 14px, #020805 4px, var(--gold) 4.5px 8px, transparent 8.5px), url('./traces.svg') center / 360px 300px, var(--mask); box-shadow: 0 0 0 2px #18563b, 0 12px 40px #000a; display: grid; gap: 14px; }
 #card > div::after { content: ''; position: absolute; left: 34px; right: 34px; bottom: -13px; height: 13px; background: repeating-linear-gradient(90deg, var(--gold) 0 13px, #0b3a27 13px 19px); border-radius: 0 0 3px 3px; }
 section { display: grid; gap: 13px; }
@@ -94,7 +94,7 @@ h1 { position: relative; margin: 0; font-size: 34px; font-weight: 700; line-heig
 nav { display: grid; grid-template-columns: 1fr 1fr; gap: 11px 10px; }
 nav button, #practice button, #back { background: #1b1f27; color: var(--silk); box-shadow: 0 3px 0 #080a0e, inset 0 0 0 1px #ffffff2b; padding: 10px 8px; font-size: 16px; }
 nav button:active, #practice button:active, #back:active { box-shadow: 0 0 0 #080a0e, inset 0 0 0 1px #ffffff2b; }
-#exit, nav [data-page='settings'] { grid-column: 1 / -1; }
+#exit, #share, #normal, [data-at='pause'] nav [data-page='settings'] { grid-column: 1 / -1; }
 #hud:has(~ #card[data-at='start']:not([hidden])) :is(#rules, #marks, #say) { visibility: hidden; }
 #how ol { margin: 0; padding: 0; list-style: none; counter-reset: n; display: grid; gap: 11px; font-size: 16px; }
 #how li { counter-increment: n; position: relative; padding-left: 40px; }
@@ -116,6 +116,25 @@ input:checked::before { transform: translateX(24px); background: var(--lime); }
 input[type='range'] { appearance: none; -webkit-appearance: none; flex: 1; min-width: 0; height: 32px; margin: 0; border-radius: 5px; cursor: pointer; touch-action: none; background: repeating-linear-gradient(90deg, transparent 0 6px, #0b0d12 6px 9px), linear-gradient(90deg, var(--lime) calc(var(--v) * 10%), #2a3a30 0) ; background-size: 100% 100%; border: 10px solid #0b0d12; border-left-width: 6px; border-right-width: 6px; box-shadow: 0 0 0 1px #59616e; }
 input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 26px; margin: 0; border-radius: 3px; background: linear-gradient(90deg, #8f969f 8px, #1b1f27 8px 12px, #8f969f 12px); box-shadow: 0 2px 5px #000a; }
 input[type='range']::-moz-range-thumb { width: 20px; height: 26px; border: 0; border-radius: 3px; background: linear-gradient(90deg, #8f969f 8px, #1b1f27 8px 12px, #8f969f 12px); }
+
+#news { background: var(--gold); color: #2b1a00; box-shadow: 0 4px 0 #8a6416; font-size: 16px; padding: 9px 12px; }
+#news:active { box-shadow: 0 1px 0 #8a6416; }
+#soon, #keys { margin: 0; font-size: 15px; opacity: .9; }
+#rows em { font-style: normal; font-size: 13px; margin-left: 8px; padding: 1px 6px; border-radius: 3px; background: var(--gold); color: #2b1a00; }
+#tobench.new::after { content: attr(data-new); display: inline-block; margin-left: 8px; min-width: 20px; padding: 0 5px; border-radius: 10px; background: var(--lime); color: #12240c; font-size: 14px; line-height: 20px; }
+#target { font-size: 14px; color: var(--gold); margin-top: 3px; }
+
+/* ---------- workbench ---------- */
+.benching #hud { display: none; }
+#bench { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); cursor: pointer; }
+#bench h1 { text-shadow: 0 2px 8px #000; }
+#label { width: min(560px, 100%); display: grid; grid-template-columns: 1fr auto; gap: 3px 16px; align-items: center; padding: 12px 14px 12px 18px; border-radius: 10px; background: #0b3a27f2; box-shadow: 0 0 0 2px #18563b, 0 8px 24px #000a; cursor: default; }
+#what { font-size: 21px; line-height: 1.15; }
+#need { grid-column: 1; font-size: 15px; min-height: 1.35em; }
+#leave { grid-column: 2; grid-row: 1 / span 3; }
+#bar { grid-column: 1; display: block; height: 8px; border-radius: 2px; background: #06180f; overflow: hidden; }
+#bar i { display: block; height: 100%; background: var(--lime); }
+#bar.none { visibility: hidden; }
 
 /* ---------- upgrades: real chips with legs in copper, silver or gold ---------- */
 #chips { position: fixed; inset: 0; display: grid; place-items: center; background: #010604c9; }
@@ -161,9 +180,11 @@ input[type='range']::-moz-range-thumb { width: 20px; height: 26px; border: 0; bo
   #card > div { width: min(720px, calc(100vw - 32px)); margin: 4px 4px 14px; padding: 14px 26px 12px; gap: 9px; }
   #card > div::after { height: 9px; bottom: -9px; }
   #main { grid-template-columns: 1fr 1fr; gap: 9px 24px; align-items: start; }
-  #main #info, #main #rows, #main #total { grid-column: 1; }
+  #main #info, #main #rows, #main #total, #main #news, #main #soon { grid-column: 1; }
+  #news { font-size: 14px; padding: 6px 10px; } #soon { font-size: 13px; }
+  #bench h1 { font-size: 22px; } #label { padding: 6px 10px 6px 14px; gap: 0 14px; } #what { font-size: 17px; } #need { font-size: 13px; } #bar { height: 5px; } #leave { padding: 8px 16px; }
   #main #go { grid-column: 2; grid-row: 1; padding: 9px; font-size: 21px; }
-  #main nav { grid-column: 2; grid-row: 2 / span 3; gap: 9px; }
+  #main nav { grid-column: 2; grid-row: 2 / span 5; gap: 9px; }
   nav button { padding: 7px 6px; font-size: 15px; }
   #info { font-size: 15px; line-height: 1.25; }
   #rows { font-size: 14px; } #rows > * { padding: 2px 0; }
@@ -177,3 +198,14 @@ input[type='range']::-moz-range-thumb { width: 20px; height: 26px; border: 0; bo
   #offer button { min-height: 160px; padding: 12px; gap: 5px; } #offer svg { width: 38px; height: 38px; } #chips > div { gap: 8px; } #offer span { font-size: 14px; } #chips h1 { font-size: 26px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* The smallest phones: the result keeps to what matters. The rest is on the start card. */
+@media (max-width: 400px) and (max-height: 640px) {
+  [data-at='over'] :is([data-page='how'], [data-page='practice'], [data-page='settings']) { display: none; }
+  [data-at='over'] nav button { grid-column: 1 / -1; padding: 7px; }
+  [data-at='over'] section { gap: 8px; }
+  [data-at='over'] #rows > * { padding: 1px 0; }
+  [data-at='over'] #rows { font-size: 14px; }
+  [data-at='over'] #total b { font-size: 36px; }
+  [data-at='over'] #go { padding: 9px; }
+  [data-at='over'] :is(#news, #soon, #info) { font-size: 14px; }
+}

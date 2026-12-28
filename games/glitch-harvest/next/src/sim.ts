@@ -77,7 +77,7 @@ export type Event =
   | { is: 'splat'; x: number; y: number; kind: Kind }
   | { is: 'cut'; x: number; y: number; n: number }
   | { is: 'hit'; n: number }
-  | { is: 'deliver'; n: number; points: number; bonus: number; seconds: number }
+  | { is: 'deliver'; n: number; points: number; bonus: number; seconds: number; crowns: number }
   | { is: 'feed'; i: number }
   | { is: 'warp'; x: number; y: number }
   | GlitchEvent
@@ -97,6 +97,9 @@ export const bugSpeed = (t: number) => 3.6 + 4.4 * (1 - 1 / (1 + t / 300));
 /** One kind of glitch or visitor to practice, or the fake fruit. */
 export type Practice = Rule | Who | 'fake';
 const isRule = (p: Practice | null): p is Rule => RULES.includes(p as Rule);
+
+/** Raise this when a change makes old challenge links unfair. */
+export const RULES_NO = 1;
 
 export class Sim {
   readonly board: Board;
@@ -132,6 +135,8 @@ export class Sim {
   delivered = 0;
   longest = 0;
   smashed = 0;
+  /** Times the robot drove over a joined edge. */
+  laps = 0;
   events: Event[] = [];
   glitches: Glitches;
   /** True while the edges of the board are joined up. */
@@ -252,6 +257,7 @@ export class Sim {
       const most = Math.min(1, (T.speed + T.slideRobot) / Math.max(v, 1e-6));
       [r.vx, r.vy] = [(went.x / dt) * most, (went.y / dt) * most];
     }
+    if (this.loop && Math.hypot(r.x - from.x, r.y - from.y) > HALF_H) this.laps++;
     const warped = this.through(r);
     if (warped) this.events.push({ is: 'warp', x: r.x, y: r.y });
     if (len > 0.1) {
@@ -601,7 +607,7 @@ export class Sim {
       this.due ||= this.deliveries % EVERY === 0;
       this.stems = this.owned.stems > 0;
       const points = Math.round(items.reduce((a, f) => a + FRUIT[f.kind].value, 0) * bonus);
-      this.events.push({ is: 'deliver', n, points, bonus, seconds: n * this.perFruit });
+      this.events.push({ is: 'deliver', n, points, bonus, seconds: n * this.perFruit, crowns: items.filter((f) => f.kind === 'crown').length });
       const far = this.board.hoppers.map((_, i) => i).filter((i) => i !== this.open && Math.hypot(this.board.hoppers[i].x - h.x, this.board.hoppers[i].y - h.y) >= T.hopperApart);
       this.open = far[Math.floor(this.rng() * far.length)];
     }

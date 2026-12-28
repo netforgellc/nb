@@ -1,7 +1,7 @@
 # Glitch Harvest: redesign concept and spec
 
 **Status:** a playable version is in `next/`, with the glitches, the visitors, the upgrades and the final models. Still to
-come: unlocks and records, and balance from real runs.
+come: the first visit (section 11), the label and the release.
 The source of the first version is lost, so this is a new game under the old name. In `next/`: `npm install`, `npm run dev`,
 and `npm run balance` prints how scripted players do. The rules are in `next/src/sim.ts`, the board in `next/src/board.ts`, glitch timing in `next/src/glitch.ts`, visitors in `next/src/visitors.ts`, upgrades in
 `next/src/chips.ts`. Drawing starts in `next/src/view.ts`; the live game in `prebuilt/` is unchanged until this one is ready.
@@ -183,21 +183,23 @@ An offer never holds a chip that is already at its most. When too few are left, 
 
 ## 10. Unlocks
 
-Only looks: robots, paint jobs and baskets. Earned by playing and by doing silly things, never bought. They stand on a
-workbench inside the cartridge as real objects to tap, not in a menu. The list is **[assumed]** and will be tuned with
-simulated runs:
+Only looks: robots, baskets, paint and what is on the antenna, in any combination. Earned by playing and by doing silly
+things, never bought. They stand on shelves on the workbench as real objects to tap; locked ones are dark shapes that say
+what they need. The list is in `next/src/unlocks.ts`. Practice runs don't count.
 
 | Unlock | Needs |
 |---|---|
 | Paint: lime, grape, chrome | 50, 200 and 1,000 fruit delivered |
 | Shopping cart basket | One line of 20 |
 | Top hat basket | Deliver 3 crowns in one run |
-| Bathtub basket | Drive off the edge 25 times during Wrap |
-| Toaster robot | Reach 5 minutes |
+| Bathtub basket | Drive over the edge 25 times during Wrap |
+| Toaster robot | Last 5 minutes in one run |
 | Lawnmower robot | 10 runs |
 | Snowplow robot | Fill up the yeti 5 times |
-| Hot dog cart robot | Take 50 fruit from the snake |
-| Traffic cone on the antenna | Lose a line of 15 or more |
+| Hot dog cart robot | Win back 25 fruit from the snake |
+| Traffic cone on the antenna | Lose 15 fruit at once |
+
+`?all` in the address opens everything for a look, without saving it as earned. **Remove before the release.**
 
 ## 11. First visit
 
@@ -280,8 +282,8 @@ faster than three a second, with or without the setting.
 
 - Best score, longest line, longest run, unlocks and settings, on the device only. The first version's record is not
   carried over, as the points mean something else.
-- **Challenge link [assumed]:** `/glitch-harvest/#c=...` holds the seed, a rules version and a score to beat, checked
-  and limited like the links of Yeti or Not.
+- **Challenge link:** `/glitch-harvest/#c=...` holds the seed, a rules version and a score to beat, checked and limited
+  like the links of Yeti or Not. Raise `RULES_NO` in `next/src/sim.ts` when a change makes old links unfair.
 
 ## 17. Technical approach
 
