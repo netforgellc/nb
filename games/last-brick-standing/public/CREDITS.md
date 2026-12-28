@@ -47,6 +47,23 @@ Everything here is public domain (CC0). Thank you anyway.
 | `cannon_0.mp3` | [S16-27 Black powder explosion; slow; 3 versions.wav](https://freesound.org/people/craigsmith/sounds/674878/) | craigsmith | trimmed, faded, loudness matched |
 | `stone_ball_0.mp3` | [Foley_Impact_Stones_Strong_Debris_Stereo_DS.wav](https://freesound.org/people/Nox_Sound/sounds/554148/) | Nox_Sound | trimmed, faded, loudness matched, treble reduced |
 | `ambience_castle_0.mp3` | [Silencyo_CC_Fire in Fireplace_Close Up_Reverberant2.aif](https://freesound.org/people/silencyo/sounds/81801/) | silencyo | low rumble removed, loud pops tamed, hiss between crackles lowered, cut and crossfaded into a loop |
+| `ice_break_0.mp3` | [Break Ice](https://freesound.org/people/davilca/sounds/677230/) | davilca | trimmed, faded, loudness matched, treble reduced |
+| `ice_break_1.mp3` | [Break Ice](https://freesound.org/people/davilca/sounds/677230/) | davilca | trimmed, faded, loudness matched, treble reduced |
+| `ice_break_2.mp3` | [Break Ice](https://freesound.org/people/davilca/sounds/677230/) | davilca | trimmed, faded, loudness matched, treble reduced |
+| `ice_break_3.mp3` | [Break Ice](https://freesound.org/people/davilca/sounds/677230/) | davilca | trimmed, faded, loudness matched, treble reduced |
+| `ice_hit_0.mp3` | [Scratching and tapping Hollow Ice](https://freesound.org/people/Wigglesworth/sounds/838100/) | Wigglesworth | trimmed, faded, loudness matched |
+| `ice_hit_1.mp3` | [Scratching and tapping Hollow Ice](https://freesound.org/people/Wigglesworth/sounds/838100/) | Wigglesworth | trimmed, faded, loudness matched |
+| `ice_hit_2.mp3` | [Scratching and tapping Hollow Ice](https://freesound.org/people/Wigglesworth/sounds/838100/) | Wigglesworth | trimmed, faded, loudness matched |
+| `ice_hit_3.mp3` | [Scratching and tapping Hollow Ice](https://freesound.org/people/Wigglesworth/sounds/838100/) | Wigglesworth | trimmed, faded, loudness matched |
+| `ice_collapse_0.mp3` | [SFX_Destruction_Ice_x04.wav](https://freesound.org/people/Euphrosyyn/sounds/380493/) | Euphrosyyn | trimmed, faded, loudness matched |
+| `icicle_0.mp3` | [ice icycles break on ground.flac](https://freesound.org/people/kyles/sounds/637612/) | kyles | trimmed, faded, loudness matched |
+| `freeze_0.mp3` | [ice grinding cracking freezing designed.wav](https://freesound.org/people/kyles/sounds/452645/) | kyles | trimmed, faded, loudness matched, treble reduced, level made to rise |
+| `organ_0.mp3` | [Organ - quiet - D#4 (NT5_Man3Quiet_149_rr1.wav)](https://freesound.org/people/sgossner/sounds/373715/) | sgossner | trimmed, short fade, tuned to A = 440 Hz, loudness matched; semitone shifts: D4 is D#4 shifted -1, E4 is D#4 shifted +1, G4 is F#4 shifted +1, B4 is C5 shifted -1 |
+| `organ_1.mp3` | [Organ - quiet - D#4 (NT5_Man3Quiet_149_rr1.wav)](https://freesound.org/people/sgossner/sounds/373715/) | sgossner | trimmed, short fade, tuned to A = 440 Hz, loudness matched; semitone shifts: D4 is D#4 shifted -1, E4 is D#4 shifted +1, G4 is F#4 shifted +1, B4 is C5 shifted -1 |
+| `organ_2.mp3` | [Organ - quiet - F4 (NT5_Man3Quiet_152_rr1.wav)](https://freesound.org/people/sgossner/sounds/373716/) | sgossner | trimmed, short fade, tuned to A = 440 Hz, loudness matched; semitone shifts: D4 is D#4 shifted -1, E4 is D#4 shifted +1, G4 is F#4 shifted +1, B4 is C5 shifted -1 |
+| `organ_3.mp3` | [Organ - quiet - A4 (NT5_Man3Quiet_155_rr1.wav)](https://freesound.org/people/sgossner/sounds/373717/) | sgossner | trimmed, short fade, tuned to A = 440 Hz, loudness matched; semitone shifts: D4 is D#4 shifted -1, E4 is D#4 shifted +1, G4 is F#4 shifted +1, B4 is C5 shifted -1 |
+| `organ_4.mp3` | [Organ - quiet - C5 (NT5_Man3Quiet_158_rr1.wav)](https://freesound.org/people/sgossner/sounds/373718/) | sgossner | trimmed, short fade, tuned to A = 440 Hz, loudness matched; semitone shifts: D4 is D#4 shifted -1, E4 is D#4 shifted +1, G4 is F#4 shifted +1, B4 is C5 shifted -1 |
+| `ambience_cavern_0.mp3` | [cave 01](https://freesound.org/people/rucisko/sounds/343742/) | rucisko | low rumble removed, loud pops tamed, hiss between drips lowered, cut and crossfaded into a loop |
 
 ## Music, from OpenGameArt
 
@@ -57,6 +74,9 @@ Bars 17 to 48, split into three frequency bands that add up to the original.
 cut to a loop and split into three frequency bands that add up to the original.
 
 `castle_calm.mp3`, `castle_mid.mp3` and `castle_full.mp3` are [Magic Puzzle Title](https://opengameart.org/content/magic-puzzle-title) by MintoDog,
+cut to a loop and split into three frequency bands that add up to the original.
+
+`cavern_calm.mp3`, `cavern_mid.mp3` and `cavern_full.mp3` are [Magic Puzzle In-Game 1](https://opengameart.org/content/magic-puzzle-in-game-1) by MintoDog,
 cut to a loop and split into three frequency bands that add up to the original.
 
 ## Textures, from Poly Haven

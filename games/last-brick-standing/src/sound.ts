@@ -24,6 +24,12 @@ const SOUNDS = {
   gate_slam: [1, 0.8, 2, 0.2],
   cannon: [1, 0.8, 2, 0.2],
   stone_ball: [1, 0.7, 3, 0.05],
+  ice_break: [4, 0.65, 7, 0.03],
+  ice_hit: [4, 0.6, 5, 0.03],
+  ice_collapse: [1, 0.75, 2, 0.5],
+  icicle: [1, 0.7, 3, 0.05],
+  freeze: [1, 0.6, 1, 0.5],
+  organ: [5, 0.5, 8, 0.05], // the low ones ring for over three seconds
   chain_cut: [1, 0.7, 2, 0.1],
   creak: [1, 0.45, 1, 0.8],
   catch: [1, 0.6, 2, 0.1],
@@ -35,15 +41,17 @@ const PLACES = {
   glasshouse: { music: [0.1, 65.184739], ambience: [0.5, 26.5] },
   mill: { music: [0.1, 88.988889], ambience: [0.5, 26.5] },
   castle: { music: [0.1, 86.5], ambience: [0.5, 26.5] },
-} as const satisfies Partial<Record<Place, unknown>>;
-type Heard = keyof typeof PLACES;
+  cavern: { music: [0.1, 87.372721], ambience: [0.5, 27.5] },
+} as const satisfies Record<Place, unknown>;
 /** What a big collapse sounds like there. */
-const FALLS = { glasshouse: 'collapse', mill: 'wood_collapse', castle: 'stone_collapse' } as const;
+const FALLS = { glasshouse: 'collapse', mill: 'wood_collapse', castle: 'stone_collapse', cavern: 'ice_collapse' } as const;
 
 const WOODEN = new Set(['leg', 'jib', 'truss', 'shelf', 'log']);
 /** What something is made of, for the ear. */
 const stuff = (k: Kind | 'chain', b?: Block) =>
-  b?.part === 'pane' || k === 'glass' || k === 'ice'
+  k === 'ice'
+    ? 'ice'
+    : b?.part === 'pane' || k === 'glass'
     ? 'glass'
     : b?.part !== 'key' && (k === 'hard' || isMetal(k, b))
       ? 'metal'
@@ -51,8 +59,12 @@ const stuff = (k: Kind | 'chain', b?: Block) =>
         ? 'wood'
         : 'stone';
 
-/** What each pipe of the organ plays, in half tones: the taller, the lower, and all of it fits together. */
-const NOTES = [0, -5, 0, 9, 7, 4, -3, -8, -12, -8, -3, 4, 7, 9, 0, -5, 0];
+/** The organ has five recorded notes: D, E, G, A and B. The three tallest sizes of pipe play them an octave lower. */
+const PIPE_NOTE: [note: number, octave: number][] = [
+  [1, 0], [4, -1], [1, 0], [4, 0], [3, 0], [2, 0],
+  [0, 0], [3, -1], [2, -1], [3, -1], [0, 0],
+  [2, 0], [3, 0], [4, 0], [1, 0], [4, -1], [1, 0],
+];
 
 /** How loud each layer is at each level. The first layer alone sounds muffled, so the second is never quite off. */
 const LEVELS = [
@@ -68,7 +80,7 @@ export class Sound {
   private out?: GainNode;
   private tune?: GainNode;
   private layers: GainNode[] = [];
-  private place: Heard = 'glasshouse';
+  private place: Place = 'glasshouse';
   private gateWas = '';
   private loops: { s: AudioBufferSourceNode; g: GainNode }[] = [];
   private buffers = new Map<string, AudioBuffer>();
@@ -102,10 +114,8 @@ export class Sound {
     return this.ctx!.decodeAudioData(await (await fetch(`${import.meta.env.BASE_URL}sounds/${f}.mp3`)).arrayBuffer());
   }
   /** Another world has its own music and background. */
-  go(where: Place) {
+  go(place: Place) {
     this.gateWas = '';
-    // Until the Ice Cavern has its own
-    const place = where === 'cavern' ? 'glasshouse' : where;
     if (place === this.place) return;
     this.place = place;
     if (this.loops.length) void this.settle();
@@ -164,10 +174,11 @@ export class Sound {
     this.layers.forEach((g, i) => g.gain.setTargetAtTime(LEVELS[level][i], this.ctx!.currentTime, level > was ? 0.35 : 2.5));
   }
 
-  play(name: Name, loud = 1, x = 0, pitch = 1) {
+  /** `which`: one recording in particular, exactly in tune. Otherwise any of them, each time a little different. */
+  play(name: Name, loud = 1, x = 0, pitch = 1, which?: number) {
     const c = this.ctx,
       [n, level, most, gap] = SOUNDS[name],
-      b = this.buffers.get(`${name}_${Math.floor(Math.random() * n)}`);
+      b = this.buffers.get(`${name}_${which ?? Math.floor(Math.random() * n)}`);
     if (!c || !b || c.state !== 'running') return;
     const now = c.currentTime,
       busy = this.playing.get(name) ?? 0;
@@ -178,7 +189,7 @@ export class Sound {
       g = c.createGain(),
       p = c.createStereoPanner();
     s.buffer = b;
-    s.playbackRate.value = pitch * (0.95 + Math.random() * 0.1);
+    s.playbackRate.value = pitch * (which === undefined ? 0.95 + Math.random() * 0.1 : 1);
     g.gain.value = level * Math.min(1.2, loud);
     p.pan.value = Math.max(-0.6, Math.min(0.6, (x / HALF) * 0.6));
     s.connect(g).connect(p).connect(this.out!);
@@ -219,6 +230,7 @@ export class Sound {
         case 'break': {
           const what = stuff(h.block.kind, h.block);
           if (h.block.part === 'shot') this.play('stone_ball', 1, h.x, pitch);
+          else if (h.block.part === 'icicle') this.play('icicle', 1, h.x, pitch);
           else if (h.block.part === 'mirror') this.play('glass_big', 0.6, h.x, pitch);
           else if (what === 'metal') this.play('metal_hit', 1, h.x, pitch * 0.8);
           else this.play(`${what}_break`, 0.6 + Math.min(0.4, h.speed * 0.05), h.x, pitch);
@@ -226,7 +238,7 @@ export class Sound {
         }
         case 'crack':
           // Each hit sounds higher than the last, whether it takes three or eight
-          this.play(h.part === 'key' ? 'stone_break' : h.part === 'pipe' ? 'glass_break' : 'chain_cut', 0.9, h.x, pitch * (0.85 + 0.5 / h.left));
+          this.play(h.part === 'key' ? 'stone_break' : h.part === 'pipe' ? 'ice_break' : 'chain_cut', 0.9, h.x, pitch * (0.85 + 0.5 / h.left));
           break;
         case 'cut':
           this.play('chain_cut', 1, h.x, pitch);
@@ -244,14 +256,16 @@ export class Sound {
           break;
         case 'rib':
           this.play('metal_hit', 1.2, h.x, pitch * 0.6);
-          this.play(this.place === 'glasshouse' ? 'glass_big' : 'chain_cut', 1.2, h.x, pitch);
+          this.play(({ glasshouse: 'glass_big', cavern: 'ice_break', mill: 'chain_cut', castle: 'chain_cut' } as const)[this.place], 1.2, h.x, pitch);
           if (this.place !== 'castle') this.play(FALLS[this.place], h.left ? 0.7 : 1.2, h.x, pitch);
           // At the Gatehouse, first a chain goes, then the gate drops, then all of it
           else if (h.left < 2) this.play(h.left ? 'gate_slam' : 'stone_collapse', 1.2, h.x, pitch * (h.left ? 0.75 : 1));
           break;
         case 'note':
-          // Until there are organ notes to pick from
-          this.play('catch', 0.55, h.x, pitch * 2 ** (NOTES[h.pipe] / 12));
+          this.play('organ', 1, h.x, 2 ** PIPE_NOTE[h.pipe][1], PIPE_NOTE[h.pipe][0]);
+          break;
+        case 'freeze':
+          this.play('freeze', 1, h.x, pitch);
           break;
         case 'shot':
           this.play('cannon', 1, h.x, pitch);

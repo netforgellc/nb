@@ -58,6 +58,7 @@ export type Happened =
   | { t: 'crack'; part: Block['part']; x: number; y: number; left: number }
   | { t: 'rib'; x: number; y: number; left: number }
   | { t: 'shot'; x: number; y: number }
+  | { t: 'freeze'; x: number; y: number }
   | { t: 'note'; pipe: number; x: number; y: number }
   | { t: 'blast'; x: number; y: number }
   | { t: 'gift'; gift: Gift }
@@ -156,6 +157,7 @@ export class Game {
     this.boss?.step(dt, this);
     for (const f of this.boss?.fired?.splice(0) ?? []) this.happened.push({ t: 'shot', ...f });
     for (const s of this.boss?.sung?.splice(0) ?? []) this.happened.push({ t: 'note', ...s });
+    for (const s of this.boss?.grown?.splice(0) ?? []) this.happened.push({ t: 'freeze', ...s });
     if (this.phase === 'ready') {
       const o = this.balls[0];
       o.x = this.bat.x;

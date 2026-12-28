@@ -14,6 +14,8 @@ export interface Boss {
   fired?: { x: number; y: number }[];
   /** Notes it has just played: which pipe, and where. */
   sung?: { pipe: number; x: number; y: number }[];
+  /** Where new ice has just grown. */
+  grown?: { x: number; y: number }[];
 }
 /** What a boss can see of the game. */
 export interface Seen {
@@ -439,6 +441,7 @@ export class Organ implements Boss {
   /** How loud each pipe sounds, 0 to 1. */
   loud = PIPES.map(() => 0);
   sung: { pipe: number; x: number; y: number }[] = [];
+  grown: { x: number; y: number }[] = [];
   /** New ice, for the screen. */
   fresh: Block[] = [];
   private next = 0;
@@ -537,6 +540,7 @@ export class Organ implements Boss {
       this.spare--;
       Object.assign(b, { state: 'up', hp: HITS.ice, crack: 0, burn: 0, gift: undefined, vx: 0, vy: 0, va: 0, a: 0, fell: 0, still: 0 });
       Object.assign(b, this.home.get(b));
+      if (n === 7) this.grown.push({ x: b.x, y: b.y });
       this.fresh.push(b);
     }
   }

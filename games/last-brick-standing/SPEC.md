@@ -5,8 +5,8 @@ wild: faster, hotter and worth more with every block, until it finds its way bac
 
 **Status:** steps 1 to 3 are built and liked, and so are the first three worlds of step 4: the Glasshouse with the
 Great Dome, the Timber Mill with the Log Crane, and the Castle with the Gatehouse, each with its own sounds and
-music. The Ice Cavern and its seven levels are liked too. The Frozen Organ is waiting to be tried, and the cavern
-still uses the Glasshouse's sounds.
+music. The Ice Cavern and its seven levels are liked too. It has its own
+sounds and music now, and the Frozen Organ is waiting to be tried.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
 came down. The maintainer found that less fun than the original games' best moment: a good bounce that
