@@ -327,28 +327,21 @@ for i in range(6):
     m.ball(0.075, (c * 0.5, q * 0.5, 0.085), ("ff2a4a", "33c8ff", "5dff6a")[i % 3], "toy", (0.6, 1, 0.8), (0, 0, math.degrees(a)), 10)
 
 # ---------- the hopper: a funnel on a low base. 3.2 wide, 2.2 deep. Its front is -y ----------
-def hopper(name, body, funnel, trim, foot):
-    m = Model(name, 0.55, 0.8)
-    m.box((3.1, 2.1, 0.16), (0, 0, 0.1), foot, "matt", edge=0.06, seg=2)
-    m.box((2.96, 1.96, 0.62), (0, 0, 0.47), body, edge=0.26, seg=6)
-    # Gold feet along both sides, soldered to the board
-    for s in (-1, 1):
-        for i in range(5):
-            m.box((0.24, 0.2, 0.06), (s * 1.5, -0.68 + i * 0.34, 0.035), GOLD, "metal", edge=0.02, seg=1)
-            m.box((0.05, 0.2, 0.2), (s * 1.47, -0.68 + i * 0.34, 0.12), GOLD, "metal", edge=0.015, seg=1)
-    # The score screen leans back, towards the camera. The game draws the number.
-    m.box((2.62, 0.3, 0.98), (0, -0.66, 0.86), trim, "toy", (-38, 0, 0), 0.12, 5)
-    m.box((2.36, 0.1, 0.74), (0, -0.768, 0.944), "07090d", "toy", (-38, 0, 0), 0.045, 3)
-    # An open funnel. You can see down into it.
-    m.lathe([(0.66, 0), (0.62, 0.06), (0.5, 0.2), (0.52, 0.34), (0.98, 0.98), (1.02, 1.04), (0.96, 1.05), (0.48, 0.4), (0.42, 0.3), (0.42, 0.0)], (0, 0.22, 0.74), funnel, n=36)
-    m.lathe([(0.98, 0.96), (1.06, 0.98), (1.08, 1.05), (1.03, 1.1), (0.95, 1.08), (0.94, 1.02)], (0, 0.22, 0.74), trim, n=36)
-    m.lathe([(0.7, 0), (0.72, 0.05), (0.68, 0.1), (0.6, 0.1)], (0, 0.22, 0.74), trim, n=32)
-    return m
-
-
-hopper("hopper_a", "2f3542", "3b4354", GOLD, DARK)
-hopper("hopper_b", YELLOW, YELLOW, "2a2e39", DARK)
-hopper("hopper_c", "1667d9", "1f7cf0", "f2f4f7", DARK)
+m = Model("hopper", 0.55, 0.8)
+m.box((3.1, 2.1, 0.16), (0, 0, 0.1), DARK, "matt", edge=0.06, seg=2)
+m.box((2.96, 1.96, 0.62), (0, 0, 0.47), "2f3542", edge=0.26, seg=6)
+# Gold feet along both sides, soldered to the board
+for s in (-1, 1):
+    for i in range(5):
+        m.box((0.24, 0.2, 0.06), (s * 1.5, -0.68 + i * 0.34, 0.035), GOLD, "metal", edge=0.02, seg=1)
+        m.box((0.05, 0.2, 0.2), (s * 1.47, -0.68 + i * 0.34, 0.12), GOLD, "metal", edge=0.015, seg=1)
+# The score screen leans back, towards the camera. The game draws the number.
+m.box((2.62, 0.3, 0.98), (0, -0.66, 0.86), GOLD, "toy", (-38, 0, 0), 0.12, 5)
+m.box((2.36, 0.1, 0.74), (0, -0.768, 0.944), "07090d", "toy", (-38, 0, 0), 0.045, 3)
+# An open funnel. You can see down into it.
+m.lathe([(0.66, 0), (0.62, 0.06), (0.5, 0.2), (0.52, 0.34), (0.98, 0.98), (1.02, 1.04), (0.96, 1.05), (0.48, 0.4), (0.42, 0.3), (0.42, 0.0)], (0, 0.22, 0.74), "3b4354", n=36)
+m.lathe([(0.98, 0.96), (1.06, 0.98), (1.08, 1.05), (1.03, 1.1), (0.95, 1.08), (0.94, 1.02)], (0, 0.22, 0.74), GOLD, n=36)
+m.lathe([(0.7, 0), (0.72, 0.05), (0.68, 0.1), (0.6, 0.1)], (0, 0.22, 0.74), GOLD, n=32)
 
 # ---------- parts on the board: real and matt ----------
 m = Model("capacitor", 0.5, 0.6)
@@ -387,6 +380,53 @@ for s in (-1, 1):
     m.box((0.12, 0.38, 0.12), (s * 0.27, 0, 0.06), "c9cdd2", "metal", edge=0.02, seg=1)
 m = Model("led_lens", 0, 0.3)
 m.lathe([(0.13, 0), (0.125, 0.05), (0.08, 0.1), (0, 0.12)], (0, 0, 0.1), "ffffff", "glow", n=12)
+
+# ---------- the skull. It looks up a little, so that the camera sees its face. The origin is the middle of the head ----------
+BONE, BONE2, HOLE = "f3ead2", "e2d5b4", "120a18"
+m = Model("skull", 0.6, 0.4)
+m.ball(0.62, (-0.08, 0, 0.13), BONE, scale=(1.02, 0.94, 0.92), n=20)
+m.box((0.56, 0.74, 0.46), (0.25, 0, -0.17), BONE, edge=0.17, seg=4, taper=1.1)
+for q in (-1, 1):
+    m.ball(0.17, (0.4, q * 0.33, -0.1), BONE, scale=(1, 0.9, 0.7), n=12)
+    m.ball(0.225, (0.42, q * 0.24, 0.15), HOLE, "matt", (0.72, 1.0, 0.95), (q * 14, -20, q * 10), 14)
+    m.ball(0.07, (0.535, q * 0.045, -0.13), HOLE, "matt", (0.5, 0.7, 1.3), (q * 14, 0, 0), 8)
+for i in range(5):
+    m.box((0.13, 0.115, 0.19), (0.47 - abs(i - 2) * 0.035, (i - 2) * 0.13, -0.42), BONE2 if i % 2 else BONE, edge=0.035, seg=2)
+m = Model("skull_jaw", 0.5, 0.3)  # hinged at the back
+m.box((0.5, 0.62, 0.17), (0.32, 0, -0.2), BONE, edge=0.08, seg=3)
+for q in (-1, 1):
+    m.box((0.2, 0.12, 0.34), (0.08, q * 0.3, -0.09), BONE, "toy", (0, -18, 0), 0.05, 2)
+for i in range(5):
+    m.box((0.11, 0.11, 0.15), (0.51 - abs(i - 2) * 0.03, (i - 2) * 0.12, -0.08), BONE2 if i % 2 == 0 else BONE, edge=0.03, seg=1)
+
+# ---------- the sausage dog from Hot Diggity Dog, after its flat drawings ----------
+FUR, FUR2, EAR, CREAMY, SAUSAGE, BUN, BUN2, MUSTARD = "c06f3c", "d98e58", "8f4a26", "fff1d6", "e2521c", "efc27a", "d9a052", "ffc52e"
+m = Model("dog_head", 0.5, 0.4)  # origin at the neck
+m.ball(0.5, (0.16, 0, 0.3), FUR, scale=(1.0, 0.98, 0.9), n=20)
+m.lathe([(0.0, 0.62), (0.13, 0.6), (0.21, 0.5), (0.25, 0.3), (0.32, 0.0), (0.0, -0.1)], (0.42, 0, 0.18), FUR2, "toy", (0, 82, 0), 16, (0.85, 1, 1))
+m.lathe([(0.0, 0.66), (0.12, 0.63), (0.19, 0.5), (0.19, 0.34), (0.1, 0.16), (0, 0.12)], (0.42, 0, 0.235), CREAMY, "toy", (0, 80, 0), 14, (0.72, 0.95, 1))
+m.ball(0.125, (1.07, 0, 0.25), "1c1412", scale=(0.8, 1.15, 0.85), n=12)
+m.ball(0.035, (1.13, 0.05, 0.31), "ffffff", "glow", n=6)
+m.tube([(0.94, -0.17, 0.06), (0.86, -0.12, 0.015), (0.88, 0, 0.0), (0.86, 0.12, 0.015), (0.94, 0.17, 0.06)], 0.022, "3a2318", "matt", 6)
+m.box((0.2, 0.14, 0.04), (0.95, 0.03, -0.03), "f07f86", "toy", (0, 28, 0), 0.018, 2)
+for q in (-1, 1):
+    m.ball(0.2, (0.44, q * 0.205, 0.62), CREAMY, scale=(0.9, 0.95, 1.05), n=14)
+    m.ball(0.125, (0.545, q * 0.185, 0.7), "2a1a12", scale=(0.75, 1, 1), n=12)
+    m.ball(0.036, (0.61, q * 0.185 + 0.04, 0.785), "ffffff", "glow", n=6)
+    m.tube([(0.3, q * 0.12, 0.84), (0.28, q * 0.24, 0.86), (0.24, q * 0.35, 0.8)], 0.03, "ffd9a0", "toy", 6, 0.02)
+m = Model("dog_ear", 0.4, 0.3)  # hangs from the origin, to its left side (+y)
+m.ball(0.5, (0.02, 0.12, -0.36), EAR, scale=(0.5, 0.2, 0.86), rot=(12, 0, 0), n=14)
+m.tube([(0.1, 0.21, -0.1), (0.11, 0.27, -0.4), (0.08, 0.27, -0.6)], 0.035, "b5683a", "toy", 6, 0.02)
+m = Model("dog_rump", 0.5, 0.35)
+for q in (-1, 1):
+    m.ball(0.3, (0.1, q * 0.26, 0.31), BUN, scale=(1.5, 0.95, 0.95), n=14)
+m.ball(0.33, (0.05, 0, 0.52), SAUSAGE, scale=(1.35, 1, 1), n=16)
+m.tube([(-0.3, 0, 0.6), (-0.5, 0, 0.75), (-0.62, 0, 0.98), (-0.62, 0, 1.2)], 0.085, SAUSAGE, "toy", 10, 0.115)
+m.ball(0.115, (-0.62, 0, 1.21), "f07a42", n=10)
+m = Model("dog_paw", 0.4, 0.3)
+m.ball(0.2, (0.04, 0, 0.12), FUR, scale=(1.25, 0.95, 0.65), n=12)
+for q in (-1, 0, 1):
+    m.ball(0.075, (0.24, q * 0.1, 0.08), FUR2, n=8)
 
 # ---------- shadows, export ----------
 total = 0

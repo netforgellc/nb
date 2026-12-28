@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { PAD_R } from './board';
 import { Ground } from './ground';
 import { HopperModel, LOOKS, Robot, chip, loadModels, model, pieces, reflections, type Mood } from './models';
+import { DogModel, HeliModel, Skulls, YetiModel } from './guests';
 import { shade } from './shade';
+import { tornTime } from './torn';
 import { KINDS, Sim, type Kind } from './sim';
 
 const query = new URLSearchParams(location.search);
@@ -44,16 +46,12 @@ board.parts.forEach((p, i) => {
   g.position.set(p.x, 0, p.y);
   scene.add(g);
 });
-const COLORS = ['a', 'b', 'c'];
-let color = COLORS.includes(query.get('color') ?? '') ? query.get('color')! : 'a';
-const build = () =>
-  board.hoppers.map((h) => {
-    const m = new HopperModel(`hopper_${color}`);
-    m.root.position.set(h.body.x, 0, h.body.y);
-    scene.add(m.root);
-    return m;
-  });
-let hoppers = build();
+const hoppers = board.hoppers.map((h) => {
+  const m = new HopperModel();
+  m.root.position.set(h.body.x, 0, h.body.y);
+  scene.add(m.root);
+  return m;
+});
 // The pad: twelve lit dashes, as in the concept picture
 const pad = new THREE.InstancedMesh(new THREE.BoxGeometry(0.62, 0.05, 0.15), new THREE.MeshBasicMaterial({ color: '#b4ff39', toneMapped: false }), 14);
 for (let i = 0; i < 14; i++) {
@@ -132,6 +130,8 @@ let [near, dark, mood, paused] = [query.has('near'), query.has('dark') ? 1 : 0, 
 /** Seconds since a delivery, and since the hopper opened. Below 0 when nothing is going on. */
 let [given, opened] = [Number(query.get('given') ?? -1), Number(query.get('opened') ?? -1)];
 let score = 4820;
+/** Seconds since a skull was smashed. */
+let smashed = Number(query.get('smashed') ?? -1);
 if (query.has('bare')) document.body.classList.add('bare');
 const nav = document.getElementById('nav')!;
 const button = (words: string, act: () => void) => {
@@ -140,13 +140,19 @@ const button = (words: string, act: () => void) => {
   b.onclick = act;
   nav.append(b);
 };
-let atHopper = query.has('hopper');
-button('Close-up', () => ([near, atHopper] = near && !atHopper ? [true, true] : [!near, false]));
-button('Hopper color', () => {
-  color = COLORS[(COLORS.indexOf(color) + 1) % COLORS.length];
-  for (const h of hoppers) scene.remove(h.root);
-  hoppers = build();
+type Thing = 'robot' | 'hopper' | 'skull' | 'yeti' | 'heli' | 'dog';
+const THINGS: Thing[] = ['skull', 'yeti', 'heli', 'dog', 'robot', 'hopper'];
+let thing = (query.get('at') ?? 'skull') as Thing;
+if (query.has('at')) near = true;
+button('Close-up', () => {
+  if (!near) return void ([near, thing] = [true, THINGS[0]]);
+  const next = THINGS.indexOf(thing) + 1;
+  if (next < THINGS.length) thing = THINGS[next];
+  else near = false;
 });
+let calm = query.has('calm');
+button('Calm glitches', () => (calm = !calm));
+button('Smash a skull', () => (smashed = 0));
 button('Low battery', () => (dark = dark ? 0 : 1));
 button('Deliver', () => (given = 0));
 button('Hopper opens', () => (opened = 0));
@@ -154,6 +160,90 @@ button('Next face', () => {
   const all: Mood[] = ['calm', 'happy', 'alarmed', 'dizzy', 'tired'];
   mood = all[(all.indexOf(mood || 'calm') + 1) % all.length];
 });
+
+// ---------- skulls and visitors ----------
+const guests = query.get('set') !== '1';
+const skulls = new Skulls(scene);
+const [yeti, heli, dog] = [new YetiModel(), new HeliModel(), new DogModel(scene)];
+if (guests) scene.add(yeti.root, heli.root);
+const [RED, AMBER] = ['#ff2038', '#ffb02e'].map((c) => new THREE.Color(c));
+const BLOCKS = ['#f3ead2', '#ff2bd6', '#00f0ff', '#1a0f2e'].map((c) => new THREE.Color(c));
+const cubes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), 240);
+cubes.frustumCulled = false;
+cubes.setColorAt(0, new THREE.Color());
+scene.add(cubes);
+const spots = { skull: { x: home.x - 6.2, y: home.y + 1.2 }, yeti: { x: 0, y: 0 }, heli: { x: 0, y: 0 }, dog: { x: 0, y: 0 } };
+/** Skulls: where from the pad, which way, and whether hunting. */
+const flock: [number, number, number, boolean][] = [[-6.2, 1.2, 0.9, true], [4.6, -4.6, 2.2, false], [-10.8, -4, 0.4, false], [12.8, 6.2, 2.6, true], [-13.4, 7.6, -0.6, false], [6.6, 0.4, 1.7, false]];
+
+function company(t: number, dt: number): void {
+  if (!calm) tornTime.value = paused ? t : tornTime.value + dt;
+  if (smashed >= 0) smashed = smashed > 1.6 ? -1 : smashed + dt;
+  let n = 0;
+  const cube = (x: number, y: number, z: number, big: number, color: THREE.Color, turn = 0) => {
+    at.compose(v.set(x, y, z), q.setFromEuler(e.set(turn, turn * 1.3, 0)), size.setScalar(big));
+    cubes.setMatrixAt(n, at);
+    cubes.setColorAt(n++, color);
+  };
+  flock.forEach(([x, y, face, hunts], i) => {
+    const [sx, sz] = [home.x + x + Math.sin(t * 0.5 + i) * 0.5, home.y + y + Math.cos(t * 0.4 + i * 2) * 0.4];
+    const up = 0.98 + Math.sin(t * 2.6 + i) * 0.09;
+    if (!i) [spots.skull.x, spots.skull.y] = [sx, sz];
+    if (!i && smashed >= 0) {
+      // Bursts into blocks, which fall and lie there for a moment
+      for (let k = 0; k < 34; k++) {
+        const a = k * 2.4;
+        const f = 1.4 + (k % 5) * 0.7;
+        const lift = 3 + (k % 4) * 1.3;
+        const s = smashed;
+        cube(sx + Math.cos(a) * (0.25 + f * Math.min(s, 0.8)), Math.max(0.09, up + ((k % 7) - 3) * 0.12 + lift * s - 9 * s * s), sz + Math.sin(a) * (0.25 + f * Math.min(s, 0.8)), (0.12 + (k % 4) * 0.05) * Math.min(1, (1.6 - s) * 2.5), BLOCKS[k % 5 === 4 ? 1 : k % 7 === 5 ? 2 : 0], s < 0.7 ? s * 5 + k : k);
+      }
+      return;
+    }
+    skulls.add(sx, up, sz, face + Math.sin(t * 0.7 + i) * 0.25, hunts ? 0.35 + Math.abs(Math.sin(t * 7 + i)) * 0.65 : 0.08, i * 13 + 1, hunts ? RED : AMBER);
+    // A few loose pieces beside it
+    const beat = Math.floor(tornTime.value * 1.6 + i);
+    for (let k = 0; k < 3; k++) {
+      const a = beat * 1.7 + k * 2.1 + i;
+      cube(sx + Math.cos(a) * 0.85, up + Math.sin(a * 2) * 0.4, sz + Math.sin(a) * 0.7, 0.1 + (k % 2) * 0.05, BLOCKS[(k + beat) % 3]);
+    }
+  });
+  skulls.done();
+  const y = { x: home.x - 10.4 + Math.sin(t * 0.35) * 1.2, y: home.y + 4.2 + Math.cos(t * 0.35) * 0.8 };
+  spots.yeti = y;
+  yeti.pose(y.x, y.y, 0.55 + Math.sin(t * 0.35) * 0.3, t, query.get('yeti') === 'eat' || Math.sin(t * 0.3) < -0.7 ? 'eat' : 'chase');
+  const h = { x: home.x + 9.2 + Math.sin(t * 0.4) * 1.5, y: home.y - 1.2 + Math.sin(t * 0.8) * 0.5 };
+  spots.heli = h;
+  heli.pose(h.x, 4.4, h.y, 2.55 + Math.sin(t * 0.4) * 0.15, t, 0.7);
+  // The dog winds along a wavy round
+  const path = (s: number) => ({ x: home.x + 8.6 + Math.cos(s) * 3.6, y: home.y + 8 + Math.sin(s) * 1.9 + Math.sin(s * 3) * 0.35 });
+  const body: { x: number; y: number }[] = [];
+  let [s, gone] = [t * 0.7, 0];
+  for (let i = 0; i < 11; i++) {
+    while (gone < i * 0.75) {
+      const [a, b] = [path(s), path(s - 0.004)];
+      gone += Math.hypot(a.x - b.x, a.y - b.y);
+      s -= 0.004;
+    }
+    body.push(path(s));
+  }
+  const ahead = path(t * 0.7 + 0.03);
+  dog.pose(body, Math.atan2(ahead.y - body[0].y, ahead.x - body[0].x), t);
+  spots.dog = { x: home.x + 8.6, y: home.y + 7.6 };
+  // Its loot rides on its back.
+  loot = [body[8], body[9]];
+  for (const [p, r, low, high] of [[y, 1.5, 0.6, 3.2], [{ x: h.x, y: h.y }, 2.6, 4, 5.6]] as const)
+    for (let k = 0; k < 7; k++) {
+      const beat = Math.floor(tornTime.value * 1.6 + k * 0.3);
+      const a = beat * 2.3 + k * 0.9;
+      cube(p.x + Math.cos(a) * r, low + ((k * 0.37 + beat * 0.21) % 1) * (high - low), p.y + Math.sin(a) * r * 0.7, 0.14 + (k % 3) * 0.07, BLOCKS[1 + ((k + beat) % 3)]);
+    }
+  cubes.count = n;
+  cubes.instanceMatrix.needsUpdate = true;
+  cubes.instanceColor!.needsUpdate = true;
+}
+let loot: { x: number; y: number }[] = [];
+const size = new THREE.Vector3();
 
 let away = 30;
 function resize(): void {
@@ -201,7 +291,11 @@ function draw(t: number, dt: number): void {
     const p = spot(s);
     put(k, p.x, 0.04 + Math.max(0, Math.sin(t * 9 - i * 0.7)) * 0.1, p.y, i * 1.7, Math.sin(t * 9 - i * 0.7) * 0.05);
   });
-  loose.forEach(([k, x, y], i) => put(k, home.x + x, 0.1 + Math.sin(t * 2.4 + i) * 0.07, home.y + 2 + y, t * 0.6 + i));
+  loose.forEach(([k, x, y], i) => (guests && x > 5 && y > 1 ? 0 : put(k, home.x + x, 0.1 + Math.sin(t * 2.4 + i) * 0.07, home.y + 2 + y, t * 0.6 + i)));
+  if (guests) {
+    company(t, dt);
+    loot.forEach((p, i) => put(i ? 'orange' : 'grapes', p.x, 0.86, p.y, i));
+  }
   for (const [k, ms] of swarms)
     for (const m of ms) {
       m.count = counts.get(k) ?? 0;
@@ -227,9 +321,9 @@ function draw(t: number, dt: number): void {
   scene.environmentIntensity = 0.5 * (1 - 0.6 * shade.uDark.value);
 
   zoom += ((near ? 1 : 0) - zoom) * (paused ? 1 : 1 - Math.exp(-4 * dt));
-  const it = atHopper ? { x: home.x, y: home.body.y + 0.6 } : me;
+  const it = { robot: me, hopper: { x: home.x, y: home.body.y + 0.6 }, skull: spots.skull, yeti: spots.yeti, heli: { x: spots.heli.x, y: spots.heli.y - 2 }, dog: spots.dog }[thing];
   const [fx, fz] = [focus.x + (it.x - focus.x) * zoom, focus.z + (it.y - focus.z) * zoom];
-  const far = away * (1 - 0.68 * zoom);
+  const far = away * (1 - (thing === 'heli' ? 0.5 : thing === 'yeti' || thing === 'dog' ? 0.6 : 0.68) * zoom);
   camera.position.set(fx, Math.sin(PITCH) * far + 0.6 * zoom, fz + Math.cos(PITCH) * far);
   camera.lookAt(fx, 0.6 * zoom, fz);
   lamp.position.set(focus.x - 14, 19, focus.z + 5);

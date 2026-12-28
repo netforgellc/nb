@@ -10,6 +10,9 @@ export const LOOKS: Record<string, THREE.Material> = {
   metal: dims(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.5, envMapIntensity: 2.6 })),
   matt: dims(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, envMapIntensity: 0.55 })),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
+  /** Fur, and other things that visitors bring along. */
+  soft: dims(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, envMapIntensity: 0.7 })),
+  glass: dims(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.1, metalness: 0.2, envMapIntensity: 2 })),
 };
 
 export interface Piece { geometry: THREE.BufferGeometry; look: string }
@@ -31,14 +34,17 @@ function unpack(g: THREE.BufferGeometry, m: THREE.Matrix4): THREE.BufferGeometry
 }
 
 export async function loadModels(): Promise<void> {
-  const file = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models.glb`);
-  file.scene.updateMatrixWorld(true);
-  for (const o of file.scene.children) {
-    const pieces: Piece[] = [];
-    o.traverse((m) => {
-      if (m instanceof THREE.Mesh) pieces.push({ geometry: unpack(m.geometry, m.matrixWorld), look: (m.material as THREE.Material).name });
-    });
-    kit.set(o.name, pieces);
+  // visitors.glb is copied out of the other games by tools/borrow.py.
+  for (const name of ['models', 'visitors']) {
+    const file = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}${name}.glb`);
+    file.scene.updateMatrixWorld(true);
+    for (const o of file.scene.children) {
+      const pieces: Piece[] = [];
+      o.traverse((m) => {
+        if (m instanceof THREE.Mesh) pieces.push({ geometry: unpack(m.geometry, m.matrixWorld), look: (m.material as THREE.Material).name });
+      });
+      kit.set(o.name, pieces);
+    }
   }
 }
 
@@ -174,8 +180,8 @@ export class HopperModel {
   private rim = new THREE.Mesh(new THREE.TorusGeometry(0.985, 0.035, 8, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#b4ff39', toneMapped: false }));
   private throat: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
 
-  constructor(name = 'hopper_a') {
-    this.body.add(model(name));
+  constructor() {
+    this.body.add(model('hopper'));
     // Its own copies of the materials, so that it can go dark when it is closed.
     const own = new Map<THREE.Material, THREE.MeshStandardMaterial>();
     this.body.traverse((o) => {

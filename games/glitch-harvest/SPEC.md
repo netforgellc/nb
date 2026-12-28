@@ -218,7 +218,7 @@ flickers.** So a glance tells what a thing is: real and matt is scenery, glossy 
 | Light | Dark and glowing. One soft lamp from the side; the hopper, the tears and the waves of light on the traces light up what is around them |
 | Robot | Boxy yellow toy on treads, as in the concept picture. A screen face whose two glowing eyes show how it feels, and a basket on its back. **[assumed]** faces: calm, happy on a delivery, wide-eyed when hunted, dizzy after a hit, tired in the last 10 seconds |
 | Fruit | Glossy toys without faces, told apart by shape as well as color. The crown is shiny gold and sparkles |
-| Hoppers | A clean glossy funnel on a low base, without a face. You can see down into it. Its main feature is a big screen on the front with the total score, which counts up as fruit goes in. A small squash and light from inside for each fruit. Closed ones are dark with the screen off. Color still to be chosen from three. (A red and cream machine with eyes and toothed jaws was tried: weird) |
+| Hoppers | A clean glossy funnel on a low base, without a face. You can see down into it. Its main feature is a big screen on the front with the total score, which counts up as fruit goes in. A small squash and light from inside for each fruit. Closed ones are dark with the screen off. Dark with gold trim. The score also stays in the corner of the screen, because the hopper is often out of sight. (A red and cream machine with eyes and toothed jaws was tried: weird) |
 | Skulls | Bone white with chunks missing or shifted sideways, magenta and cyan at the edges. They break into blocks when smashed |
 | Visitors | As in their own games, torn and flickering at the edges. The yeti and the helicopter use their real models. Hot Diggity Dog is drawn flat, so its sausage dog gets a new 3D model with head, ears, paws and tail |
 | Tears | Broken blocks round the rim, and a real place inside: a frozen lake (ice), a night sky (low battery), a deep pit (tilt), a swirling tunnel (wrap) |
@@ -274,7 +274,7 @@ faster than three a second, with or without the setting.
   comes from the seed only.
 - The robot's path is stored as points, and each fruit sits at a fixed distance along it. Wrap and tears must keep that
   distance right across a jump.
-- Models are made in Blender by script into one GLB. Fruit, skulls and board parts are instanced.
+- Models are made in Blender by script into one GLB (`next/tools/models.py`). The yeti and the helicopter are copied out of their own games by `next/tools/borrow.py`. Fruit, skulls and board parts are instanced.
 - **Targets to measure:** 60 fps on the maintainer's iPhone with 60 fruit, 40 skulls and one visitor. First load under 4 MB.
 - **Cartridge:** update the entry in `site/src/games.js` (tag, keys, help, `fill`) and the label art. Remove the notes
   about the lost source from `AGENTS.md` and this folder's `README.md`.
