@@ -4,8 +4,8 @@ A brick breaker in the tradition of Breakout and Arkanoid. Get the ball in behin
 wild: faster, hotter and worth more with every block, until it finds its way back to you.
 
 **Status:** steps 1 to 3 are built and liked: the rules, and the Glasshouse with its seven levels, the Great Dome,
-sounds, music and replay. Step 4 is under way: the Timber Mill and its first seven levels can be played. The
-Log Crane is only a model so far, and the mill still uses the Glasshouse's sounds. The three castle trial walls
+sounds, music and replay. Step 4 is under way: the Timber Mill has its seven levels, which are liked, and the Log
+Crane, which is waiting to be tried. The mill still uses the Glasshouse's sounds. The three castle trial walls
 stay in the wall picker until their worlds are built.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
@@ -155,7 +155,7 @@ up, in three stages. Their attacks stun the bat or get in the way, and never cos
 | Boss | How it fights back | What brings it down |
 |---|---|---|
 | The Great Dome | Mirrors around it open and close in a wave, quicker with every rib lost | Get in past the mirrors and break the three ribs, nine hits each. Each brings down its own third, the last one everything |
-| The Log Crane | Picks up fallen logs and rebuilds its tower | Drop the load while it is lifting, and the crane tips |
+| The Log Crane | Lifts logs from a shelf and builds them into the holes in its tower, up to 14 pieces | Hit the hoist three times while it carries a load. The logs drop and the crane tips further. The third load brings it down. A tower with holes in it lifts more slowly |
 | The Gatehouse | Fires stone balls at the bat and lowers a gate | Break the gate's chains, then the arch above it |
 | The Frozen Organ | Drops icicles in time with its music and freezes new ice | Crack the pipes in the right place, and the cracks run |
 | The Blast Furnace | Spits sparks and pours glowing metal | Drop steel on its legs, one after another |
@@ -227,7 +227,7 @@ material, dust and sparks, glow, light shafts and haze.
 
 **The last collapse:** the level is already won, so the camera is free to move. It replays about three
 seconds in slow motion from below or from the side. Any key or tap skips it. It is left out when fewer than
-four blocks break at the end, and with "Less shaking". **[assumed: the angles]**
+four blocks break at the end (a falling boss is always shown), and with "Less shaking". **[assumed: the angles]**
 
 ## Sound
 

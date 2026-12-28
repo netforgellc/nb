@@ -2,7 +2,7 @@
 import { HALF } from './fall';
 import type { Happened } from './game';
 import { Mood } from './mood';
-import type { Block, Kind } from './structure';
+import { isMetal, type Block, type Kind } from './structure';
 
 /** How many recordings of each, how loud, how many at once, and the shortest time between two. */
 const SOUNDS = {
@@ -25,7 +25,7 @@ const AMBIENCE = { file: 'ambience_0', from: 0.5, to: 26.5 };
 
 /** What something is made of, for the ear. Wood borrows the stone sounds until its own world is built. */
 const stuff = (k: Kind | 'chain', b?: Block) =>
-  b?.part === 'pane' || k === 'glass' || k === 'ice' ? 'glass' : b?.part || k === 'steel' || k === 'hard' || k === 'chain' ? 'metal' : 'stone';
+  b?.part === 'pane' || k === 'glass' || k === 'ice' ? 'glass' : k === 'hard' || isMetal(k, b) ? 'metal' : 'stone';
 
 /** How loud each layer is at each level. The first layer alone sounds muffled, so the second is never quite off. */
 const LEVELS = [

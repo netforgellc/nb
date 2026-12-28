@@ -2,13 +2,13 @@
 //   s stone, r red stone, w wood, H hard stone with iron bands, i ice, S steel, a dot is empty,
 //   g clear glass, and a, v, e for amber, violet and green glass, p and d for pale and dark planks.
 // A capital letter from the list in GIFTS hides a power-up in a block.
-import { Dome } from './boss';
+import { Crane, Dome, type Boss } from './boss';
 import { HITS, type Block, type Chain, type Kind, type Power } from './structure';
 
 export interface Level {
   blocks: Block[];
   chains: Chain[];
-  boss?: Dome;
+  boss?: Boss;
 }
 export type Place = 'glasshouse' | 'mill' | 'castle';
 /** A platform on two chains: which row it hangs in, from which row, where, and what stands on it. */
@@ -25,7 +25,7 @@ interface Plan {
   par: [three: number, two: number];
   wall: string;
   hang?: Hang[];
-  boss?: 'dome';
+  boss?: 'dome' | 'crane';
 }
 
 export const W = 0.75;
@@ -301,6 +301,14 @@ HHww..wHHHHw..wwHH`,
 .d..ddwwwwwwdT..d.
 ..................`,
   },
+  {
+    // The boss. Everything there is belongs to the crane.
+    name: 'The Log Crane',
+    place: 'mill',
+    par: [24, 40],
+    boss: 'crane',
+    wall: '.',
+  },
   // ---------- trial walls for later worlds ----------
   {
     name: 'The shaft',
@@ -430,5 +438,5 @@ export function build(index = 0, wall?: string): Level {
       });
     }
   }
-  return { blocks, chains, boss: plan.boss && !wall ? new Dome(blocks) : undefined };
+  return { blocks, chains, boss: wall || !plan.boss ? undefined : plan.boss === 'dome' ? new Dome(blocks) : new Crane(blocks) };
 }

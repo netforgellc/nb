@@ -14,7 +14,7 @@ export interface Block {
   h: number;
   a: number;
   /** Part of a boss: what it is, which one, and which rib holds it up. */
-  part?: 'rib' | 'pane' | 'mirror' | 'sill';
+  part?: 'rib' | 'pane' | 'mirror' | 'sill' | 'leg' | 'mast' | 'jib' | 'truss' | 'shelf' | 'hoist' | 'log';
   order?: number;
   third?: number;
   /** A power-up hides in it. */
@@ -139,3 +139,7 @@ export function unsupported(blocks: Block[], chains: Chain[], without?: Block | 
   }
   return up.filter((b, i) => !fixed(b) && (vy[i] < -0.04 || Math.abs(va[i]) * b.w > 0.08));
 }
+
+/** Does it sound and spark like metal? */
+export const isMetal = (k: Kind | 'chain', b?: Block) =>
+  k === 'steel' || k === 'chain' || b?.part === 'rib' || b?.part === 'mirror' || b?.part === 'sill' || b?.part === 'mast' || b?.part === 'hoist';

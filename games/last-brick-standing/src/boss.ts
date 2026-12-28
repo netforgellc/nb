@@ -1,5 +1,15 @@
-// The Great Dome: the rules of the Glasshouse boss. Three iron ribs hold it up, and mirrors swing around it to send the ball back.
+// The rules of the bosses.
+//
+// The Great Dome, in the Glasshouse. Three iron ribs hold it up, and mirrors swing around it to send the ball back.
 import { HITS, type Block, type Kind, type Power } from './structure';
+
+export interface Boss {
+  /** How far it is beaten: at 3 it comes down. */
+  stage: number;
+  step(dt: number): void;
+  /** Its weak spot was hit, or broken. Returns what falls, or null if that did nothing. */
+  hurt(b: Block): Block[] | null;
+}
 
 export const DOME = { x: 0, y: 8.2, r: 5.5, k: 0.855, mirrors: 11 };
 export const RIB_HITS = 9;
@@ -11,7 +21,7 @@ const GIFTS: Record<number, Power> = { 6: 'three', 17: 'plough' };
 /** Which rib holds up what is at this angle. */
 const third = (a: number) => (a < (3 / 8) * Math.PI ? 0 : a < (5 / 8) * Math.PI ? 1 : 2);
 
-export class Dome {
+export class Dome implements Boss {
   /** How many ribs are gone. */
   stage = 0;
   private clock = 0;
@@ -47,11 +57,11 @@ export class Dome {
         b = put('sill', 'ledge', 0, (j - 2.5) * wide, wide, 0.42, 0, 3);
       b.y -= 0.2 * k;
     }
-    this.swing(0);
+    this.step(0);
   }
 
   /** The mirrors open and close in a wave that runs around the dome. It gets quicker as the ribs go. */
-  swing(dt: number) {
+  step(dt: number) {
     this.clock += dt * [1, 1.3, 1.65, 0][this.stage];
     for (const m of this.parts) {
       if (m.part !== 'mirror' || m.state !== 'up') continue;
@@ -61,7 +71,7 @@ export class Dome {
   }
 
   /** A rib is gone: its glass bursts and its mirrors drop. With the last rib, everything does. */
-  lose(rib: Block) {
+  hurt(rib: Block) {
     this.stage++;
     const all = this.stage === 3,
       down: Block[] = [];
@@ -71,5 +81,169 @@ export class Dome {
       else if (p.part === 'mirror' || p.part === 'sill') down.push(p);
     }
     return down;
+  }
+}
+
+// ---------- the Log Crane, in the Timber Mill ----------
+// It lifts logs from a shelf and builds them into its tower. Hit the hoist while it carries a load: the logs drop, and
+// the crane tips a little further. The third time, it falls over.
+
+export const CRANE = { x: -3.4, foot: 3.2, top: 13.2, reach: 7.05, near: 2.75, shelf: 4.4, rows: 16 };
+/** Hits on the hoist that make it drop a load. A new load starts afresh. */
+export const GRIP = 3;
+/** The three logs, seen from the hook. */
+export const LOGS = [[-0.62, -1.65], [0.62, -1.65], [0, -0.6]];
+const TALL_LOAD = 2.27,
+  SHORT = 0.85,
+  LEAN = [0, 0.045, 0.095, 0.095];
+const LEG_GIFTS: Record<number, Power> = { 5: 'three', 14: 'blast', 24: 'plough' };
+
+export class Crane implements Boss {
+  stage = 0;
+  phase: 'rest' | 'lift' | 'carry' | 'build' | 'back' | 'lower' = 'rest';
+  /** How far the crane leans over, and how far the drum has turned. */
+  lean = 0;
+  wound = 0;
+  private speed = 0;
+  private wait = 1.5;
+  private long: number;
+  private at = CRANE.reach;
+  private spare = 14; // logs it can still build in, so that nobody can play on forever
+  private rest: { b: Block; x: number; y: number; a: number }[] = [];
+  private legs: Block[] = [];
+  private logs: Block[] = [];
+  private hoist: Block;
+
+  constructor(private blocks: Block[]) {
+    const { foot, top, rows, shelf } = CRANE,
+      put = (part: NonNullable<Block['part']>, kind: Kind, x: number, y: number, w: number, h: number, a = 0, fixed = false) => {
+        const b: Block = {
+          id: blocks.length, kind, part, order: blocks.filter((p) => p.part === part).length, x, y, w, h, a,
+          vx: 0, vy: 0, va: 0, hp: HITS[kind], state: 'up', set: true, burn: 0, crack: 0, fell: 0, still: 0, carries: 0, safe: 0,
+        };
+        blocks.push(b);
+        if (!fixed) this.rest.push({ b, x, y, a });
+        return b;
+      },
+      high = top - foot,
+      each = high / rows;
+    for (let i = 0; i < rows; i++)
+      for (const s of [-1, 1]) {
+        const b = put('leg', 'wood', s * 1.05, (i + 0.5) * each, 0.5, each);
+        b.tint = Math.floor(i / 5.34) % 2 ? '#ffe9c4' : undefined;
+        b.gift = LEG_GIFTS[b.order!];
+        this.legs.push(b);
+      }
+    put('mast', 'ledge', 0, high / 2, 0.3, high);
+    put('jib', 'ledge', 2.6, high + 0.42, 10, 0.5);
+    // The rest of the jib, for the ball: the sloping beam on top and the box of stones
+    put('truss', 'ledge', 3.75, high + 1.48, 7.4, 0.24, -0.172);
+    put('truss', 'ledge', -1.0, high + 1.35, 2.7, 0.22, 0.6);
+    put('truss', 'ledge', -1.75, high - 0.15, 1.05, 0.95);
+    put('shelf', 'ledge', -5, foot - 0.2, 3.6, 0.4, 0, true);
+    put('shelf', 'ledge', -2.6, foot - 0.2, 1.4, 0.4, 0, true);
+    put('shelf', 'ledge', CRANE.x + CRANE.reach, shelf - 0.18, 3, 0.36, 0, true);
+    this.hoist = put('hoist', 'steel', 0, 0, 0.26, 1, 0, true);
+    for (let i = 0; i < 3; i++) this.logs.push(put('log', 'ledge', 0, 0, 1.18, 1.18, 0, true));
+    this.long = this.most;
+    this.step(0);
+  }
+
+  /** Where the hoist leaves the jib. */
+  private get tip(): [number, number] {
+    const c = Math.cos(this.lean),
+      s = Math.sin(this.lean),
+      y = CRANE.top - CRANE.foot + 0.1;
+    return [CRANE.x + this.at * c + y * s, CRANE.foot - this.at * s + y * c];
+  }
+  private get most() {
+    return Math.max(SHORT, this.tip[1] - CRANE.shelf - TALL_LOAD);
+  }
+  get loaded() {
+    return this.phase === 'lift' || this.phase === 'carry';
+  }
+
+  step(dt: number) {
+    if (this.stage === 3) return;
+    // A tower with holes in it is slow: more time to hit the hoist
+    const gone = this.legs.filter((b) => b.state !== 'up'),
+      weak = gone.length / this.legs.length,
+      reel = (v: number, to: number) => {
+        const was = this.long;
+        this.long += Math.max(-v * dt, Math.min(v * dt, to - this.long));
+        this.wound += (was - this.long) * 1.4;
+        return this.long === to;
+      },
+      run = (v: number, to: number) => {
+        this.at += Math.max(-v * dt, Math.min(v * dt, to - this.at));
+        return this.at === to;
+      };
+    this.wait -= dt;
+    if (this.phase === 'rest' && this.wait < 0) {
+      this.phase = 'lift';
+      this.grip = GRIP;
+    } else if (this.phase === 'lift' && reel(0.8 - weak * 0.3, SHORT)) this.phase = 'carry';
+    else if (this.phase === 'carry' && run(1.5, CRANE.near)) {
+      this.phase = 'build';
+      this.wait = 0.5;
+      for (const l of this.logs) l.state = 'gone';
+    } else if (this.phase === 'build' && this.wait < 0) {
+      // The lowest hole first. Three logs make four pieces.
+      const next = gone[0];
+      if (next && this.spare > 0 && this.built < 4) {
+        this.spare--;
+        this.built++;
+        Object.assign(next, { state: 'up', hp: HITS.wood, burn: 0, crack: 0, gift: undefined, vx: 0, vy: 0, va: 0, fell: 0, still: 0 });
+        this.fresh.push(next);
+        this.wait = 0.25;
+      } else {
+        this.built = 0;
+        this.phase = 'back';
+      }
+    } else if (this.phase === 'back' && run(2.4, CRANE.reach)) this.phase = 'lower';
+    else if (this.phase === 'lower' && reel(3.2, this.most)) {
+      this.phase = 'rest';
+      this.wait = 0.9;
+      for (const l of this.logs) Object.assign(l, { state: 'up', a: 0, vx: 0, vy: 0, va: 0, fell: 0, still: 0 });
+    }
+
+    // It rocks after a drop, and settles further over than before
+    this.speed += ((LEAN[this.stage] - this.lean) * 38 - this.speed * 2.6) * dt;
+    this.lean += this.speed * dt;
+    const c = Math.cos(this.lean),
+      s = Math.sin(this.lean);
+    for (const { b, x, y, a } of this.rest) {
+      if (b.state === 'fall') continue;
+      b.x = CRANE.x + x * c + y * s;
+      b.y = CRANE.foot - x * s + y * c;
+      b.a = a - this.lean;
+    }
+    const [tx, ty] = this.tip;
+    this.hoist.h = this.long;
+    this.hoist.x = tx;
+    this.hoist.y = ty - this.long / 2;
+    this.logs.forEach((l, i) => {
+      if (l.state !== 'up') return;
+      l.x = tx + LOGS[i][0];
+      l.y = ty - this.long + LOGS[i][1];
+    });
+  }
+  private built = 0;
+  /** Pieces that were just built in, for the screen. */
+  fresh: Block[] = [];
+
+  /** Hits the hoist still takes before it lets this load go. */
+  grip = GRIP;
+  hurt() {
+    if (!this.loaded || --this.grip > 0) return null;
+    this.stage++;
+    this.speed += 0.55;
+    const down = this.logs.filter((l) => l.state === 'up');
+    this.phase = 'back';
+    this.built = 0;
+    if (this.stage < 3) return down;
+    // Over it goes: the jib and the mast as one piece each, the tower in all its parts
+    for (const { b } of this.rest) if (b.part === 'truss') b.state = 'gone';
+    return [...down, ...this.blocks.filter((b) => b.state === 'up' && (b.part === 'leg' || b.part === 'mast' || b.part === 'jib' || b.part === 'hoist' || b.part === 'shelf'))];
   }
 }

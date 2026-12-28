@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RIB_HITS } from '../src/boss';
+import { RIB_HITS, type Crane } from '../src/boss';
 import { HALF, meet } from '../src/fall';
 import { BALL, Game, STEP } from '../src/game';
 import { build, columnX, NAMES, TRIAL } from '../src/level';
@@ -232,6 +232,85 @@ describe('the Great Dome', () => {
   }, 240_000);
 });
 
+describe('the Log Crane', () => {
+  const crane = () => {
+    const g = new Game(build(NAMES.indexOf('The Log Crane')));
+    g.launch();
+    return { g, boss: g.boss as Crane, part: (p: string) => g.blocks.filter((b) => b.part === p) };
+  };
+  /** Keep the ball out of the way. */
+  const idle = (g: Game, s: number, until = () => false) => {
+    for (let i = 0; i < s / STEP && !until(); i++) {
+      Object.assign(g.ball, { x: 0.6, y: 3, vx: 0, vy: 9 });
+      g.step();
+    }
+  };
+  const hitHoist = (g: Game) => {
+    const h = g.blocks.find((b) => b.part === 'hoist')!;
+    let n = 0;
+    Object.assign(g.ball, { x: h.x + 0.7, y: h.y, vx: -11, vy: 1, curve: 0 });
+    for (let i = 0; i < 20 && !n; i++) {
+      g.step();
+      n = g.happened.splice(0).filter((e) => e.t === 'hit' && e.block === h).length;
+    }
+    expect(n).toBe(1);
+  };
+
+  it('lifts logs and builds them into the holes in its tower, but not forever', () => {
+    const { g, boss, part } = crane();
+    for (const b of part('leg').slice(0, 6)) b.state = 'gone';
+    idle(g, 30, () => boss.phase === 'back');
+    expect(part('leg').filter((b) => b.state !== 'up')).toHaveLength(2);
+    for (let k = 0; k < 8; k++) {
+      for (const b of part('leg')) b.state = 'gone';
+      idle(g, 30, () => boss.phase === 'build');
+      idle(g, 30, () => boss.phase === 'back');
+    }
+    expect(part('leg').filter((b) => b.state === 'up')).toEqual([]);
+    expect(g.phase).toBe('play');
+  });
+
+  it('drops its load after three hits on the hoist, but only while it carries one', () => {
+    const { g, boss, part } = crane();
+    hitHoist(g);
+    expect([boss.stage, boss.grip]).toEqual([0, 3]);
+    idle(g, 9, () => boss.phase === 'lift' && part('hoist')[0].h < 4);
+    for (let k = 0; k < 3; k++) hitHoist(g);
+    expect(boss.stage).toBe(1);
+    expect(part('log').every((b) => b.state === 'fall')).toBe(true);
+    idle(g, 4);
+    expect(boss.lean).toBeGreaterThan(0.02);
+    // And it comes back with new logs
+    idle(g, 9, () => boss.phase === 'lift');
+    expect(part('log').every((b) => b.state === 'up')).toBe(true);
+    expect(boss.grip).toBe(3);
+  });
+
+  it('stays inside the field, and the third drop brings all of it down', () => {
+    const { g, boss, part } = crane();
+    for (let s = 0; s < 3; s++) {
+      idle(g, 40, () => {
+        for (const l of part('log')) if (l.state === 'up') expect(l.x + l.w / 2).toBeLessThan(HALF);
+        return boss.phase === 'lift' && part('hoist')[0].h < 4;
+      });
+      for (let k = 0; k < 3; k++) hitHoist(g);
+    }
+    expect(boss.stage).toBe(3);
+    idle(g, 9, () => g.phase === 'won');
+    expect(g.phase).toBe('won');
+  });
+
+  it('can be beaten without any power-ups', () => {
+    let won = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const level = build(NAMES.indexOf('The Log Crane'));
+      for (const b of level.blocks) b.gift = undefined;
+      if (play(new Game(level), seed, 'in').phase === 'won') won++;
+    }
+    expect(won).toBeGreaterThanOrEqual(8);
+  }, 240_000);
+});
+
 describe('power-ups', () => {
   it('fall out of their block, and the bat catches them', () => {
     const g = shoot('sP..ssssssss\\n....ssssssss', 1);
@@ -390,6 +469,31 @@ describe('the replay', () => {
     }
     expect([broken, most, g.phase]).toEqual([8, 8, 'won']);
     expect(JSON.stringify([g.blocks, g.balls, g.bat.x])).toBe(after);
+  });
+  it('shows a boss falling, however long its pieces take to settle', () => {
+    const g = new Game(build(NAMES.indexOf('The Log Crane'))),
+      boss = g.boss as Crane,
+      r = new Replay();
+    g.launch();
+    boss.stage = 2;
+    boss.phase = 'lift';
+    boss.grip = 1;
+    let since = 0;
+    for (let i = 0; i < 60 * 20 && since < 60; i++) {
+      const h = g.blocks.find((b) => b.part === 'hoist')!;
+      if (i < 30) Object.assign(g.ball, { x: 0.6, y: 3, vx: 0, vy: 9 });
+      else if (boss.stage === 2) Object.assign(g.ball, { x: h.x + 0.35, y: h.y, vx: -11, vy: 1 });
+      else Object.assign(g.ball, { x: 0.6, y: 3, vx: 0, vy: 9 });
+      g.step(1 / 60);
+      r.record(g, g.happened.splice(0), 1 / 60);
+      if (g.phase === 'won') since++;
+    }
+    expect(g.phase).toBe('won');
+    expect(r.start(g)).not.toBeNull();
+    const rib = r.step(g, 1.5).filter((h) => h.t === 'rib');
+    expect(rib).toHaveLength(1);
+    while (r.on) r.step(g, 1 / 60);
+    expect(g.phase).toBe('won');
   });
   it('is left out when the end is a single block', () => {
     const { g, r } = finish('.s');

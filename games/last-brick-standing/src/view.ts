@@ -7,13 +7,15 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Effects } from './effects';
 import { HALF, hook } from './fall';
+import { Crane } from './boss';
+import { CraneModel } from './crane';
 import { DomeModel } from './dome';
 import { Garden } from './garden';
 import type { Place } from './level';
 import { Mill } from './mill';
 import { BALL, BAT, BAT_Y, TOP, type Game, type Happened } from './game';
 import { Blocks, iron, linkShape, noise, POWER, sign, tex } from './pieces';
-import { HITS, type Block, type Power } from './structure';
+import { HITS, isMetal, type Block, type Power } from './structure';
 
 /** 0 is for weak phones, 1 for phones, 2 for computers. */
 export type Quality = 0 | 1 | 2;
@@ -53,7 +55,7 @@ export class View {
   private torches: THREE.PointLight[] = [];
   private castle = new THREE.Group();
   private places = new Map<Place, Garden | Mill>();
-  private dome?: DomeModel;
+  private model?: DomeModel | CraneModel;
   /** For the replay: how far the camera has moved (0 to 1), and what it looks at. */
   look = { k: 0, x: 0, y: 8 };
   private sky = new THREE.HemisphereLight();
@@ -369,12 +371,12 @@ export class View {
       this.scene.remove(this.blocks.group);
       this.blocks.dispose();
     }
-    if (this.dome) {
-      this.scene.remove(this.dome.group);
-      this.dome.dispose();
+    if (this.model) {
+      this.scene.remove(this.model.group);
+      this.model.dispose();
     }
-    this.dome = game.boss && new DomeModel(game.blocks);
-    if (this.dome) this.scene.add(this.dome.group);
+    this.model = game.boss instanceof Crane ? new CraneModel(game.blocks, game.boss) : game.boss && new DomeModel(game.blocks);
+    if (this.model) this.scene.add(this.model.group);
     this.look.k = 0;
     this.tugs.clear();
     this.feel = new Map(game.blocks.map((b) => [b, { shake: 0, cracks: 0 }]));
@@ -397,7 +399,7 @@ export class View {
           if (h.kind === 'chain') this.fx.spark(h.x, h.y, h.nx, h.ny, 22);
           else {
             const wood = h.kind === 'wood' || h.kind === 'post' || h.kind === 'beam',
-              metal = h.kind === 'steel' || !!h.block?.part,
+              metal = isMetal(h.kind, h.block),
               clear = h.kind === 'glass' || h.kind === 'ice' || metal;
             this.fx.spark(h.x, h.y, h.nx, h.ny, metal ? 24 : wood || clear ? 4 : 10);
             if (!clear) this.fx.puff(h.x, h.y, wood ? 1 : 2, 0.3, 0.5);
@@ -410,7 +412,7 @@ export class View {
         case 'break': {
           const b = h.block;
           if (h.burnt) for (let i = 0; i < 7; i++) this.fx.flame(b.x, b.y, b.w, 1.3);
-          this.fx.shatter(b.part === 'mirror' ? 'glass' : b.part && b.part !== 'pane' ? 'steel' : b.kind, b.x, b.y, b.w, b.h, b.a, b.vx, b.vy, h.speed);
+          this.fx.shatter(b.part === 'mirror' ? 'glass' : isMetal(b.kind, b) ? 'steel' : b.kind === 'ledge' ? 'wood' : b.kind, b.x, b.y, b.w, b.h, b.a, b.vx, b.vy, h.speed);
           break;
         }
         case 'cut': {
@@ -480,11 +482,18 @@ export class View {
       return { burn: b.burn ? 0.16 + Math.sin(t * 40 + b.id) * 0.06 : 0, x: Math.sin(t * 71 + b.id) * k, y: Math.sin(t * 83 + b.id * 2) * k * 0.6, a: Math.sin(t * 77 + b.id * 3) * k * 0.4, cracks: s.cracks };
     });
 
-    this.dome?.draw(t, (b) => {
+    this.model?.draw(t, (b) => {
       const s = this.feel.get(b)!;
       s.shake = Math.max(0, s.shake - dt * 1.6);
       return this.steady ? 0 : s.shake * s.shake;
     });
+
+    // The crane builds logs into its tower: a puff of dust, and the block is whole again
+    if (game.boss instanceof Crane)
+      for (const b of game.boss.fresh.splice(0)) {
+        this.feel.set(b, { shake: 0.8, cracks: 0 });
+        this.fx.puff(b.x, b.y, 4, 0.5, 0.6);
+      }
 
     let n = 0;
     for (const c of game.chains) {
