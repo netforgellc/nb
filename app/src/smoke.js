@@ -19,18 +19,27 @@ export async function smoke({ keep, Preferences, KEY }) {
   check(nb, 'console started');
   if (nb) {
     for (const [i, slug] of window.nbApp.games.entries()) {
+      const errors = [];
+      let heard = null;
+      const listen = setInterval(() => {
+        const w = nb.player.frame?.contentWindow;
+        if (!w || w === heard || w.location.href === 'about:blank') return;
+        heard = w;
+        w.addEventListener('error', (e) => errors.push(e.message));
+        w.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+        const log = w.console.error;
+        w.console.error = (...a) => (errors.push(a.map(String).join(' ')), log.apply(w.console, a));
+      }, 20);
       nb.insert(i);
       const doc = await until(() => {
         const d = nb.player.frame?.contentDocument;
-        return d?.readyState === 'complete' && d.location.pathname.startsWith(`/${slug}/`) && d.querySelector('canvas') && d;
+        return d?.readyState === 'complete' && d.location.pathname.startsWith(`/${slug}/`) && d.querySelector('canvas') && !d.querySelector('#boot-splash') && d;
       }, 60000);
       check(doc, `${slug} loaded with its canvas`);
       const w = nb.player.frame?.contentWindow;
-      const errors = [];
-      w?.addEventListener('error', (e) => errors.push(e.message));
-      w?.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
       check(typeof w?.navigator.share === 'function' && w.navigator.vibrate(5), `${slug} has the app's helpers`);
       await wait(8000);
+      clearInterval(listen);
       check(!errors.length, `${slug} ran without errors ${errors.join(' | ')}`);
       say(`shot ${slug}`);
       await wait(6000);
