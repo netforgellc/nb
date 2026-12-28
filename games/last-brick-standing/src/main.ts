@@ -8,6 +8,8 @@ import type { Power } from './structure';
 import { Replay, SLOW } from './replay';
 import { Sound } from './sound';
 import { View, type Quality } from './view';
+import { BALLS, BATS, TAILS } from './gear';
+import { isNew, isOpen, keyOf, need, nextUp as nextThing, read, starsFor, THINGS, total, Watch, type Earned, type Thing } from './unlocks';
 import { Workshop } from './workshop';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -35,16 +37,26 @@ let paused = false,
   owed = 0;
 /** Settings are remembered. A browser that forbids it just forgets them. */
 const SAVE = 'last-brick-standing';
-const saved: { sound?: number; music?: number; steady?: boolean; tower?: { walls: number; score: number; streak: number } } = (() => {
+const saved: { sound?: number; music?: number; steady?: boolean; tower?: { walls: number; score: number; streak: number }; earned?: unknown } = (() => {
   try {
     return JSON.parse(localStorage.getItem(SAVE) ?? '{}') ?? {};
   } catch {
     return {};
   }
 })();
+const earned: Earned = read(saved.earned);
+earned.walls = Math.max(earned.walls, saved.tower?.walls ?? 0);
+/** For looking at everything. Nothing of it is written down. */
+const everything = ask.has('all');
+const has = (t: Thing) => everything || isOpen(earned, t);
+const nameOf = (t: Thing) => (t.kind === 'bat' ? BATS[t.id].name : t.kind === 'ball' ? BALLS[t.id].name : TAILS[t.id]().name);
+let watch = new Watch(earned, null);
+/** What was already open when this go began. */
+let before = new Set<Thing>();
 const keep = () => {
+  if (everything) return;
   try {
-    localStorage.setItem(SAVE, JSON.stringify({ ...saved, sound: sound.volume, music: sound.music, steady: view.steady }));
+    localStorage.setItem(SAVE, JSON.stringify({ ...saved, earned, sound: sound.volume, music: sound.music, steady: view.steady }));
   } catch {
     // Private windows may refuse
   }
@@ -60,6 +72,8 @@ function fresh() {
   $('floor').textContent = '';
   ended = 0;
   replay.clear();
+  watch = new Watch(earned, tower ? null : wall);
+  before = new Set(THINGS.filter(has));
   shown = false;
   document.body.classList.remove('replay');
   held.clear();
@@ -85,13 +99,19 @@ function open(card: 'pause' | 'end' | null) {
     sound.hush();
   }
   $('again').hidden = card !== 'pause';
+  const fresh = THINGS.filter((t) => has(t) && !before.has(t)),
+    next = nextThing(earned),
+    waiting = THINGS.filter((t) => !everything && isNew(earned, t)).length;
+  $('earned').textContent = card !== 'end' ? '' : fresh.length ? `New in the workshop: ${fresh.map(nameOf).join(', ')}` : next && !tower && game.phase === 'won' ? `${next.stars! - total(earned)} more ${next.stars! - total(earned) === 1 ? 'star' : 'stars'} for something new` : '';
+  $('earned').hidden = !$('earned').textContent;
+  $('shop').textContent = waiting ? `Workshop (${waiting} new)` : 'Workshop';
   $<HTMLSelectElement>('wall').value = tower ? 'tower' : String(wall);
   if (card) $('go').focus({ preventScroll: true });
 }
 function end() {
   const won = game.phase === 'won',
     s = Math.round(game.time),
-    stars = !won ? 0 : game.batHits <= PAR[wall][0] ? 3 : game.batHits <= PAR[wall][1] ? 2 : 1;
+    stars = !won ? 0 : starsFor(wall, game.batHits);
   $('stars').textContent = won ? '★'.repeat(stars) + '☆'.repeat(3 - stars) : '';
   $('stars').setAttribute('aria-label', `${stars} of 3 stars`);
   $('title').textContent = won ? 'All down!' : 'Out of balls';
@@ -151,6 +171,86 @@ $('again').onclick = () => {
   sound.wake();
   fresh();
 };
+// ---------- the workshop ----------
+let shop: Workshop | null = null,
+  inside = false;
+const FREE = { top: 50, low: 78 };
+function enter() {
+  sound.wake();
+  shop ??= new Workshop(view.scene.environment);
+  inside = true;
+  $('card').hidden = true;
+  $('room').hidden = false;
+  document.body.classList.add('inside');
+  $('things').textContent = '';
+  shop.slots.forEach((s) => {
+    const b = document.createElement('button');
+    b.onclick = () => take(s.thing);
+    b.onfocus = () => tell(s.thing);
+    b.onpointerenter = (e) => e.pointerType === 'mouse' && tell(s.thing);
+    $('things').append(b);
+  });
+  arrange();
+  const novel = shop.slots.find((s) => !everything && isNew(earned, s.thing));
+  tell(novel?.thing ?? THINGS.find((t) => t.kind === 'bat' && t.id === earned.wear.bat)!);
+  $('total').textContent = `★ ${total(earned)} of 120`;
+  $('back').focus({ preventScroll: true });
+}
+/** Put the buttons over the real things. */
+function arrange() {
+  if (!shop || !inside) return;
+  shop.resize(innerWidth, innerHeight, FREE.top, FREE.low);
+  shop.dress(has, earned.wear);
+  [...$('things').children].forEach((el, i) => {
+    const s = shop!.slots[i],
+      b = el as HTMLButtonElement,
+      q = shop!.spot(s, innerWidth, innerHeight),
+      open = has(s.thing);
+    Object.assign(b.style, { left: `${q.x}px`, top: `${q.y}px`, width: `${q.w}px`, height: `${q.h}px` });
+    b.className = !everything && isNew(earned, s.thing) ? 'new' : '';
+    b.setAttribute('aria-label', open ? nameOf(s.thing) : `Locked: ${need(earned, s.thing).text}`);
+    b.setAttribute('aria-pressed', String(earned.wear[s.thing.kind] === s.thing.id));
+  });
+}
+/** The name of a thing, or what it takes to get it. */
+function tell(t: Thing) {
+  const tag = $('tag'),
+    big = document.createElement('b'),
+    small = document.createElement('span'),
+    open = has(t),
+    n = need(earned, t);
+  big.textContent = open ? nameOf(t) : 'Locked';
+  small.textContent = open ? (earned.wear[t.kind] === t.id ? 'In use' : touch ? 'Tap to use it' : 'Click to use it') : n.text + (n.of ? ` (${n.have} of ${n.of})` : '');
+  tag.replaceChildren(big, small);
+  if (open || !n.of) return;
+  const bar = document.createElement('i');
+  bar.style.setProperty('--k', `${(n.have! / n.of) * 100}%`);
+  tag.append(bar);
+}
+function take(t: Thing) {
+  if (has(t)) {
+    earned.wear[t.kind] = t.id;
+    if (!earned.seen.includes(keyOf(t))) earned.seen.push(keyOf(t));
+    view.wear(earned.wear.bat, earned.wear.ball, earned.wear.tail);
+    shop!.take(shop!.slots.find((s) => s.thing === t)!);
+    sound.play(t.kind === 'bat' ? 'bat' : 'catch', 0.7);
+    keep();
+    arrange();
+  }
+  tell(t);
+}
+function out() {
+  inside = false;
+  $('room').hidden = true;
+  document.body.classList.remove('inside');
+  $('card').hidden = false;
+  const n = THINGS.filter((t) => !everything && isNew(earned, t)).length;
+  $('shop').textContent = n ? `Workshop (${n} new)` : 'Workshop';
+  $('shop').focus({ preventScroll: true });
+}
+$('shop').onclick = enter;
+$('back').onclick = out;
+
 $('pause').onclick = () => {
   skip();
   open('pause');
@@ -264,6 +364,7 @@ const LEFT = ['ArrowLeft', 'KeyA'],
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   sound.wake();
+  if (inside) return e.code === 'Escape' && !e.repeat ? out() : undefined;
   if (replay.on) return e.repeat ? undefined : skip();
   if (e.code === 'Escape' || e.code === 'KeyP') {
     if (e.repeat) return;
@@ -282,7 +383,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => held.delete(e.code));
 addEventListener('blur', () => held.clear());
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && $('card').hidden) open('pause');
+  if (document.hidden && $('card').hidden && !inside) open('pause');
 });
 let push = 0;
 /** With keys, start slowly for small corrections and speed up while held. */
@@ -389,6 +490,7 @@ function frame(now: number) {
     }
     frames = since = worst = 0;
   }
+  if (inside) return shop!.draw(view.gl, dt, view.steady);
   if (!paused) advance(dt);
   view.draw(game, paused ? 0 : replay.on ? dt * SLOW : dt);
 }
@@ -428,6 +530,7 @@ function advance(dt: number) {
     // The next world, while this one is still being played
     if (tower && placeOf(game.floor! + 1) !== placeOf(game.floor!)) void view.prepare(placeOf(game.floor! + 1));
   }
+  if (watch.see(game, list, dt)) keep();
   for (const h of list) {
     if (h.t === 'streak') streak(h.count, h.points, false);
     if (h.t === 'ended') streak(h.count, h.points, true);
@@ -468,15 +571,19 @@ function advance(dt: number) {
     if (ended > 1.8 && $('card').hidden) end();
   }
 }
-addEventListener('resize', () => view.resize());
+addEventListener('resize', () => {
+  view.resize();
+  arrange();
+});
 
 void Promise.all(loading).then(() => {
+  view.wear(earned.wear.bat, earned.wear.ball, earned.wear.tail);
   fresh();
   view.warm(game);
   $('load').remove();
   if (ask.has('test')) {
     // For checks: step the game by hand and draw only when asked, or with `live` watch a real game
-    Object.assign(window, { lbs: { Workshop, replay, get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
+    Object.assign(window, { lbs: { earned, get shop() { return shop; }, replay, get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
     if (ask.get('test') !== 'live') return;
   }
   requestAnimationFrame((t) => {

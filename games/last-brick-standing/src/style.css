@@ -31,7 +31,7 @@ body {
   display: block;
 }
 @media (pointer: fine) {
-  #view {
+  body:not(.inside) #view {
     cursor: none;
   }
 }
@@ -272,6 +272,105 @@ body {
   width: 20px;
   height: 20px;
   accent-color: var(--fire);
+}
+body.inside #hud {
+  display: none;
+}
+#room {
+  position: fixed;
+  inset: 0;
+  cursor: auto;
+}
+#back,
+#total {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 6px);
+  height: 40px;
+  display: flex;
+  align-items: center;
+  font: 800 16px/1 ui-sans-serif, system-ui, sans-serif;
+  color: var(--ink);
+  text-shadow: 0 1px 4px #000;
+}
+#back {
+  left: calc(env(safe-area-inset-left) + 10px);
+  z-index: 1;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 5px;
+  background: #6b6055;
+  cursor: pointer;
+}
+#total {
+  right: calc(env(safe-area-inset-right) + 14px);
+  color: var(--fire);
+  font-variant-numeric: tabular-nums;
+}
+#things button {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+#things button.new::after {
+  content: 'New';
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--fire);
+  color: #2a1404;
+  font: 800 11px/1.1 ui-sans-serif, system-ui, sans-serif;
+}
+#things button:focus-visible,
+#back:focus-visible {
+  outline: 3px solid #fff;
+}
+#tag {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(env(safe-area-inset-bottom) + 8px);
+  height: 62px;
+  margin: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 5px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.15;
+  text-shadow: 0 1px 4px #000;
+}
+#tag b {
+  font-size: 19px;
+  font-weight: 900;
+}
+#tag i {
+  width: min(220px, 70%);
+  height: 7px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--fire) var(--k), #0009 var(--k));
+}
+.pair {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+}
+.slab .pair button {
+  padding: 0 6px;
+}
+#earned {
+  margin: 0;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--fire);
+  text-wrap: balance;
 }
 #load {
   position: fixed;

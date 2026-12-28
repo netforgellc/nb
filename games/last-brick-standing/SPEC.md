@@ -6,7 +6,8 @@ wild: faster, hotter and worth more with every block, until it finds its way bac
 **Status:** steps 1 to 3 are built and liked, and so are the first four worlds of step 4: the Glasshouse with the
 Great Dome, the Timber Mill with the Log Crane, the Castle with the Gatehouse, and the Ice Cavern with the Frozen
 Organ, each with its own sounds and music. The Foundry and the Blast Furnace are liked too,
-and now have their own sounds and music. Step 5, the endless tower, is built and waiting to be tried.
+and now have their own sounds and music. Step 5, the endless tower, is liked. Of step 6, the
+workshop and the unlocks are built and waiting to be tried.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
 came down. The maintainer found that less fun than the original games' best moment: a good bounce that
@@ -209,13 +210,17 @@ catch it with the bat.
 
 ## Unlocks
 
-Looks only: they never make the game easier. Around 15 bats, 12 balls and 10 trails. **[assumed]**
+Looks only: they never make the game easier. 15 bats, 12 balls and 10 trails, listed in `unlocks.ts`.
 
-- **With stars:** 120 in all, with something new about every 5.
-- **By silly feats:** for example, win without touching a power-up, get stunned three times in one
-  level, get fifty in a row, or break a boss with its own ammunition.
-- **You choose them in a workshop:** bats hang on the wall and balls sit in a rack. Tap the real thing
-  to use it. No panels of buttons.
+- **From the start:** the steel bar, the ember and firelight.
+- **With stars:** 24 things, one for every 5 stars. The last one, the gold bar, takes all 120.
+- **By silly feats:** 10 things, for example for being stunned three times in one level, or for losing a ball within
+  three seconds of launching it. `npm run feats` measures how often scripted players earn each: 2% to 23% of games.
+- **You choose them in a workshop:** bats hang on the wall, balls lie on shelves and trails are kept in jars. Tap the
+  real thing to use it. Locked things are dark shapes that say what they take. No panels of buttons.
+- **Every bat has two glowing marks,** because they show the magnet and being stunned. A power-up takes the place of
+  what the ball wears, so that it can always be seen.
+- `?all` in the address opens everything for looking at, and saves nothing. **Take it out before the launch.**
 
 ## The look
 

@@ -14,7 +14,8 @@
     "test": "vitest run",
     "measure": "esbuild tools/measure.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/measure.mjs --log-level=error && node node_modules/.cache/measure.mjs",
     "catch": "esbuild tools/catch.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/catch.mjs --log-level=error && node node_modules/.cache/catch.mjs",
-    "climb": "esbuild tools/climb.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/climb.mjs --log-level=error && node node_modules/.cache/climb.mjs"
+    "climb": "esbuild tools/climb.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/climb.mjs --log-level=error && node node_modules/.cache/climb.mjs",
+    "feats": "esbuild tools/feats.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/feats.mjs --log-level=error && node node_modules/.cache/feats.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

@@ -162,10 +162,146 @@ export const BATS: Record<string, { name: string; make: Make }> = {
       return o;
     },
   },
+  icicle: {
+    name: 'Icicle',
+    make: (rings) => {
+      const ice = mat('#bfe6ff', 0.1, { map: tex.ice, normalMap: tex.iceN, emissive: '#1d6da0', envMapIntensity: 3 }),
+        pts: [number, number][] = [[-1.44, 0], [-1.44, 0.2], [-1.36, T]];
+      for (let i = 1; i < 26; i++) {
+        const x = -1.36 + (i / 26) * 2.84;
+        pts.push([x, T * (x < 0.5 ? 1 : 1 - ((x - 0.5) / 0.98) ** 1.4) * (0.94 + 0.06 * Math.sin(i * 1.9))]);
+      }
+      return bands(group([turned([...pts, [1.48, 0]], 14), ice]), rings, 0.62, T * 0.98);
+    },
+  },
+  sword: {
+    name: 'Sword',
+    make: (rings) => {
+      const s = new THREE.Shape();
+      s.moveTo(-0.72, -0.17);
+      s.lineTo(1.2, -0.15);
+      s.lineTo(1.48, 0);
+      s.lineTo(1.2, 0.15);
+      s.lineTo(-0.72, 0.17);
+      const steel = mat('#d5dde4', 0.2, { metalness: 0.85, envMapIntensity: 3.2 }),
+        gold = mat('#e2a93b', 0.3, { metalness: 0.9, envMapIntensity: 2.6 }),
+        blade = new THREE.ExtrudeGeometry(s, { depth: 0.04, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1 }).translate(0, 0, -0.02),
+        o = group(
+          [blade, steel],
+          [new THREE.BoxGeometry(1.5, 0.05, 0.03), mat('#8b98a4', 0.4, { metalness: 0.8 }), 0.05, 0, 0.075],
+          [new THREE.CapsuleGeometry(0.075, 0.5, 8, 16), gold, -0.78],
+          [new THREE.CylinderGeometry(0.095, 0.095, 0.5, 16).rotateZ(Math.PI / 2), mat('#7a2a1c', 0.8), -1.06],
+          [ball(0.14), gold, -1.38],
+        );
+      return bands(o, rings, 0.62, 0.21);
+    },
+  },
+  brush: {
+    name: 'Toothbrush',
+    make: (rings) => {
+      const teal = mat('#16b5c4', 0.3, { envMapIntensity: 1.6 }),
+        o = group([new THREE.CapsuleGeometry(0.13, 2.62, 8, 20).rotateZ(Math.PI / 2).scale(1, 0.85, 1.3), teal, 0, -0.12], [new THREE.CapsuleGeometry(0.09, 1.0, 8, 16).rotateZ(Math.PI / 2), mat('#ffffff', 0.4), -0.75, -0.06, 0.1]);
+      const tuft = new THREE.CylinderGeometry(0.052, 0.045, 0.26, 8),
+        a = mat('#ffffff', 0.9),
+        b = mat('#3f8cff', 0.9);
+      for (let i = 0; i < 8; i++) for (const z of [-0.09, 0.03, 0.14]) {
+        const q = new THREE.Mesh(tuft, i % 3 === 1 ? b : a);
+        q.position.set(0.52 + i * 0.115, T - 0.13, z);
+        o.add(q);
+      }
+      for (const x of [-0.05, 0.3]) {
+        const q = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.07, 20).rotateZ(Math.PI / 2).scale(1, 0.9, 1.25), rings);
+        q.position.set(x, -0.12, 0);
+        o.add(q);
+      }
+      return o;
+    },
+  },
+  canoe: {
+    name: 'Canoe',
+    make: (rings) => {
+      const side = (up: number, low: number) => {
+        const s = new THREE.Shape();
+        s.moveTo(-1.48, T + 0.05);
+        s.quadraticCurveTo(-0.9, up, 0, up);
+        s.quadraticCurveTo(0.9, up, 1.48, T + 0.05);
+        s.quadraticCurveTo(1.34, low, 0.86, low);
+        s.lineTo(-0.86, low);
+        s.quadraticCurveTo(-1.34, low, -1.48, T + 0.05);
+        return s;
+      };
+      const red = mat('#c8321f', 0.35, { envMapIntensity: 1.8 }),
+        cream = mat('#f5e4bd', 0.6),
+        o = group(
+          [new THREE.ExtrudeGeometry(side(0.1, -0.24), { depth: 0.3, bevelSize: 0.03, bevelThickness: 0.1, bevelSegments: 4, curveSegments: 20 }).translate(0, 0, -0.15), red],
+          [new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(-1.4, 0.24, 0.24), new THREE.Vector3(0, 0.02, 0.3), new THREE.Vector3(1.4, 0.24, 0.24)), 30, 0.035, 8), cream],
+          [new THREE.CylinderGeometry(0.03, 0.03, 1.7, 10).rotateZ(Math.PI / 2 - 0.03), mat('#d99a55', 0.6), -0.05, 0.19],
+          [new THREE.SphereGeometry(1, 16, 10).scale(0.24, 0.035, 0.13), mat('#d99a55', 0.6), 0.86, 0.21],
+        );
+      for (const x of [-0.7, 0.7]) {
+        const q = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.24, 0.04), rings);
+        q.position.set(x, -0.08, 0.27);
+        o.add(q);
+      }
+      return o;
+    },
+  },
+  log: {
+    name: 'Birch log',
+    make: (rings) => {
+      const bark = canvas(256, 128, (g) => {
+          g.fillStyle = '#efe9dc';
+          g.fillRect(0, 0, 256, 128);
+          for (let i = 0; i < 46; i++) {
+            g.fillStyle = i % 4 ? 'rgba(40,34,30,0.85)' : 'rgba(150,132,112,0.6)';
+            g.beginPath();
+            g.ellipse(noise(i) * 256, noise(i + 70) * 128, 1.5 + noise(i + 30) * 3, 4 + noise(i + 11) * 13, 0, 0, 7);
+            g.fill();
+          }
+        }),
+        cut = mat('#e3b87e', 0.85),
+        // The picture runs along the log, its marks across it
+        body = new THREE.CylinderGeometry(T, T * 0.96, L * 2 - 0.04, 24, 1, true).rotateZ(Math.PI / 2),
+        uv = body.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i));
+      const end = new THREE.CylinderGeometry(T * 0.97, T * 0.97, 0.04, 24).rotateZ(Math.PI / 2);
+      return bands(group([body, mat('#b9b2a6', 0.95, { map: bark })], [end, cut, L - 0.01], [end, cut, 0.01 - L], [new THREE.CylinderGeometry(0.05, 0.07, 0.2, 10).rotateX(1.1).rotateZ(-0.4), cut, -0.3, 0.12, 0.24]), rings, 0.95, T * 1.03);
+    },
+  },
+  iron: {
+    name: 'Red-hot iron',
+    make: (rings) => {
+      const heat = canvas(256, 8, (g) => {
+        const f = g.createLinearGradient(0, 0, 256, 0);
+        for (const [k, c] of [[0, '#000'], [0.16, '#1c0200'], [0.34, '#c22600'], [0.5, '#ff8420'], [0.66, '#c22600'], [0.84, '#1c0200'], [1, '#000']] as const) f.addColorStop(k, c);
+        g.fillStyle = f;
+        g.fillRect(0, 0, 256, 8);
+      });
+      return bands(group([new THREE.BoxGeometry(L * 2, T * 1.9, T * 1.9), mat('#8b8480', 0.7, { map: tex.rust, metalness: 0.4, emissiveMap: heat, emissive: '#ffffff', emissiveIntensity: 1.5 })]), rings, 1.2, T * 1.3);
+    },
+  },
+  gold: {
+    name: 'Gold bar',
+    make: (rings) => {
+      const g = new THREE.BoxGeometry(L * 2 + 0.08, T * 2, 0.62),
+        p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * 0.93, p.getY(i), p.getZ(i) * 0.7);
+      g.computeVertexNormals();
+      const gold = mat('#d98a12', 0.42, { metalness: 0.75, envMapIntensity: 1.8, emissive: '#3a1c00' }),
+        plate = new THREE.BoxGeometry(1.0, 0.24, 0.02).rotateX(-0.19),
+        o = group([g, gold], [plate, mat('#b46a08', 0.5, { metalness: 0.7, envMapIntensity: 1.4, emissive: '#2a1400' }), 0, 0, 0.265]);
+      for (const x of [-0.86, 0.86]) {
+        const q = new THREE.Mesh(new THREE.BoxGeometry(0.08, T * 1.7, 0.03).rotateX(-0.19), rings);
+        q.position.set(x, 0, 0.27);
+        o.add(q);
+      }
+      return o;
+    },
+  },
 };
 
 /** The pictures the balls are wrapped in. The first one has none: it is the glowing ball itself. */
-export const BALLS: Record<string, { name: string; make?: () => THREE.MeshStandardMaterial }> = {
+export const BALLS: Record<string, { name: string; ring?: true; make?: () => THREE.MeshStandardMaterial }> = {
   ember: { name: 'Ember' },
   marble: {
     name: 'Glass marble',
@@ -264,19 +400,128 @@ export const BALLS: Record<string, { name: string; make?: () => THREE.MeshStanda
         }
       }, 0.8, 1),
   },
+  snow: {
+    name: 'Snowball',
+    make: () =>
+      wrap((g) => {
+        g.fillStyle = '#ffffff';
+        g.fillRect(0, 0, 256, 128);
+        for (let i = 0; i < 60; i++) {
+          g.fillStyle = i % 3 ? 'rgba(130,185,240,0.35)' : 'rgba(80,140,215,0.4)';
+          g.beginPath();
+          g.ellipse(noise(i) * 256, noise(i + 90) * 128, 4 + noise(i + 40) * 12, 3 + noise(i + 50) * 5, noise(i + 5) * 3, 0, 7);
+          g.fill();
+        }
+      }, 0.8, 1),
+  },
+  orange: {
+    name: 'Orange',
+    make: () =>
+      wrap((g) => {
+        g.fillStyle = '#ff8a0a';
+        g.fillRect(0, 0, 256, 128);
+        for (let i = 0; i < 260; i++) {
+          g.fillStyle = i % 2 ? 'rgba(190,75,0,0.45)' : 'rgba(255,205,90,0.55)';
+          g.fillRect(noise(i) * 256, noise(i + 300) * 128, 3, 3);
+        }
+        // The stalk, all around the top
+        g.fillStyle = '#3f8f24';
+        for (let x = 0; x < 256; x += 32) {
+          g.beginPath();
+          g.moveTo(x, 0);
+          g.lineTo(x + 32, 0);
+          g.lineTo(x + 16, 24);
+          g.fill();
+        }
+      }, 0.8, 0.5),
+  },
+  bowling: {
+    name: 'Bowling ball',
+    make: () =>
+      wrap((g) => {
+        g.fillStyle = '#2d3fe0';
+        g.fillRect(0, 0, 256, 128);
+        for (let i = 0; i < 16; i++) {
+          g.strokeStyle = i % 2 ? 'rgba(130,190,255,0.7)' : 'rgba(150,60,235,0.8)';
+          g.lineWidth = 3 + noise(i) * 8;
+          const y = noise(i + 20) * 128,
+            up = noise(i + 40) * 40 - 20;
+          g.beginPath();
+          g.moveTo(-5, y);
+          g.bezierCurveTo(80, y + up, 170, y - up, 261, y);
+          g.stroke();
+        }
+        g.fillStyle = '#05050f';
+        for (const [x, y] of [[52, 50], [76, 50], [64, 78]]) {
+          g.beginPath();
+          g.arc(x, y, 9, 0, 7);
+          g.fill();
+        }
+      }, 0.85, 0.06, 3),
+  },
+  yarn: {
+    name: 'Ball of yarn',
+    make: () =>
+      wrap((g) => {
+        g.fillStyle = '#ff5c9d';
+        g.fillRect(0, 0, 256, 128);
+        g.lineWidth = 3;
+        for (let k = 0; k < 9; k++)
+          for (let i = 0; i < 9; i++) {
+            g.strokeStyle = i % 2 ? '#ffb3d2' : '#d42f77';
+            const x = noise(k) * 256,
+              y = noise(k + 9) * 128,
+              a = noise(k + 18) * 3;
+            g.beginPath();
+            for (let s = -40; s <= 40; s += 8) g.lineTo(x + Math.cos(a) * s - Math.sin(a) * (i * 5 - 20 + s * s * 0.006), y + Math.sin(a) * s + Math.cos(a) * (i * 5 - 20 + s * s * 0.006));
+            g.stroke();
+          }
+      }, 0.8, 1),
+  },
+  planet: {
+    name: 'Ringed planet',
+    ring: true,
+    make: () =>
+      wrap((g) => {
+        ['#f6d79a', '#e7a75c', '#fbe6ba', '#d98a45', '#f3c987', '#e9b06a', '#fbe6ba', '#d9945a'].forEach((c, i) => {
+          g.fillStyle = c;
+          g.fillRect(0, i * 16, 256, 16);
+        });
+        g.fillStyle = '#c8562e';
+        g.beginPath();
+        g.ellipse(80, 82, 17, 8, 0, 0, 7);
+        g.fill();
+      }, 0.8, 0.8),
+  },
+  sun: {
+    name: 'Little sun',
+    make: () =>
+      wrap((g) => {
+        g.fillStyle = '#ffd21f';
+        g.fillRect(0, 0, 256, 128);
+        for (let i = 0; i < 46; i++) {
+          g.fillStyle = i % 3 ? 'rgba(255,110,0,0.5)' : 'rgba(255,255,190,0.85)';
+          g.beginPath();
+          g.ellipse(noise(i) * 256, noise(i + 60) * 128, 5 + noise(i + 7) * 14, 3 + noise(i + 8) * 7, noise(i + 9) * 3, 0, 7);
+          g.fill();
+        }
+      }, 1.3, 1),
+  },
 };
+/** The ring of the ringed planet. */
+export const planetRing = (r: number) => new THREE.Mesh(new THREE.RingGeometry(r * 1.35, r * 2, 40).rotateX(-1.25), new THREE.MeshBasicMaterial({ color: '#d9a066', side: THREE.DoubleSide }));
 /** A ball lights itself for the most part, so that it is never lost in a dark corner. */
 function wrap(draw: (g: CanvasRenderingContext2D) => void, own: number, rough: number, shine = 1) {
   const map = canvas(256, 128, draw);
   return new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: '#ffffff', emissiveIntensity: own, roughness: rough, envMapIntensity: shine });
 }
 
-/** `bits` are small pictures the ball leaves behind. `ribbon` is 0 for light and 1 for a rainbow. */
+/** `bits` are small pictures the ball leaves behind. `ribbon` is 0 for light, 1 for a rainbow and 2 for lightning. */
 export interface Tail {
   name: string;
-  ribbon: 0 | 1;
+  ribbon: 0 | 1 | 2;
   dim?: number;
-  bits?: { map: THREE.Texture; every: number; size: number; life: number; rise: number; spin: number };
+  bits?: { map: THREE.Texture; every: number; size: number; life: number; rise: number; spin: number; sheet?: true; grow?: number };
 }
 const bubble = () =>
   canvas(64, 64, (g) => {
@@ -315,11 +560,101 @@ const leaves = () =>
       g.restore();
     });
   });
+const flake = () =>
+  canvas(64, 64, (g) => {
+    g.translate(32, 32);
+    g.strokeStyle = '#e8f7ff';
+    g.lineWidth = 5;
+    g.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      g.rotate(Math.PI / 3);
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(0, -28);
+      g.moveTo(-8, -24);
+      g.lineTo(0, -15);
+      g.lineTo(8, -24);
+      g.stroke();
+    }
+  });
+const ringOfSmoke = () =>
+  canvas(64, 64, (g) => {
+    for (const [w, a] of [[17, 0.22], [10, 0.4], [4, 0.6]]) {
+      g.strokeStyle = `rgba(226,222,232,${a})`;
+      g.lineWidth = w;
+      g.beginPath();
+      g.ellipse(32, 32, 21, 21, 0, 0, 7);
+      g.stroke();
+    }
+  });
+const star = () =>
+  canvas(64, 64, (g) => {
+    g.translate(32, 32);
+    g.fillStyle = '#fff3b0';
+    g.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 ? 8 : 30,
+        a = (i / 8) * Math.PI * 2;
+      g.lineTo(Math.sin(a) * r, -Math.cos(a) * r);
+    }
+    g.fill();
+  });
+/** Notes are drawn, not typed: not every device has the letters. */
+const notes = () =>
+  canvas(128, 128, (g) => {
+    ['#ffd35c', '#7fe0ff', '#ff9ecb', '#b6f28a'].forEach((c, i) => {
+      g.save();
+      g.translate((i % 2) * 64, Math.floor(i / 2) * 64);
+      g.fillStyle = g.strokeStyle = c;
+      g.lineWidth = 5;
+      const head = (x: number, y: number) => {
+        g.beginPath();
+        g.ellipse(x, y, 9.5, 7, -0.4, 0, 7);
+        g.fill();
+        g.fillRect(x + 5, y - 36, 5, 36);
+      };
+      if (i % 2) {
+        head(17, 50);
+        head(43, 46);
+        g.beginPath();
+        g.moveTo(22, 17);
+        g.lineTo(53, 13);
+        g.lineWidth = 9;
+        g.stroke();
+      } else {
+        head(25, 50);
+        g.beginPath();
+        g.moveTo(33, 15);
+        g.quadraticCurveTo(50, 22, 44, 38);
+        g.stroke();
+      }
+      g.restore();
+    });
+  });
+const splats = () =>
+  canvas(128, 128, (g) => {
+    ['#ff2f7a', '#19c8ff', '#ffd400', '#5fe03a'].forEach((c, i) => {
+      g.fillStyle = c;
+      const x = 32 + (i % 2) * 64,
+        y = 32 + Math.floor(i / 2) * 64;
+      for (const [dx, dy, r] of [[0, 0, 15], [12, -8, 7], [-13, 6, 8], [4, 15, 7], [-9, -14, 5], [20, 10, 4]]) {
+        g.beginPath();
+        g.arc(x + dx, y + dy, r, 0, 7);
+        g.fill();
+      }
+    });
+  });
 export const TAILS: Record<string, () => Tail> = {
   light: () => ({ name: 'Firelight', ribbon: 0 }),
   bubbles: () => ({ name: 'Bubbles', ribbon: 0, dim: 0.35, bits: { map: bubble(), every: 0.34, size: 0.3, life: 1.1, rise: 1.1, spin: 0 } }),
   rainbow: () => ({ name: 'Rainbow', ribbon: 1 }),
-  leaves: () => ({ name: 'Autumn leaves', ribbon: 0, dim: 0.35, bits: { map: leaves(), every: 0.36, size: 0.34, life: 1.2, rise: -1.3, spin: 3 } }),
+  leaves: () => ({ name: 'Autumn leaves', ribbon: 0, dim: 0.35, bits: { map: leaves(), every: 0.36, size: 0.34, life: 1.2, rise: -1.3, spin: 3, sheet: true } }),
+  flakes: () => ({ name: 'Snowflakes', ribbon: 0, dim: 0.35, bits: { map: flake(), every: 0.34, size: 0.3, life: 1.3, rise: -0.7, spin: 1.5 } }),
+  smoke: () => ({ name: 'Smoke rings', ribbon: 0, dim: 0.35, bits: { map: ringOfSmoke(), every: 0.75, size: 0.32, life: 1.1, rise: 0.4, spin: 0, grow: 1.4 } }),
+  stars: () => ({ name: 'Stardust', ribbon: 0, dim: 0.35, bits: { map: star(), every: 0.26, size: 0.26, life: 0.9, rise: -0.4, spin: 2 } }),
+  notes: () => ({ name: 'Music notes', ribbon: 0, dim: 0.35, bits: { map: notes(), every: 0.5, size: 0.42, life: 1.2, rise: 0.9, spin: 0, sheet: true } }),
+  paint: () => ({ name: 'Paint drops', ribbon: 0, dim: 0.35, bits: { map: splats(), every: 0.32, size: 0.36, life: 1, rise: -2.4, spin: 1, sheet: true } }),
+  lightning: () => ({ name: 'Lightning', ribbon: 2 }),
 };
 
 /** The small pictures a trail leaves behind. */
@@ -329,7 +664,7 @@ export class Bits {
   private data: { vx: number; vy: number; age: number; life: number; size: number; spin: number }[] = [];
   private gone = new Map<number, { x: number; y: number }>();
   readonly scale = { value: 600 };
-  constructor(private of: NonNullable<Tail['bits']>, sheet: boolean, private most = 110) {
+  constructor(private of: NonNullable<Tail['bits']>, private most = 110) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(most * 3), 3));
     g.setAttribute('aLook', new THREE.BufferAttribute(new Float32Array(most * 4), 4));
@@ -342,14 +677,14 @@ export class Bits {
         fragmentShader: `uniform sampler2D uMap; varying vec3 vL;
           void main() { vec2 p = gl_PointCoord - 0.5; float c = cos(vL.y), s = sin(vL.y); p = mat2(c, s, -s, c) * p;
             if (max(abs(p.x), abs(p.y)) > 0.5) discard;
-            vec2 u = p + 0.5; ${sheet ? 'u = (u + vec2(mod(vL.z, 2.0), floor(vL.z / 2.0))) * 0.5;' : ''}
+            vec2 u = p + 0.5; ${of.sheet ? 'u = (u + vec2(mod(vL.z, 2.0), floor(vL.z / 2.0))) * 0.5;' : ''}
             vec4 t = texture2D(uMap, vec2(u.x, 1.0 - u.y)); gl_FragColor = vec4(t.rgb * 1.25, t.a * vL.x); }`,
       }),
     );
     this.points.frustumCulled = false;
   }
   step(dt: number, balls: { x: number; y: number }[]) {
-    const { every, size, life, rise, spin } = this.of,
+    const { every, size, life, rise, spin, grow = 0 } = this.of,
       p = this.points.geometry.attributes.position as THREE.BufferAttribute,
       k = this.points.geometry.attributes.aLook as THREE.BufferAttribute;
     balls.forEach((b, i) => {
@@ -370,7 +705,7 @@ export class Bits {
       if (a >= 1) return void k.setX(j, 0);
       d.vy += rise * dt * 1.5;
       p.setXY(j, p.getX(j) + (d.vx + Math.sin(d.age * 6 + j) * 0.4) * dt, p.getY(j) + d.vy * dt);
-      k.setX(j, d.size * Math.min(1, a * 8 + 0.4));
+      k.setX(j, d.size * Math.min(1, a * 8 + 0.4) * (1 + a * grow));
       k.setY(j, 1 - a * a);
       k.setZ(j, k.getZ(j) + d.spin * dt);
     });

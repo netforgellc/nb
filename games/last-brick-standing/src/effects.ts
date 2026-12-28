@@ -1,6 +1,6 @@
 // Broken pieces, dust, sparks and the ball's trail. Only for show: nothing here changes the game.
 import * as THREE from 'three';
-import { iron, linkShape, lumpShape, shardShape, splinterShape, tex } from './pieces';
+import { noise, iron, linkShape, lumpShape, shardShape, splinterShape, tex } from './pieces';
 import type { Kind } from './structure';
 
 interface Bit {
@@ -155,10 +155,14 @@ class Trail {
     );
     this.mesh.frustumCulled = false;
   }
-  step(ball: { x: number; y: number } | null, heat: number, color: THREE.Color, rainbow = false) {
+  step(ball: { x: number; y: number } | null, heat: number, color: THREE.Color, ribbon = 0) {
+    const rainbow = ribbon === 1,
+      jag = ribbon === 2,
+      beat = Math.floor(performance.now() / 90);
     const u = (this.mesh.material as THREE.ShaderMaterial).uniforms;
     u.uHeat.value = heat;
-    u.uColor.value.copy(color);
+    if (jag) u.uColor.value.setRGB(0.7, 1.5, 4.5);
+    else u.uColor.value.copy(color);
     u.uRainbow.value = +rainbow;
     if (!ball) this.past.length = 0;
     else {
@@ -186,9 +190,11 @@ class Trail {
         dx = b.x - a.x,
         dy = b.y - a.y,
         d = Math.hypot(dx, dy) || 1,
-        r = (rainbow ? 0.24 : 0.18 + heat * 0.05) * (1 - (i / (T - 1)) * (rainbow ? 0.45 : 1)),
-        x = a.x + dx * k,
-        y = a.y + dy * k;
+        r = (jag ? 0.075 : rainbow ? 0.24 : 0.18 + heat * 0.05) * (1 - (i / (T - 1)) * (rainbow ? 0.45 : 1)),
+        // Lightning strays to both sides, but always starts at the ball
+        off = jag && i ? (noise(i * 7 + beat * 13) - 0.5) * 0.62 : 0,
+        x = a.x + dx * k - (dy / d) * off,
+        y = a.y + dy * k + (dx / d) * off;
       pos.setXYZ(i * 2, x - (dy / d) * r, y + (dx / d) * r, 0);
       pos.setXYZ(i * 2 + 1, x + (dy / d) * r, y - (dx / d) * r, 0);
     }
@@ -285,8 +291,8 @@ export class Effects {
       this.links.add(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, 0, rnd(-1.5, 1.5), rnd(-1, 1.5), rnd(0, 1), 1);
     }
   }
-  step(dt: number, balls: { x: number; y: number; heat: number }[], bat: { x: number; top: number; half: number }, color: THREE.Color, rainbow = false) {
-    this.trails.forEach((t, i) => t.step(balls[i] ?? null, balls[i]?.heat ?? 0, color, rainbow));
+  step(dt: number, balls: { x: number; y: number; heat: number }[], bat: { x: number; top: number; half: number }, color: THREE.Color, ribbon = 0) {
+    this.trails.forEach((t, i) => t.step(balls[i] ?? null, balls[i]?.heat ?? 0, color, ribbon));
     for (const p of [this.stone, this.wood, this.shards, this.links]) p.step(dt, bat.x, bat.top, bat.half);
     for (const c of [this.dust, this.sparks, this.fire]) c.step(dt);
   }

@@ -14,7 +14,7 @@ import { DomeModel } from './dome';
 import { FurnaceModel } from './furnace';
 import { Garden } from './garden';
 import { GateModel } from './gate';
-import { BALLS, BATS, Bits, roundShape, TAILS, type Tail } from './gear';
+import { BALLS, BATS, Bits, planetRing, roundShape, TAILS, type Tail } from './gear';
 import type { Place } from './level';
 import { Hall } from './hall';
 import { Mill } from './mill';
@@ -175,10 +175,14 @@ export class View {
     // The light that the ball carries would bleach its own picture, so in play it is drawn without any
     const map = BALLS[ball].make?.().map;
     this.skin = map ? new THREE.MeshBasicMaterial({ map, color: '#d8d8d8' }) : undefined;
-    for (const { o } of this.skins) if (this.skin) o.material = this.skin;
+    for (const { o } of this.skins) {
+      if (this.skin) o.material = this.skin;
+      o.clear();
+      if (BALLS[ball].ring) o.add(planetRing(BALL));
+    }
     if (this.bits) this.scene.remove(this.bits.points);
     this.tailLook = TAILS[tail]();
-    this.bits = this.tailLook.bits && new Bits(this.tailLook.bits, tail === 'leaves');
+    this.bits = this.tailLook.bits && new Bits(this.tailLook.bits);
     if (this.bits) {
       this.bits.scale.value = this.unit;
       this.scene.add(this.bits.points);
@@ -594,7 +598,7 @@ export class View {
     const power = iron || fire || blast,
       flying = game.phase === 'play' ? game.balls.filter((b) => !b.held) : [];
     if (!power) this.tail.multiplyScalar(this.tailLook.dim ?? 1);
-    this.fx.step(dt, flying, { x: game.bat.x, top: BAT_Y + BAT.thick, half: BAT.half }, this.tail, !power && this.tailLook.ribbon === 1);
+    this.fx.step(dt, flying, { x: game.bat.x, top: BAT_Y + BAT.thick, half: BAT.half }, this.tail, power ? 0 : this.tailLook.ribbon);
     this.bits?.step(dt, power ? [] : flying);
 
     this.jolt = Math.max(0, this.jolt - dt * 2.6);
