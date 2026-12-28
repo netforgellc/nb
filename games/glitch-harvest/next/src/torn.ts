@@ -85,22 +85,26 @@ function tornMaterial(look: string, k: number, t: Tearing): THREE.Material {
       .replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
+        // A whole and small number, or rounding shows up as specks.
+        float own = mod(floor(vSeed + .5), 61.);
         // Not every thing changes at the same moment.
-        float tick = floor(uTick * 1.6 + vSeed * .37);
-        float r = tornHash(vec3(floor(${t.along ? 'vOwn.x' : 'vRel.y'} * uTear.x + 40.), tick, vSeed + 7.));
-        float layer = r < .2 ? 1. : r > .82 ? 2. : 0.;
+        float tick = mod(floor(uTick * 1.6 + own * .37), 997.);
+        float r = tornHash(vec3(floor(${t.along ? 'vOwn.x' : 'vRel.y'} * uTear.x + 40.), tick, own + 7.));
+        float layer = r < .1 ? 1. : r > .91 ? 2. : 0.;
         if (abs(layer - uK) > .5) discard;
         vec3 cell = floor(vOwn * uTear.y + 50.);
-        if (tornHash(cell + vSeed) < uTear.z) discard;`,
+        if (tornHash(cell + own) < uTear.z) discard;`,
       )
       .replace(
         '#include <dithering_fragment>',
         `#include <dithering_fragment>
         vec3 pink = vec3(1., .17, .84), blue = vec3(0., .94, 1.);
-        if (!gl_FrontFacing) gl_FragColor.rgb = tornHash(floor(cell / 2.) + 3.) < .5 ? pink : blue;
+        // Inside it is mostly dark, with a little color.
+        float bit = tornHash(cell + 3.);
+        if (!gl_FrontFacing) gl_FragColor.rgb = bit < .13 ? pink : bit < .26 ? blue : vec3(.03, .015, .06);
         else {
           vec3 tint = uK < .5 ? (vRel.x < 0. ? blue : pink) : uK < 1.5 ? pink : blue;
-          float edge = ${t.furry ? '(uK < .5 ? 0. : .34)' : lit ? 'pow(1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.) * (uK < .5 ? .5 : .95)' : '0.'};
+          float edge = ${t.furry ? '(uK < .5 ? 0. : .22)' : lit ? 'pow(1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.) * (uK < .5 ? .2 : .7)' : '0.'};
           gl_FragColor.rgb = mix(gl_FragColor.rgb, tint, edge);
         }`,
       );

@@ -54,6 +54,20 @@ export function pieces(name: string): Piece[] {
   return p;
 }
 
+/** Frees what was made for one board. What the models share stays. */
+export function release(root: THREE.Object3D): void {
+  const shared = new Set<unknown>([...Object.values(LOOKS), ...[...kit.values()].flat().map((p) => p.geometry)]);
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    if (o instanceof THREE.InstancedMesh) o.dispose();
+    if (!shared.has(o.geometry)) o.geometry.dispose();
+    const mat = o.material as THREE.MeshBasicMaterial;
+    if (shared.has(mat)) return;
+    mat.map?.dispose();
+    mat.dispose();
+  });
+}
+
 export function model(name: string): THREE.Group {
   const g = new THREE.Group();
   for (const p of pieces(name)) {

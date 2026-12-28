@@ -1,262 +1,226 @@
-// Draws a run with simple shapes. Reads the simulation and never changes it.
+// Draws a run. Reads the simulation and never changes it. The models are in models.ts and guests.ts, the board in ground.ts.
 import * as THREE from 'three';
-import { HALF_H, HALF_W, PAD_R, rngFrom, wrapX, wrapY } from './board';
+import { HALF_H, HALF_W, PAD_R, wrapX, wrapY } from './board';
 import { G, type Rule } from './glitch';
+import { Ground } from './ground';
+import { DogModel, HeliModel, Skulls, YetiModel } from './guests';
+import { Frost, Hole } from './holes';
+import { HopperModel, LOOKS, Robot, chip, model, pieces, reflections, release, type Mood } from './models';
 import { dims, shade } from './shade';
-import { T, type Kind, type Sim } from './sim';
+import { KINDS, T, type Kind, type Sim } from './sim';
+import { tornTime } from './torn';
 import { V, type Heli } from './visitors';
 
-/** Color, size, and height compared to width. Worth more means bigger. */
-const LOOK: Record<Exclude<Kind, 'crown'>, [string, number, number]> = {
-  cherry: ['#f0102c', 0.28, 1],
-  strawberry: ['#ff5fa8', 0.35, 1.2],
-  lemon: ['#ffe93a', 0.35, 0.85],
-  orange: ['#ff8a1f', 0.42, 1],
-  apple: ['#8dff4a', 0.42, 1],
-  grapes: ['#b06bff', 0.48, 1.2],
-  pineapple: ['#ffc04a', 0.52, 1.55],
-  melon: ['#3fe08a', 0.62, 0.9],
-};
+/** The color of its juice, and of the blocks it bursts into. */
+const JUICE: Record<Kind, string> = { cherry: '#f0102c', strawberry: '#ff3d5a', lemon: '#ffe93a', orange: '#ff8a1f', apple: '#8dff4a', grapes: '#b06bff', pineapple: '#ffc04a', melon: '#3fe08a', crown: '#ffd23a' };
 const PITCH = (56 * Math.PI) / 180;
-const FRUITS = 260;
+const FRUITS = 130; // of one kind
 const SKULLS = 64;
-
-const hide = new THREE.Matrix4().makeScale(0, 0, 0);
-const m = new THREE.Matrix4();
-const q = new THREE.Quaternion();
-const p = new THREE.Vector3();
-const s = new THREE.Vector3();
-const up = new THREE.Vector3(0, 1, 0);
+const HOPPERS = 5;
 
 /** What each rule looks like, in a tear and on the whole board. */
-export const TINT: Record<Rule, string> = { ice: '#bfeaff', wrap: '#00e5ff', dark: '#ffe08a', tilt: '#ffa53a' };
-const RULE_NO: Record<Rule, number> = { ice: 0, wrap: 1, dark: 2, tilt: 3 };
+export const TINT: Record<Rule, string> = { ice: '#bfeaff', wrap: '#00e5ff', dark: '#8fa8ff', tilt: '#ffa53a' };
 
-/** A set of the same shape, refilled every frame. */
+const color = (c: string) => new THREE.Color(c);
+const [BONE, PINK, CYAN, INK, GRAY, RED, AMBER, GOLD] = ['#f3ead2', '#ff2bd6', '#00f0ff', '#1a0f2e', '#7d8791', '#ff2038', '#ffb02e', '#ffd23a'].map(color);
+/** What broken picture is made of: mostly dark, with a little color. */
+const BLOCKS = [INK, PINK, INK, CYAN];
+
+const m = new THREE.Matrix4();
+const q = new THREE.Quaternion();
+const e = new THREE.Euler();
+const p = new THREE.Vector3();
+const s = new THREE.Vector3();
+const tone = new THREE.Color();
+
+/** While the edges are joined, everything is drawn at its copy nearest to this place. */
+let middle: THREE.Vector3 | null = null;
+const nearX = (x: number) => (middle ? middle.x + wrapX(x - middle.x) : x);
+const nearY = (y: number) => (middle ? middle.z + wrapY(y - middle.z) : y);
+
+/** Many copies of one model or shape, refilled every frame. */
 class Swarm {
-  mesh: THREE.InstancedMesh;
   private n = 0;
-  /** While the edges are joined, everything is drawn at its copy nearest to this place. */
-  static near: THREE.Vector3 | null = null;
-  constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, private most: number) {
-    this.mesh = new THREE.InstancedMesh(geo, mat, most);
-    this.mesh.frustumCulled = false;
-    this.mesh.setColorAt(0, new THREE.Color('white'));
-    scene.add(this.mesh);
+  constructor(readonly meshes: THREE.InstancedMesh[], private most: number) {
+    for (const mesh of meshes) mesh.frustumCulled = false;
   }
-  add(x: number, y: number, z: number, w: number, h = w, turn = 0, color?: THREE.Color): void {
+  static of(name: string, most: number): Swarm {
+    return new Swarm(pieces(name).map((piece) => {
+      const mesh = new THREE.InstancedMesh(piece.geometry, LOOKS[piece.look], most);
+      mesh.castShadow = mesh.receiveShadow = true;
+      return mesh;
+    }), most);
+  }
+  /** A plain shape that can have a color for each copy. */
+  static shape(geo: THREE.BufferGeometry, mat: THREE.Material, most: number, order = 0): Swarm {
+    const mesh = new THREE.InstancedMesh(geo, mat, most);
+    mesh.setColorAt(0, new THREE.Color());
+    mesh.renderOrder = order;
+    return new Swarm([mesh], most);
+  }
+  add(x: number, y: number, z: number, size: number, turn = 0, tint?: THREE.Color, lean = 0): void {
     if (this.n >= this.most) return;
-    if (Swarm.near) {
-      x = Swarm.near.x + wrapX(x - Swarm.near.x);
-      z = Swarm.near.z + wrapY(z - Swarm.near.z);
+    m.compose(p.set(nearX(x), y, nearY(z)), q.setFromEuler(e.set(lean, turn, 0)), s.setScalar(size));
+    for (const mesh of this.meshes) {
+      mesh.setMatrixAt(this.n, m);
+      if (tint) mesh.setColorAt(this.n, tint);
     }
-    m.compose(p.set(x, y, z), q.setFromAxisAngle(up, turn), s.set(w, h, w));
-    this.mesh.setMatrixAt(this.n, m);
-    if (color) this.mesh.setColorAt(this.n, color);
     this.n++;
   }
   done(): void {
-    for (let i = this.n; i < this.mesh.count; i++) this.mesh.setMatrixAt(i, hide);
-    this.mesh.count = Math.max(1, this.n);
-    if (!this.n) this.mesh.setMatrixAt(0, hide);
+    for (const mesh of this.meshes) {
+      mesh.count = this.n;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
     this.n = 0;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 }
 
-const lit = (color: string, glow = 0) => dims(new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: glow }));
-
 /** A soft round spot of light. */
-function glow(): THREE.Texture {
+function softSpot(): THREE.Texture {
   const c = document.createElement('canvas');
-  c.width = c.height = 64;
+  c.width = c.height = 128;
   const g = c.getContext('2d')!;
-  const fade = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  fade.addColorStop(0, 'rgba(255,255,255,.6)');
-  fade.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = fade;
-  g.fillRect(0, 0, 64, 64);
+  const f = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  f.addColorStop(0, 'rgba(255,255,255,1)');
+  f.addColorStop(0.35, 'rgba(255,255,255,.3)');
+  f.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = f;
+  g.fillRect(0, 0, 128, 128);
   return new THREE.CanvasTexture(c);
 }
 
-/** A hole in the picture: broken blocks round the rim, and the rule's own pattern inside. */
-const tearMaterial = () =>
-  new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: { uR: { value: 1 }, uOpen: { value: 0 }, uTime: { value: 0 }, uRule: { value: 0 }, uTint: { value: new THREE.Color() } },
-    vertexShader: 'varying vec2 vAt; void main() { vAt = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `
-      varying vec2 vAt;
-      uniform float uR, uOpen, uTime, uRule;
-      uniform vec3 uTint;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      void main() {
-        vec2 cell = floor(vAt * 2.);
-        float d = length((cell + .5) / 2.) / (uR * max(uOpen, .01));
-        float n = hash(cell);
-        // A new pattern of blocks about once a second, a few at a time.
-        float slow = hash(cell + floor(uTime * .8 + n * 7.));
-        float rim = smoothstep(.72, 1., d + (n - .5) * .22);
-        if (d + (n - .5) * .3 > 1.12) discard;
-        vec3 inside;
-        float a;
-        float r = length(vAt);
-        if (uRule < .5) { inside = mix(uTint, vec3(1.), step(.86, fract((vAt.x + vAt.y) * .35 + n * .03))); a = .55; }
-        else if (uRule < 1.5) { inside = mix(vec3(.02, 0., .08), uTint, step(.55, fract(r * 1.1 - uTime * .7))); a = .92; }
-        else if (uRule < 2.5) { inside = vec3(.01, .01, .02); a = .6; }
-        else {
-          // A pit: steps going down, each darker than the last.
-          float deep = 1. - floor(r / uR * 5.) / 5.;
-          inside = mix(uTint * .75, vec3(.06, .02, 0.), deep);
-          a = .55 + .4 * deep;
-        }
-        vec3 block = slow < .3 ? vec3(1., .17, .84) : slow < .55 ? vec3(0., .94, 1.) : slow < .92 ? vec3(.05, .02, .12) : vec3(1.);
-        float edge = step(.5, rim);
-        gl_FragColor = vec4(mix(inside, block, edge), mix(a, .95, edge));
-        #include <colorspace_fragment>
-      }`,
-  });
+interface Bit { x: number; y: number; z: number; vx: number; vy: number; vz: number; left: number; size: number; color: THREE.Color }
+const LAMP = new THREE.Vector3(-14, 19, 5);
 
 export class View {
   renderer = new THREE.WebGLRenderer({ antialias: true });
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(32, 1, 1, 200);
+  /** Fewer moving blocks and no picture tearing. */
+  calm = false;
+  wide = 1;
+  high = 1;
+
+  private lamp = new THREE.DirectionalLight('#ffdcae', 2.7);
   private world = new THREE.Group();
-  private robot = new THREE.Group();
+  private ground!: Ground;
   private rim = new THREE.Group();
   private seam = new THREE.MeshBasicMaterial();
   /** Copies of the board beyond the edges, for when they are joined. */
   private copies: THREE.Object3D[] = [];
-  private frost: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  private tears: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
   /** How strongly each whole-board glitch shows, easing in and out. */
   private much: Record<Rule, number> = { ice: 0, wrap: 0, dark: 0, tilt: 0 };
-  /** Fewer moving blocks and no picture tearing. */
-  calm = false;
-  private pads: THREE.Mesh[] = [];
-  private hopperMats: THREE.MeshLambertMaterial[] = [];
-  private cone: THREE.Mesh;
+  private frost = new Frost();
+  private holes: Hole[];
+
+  private robot = new Robot();
+  private basket: THREE.Group[];
+  private beam = new THREE.PointLight('#7ff0ff', 3.2, 5, 1.8);
+  private hoppers = Array.from({ length: HOPPERS }, () => new HopperModel());
+  private pad: THREE.InstancedMesh;
+  private pool: THREE.Mesh;
+  private mouth = new THREE.PointLight('#b8ff5a', 14, 12, 1.6);
+  private mouthGlow: THREE.Sprite;
   private ring: THREE.Mesh;
-  private balls: Swarm;
-  private crowns: Swarm;
-  private shades: Swarm;
-  private heads: Swarm;
-  private jaws: Swarm;
-  private eyes: Swarm;
+
+  private fruits = new Map(KINDS.map((k) => [k, Swarm.of(k, FRUITS)]));
+  private skulls = new Skulls(this.scene);
   /** Skulls' eyes in the dark: drawn over everything, so a skull facing away or behind a part still shows. */
   private glints: Swarm;
   private halos: Swarm;
+  private stains: Swarm;
   private bits: Swarm;
-  private body: Swarm;
-  private guests: Record<'yeti' | 'heli', THREE.Group>;
-  private rotor = new THREE.Group();
-  private arms: THREE.Mesh[] = [];
+  private sparks: Swarm;
+  private shells: Swarm;
+  private yeti = new YetiModel();
+  private heli = new HeliModel();
+  private dog = new DogModel(this.scene);
+  private turned = { yeti: 0, heli: 0 };
   /** The strip a helicopter is about to strafe. */
   private strip: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private spots: { rim: THREE.Mesh; fill: THREE.Mesh }[] = [];
-  private flying: { x: number; y: number; z: number; vx: number; vy: number; vz: number; left: number; color: THREE.Color }[] = [];
-  private colors = Object.fromEntries(Object.entries(LOOK).map(([k, v]) => [k, new THREE.Color(v[0])]));
+
+  private flying: Bit[] = [];
+  private stars: Bit[] = [];
+  /** The glow of a shell on the board. One soft swell, not a flicker. */
+  private flash = { x: 0, y: 0, left: 0, color: GOLD };
   private focus = new THREE.Vector3();
   private away = 30;
   private shake = 0;
   private time = 0;
-  wide = 1;
-  high = 1;
+  /** Seconds since the last delivery and since a hopper opened, and how much of a gulp is left. */
+  private since = { given: 99, opened: 99 };
+  private gave = { x: 0, y: 0 };
+  private gulp = 0;
+  private open = -1;
 
   constructor(host: HTMLElement) {
     host.append(this.renderer.domElement);
-    this.scene.background = new THREE.Color('#04140d');
-    this.scene.add(new THREE.HemisphereLight('#eaf6ff', '#406050', 1.5));
-    const sun = new THREE.DirectionalLight('#fff2dc', 1.7);
-    sun.position.set(-6, 12, 5);
-    this.scene.add(sun, this.world, this.rim, this.robot);
+    const { scene, renderer, lamp } = this;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    scene.background = color('#020805');
+    scene.environment = reflections(renderer);
+    lamp.castShadow = true;
+    lamp.shadow.mapSize.set(2048, 2048);
+    Object.assign(lamp.shadow.camera, { left: -30, right: 30, top: 24, bottom: -24, near: 1, far: 80 });
+    lamp.shadow.bias = -0.0006;
+    lamp.shadow.normalBias = 0.03;
+    lamp.shadow.radius = 2;
+    scene.add(new THREE.HemisphereLight('#a8c4ff', '#0c2a1c', 0.4), lamp, lamp.target, this.world, this.rim, this.robot.root, this.beam, this.mouth, this.frost.mesh, this.yeti.root, this.heli.root);
 
-    const box = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) => {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-      b.position.set(x, y, z);
-      this.robot.add(b);
-      return b;
+    const soft = softSpot();
+    const glow = (c: string, size: number, much: number, to: THREE.Object3D) => {
+      const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, color: c, opacity: much, blending: THREE.AdditiveBlending, depthWrite: false }));
+      g.scale.setScalar(size);
+      to.add(g);
+      return g;
     };
-    // The robot faces +x.
-    const [yellow, dark, eye] = [lit('#ffb020', 0.15), lit('#2a2e3d'), lit('#6ff5ff', 1)];
-    for (const side of [-0.5, 0.5]) box(1.4, 0.5, 0.35, dark, 0, 0.25, side);
-    box(1, 0.6, 0.8, yellow, 0, 0.7, 0);
-    box(0.7, 0.6, 0.9, yellow, 0.1, 1.3, 0);
-    box(0.08, 0.36, 0.7, dark, 0.46, 1.32, 0);
-    box(0.06, 0.2, 0.16, eye, 0.5, 1.34, -0.18);
-    box(0.06, 0.2, 0.16, eye, 0.5, 1.34, 0.18);
+    glow('#ff4a3a', 0.9, 0.7, this.robot.head).position.set(-0.11, 1.15, -0.31);
+    this.basket = (['apple', 'orange', 'lemon'] as Kind[]).map((k, i) => {
+      const f = model(k);
+      f.scale.setScalar(0.62);
+      f.position.set([-0.75, -0.52, -0.67][i], 0.86 + i * 0.1, [0.17, -0.16, -0.02][i]);
+      f.rotation.y = i * 2;
+      this.robot.root.add(f);
+      return f;
+    });
 
-    const white = lit('#ffffff');
-    this.balls = new Swarm(this.scene, new THREE.SphereGeometry(1, 14, 10), white, FRUITS);
-    const crown = new THREE.CylinderGeometry(1.25, 0.9, 1, 7, 1, true);
-    const at = crown.attributes.position;
-    for (let i = 0; i < at.count; i++) if (at.getY(i) > 0 && i % 2) at.setY(i, 0);
-    crown.computeVertexNormals();
-    this.crowns = new Swarm(this.scene, crown, dims(new THREE.MeshLambertMaterial({ color: '#ffd23a', emissive: '#ffb000', emissiveIntensity: 0.7, side: THREE.DoubleSide })), 40);
-    this.shades = new Swarm(this.scene, new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.35, depthWrite: false }), FRUITS + SKULLS + 1);
-    this.heads = new Swarm(this.scene, new THREE.SphereGeometry(0.62, 16, 12), white, SKULLS);
-    this.jaws = new Swarm(this.scene, new THREE.BoxGeometry(0.6, 0.4, 0.7).translate(0.2, 0, 0), white, SKULLS);
-    this.eyes = new Swarm(this.scene, new THREE.SphereGeometry(0.17, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff' }), SKULLS * 2);
-    this.halos = new Swarm(this.scene, new THREE.PlaneGeometry(1, 1).rotateX(PITCH - Math.PI / 2), new THREE.MeshBasicMaterial({ map: glow(), transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false }), SKULLS);
-    this.glints = new Swarm(this.scene, new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshBasicMaterial({ depthTest: false, transparent: true }), SKULLS * 2);
-    this.halos.mesh.renderOrder = 8;
-    this.glints.mesh.renderOrder = 9;
-    this.bits = new Swarm(this.scene, new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial(), 900);
-    this.cone = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.2, 4).rotateX(Math.PI), lit('#b4ff39', 0.8));
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.2, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff4d5e', transparent: true, depthTest: false }));
-    this.scene.add(this.cone, this.ring);
-    // A sheet over everything in view, for ice.
-    this.frost = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
-    this.frost.position.y = 0.015;
-    this.frost.renderOrder = 1;
-    this.scene.add(this.frost);
-    for (let i = 0; i < 4; i++) {
-      const t = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), tearMaterial());
-      t.renderOrder = 2;
-      this.tears.push(t);
-      this.scene.add(t);
+    // The open hopper's pad: dashes of light on the board
+    this.pad = new THREE.InstancedMesh(new THREE.BoxGeometry(0.62, 0.05, 0.15), new THREE.MeshBasicMaterial({ color: '#b4ff39', toneMapped: false }), 14);
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      this.pad.setMatrixAt(i, m.makeRotationY(-a + Math.PI / 2).setPosition(Math.cos(a) * PAD_R, 0.04, Math.sin(a) * PAD_R));
     }
-    this.shades.mesh.renderOrder = 3;
-    this.body = new Swarm(this.scene, new THREE.SphereGeometry(1, 14, 10), white, 40);
+    this.pad.frustumCulled = false;
+    this.pool = new THREE.Mesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: soft, color: '#b4ff39', transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.mouthGlow = glow('#b4ff39', 1.9, 0.4, scene);
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.15, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff4d5e', transparent: true, depthTest: false, toneMapped: false }));
+    this.ring.renderOrder = 7;
+    scene.add(this.pad, this.pool, this.ring, ...this.hoppers.map((h) => h.root));
 
-    // Stand-ins for the visitors, all facing +x.
-    const add = (to: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
-      const b = new THREE.Mesh(geo, mat);
-      b.position.set(x, y, z);
-      to.add(b);
-      return b;
-    };
-    const ball = (r: number) => new THREE.SphereGeometry(r, 14, 10);
-    const cube = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-    const [yeti, heli] = [new THREE.Group(), new THREE.Group()];
-    const [fur, blue] = [lit('#dcecff'), lit('#4c86c6')];
-    add(yeti, ball(1), fur, 0, 1.2, 0).scale.y = 1.2;
-    add(yeti, ball(0.72), fur, 0.25, 2.5, 0);
-    add(yeti, ball(0.5), blue, 0.6, 2.45, 0);
-    for (const side of [-1, 1]) {
-      add(yeti, ball(0.12), new THREE.MeshBasicMaterial({ color: '#ffe95a' }), 1.04, 2.62, side * 0.2);
-      add(yeti, cube(0.6, 0.35, 0.5), blue, 0.2, 0.18, side * 0.5);
-      const arm = add(yeti, new THREE.CapsuleGeometry(0.27, 0.9, 4, 8), fur, 0.35, 1.6, side * 1.05);
-      this.arms.push(arm);
-    }
-    const [olive, black] = [lit('#6f7f3c', 0.2), lit('#20242a')];
-    add(heli, ball(0.9), olive, 0, 0, 0).scale.set(1.7, 1, 0.9);
-    add(heli, ball(0.6), lit('#7fd8ff', 0.4), 0.95, 0.15, 0);
-    add(heli, cube(2.6, 0.3, 0.3), olive, -2.2, 0.2, 0);
-    add(heli, cube(0.5, 1, 0.15), olive, -3.4, 0.5, 0);
-    add(heli, cube(0.4, 0.2, 2.4), black, 0.1, -0.5, 0);
-    add(this.rotor, cube(6.4, 0.06, 0.3), black, 0, 1.1, 0);
-    add(this.rotor, cube(0.3, 0.06, 6.4), black, 0, 1.1, 0);
-    heli.add(this.rotor);
-    this.guests = { yeti, heli };
-    this.scene.add(yeti, heli);
+    const facing = () => new THREE.PlaneGeometry(1, 1).rotateX(PITCH - Math.PI / 2);
+    const light = (over = false) => new THREE.MeshBasicMaterial({ map: soft, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: !over, toneMapped: false });
+    this.stains = Swarm.shape(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.5, depthWrite: false }), SKULLS, 3);
+    this.halos = Swarm.shape(facing(), light(true), SKULLS + 1, 8);
+    this.glints = Swarm.shape(new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshBasicMaterial({ depthTest: false, transparent: true, toneMapped: false }), SKULLS * 2, 9);
+    this.bits = Swarm.shape(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), 900);
+    this.sparks = Swarm.shape(facing(), light(), 900, 6);
+    this.shells = Swarm.shape(new THREE.CapsuleGeometry(0.26, 0.5, 4, 12), new THREE.MeshStandardMaterial({ roughness: 0.3 }), 4);
+    for (const w of [...this.fruits.values(), ...this.loose]) scene.add(...w.meshes);
+
+    this.holes = Array.from({ length: 4 }, () => new Hole(soft));
+    scene.add(...this.holes.map((h) => h.root));
+
     // Warnings on the ground are never dimmed.
-    const warn = (opacity: number) => new THREE.MeshBasicMaterial({ color: '#ff1030', transparent: true, opacity, depthWrite: false });
+    const warn = (opacity: number) => new THREE.MeshBasicMaterial({ color: '#ff1030', transparent: true, opacity, depthWrite: false, toneMapped: false });
     this.strip = new THREE.Mesh(new THREE.PlaneGeometry(V.heliReach * 2, V.heliWide * 2).rotateX(-Math.PI / 2), warn(0.4));
     this.strip.renderOrder = 4;
-    this.scene.add(this.strip);
+    scene.add(this.strip);
     for (const side of [-1, 1]) {
       const edge = new THREE.Mesh(new THREE.PlaneGeometry(V.heliReach * 2, 0.14).rotateX(-Math.PI / 2), warn(1));
       edge.position.set(0, 0.01, side * V.heliWide);
@@ -268,9 +232,13 @@ export class View {
       const fill = new THREE.Mesh(new THREE.CircleGeometry(V.shellR, 40).rotateX(-Math.PI / 2), warn(0.6));
       rim.renderOrder = fill.renderOrder = 4;
       this.spots.push({ rim, fill });
-      this.scene.add(rim, fill);
+      scene.add(rim, fill);
     }
     this.resize();
+  }
+
+  private get loose(): Swarm[] {
+    return [this.stains, this.halos, this.glints, this.bits, this.sparks, this.shells];
   }
 
   resize(): void {
@@ -286,58 +254,41 @@ export class View {
 
   /** Builds the board for a new run. */
   build(sim: Sim): void {
-    const drop = (o: THREE.Object3D) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      o.geometry.dispose();
-      const mat = o.material as THREE.MeshLambertMaterial;
-      mat.map?.dispose();
-      mat.dispose();
-    };
-    this.world.traverse(drop);
-    this.rim.traverse(drop);
+    const first = !this.ground;
+    for (const c of this.copies) {
+      c.removeFromParent();
+      c.traverse((o) => o instanceof THREE.InstancedMesh && o.dispose());
+    }
+    release(this.world);
+    release(this.rim);
     this.world.clear();
     this.rim.clear();
-    this.copies.forEach((c) => c.removeFromParent());
     this.much = { ice: 0, wrap: 0, dark: 0, tilt: 0 };
-    this.pads = [];
-    this.hopperMats = [];
     this.flying = [];
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(HALF_W * 2, HALF_H * 2).rotateX(-Math.PI / 2), dims(new THREE.MeshBasicMaterial({ map: this.paint(sim) })));
-    this.world.add(ground);
-    const solid = (w: number, h: number, d: number, color: string, x: number, z: number, y = h / 2) => {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lit(color));
-      b.position.set(x, y, z);
-      this.world.add(b);
-      return b;
-    };
-    for (const side of [-1, 1]) {
-      this.rim.add(solid(HALF_W * 2 + 2, 0.7, 1, '#b98a3a', 0, side * (HALF_H + 0.5)), solid(1, 0.7, HALF_H * 2, '#b98a3a', side * (HALF_W + 0.5), 0));
-    }
-    for (const a of sim.board.parts) {
-      if (a.kind === 'capacitor') {
-        const c = new THREE.Mesh(new THREE.CylinderGeometry(a.r, a.r, 1.7, 18), lit('#3d5c94'));
-        c.position.set(a.x, 0.85, a.y);
-        const top = new THREE.Mesh(new THREE.CylinderGeometry(a.r! * 0.85, a.r! * 0.85, 0.05, 18), lit('#c9ccd0'));
-        top.position.set(a.x, 1.72, a.y);
-        this.world.add(c, top);
-      } else if (a.kind === 'chip') {
-        solid(a.hw * 2, 0.7, a.hh * 2, '#30343f', a.x, a.y, 0.45);
-        for (let i = 0; i < 4; i++) solid(0.25, 0.15, a.hh * 2 + 0.5, '#aeb4bb', a.x + a.hw * (-0.75 + i * 0.5), a.y);
-      } else if (a.kind === 'resistor') {
-        solid(a.hw * 2, 0.8, a.hh * 2, '#d2b083', a.x, a.y);
-        const across = a.hw > a.hh;
-        for (const [i, c] of ['#b03a26', '#222222', '#e09a2a'].entries()) solid(across ? 0.3 : a.hw * 2.04, 0.83, across ? a.hh * 2.04 : 0.3, c, a.x + (across ? i - 1 : 0), a.y + (across ? 0 : i - 1));
-      }
-    }
-    for (const h of sim.board.hoppers) {
-      const body = solid(h.body.hw * 2, 1.8, h.body.hh * 2, '#4a505c', h.body.x, h.body.y);
-      this.hopperMats.push(body.material as THREE.MeshLambertMaterial);
-      solid(h.body.hw * 1.6, 0.05, h.body.hh * 1.5, '#0a0c10', h.body.x, h.body.y, 1.82);
-      const pad = new THREE.Mesh(new THREE.RingGeometry(PAD_R - 0.25, PAD_R, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#b4ff39', transparent: true }));
-      pad.position.set(h.x, 0.03, h.y);
-      this.world.add(pad);
-      this.pads.push(pad);
-    }
+    this.stars = [];
+    this.since = { given: 99, opened: 99 };
+    this.gulp = 0;
+    this.open = sim.open;
+
+    this.ground = new Ground(sim.board, sim.seed);
+    this.world.add(this.ground.root);
+    sim.board.parts.forEach((a, i) => {
+      if (a.kind === 'hopper') return;
+      const g = a.kind === 'chip' ? chip(a.hw, a.hh, i) : model(a.kind);
+      if (a.kind === 'resistor' && a.hh > a.hw) g.rotation.y = Math.PI / 2;
+      g.position.set(a.x, 0, a.y);
+      this.world.add(g);
+    });
+    // The frame round the board: green, with a gold edge on top
+    const [green, gold] = [new THREE.MeshStandardMaterial({ color: '#0a3a26', roughness: 0.5 }), new THREE.MeshStandardMaterial({ color: '#d9a63c', roughness: 0.3, metalness: 0.7, envMapIntensity: 2 })].map(dims);
+    for (const [mat, wide, h, y] of [[green, 1, 0.6, 0.3], [gold, 0.5, 0.12, 0.64]] as const)
+      for (const side of [-1, 1])
+        for (const [w, d, x, z] of [[HALF_W * 2 + 1 + wide, wide, 0, side * (HALF_H + 0.5)], [wide, HALF_H * 2 + 1 + wide, side * (HALF_W + 0.5), 0]]) {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+          b.position.set(x, y, z);
+          b.castShadow = b.receiveShadow = true;
+          this.rim.add(b);
+        }
     // Where the edges meet, a glowing seam. Only seen once the walls are down.
     const seam = (this.seam = new THREE.MeshBasicMaterial({ color: '#00e5ff' }));
     for (const [w, d, x, z] of [[HALF_W * 2, 0.12, 0, HALF_H], [0.12, HALF_H * 2, HALF_W, 0]]) {
@@ -346,81 +297,67 @@ export class View {
       this.world.add(line);
     }
     this.copies = [0, 1, 2].map(() => this.world.clone());
-    for (const c of this.copies) c.visible = false;
+    for (const c of this.copies) {
+      c.visible = false;
+      // The small lights blink in step on every copy.
+      c.traverse((o) => { if (o.name === 'lens') (o as THREE.InstancedMesh).instanceColor = this.ground.lights; });
+    }
     this.scene.add(...this.copies);
     this.focus.set(sim.robot.x, 0, sim.robot.y);
+    // Everything is made ready now, or the first visitor would make the game stutter.
+    if (first) this.renderer.compile(this.scene, this.camera);
   }
 
-  /** The bare board: dark green with quiet copper traces, so there is something to see moving past. */
-  private paint(sim: Sim): THREE.Texture {
-    const k = 32;
-    const c = document.createElement('canvas');
-    [c.width, c.height] = [HALF_W * 2 * k, HALF_H * 2 * k];
-    const g = c.getContext('2d')!;
-    g.fillStyle = '#0b3a26';
-    g.fillRect(0, 0, c.width, c.height);
-    const rng = rngFrom(sim.seed + 5);
-    g.lineWidth = 0.12 * k;
-    g.lineJoin = 'round';
-    for (let b = 0; b < 42; b++) {
-      let [x, y] = [rng() * c.width, rng() * c.height];
-      const n = 2 + Math.floor(rng() * 5);
-      const first = Math.floor(rng() * 4) * 2;
-      const legs = Array.from({ length: 4 }, () => [rng() < 0.5 ? -1 : 1, (2 + rng() * 5) * k]);
-      g.strokeStyle = g.fillStyle = rng() < 0.3 ? '#5f5a2c' : '#17553a';
-      for (let i = 0; i < n; i++) {
-        let way = first;
-        let [px, py] = [x, y];
-        g.beginPath();
-        g.moveTo(px, py);
-        for (const [turn, long] of legs) {
-          px += Math.cos((way * Math.PI) / 4) * long;
-          py += Math.sin((way * Math.PI) / 4) * long;
-          g.lineTo(px, py);
-          way += turn;
-        }
-        g.stroke();
-        g.beginPath();
-        g.arc(px, py, 0.18 * k, 0, 7);
-        g.fill();
-        x += Math.abs(Math.sin((first * Math.PI) / 4)) * 0.42 * k;
-        y += Math.abs(Math.cos((first * Math.PI) / 4)) * 0.42 * k;
-      }
-    }
-    g.fillStyle = '#2f7a56';
-    g.font = `800 ${2 * k}px system-ui, sans-serif`;
-    g.textAlign = 'center';
-    g.fillText('GLITCH HARVEST', (sim.board.start.x + HALF_W) * k, (sim.board.start.y + HALF_H + 4) * k);
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-    return t;
+  // ---------- things that happen ----------
+  burst(x: number, y: number, c: string, n: number, fast = 6): void {
+    this.blocks(x, y, () => color(c), n, fast, 0.22);
   }
-
-  burst(x: number, y: number, color: string, n: number, fast = 6): void {
-    const c = new THREE.Color(color);
+  private blocks(x: number, y: number, c: (i: number) => THREE.Color, n: number, fast: number, size: number): void {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.28;
       const v = fast / 3 + Math.random() * fast;
-      this.flying.push({ x, y: 0.8, z: y, vx: Math.cos(a) * v, vy: 3 + Math.random() * 6, vz: Math.sin(a) * v, left: 0.6 + Math.random() * 0.3, color: c });
+      this.flying.push({ x, y: 0.8, z: y, vx: Math.cos(a) * v, vy: 3 + Math.random() * 6, vz: Math.sin(a) * v, left: 0.6 + Math.random() * 0.4, size: size * (0.6 + Math.random() * 0.9), color: c(i) });
     }
   }
-  splat = (x: number, y: number, kind: Kind) => this.burst(x, y, kind === 'crown' ? '#ffd23a' : LOOK[kind][0], 7);
+  /** A skull breaks into blocks. */
+  smash(x: number, y: number): void {
+    this.blocks(x, y, (i) => (i % 9 === 4 ? PINK : i % 9 === 8 ? CYAN : BONE), 26, 6, 0.27);
+  }
+  splat = (x: number, y: number, kind: Kind) => this.burst(x, y, JUICE[kind], 9);
   jolt = (much: number) => void (this.shake = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : much);
+  /** A line goes into the hopper: one wave of light over the board. */
+  deliver(x: number, y: number): void {
+    this.gave = { x, y };
+    this.since.given = 0;
+  }
+  swallow = () => void (this.gulp = 1);
+  /** A shell going off: a ball of stars in two colors. */
+  boom(x: number, y: number): void {
+    const colors = ['#ff5a7a', '#ffc23a', '#6ff5ff', '#b4ff39', '#c79bff'].sort(() => Math.random() - 0.5).map(color);
+    for (const [n, fast, c] of [[64, 16, colors[0]], [34, 8, colors[1]]] as const)
+      for (let i = 0; i < n; i++) {
+        // Evenly spread over the upper part of a ball
+        const up = 0.05 + (0.95 * (i + 0.5)) / n;
+        const a = i * 2.39996;
+        const out = Math.sqrt(1 - up * up) * fast;
+        this.stars.push({ x, y: 0.7, z: y, vx: Math.cos(a) * out, vy: up * fast, vz: Math.sin(a) * out, left: 0.75 + Math.random() * 0.35, size: 1, color: c });
+      }
+    this.flash = { x, y, left: 0.4, color: colors[0] };
+    this.blocks(x, y, (i) => BLOCKS[i % 4], 8, 7, 0.25);
+    this.jolt(0.3);
+  }
 
-  private fruit(kind: Kind, x: number, y: number, lift: number, size: number, turn: number): void {
-    this.shades.add(x, 0.04, y, 0.45 * size);
-    if (kind === 'crown') return this.crowns.add(x, 0.55 + lift, y, 0.5 * size, 0.7 * size, turn);
-    const [, w, h] = LOOK[kind];
-    this.balls.add(x, w * h + lift, y, w * size, w * h * size, turn, this.colors[kind]);
+  private fruit(kind: Kind, x: number, y: number, lift: number, size: number, turn: number, lean = 0): void {
+    this.fruits.get(kind)!.add(x, lift, y, size, turn, undefined, lean);
   }
 
   draw(sim: Sim, dt: number): void {
     this.time += dt;
+    if (!this.calm) tornTime.value += dt;
     const t = this.time;
     const r = sim.robot;
     // The camera eases to a point a little ahead, and stops near the edge of the board.
-    const seen = (this.away * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect) * 0.8;
+    const seen = this.away * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect * 0.8;
     const roomX = Math.max(0, HALF_W + 2 - seen);
     const lead = Math.min(0.35, seen / 30);
     let fx = r.x + r.vx * lead;
@@ -446,49 +383,30 @@ export class View {
     this.camera.lookAt(this.focus.x + jx, 0, this.focus.z + jz);
     this.camera.rotateZ(sim.glitches.slope.x * tip);
     this.camera.updateMatrixWorld();
+    this.follow();
 
-    Swarm.near = sim.loop ? this.focus : null;
+    middle = sim.loop ? this.focus : null;
     this.glitch(sim, dt);
-
-    const me = this.near(r.x, r.y);
-    this.robot.position.set(me.x, Math.hypot(r.vx, r.vy) > 1 ? Math.abs(Math.sin(t * 22)) * 0.04 : 0, me.y);
-    this.robot.rotation.y = -r.face;
-    this.robot.visible = sim.over === 'skull' ? Math.sin(t * 20) > 0 : r.safe <= 0 || !!sim.feed || Math.sin(t * 19) > -0.3;
-    this.shades.add(r.x, 0.035, r.y, 0.95);
+    this.drive(sim, t);
+    this.machines(sim, t, dt);
 
     for (const f of sim.fruit) {
       const grown = Math.min(1, f.age * 3);
       // About to vanish: shrink in and out, slowly enough not to flash.
       const going = f.ttl < 2 ? 0.7 + 0.3 * Math.sin(t * 14) : 1;
-      this.fruit(f.kind, f.x, f.y, 0.12 + Math.sin(t * 3 + f.id) * 0.08, grown * going, t + f.id);
+      this.fruit(f.kind, f.x, f.y, 0.1 + Math.sin(t * 2.4 + f.id) * 0.07, grown * going, t * 0.6 + f.id);
     }
-    sim.line.forEach((f, i) => this.fruit(f.kind, f.x, f.y, Math.max(0, Math.sin(t * 9 - i * 0.7)) * 0.12, 1, 0));
+    sim.line.forEach((f, i) => {
+      const hop = Math.sin(t * 9 - i * 0.7);
+      this.fruit(f.kind, f.x, f.y, 0.04 + Math.max(0, hop) * 0.1, 1, i * 1.7, hop * 0.05);
+    });
     for (const f of sim.feed?.items ?? []) {
       const b = sim.board.hoppers[sim.feed!.hopper].body;
-      this.fruit(f.kind, f.x, f.y, 2.6 * Math.max(0, 1 - sim.dist(f, b) / 3), 1, 0);
+      this.fruit(f.kind, f.x, f.y, 2.4 * Math.max(0, 1 - sim.dist(f, b) / 3), 1, 0);
     }
-    for (const b of sim.shots) this.fruit(b.kind, b.x, b.y, 0.5, 1.15, t * 9);
+    for (const b of sim.shots) this.fruit(b.kind, b.x, b.y, 0.45, 1.1, t * 5, t * 11);
 
-    for (const a of sim.skulls) {
-      const out = 1 - Math.max(0, a.rise) / T.skullRise;
-      if (out < 1) this.shades.add(a.x, 0.045, a.y, 1.1);
-      const to = sim.delta(a, r);
-      const face = a.stun > 0 ? t * 8 : a.hunting ? Math.atan2(to.y, to.x) : Math.atan2(a.vy, a.vx);
-      const y = 0.9 * out - 0.6 * (1 - out) + Math.sin(t * 4 + a.id) * 0.08;
-      const [cx, cz] = [Math.cos(face), Math.sin(face)];
-      const unlit = this.much.dark > 0.5 || sim.glitches.at('dark', a);
-      const look = a.stun > 0 ? GRAY : BONE;
-      this.shades.add(a.x, 0.04, a.y, 0.6 * out);
-      this.heads.add(a.x, y, a.y, 1, 1, -face, look);
-      this.jaws.add(a.x, y - 0.45, a.y, 1, 1, -face, look);
-      if (unlit) {
-        // Two eyes side by side on the screen whichever way it faces, leaning towards where it is going.
-        const color = a.hunting ? RED : AMBER;
-        const wide = a.hunting ? 1.35 : 1.1;
-        this.halos.add(a.x, y + 0.1, a.y, (a.hunting ? 4.2 : 3) * out, undefined, 0, color);
-        for (const e of [-1, 1]) this.glints.add(a.x + 0.25 * e + cx * 0.22, y + 0.12, a.y + cz * 0.22, wide * (0.3 + 0.7 * out), undefined, 0, color);
-      } else for (const e of [-1, 1]) this.eyes.add(a.x + cx * 0.5 - cz * 0.24 * e, y + 0.12, a.y + cz * 0.5 + cx * 0.24 * e, a.hunting ? 1.25 : 1, undefined, 0, a.hunting ? RED : BLACK);
-    }
+    this.undead(sim, t);
 
     this.flying = this.flying.filter((b) => {
       b.vy -= 18 * dt;
@@ -496,121 +414,192 @@ export class View {
       b.y = Math.max(0.1, b.y + b.vy * dt);
       b.z += b.vz * dt;
       b.left -= dt;
-      this.bits.add(b.x, b.y, b.z, Math.min(1, b.left * 3), undefined, b.left * 9, b.color);
+      this.bits.add(b.x, b.y, b.z, b.size * Math.min(1, b.left * 3), b.left * 9, b.color, b.left * 5);
       return b.left > 0;
     });
-    this.visitor(sim, dt);
-    for (const w of [this.body, this.balls, this.crowns, this.shades, this.heads, this.jaws, this.eyes, this.halos, this.glints, this.bits]) w.done();
-
-    this.pads.forEach((pad, i) => {
-      const on = i === sim.open;
-      (pad.material as THREE.MeshBasicMaterial).opacity = on ? 1 : 0.12;
-      pad.scale.setScalar(on ? 1 + Math.sin(t * 5) * 0.04 : 1);
-      const busy = sim.feed?.hopper === i;
-      this.hopperMats[i].color.set(on || busy ? '#d8402f' : '#4a505c');
-      this.hopperMats[i].emissive.set(on || busy ? '#7a1c10' : '#000');
-      this.hopperMats[i].emissiveIntensity = 1;
+    const drag = Math.exp(-2.4 * dt);
+    this.stars = this.stars.filter((b) => {
+      b.vx *= drag;
+      b.vy = b.vy * drag - 5 * dt;
+      b.vz *= drag;
+      b.x += b.vx * dt;
+      b.y = Math.max(0.08, b.y + b.vy * dt);
+      b.z += b.vz * dt;
+      b.left -= dt;
+      this.sparks.add(b.x, b.y, b.z, b.size, 0, tone.copy(b.color).multiplyScalar(Math.min(1, Math.max(0, b.left) * 2.6)));
+      return b.left > 0;
     });
-    const h = sim.board.hoppers[sim.open].body;
-    const top = this.near(h.x, h.y);
-    this.cone.position.set(top.x, 3.4 + Math.sin(t * 4) * 0.25, top.y);
-    this.cone.rotation.y = t * 2;
-    this.ring.visible = !!sim.target && sim.line.length > 0 && !sim.over;
-    if (sim.target) {
-      const at = this.near(sim.target.x, sim.target.y);
-      this.ring.position.set(at.x, 0.06, at.y);
+    if (this.flash.left > 0) {
+      this.flash.left -= dt;
+      this.halos.add(this.flash.x, 0.6, this.flash.y, 9, 0, tone.copy(this.flash.color).multiplyScalar(Math.max(0, this.flash.left) * 1.6));
     }
+    this.visitor(sim, t, dt);
+    for (const w of [...this.fruits.values(), ...this.loose]) w.done();
+    this.skulls.done();
+
+    this.ring.visible = !!sim.target && sim.line.length > 0 && !sim.over;
+    if (sim.target) this.ring.position.set(nearX(sim.target.x), 0.06, nearY(sim.target.y));
     this.renderer.render(this.scene, this.camera);
   }
 
-  private visitor(sim: Sim, dt: number): void {
+  /** The lamp follows the camera in whole steps of the shadow picture, or the edges of shadows would crawl. */
+  private follow(): void {
+    const { lamp, focus } = this;
+    const toward = p.copy(LAMP).normalize();
+    const side = new THREE.Vector3(0, 1, 0).cross(toward).normalize();
+    const over = new THREE.Vector3().crossVectors(toward, side);
+    const snap = (v: number, long: number) => Math.round((v * 2048) / long) * (long / 2048);
+    lamp.target.position.copy(side).multiplyScalar(snap(focus.dot(side), 60)).addScaledVector(over, snap(focus.dot(over), 48)).addScaledVector(toward, focus.dot(toward));
+    lamp.position.copy(lamp.target.position).add(LAMP);
+  }
+
+  private drive(sim: Sim, t: number): void {
+    const r = sim.robot;
+    const { root, head, arms } = this.robot;
+    const [x, z] = [nearX(r.x), nearY(r.y)];
+    const moving = Math.hypot(r.vx, r.vy) > 1;
+    root.position.set(x, moving ? Math.abs(Math.sin(t * 22)) * 0.03 : 0, z);
+    root.rotation.y = -r.face;
+    root.visible = sim.over === 'skull' ? Math.sin(t * 20) > 0 : r.safe <= 0 || !!sim.feed || Math.sin(t * 19) > -0.3;
+    head.rotation.set(0, moving ? 0 : Math.sin(t * 0.9) * 0.18, Math.sin(t * 6) * 0.015);
+    head.position.y = 1.26 + (moving ? Math.sin(t * 9) * 0.012 : 0);
+    arms.forEach((a, i) => (a.rotation.z = sim.feed ? 1.5 + Math.sin(t * 12 + i) * 0.2 : Math.sin(t * 3 + i * 2) * 0.12));
+    this.basket.forEach((f, i) => (f.visible = sim.line.length > i * 4));
+    this.beam.position.set(x + Math.cos(r.face) * 1.3, 0.9, z + Math.sin(r.face) * 1.3);
+    const mood: Mood = sim.over || (r.safe > 0 && !sim.feed && sim.time > 2) ? 'dizzy' : sim.feed || this.since.given < 1 ? 'happy' : sim.skulls.some((a) => a.hunting) ? 'alarmed' : sim.clock <= 10 ? 'tired' : 'calm';
+    this.robot.feel(mood, mood === 'calm' && t % 3.4 < 0.12);
+  }
+
+  private machines(sim: Sim, t: number, dt: number): void {
+    const { since } = this;
+    since.given += dt;
+    since.opened += dt;
+    this.gulp = Math.max(0, this.gulp - dt * 9);
+    if (sim.open !== this.open) {
+      this.open = sim.open;
+      // First the delivery's own wave of light, then this
+      since.opened = -0.7;
+    }
+    const { u } = this.ground;
+    u.uWave.value.set(this.gave.x, this.gave.y, since.given < 2.4 ? 1 : -1);
+    u.uWaveAt.value = since.given * 24;
+    this.ground.update(t, sim.open, since.opened < 0 || since.opened > 3 ? -1 : since.opened * 22);
+    const score = Math.round(sim.score).toLocaleString('en-US');
+    sim.board.hoppers.forEach((h, i) => {
+      const it = this.hoppers[i];
+      const eats = sim.feed?.hopper === i;
+      it.root.position.set(nearX(h.body.x), 0, nearY(h.body.y));
+      it.set(i === sim.open || eats, score, eats ? this.gulp : 0);
+    });
+    const h = sim.board.hoppers[sim.open];
+    const [x, z] = [nearX(h.x), nearY(h.y)];
+    const up = z + h.body.y - h.y;
+    const pulse = 1 + Math.sin(t * 4) * 0.03;
+    this.pad.position.set(x, 0, z);
+    this.pad.scale.set(pulse, 1, pulse);
+    this.pool.position.set(x, 0.035, z);
+    this.mouth.position.set(x, 2.6, z + 1);
+    this.mouthGlow.position.set(x, 1.75, up - 0.55);
+    (this.mouthGlow.material as THREE.SpriteMaterial).opacity = 0.3 + Math.max(0, 0.4 * (1 - Math.abs(since.opened)));
+  }
+
+  private undead(sim: Sim, t: number): void {
+    for (const a of sim.skulls) {
+      const out = 1 - Math.max(0, a.rise) / T.skullRise;
+      if (out < 1) {
+        // Where one is coming up, the board breaks open.
+        this.stains.add(a.x, 0.045, a.y, 0.4 + 0.7 * out);
+        for (let i = 0; i < 7; i++) this.bits.add(a.x + Math.cos(i * 0.9 + a.id) * 1.05, 0.12 + 0.35 * out * (i % 3), a.y + Math.sin(i * 0.9 + a.id) * 1.05, 0.24, i, BLOCKS[i % 4]);
+      }
+      const to = sim.delta(a, sim.robot);
+      const dazed = a.stun > 0;
+      const face = dazed ? t * 8 : a.hunting ? Math.atan2(to.y, to.x) : Math.atan2(a.vy, a.vx);
+      const y = 0.98 * out - 0.7 * (1 - out) + Math.sin(t * 2.6 + a.id) * 0.09;
+      const look = dazed ? GRAY : a.hunting ? RED : AMBER;
+      this.skulls.add(nearX(a.x), y, nearY(a.y), face, dazed ? 0.6 : a.hunting ? 0.35 + Math.abs(Math.sin(t * 7 + a.id)) * 0.65 : 0.08, (a.id * 13) % 61, look);
+      if (this.much.dark <= 0.5 && !sim.glitches.at('dark', a)) continue;
+      // Two eyes side by side on the screen whichever way it faces, leaning towards where it is going.
+      const tint = a.hunting ? RED : AMBER;
+      this.halos.add(a.x, y + 0.2, a.y, (a.hunting ? 3 : 2.2) * out, 0, tone.copy(tint).multiplyScalar(0.4));
+      for (const side of [-1, 1]) this.glints.add(a.x + 0.25 * side + Math.cos(face) * 0.22, y + 0.2, a.y + Math.sin(face) * 0.22, (a.hunting ? 0.72 : 0.66) * (0.3 + 0.7 * out), 0, tint);
+    }
+  }
+
+  // ---------- visitors ----------
+  private visitor(sim: Sim, t: number, dt: number): void {
     const v = sim.visitors.now;
-    const t = this.time;
-    const { yeti, heli } = this.guests;
-    yeti.visible = v?.kind === 'yeti';
-    heli.visible = v?.kind === 'heli';
+    const { yeti, heli, dog, turned } = this;
+    yeti.root.visible = v?.kind === 'yeti';
+    heli.root.visible = v?.kind === 'heli';
     this.strip.visible = v?.kind === 'heli' && v.phase !== 'turn';
     if (v?.kind === 'yeti') {
-      const at = this.near(v.x, v.y);
-      const out = Math.min(1, v.age / V.rise) * (v.sit && !v.full ? Math.min(1, v.sit) : 1) * (v.full ? Math.min(1, v.sit * 1.5) : 1);
+      const out = Math.min(1, v.age / V.rise) * (v.sit ? Math.min(1, v.sit * (v.full ? 1.5 : 1)) : 1);
       const moving = Math.hypot(v.vx, v.vy) > 1;
-      const down = v.sit ? 0.55 : 0;
-      yeti.position.set(at.x, (out - 1) * 3.4 - down + (moving ? Math.abs(Math.sin(t * 8)) * 0.18 : 0), at.y);
-      if (moving) yeti.rotation.y += this.turn(yeti.rotation.y, -Math.atan2(v.vy, v.vx)) * (1 - Math.exp(-8 * dt));
-      yeti.rotation.x = moving ? Math.sin(t * 8) * 0.12 : 0;
-      // Arms out while chasing, to the mouth while eating.
-      this.arms.forEach((arm, i) => {
-        const side = i ? 1 : -1;
-        const eats = v.chew > 0;
-        arm.rotation.z = v.sit ? 0.3 : eats ? -1.9 + Math.sin(t * 14) * 0.2 : -1.3 + Math.sin(t * 8 + i * 3) * 0.25;
-        arm.position.set(eats ? 0.75 : 0.45, eats ? 2 : 1.7, side * (eats ? 0.5 : 1));
-      });
-      this.shades.add(at.x, 0.045, at.y, 1.4 * out);
+      if (moving) turned.yeti += this.turn(turned.yeti, Math.atan2(v.vy, v.vx)) * (1 - Math.exp(-8 * dt));
+      yeti.pose(nearX(v.x), nearY(v.y), turned.yeti, t, v.sit ? 'sit' : v.chew > 0 ? 'eat' : 'chase');
+      yeti.root.position.y = (out - 1) * 3.6;
+      this.crumbs(v.x, v.y, 1.6, 0.6, 3);
     }
-    if (v?.kind === 'heli') this.fly(v, dt);
+    if (v?.kind === 'heli') this.fly(v, t, dt);
     this.spots.forEach(({ rim, fill }, i) => {
-      const m = v?.kind === 'fireworks' ? v.marks[i] : undefined;
-      rim.visible = fill.visible = !!m;
-      if (!m) return;
-      const at = this.near(m.x, m.y);
-      rim.position.set(at.x, 0.06, at.y);
-      fill.position.set(at.x, 0.05, at.y);
-      fill.scale.setScalar(Math.max(0.01, 1 - m.left / V.shellFalls));
-      // The shell comes down in the last moments.
-      if (m.left < 0.7) for (let n = 0; n < 5; n++) this.bits.add(at.x, 0.5 + (m.left + n * 0.03) * 26, at.y, n ? 1.6 - n * 0.25 : 3, undefined, t * 9, n ? GOLD : BONE);
+      const mark = v?.kind === 'fireworks' ? v.marks[i] : undefined;
+      rim.visible = fill.visible = !!mark;
+      if (!mark) return;
+      const [x, z] = [nearX(mark.x), nearY(mark.y)];
+      rim.position.set(x, 0.06, z);
+      fill.position.set(x, 0.05, z);
+      fill.scale.setScalar(Math.max(0.01, 1 - mark.left / V.shellFalls));
+      // The shell comes down in the last moments, with a tail of sparks.
+      if (mark.left > 0.7) return;
+      const y = 0.6 + mark.left * 26;
+      this.shells.add(x, y, z, 1.3, t * 4, i % 2 ? RED : CYAN);
+      for (let n = 0; n < 12; n++) this.sparks.add(x + Math.sin(n * 4.1 + t * 9) * n * 0.03, y + 0.7 + n * 0.55, z, 1.3 - n * 0.08, 0, tone.copy(GOLD).multiplyScalar(1 - n / 13));
     });
-    if (v?.kind === 'snake') {
-      const out = v.sink ? 1 - v.sink / 1.2 : Math.min(1, v.age / V.rise);
-      for (let i = v.segs.length - 1; i >= 0; i--) {
-        const s = v.segs[i];
-        const end = i === 0 || i === v.segs.length - 1;
-        this.shades.add(s.x, 0.045, s.y, 0.65 * out);
-        // Bun outside, sausage at both ends and along the top.
-        this.body.add(s.x, 0.5 * out - (1 - out), s.y, (i === 0 ? 0.68 : 0.56) * out, 0.5 * out, 0, end ? SAUSAGE : BUN);
-        const f = v.carried[i - V.snakeLong];
-        if (f) this.fruit(f.kind, s.x, s.y, 0.9 * out, 0.9, t);
-        else if (!end) this.bits.add(s.x, 0.98 * out - (1 - out), s.y, 1.7, 1, -Math.atan2(s.vy, s.vx), i % 2 ? MUSTARD : SAUSAGE);
-      }
-      const [cx, cz] = [Math.cos(v.face), Math.sin(v.face)];
-      for (const e of [-1, 1]) this.eyes.add(v.x + cx * 0.42 - cz * 0.26 * e, 0.9 * out, v.y + cz * 0.42 + cx * 0.26 * e, v.daze ? 0.7 : 1.25, undefined, 0, BLACK);
+    if (v?.kind !== 'snake') return void dog.hide();
+    const sink = v.sink ? Math.min(1, v.sink / 1.2) : 1 - Math.min(1, v.age / V.rise);
+    // Each piece next to the one before it, also where the body crosses a joined edge
+    const body = v.segs.map((g) => ({ x: g.x, y: g.y }));
+    body.forEach((b, i) => {
+      if (!i) Object.assign(b, { x: nearX(b.x), y: nearY(b.y) });
+      else if (middle) Object.assign(b, { x: body[i - 1].x + wrapX(b.x - body[i - 1].x), y: body[i - 1].y + wrapY(b.y - body[i - 1].y) });
+    });
+    dog.pose(body, v.face + (v.daze ? Math.sin(t * 16) * 0.5 : 0), t, sink);
+    v.carried.forEach((f, i) => body[V.snakeLong + i] && this.fruit(f.kind, body[V.snakeLong + i].x, body[V.snakeLong + i].y, 0.86 - sink * 1.8, 0.85, i));
+  }
+
+  /** A few loose blocks of broken picture round a visitor. */
+  private crumbs(x: number, y: number, r: number, low: number, high: number): void {
+    for (let i = 0; i < 4; i++) {
+      const beat = Math.floor(tornTime.value * 1.2 + i * 0.3);
+      const a = beat * 2.3 + i * 1.6;
+      this.bits.add(x + Math.cos(a) * r, low + ((i * 0.37 + beat * 0.21) % 1) * (high - low), y + Math.sin(a) * r * 0.7, 0.14 + (i % 3) * 0.06, 0, BLOCKS[(i + beat) % 4]);
     }
   }
 
   private turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
-  private fly(v: Heli, dt: number): void {
-    const { heli } = this.guests;
+  private fly(v: Heli, t: number, dt: number): void {
+    const { turned } = this;
     const l = v.line;
-    const at = this.near(v.x, v.y);
-    heli.position.set(at.x, 5.5, at.y);
     const want = v.phase === 'turn' && !v.passes ? Math.atan2(v.vy, v.vx) : Math.atan2(l.dy, l.dx);
-    heli.rotation.y += this.turn(heli.rotation.y, -want) * (1 - Math.exp(-7 * dt));
-    this.rotor.rotation.y += dt * 23;
-    this.shades.add(at.x, 0.045, at.y, 1.8);
-    const mid = this.near(l.x, l.y);
-    this.strip.position.set(mid.x, 0.055, mid.y);
+    turned.heli += this.turn(turned.heli, want) * (1 - Math.exp(-7 * dt));
+    this.heli.pose(nearX(v.x), 4.6, nearY(v.y), turned.heli, t, v.phase === 'run' ? 1 : 0.2);
+    this.crumbs(v.x, v.y, 2.6, 4, 5.8);
+    const [x, z] = [nearX(l.x), nearY(l.y)];
+    this.strip.position.set(x, 0.055, z);
     this.strip.rotation.y = -Math.atan2(l.dy, l.dx);
     // Brightens steadily until the shots come.
     this.strip.material.opacity = v.phase === 'aim' ? 0.3 + 0.4 * (1 - v.wait / V.heliAim) : 0.5;
     if (v.phase === 'run' && dt > 0)
       for (let n = 0; n < 2; n++) {
         const side = (Math.random() - 0.5) * V.heliWide * 1.6;
-        this.flying.push({ x: mid.x + l.dx * v.at - l.dy * side, y: 0.2, z: mid.y + l.dy * v.at + l.dx * side, vx: 0, vy: 4 + Math.random() * 4, vz: 0, left: 0.4, color: GOLD });
+        this.stars.push({ x: x + l.dx * v.at - l.dy * side, y: 0.2, z: z + l.dy * v.at + l.dx * side, vx: 0, vy: 5 + Math.random() * 5, vz: 0, left: 0.45, size: 0.9, color: GOLD });
       }
   }
 
-  /** A shell going off: a ball of stars in two colors. */
-  boom(x: number, y: number): void {
-    const colors = ['#ff5a7a', '#ffd23a', '#6ff5ff', '#b4ff39', '#c79bff'].sort(() => Math.random() - 0.5);
-    this.burst(x, y, colors[0], 26, 11);
-    this.burst(x, y, colors[1], 16, 6);
-    this.jolt(0.3);
-  }
-
+  // ---------- glitches ----------
   /** The copy of a place that is nearest to the middle of the picture. The place itself, unless the edges are joined. */
-  private near(x: number, y: number): { x: number; y: number } {
-    return Swarm.near ? { x: this.focus.x + wrapX(x - this.focus.x), y: this.focus.z + wrapY(y - this.focus.z) } : { x, y };
-  }
+  private near = (x: number, y: number) => ({ x: nearX(x), y: nearY(y) });
 
   /** Everything that glitches change about the picture. */
   private glitch(sim: Sim, dt: number): void {
@@ -622,53 +611,37 @@ export class View {
     this.rim.position.y = -0.8 * Math.max(much.wrap, soon ? 0.7 * (1 - soon.warn / G.boardWarn) : 0);
     this.rim.visible = !sim.loop;
     this.seam.visible = sim.loop;
-    (this.scene.background as THREE.Color).set('#04140d').multiplyScalar(1 - much.dark);
+    (this.scene.background as THREE.Color).set('#020805').multiplyScalar(1 - much.dark);
+    this.scene.environmentIntensity = 0.5 * (1 - 0.6 * much.dark);
     const sx = Math.sign(this.focus.x || 1) * HALF_W * 2;
     const sz = Math.sign(this.focus.z || 1) * HALF_H * 2;
     this.copies.forEach((c, i) => {
       c.visible = sim.loop;
       c.position.set(i === 1 ? 0 : sx, 0, i === 0 ? 0 : sz);
     });
-
-    this.frost.material.color.set('#9fdcff');
-    this.frost.material.opacity = much.ice * 0.42;
-    // On a dark board a pale sheet of ice would glow.
-    this.frost.material.opacity *= 1 - much.dark * 0.85;
-    this.frost.visible = this.frost.material.opacity > 0.01;
-    this.frost.position.set(this.focus.x, 0.015, this.focus.z);
+    this.frost.set(much.ice, this.focus, sim.loop);
 
     shade.uDark.value = much.dark;
-    const h = this.near(sim.board.hoppers[sim.open].x, sim.board.hoppers[sim.open].y);
-    const me = this.near(sim.robot.x, sim.robot.y);
-    shade.uLights.value[0].set(me.x, me.y, 7.5);
-    shade.uLights.value[1].set(h.x, h.y - 1.5, 6);
+    const h = sim.board.hoppers[sim.open];
+    shade.uLights.value[0].set(nearX(sim.robot.x), nearY(sim.robot.y), 7.5);
+    shade.uLights.value[1].set(nearX(h.x), nearY(h.y) - 1.5, 6);
     let darks = 0;
     for (const v of shade.uTears.value) v.set(0, 0, 1, 0);
 
-    this.tears.forEach((mesh, i) => {
+    this.holes.forEach((hole, i) => {
       const t = sim.glitches.tears[i];
-      mesh.visible = !!t;
+      hole.root.visible = !!t;
       if (!t) return;
-      const open = Math.min(1, t.age / G.tearOpens, t.left / 0.8);
-      const at = this.near(t.x, t.y);
-      mesh.position.set(at.x, 0.02, at.y);
-      const u = mesh.material.uniforms;
-      if (u.uR.value !== t.r || mesh.geometry.parameters.width !== t.r * 2.4) {
-        mesh.geometry.dispose();
-        mesh.geometry = new THREE.PlaneGeometry(t.r * 2.4, t.r * 2.4).rotateX(-Math.PI / 2);
-      }
-      u.uR.value = t.r;
-      u.uOpen.value = open;
-      u.uTime.value = this.calm ? 0 : this.time;
-      u.uRule.value = RULE_NO[t.rule];
-      u.uTint.value.set(TINT[t.rule]);
-      if (t.rule === 'dark' && darks < 3) shade.uTears.value[darks++].set(at.x, at.y, t.r, open);
+      const open = Math.max(0, Math.min(1, t.age / G.tearOpens, t.left / 0.8));
+      const [x, z] = [nearX(t.x), nearY(t.y)];
+      hole.set(t.rule, TINT[t.rule], x, z, t.r, open, this.calm ? 0 : this.time);
+      if (t.rule === 'dark' && darks < 3) shade.uTears.value[darks++].set(x, z, t.r, open);
       // Blocks of broken picture hang in the air round the rim.
-      for (let n = 0; n < 16; n++) {
+      for (let n = 0; n < 10; n++) {
         const a = n * 2.399 + t.id;
-        const d = t.r * open * (0.9 + 0.25 * Math.sin(n * 5.3));
-        const lift = 0.5 + (n % 4) * 0.6 + (this.calm ? 0 : Math.sin(this.time * 1.3 + n) * 0.25);
-        this.bits.add(at.x + Math.cos(a) * d, lift * open, at.y + Math.sin(a) * d, 0.8 + (n % 3) * 0.7, undefined, 0, BLOCKS[n % 3]);
+        const d = t.r * open * (0.95 + 0.2 * Math.sin(n * 5.3));
+        const lift = 0.4 + (n % 4) * 0.5 + (this.calm ? 0 : Math.sin(this.time * 1.3 + n) * 0.2);
+        this.bits.add(x + Math.cos(a) * d, lift * open, z + Math.sin(a) * d, 0.16 + (n % 3) * 0.12, n, BLOCKS[n % 4]);
       }
     });
   }
@@ -694,10 +667,3 @@ export class View {
     return { x: mid.x + dx * k, y: mid.y + dy * k, angle: Math.atan2(dy, dx) };
   }
 }
-const BONE = new THREE.Color('#f6f0dc');
-const BLOCKS = ['#ff2bd6', '#00f0ff', '#1a0f2e'].map((c) => new THREE.Color(c));
-const GRAY = new THREE.Color('#7d8791');
-const RED = new THREE.Color('#ff2038');
-const [GOLD, BUN, SAUSAGE, MUSTARD] = ['#ffd23a', '#e0a050', '#b8402a', '#ffd21f'].map((c) => new THREE.Color(c));
-const AMBER = new THREE.Color('#ffb02e');
-const BLACK = new THREE.Color('#160f1c');

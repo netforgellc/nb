@@ -1,11 +1,10 @@
 # Glitch Harvest: redesign concept and spec
 
-**Status:** design agreed with the maintainer. Steps 1 to 3 of the build order are playable with simple
-shapes: the proof, which the maintainer liked and which held 60 fps on their iPhone, the glitches, and the visitors and
-upgrades. The last two still wait for the maintainer's verdict. The source of the first version is lost, so this is a new game under the old name.
-It is built in `next/` (`npm install`, `npm run dev`; `npm run balance` prints how scripted players do), and `prebuilt/`
-stays live until the new one is ready. Rules and tuning are in `next/src/sim.ts`, the board in `next/src/board.ts`,
-glitch timing in `next/src/glitch.ts`, visitors in `next/src/visitors.ts`, upgrades in `next/src/chips.ts`.
+**Status:** a playable version is in `next/`, with the glitches, the visitors, the upgrades and the final models. Still to
+come: the screen and menus in the board's style, real sounds and music, unlocks and records, and balance from real runs.
+The source of the first version is lost, so this is a new game under the old name. In `next/`: `npm install`, `npm run dev`,
+and `npm run balance` prints how scripted players do. The rules are in `next/src/sim.ts`, the board in `next/src/board.ts`, glitch timing in `next/src/glitch.ts`, visitors in `next/src/visitors.ts`, upgrades in
+`next/src/chips.ts`. Drawing starts in `next/src/view.ts`; the live game in `prebuilt/` is unchanged until this one is ready.
 
 **Tagline:** "Haul the fruit. Mind the bugs." **[assumed]**
 **Cartridge:** NB-005, as before · **Folder and address:** `games/glitch-harvest/`, `/glitch-harvest/`
@@ -222,11 +221,13 @@ flickers.** So a glance tells what a thing is: real and matt is scenery, glossy 
 | Skulls | Bone white with chunks missing or shifted sideways, magenta and cyan at the edges. They break into blocks when smashed |
 | Visitors | As in their own games, torn and flickering at the edges. The yeti and the helicopter use their real models. Hot Diggity Dog is drawn flat, so its sausage dog gets a new 3D model with head, ears, paws and tail |
 | Tears | Broken blocks round the rim, and a real place inside: a frozen lake (ice), a night sky (low battery), a deep pit (tilt), a swirling tunnel (wrap) |
+| Fireworks | A shell falls with a tail of sparks into its red circle and bursts into a ball of stars in two colors, with one soft glow |
 | Screen and menus | Parts of the board: the clock is a glowing segment display, the score is printed like board lettering, and upgrades are real chips in copper, silver or gold that plug in |
 
 **Limits [assumed]**
 
 - The board must stay darker than everything on it, except for the moment a wave of light passes. Low battery must still be clearly darker.
+- Tearing is light: about one band in five is shifted, holes are small and dark inside, and magenta and cyan are only accents. (Twice as much was tried: too much.)
 - Flicker never flashes: pieces shift at most twice a second, and Calm glitches holds them still.
 - Glow comes from soft spots and bright materials first. Extra picture passes only if the maintainer's iPhone keeps 60 fps.
 - Warnings (strips, circles, skulls' eyes, the target ring) are drawn over everything and keep their own red.

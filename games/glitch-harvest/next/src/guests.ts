@@ -12,7 +12,7 @@ const size = new THREE.Vector3();
 
 /** All skulls together. */
 export class Skulls {
-  private kit = new TornKit({ bands: 4.2, shift: 0.17, chunk: 4.6, holes: 0.07 });
+  private kit = new TornKit({ bands: 4.2, shift: 0.11, chunk: 4.6, holes: 0.03 });
   private heads = this.kit.swarm('skull', 64);
   private jaws = this.kit.swarm('skull_jaw', 64);
   private eyes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.105, 10, 8), new THREE.MeshBasicMaterial({ toneMapped: false }), 128);
@@ -26,6 +26,7 @@ export class Skulls {
 
   /** `face` is the direction in the rules' angles, and `gape` from 0 to 1 opens the jaw. */
   add(x: number, y: number, z: number, face: number, gape: number, seed: number, color: THREE.Color, scale = 1.12): void {
+    if (this.n >= 128) return;
     // Looking up a little, towards the camera
     place.compose(v.set(x, y, z), q.setFromEuler(e.set(0, -face, 0.48, 'YXZ')), size.setScalar(scale));
     this.heads.add(place, seed);
@@ -58,7 +59,7 @@ export class YetiModel {
   private legs: THREE.Group[];
 
   constructor() {
-    const kit = new TornKit({ bands: 2.1, shift: 0.32, chunk: 2.6, holes: 0.03, from: this.from, seed: 11, furry: true });
+    const kit = new TornKit({ bands: 2.1, shift: 0.2, chunk: 2.6, holes: 0.015, from: this.from, seed: 11, furry: true });
     const part = (on: THREE.Object3D, name: string, x: number, y: number, z: number) => {
       const g = kit.model(name);
       g.position.set(x, y, z);
@@ -104,7 +105,7 @@ export class HeliModel {
   private blur: THREE.Mesh;
 
   constructor() {
-    const kit = new TornKit({ bands: 2.6, shift: 0.42, chunk: 2.2, holes: 0.04, from: this.from, seed: 5 });
+    const kit = new TornKit({ bands: 2.6, shift: 0.26, chunk: 2.2, holes: 0.02, from: this.from, seed: 5 });
     const own = new THREE.Group();
     const [body, gun] = [kit.model('heli'), kit.model('chin_gun')];
     [this.rotor, this.tail] = [kit.model('rotor'), kit.model('tail_rotor')];
@@ -227,7 +228,7 @@ class Bun {
 
 /** The sausage dog from Hot Diggity Dog. Its body follows the path that the rules give. */
 export class DogModel {
-  private kit = new TornKit({ bands: 4.4, shift: 0.17, chunk: 4, holes: 0.05 });
+  private kit = new TornKit({ bands: 4.4, shift: 0.11, chunk: 4, holes: 0.02 });
   private parts: Record<'head' | 'ear' | 'rump' | 'paw', TornSwarm>;
   private bun = new Bun(26);
   private skin: THREE.Mesh[];
@@ -239,13 +240,19 @@ export class DogModel {
       return s;
     };
     this.parts = { head: make('dog_head', 1), ear: make('dog_ear', 2), rump: make('dog_rump', 1), paw: make('dog_paw', 4) };
-    this.skin = new TornKit({ bands: 0.9, shift: 0.17, chunk: 3.2, holes: 0.035, along: true, seed: 3 }).shape(this.bun.geometry, 'toy');
+    this.skin = new TornKit({ bands: 0.9, shift: 0.11, chunk: 3.2, holes: 0.015, along: true, seed: 3 }).shape(this.bun.geometry, 'toy');
     scene.add(...this.skin);
+  }
+
+  hide(): void {
+    for (const m of this.skin) m.visible = false;
+    for (const s of Object.values(this.parts)) s.done();
   }
 
   /** `at` is the head first, then a place every 0.75. `sink` from 0 to 1 lowers it into the board. */
   pose(at: Spot[], face: number, t: number, sink = 0): void {
     const { head, ear, rump, paw } = this.parts;
+    for (const m of this.skin) m.visible = true;
     const low = -sink * 1.8;
     const last = at.length - 1;
     const angle = (i: number) => {

@@ -122,6 +122,10 @@ const flat = (color: string, rough: number, metal = 0, shine = 1) => dims(new TH
 
 export class Ground {
   readonly root = new THREE.Group();
+  /** The colors of the small lights, shared with copies of the board. */
+  get lights(): THREE.InstancedBufferAttribute | null {
+    return this.lens.instanceColor;
+  }
   readonly u = { uOpen: { value: 0 }, uWake: { value: -1 }, uWave: { value: new THREE.Vector3(0, 0, -1) }, uWaveAt: { value: 0 } };
   private lens: THREE.InstancedMesh;
   private leds = 0;
@@ -190,12 +194,11 @@ export class Ground {
   /** White lettering and outlines, as printed on a real board. */
   private print(board: Board, seed: number): void {
     const white = dims(new THREE.MeshBasicMaterial({ color: '#6f8577' }));
+    const lines: THREE.Matrix4[] = [];
     const box = (x: number, y: number, hw: number, hh: number) => {
       const [t, gap] = [0.03, 0.24];
       for (const [bx, by, w, h] of [[x, y - hh - gap, hw + gap, t], [x, y + hh + gap, hw + gap, t], [x - hw - gap, y, t, hh + gap], [x + hw + gap, y, t, hh + gap]]) {
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, h * 2).rotateX(-Math.PI / 2), white);
-        m.position.set(bx, 0.013, by);
-        this.root.add(m);
+        lines.push(new THREE.Matrix4().makeScale(w * 2, 1, h * 2).setPosition(bx, 0.013, by));
       }
     };
     const write = (words: string, x: number, y: number, high: number, bright = 1) => {
@@ -222,6 +225,9 @@ export class Ground {
       box(p.x, p.y, p.hw, p.hh);
       write(`${{ chip: 'U', capacitor: 'C', resistor: 'R' }[p.kind]}${no + 10}`, p.x - p.hw + 0.2, p.y + p.hh + 0.65, 0.55);
     }
+    const all = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), white, lines.length);
+    lines.forEach((l, i) => all.setMatrixAt(i, l));
+    this.root.add(all);
     board.hoppers.forEach((h, i) => write(`J${i + 1}`, h.x - 2.4, h.y - 1.3, 0.8));
     write('GLITCH HARVEST', board.start.x, board.start.y + 4.2, 1.9);
     write(`NB-005  REV ${String.fromCharCode(65 + (seed % 26))}`, board.start.x, board.start.y + 5.7, 0.8, 0.8);
@@ -255,6 +261,7 @@ export class Ground {
       lens.setMatrixAt(i, s);
       lens.setColorAt(i, new THREE.Color());
     });
+    lens.name = 'lens';
     this.root.add(lens);
     return lens;
   }

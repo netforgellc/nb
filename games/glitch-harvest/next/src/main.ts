@@ -6,10 +6,12 @@ import { CHIPS, EVERY, TIERS, tierFor, worth, type Chip, type Offer } from './ch
 import { Sim, T, lineBonus, type Event, type Practice } from './sim';
 import { WHO, type Who } from './visitors';
 import { G, RULES, type Rule } from './glitch';
+import { loadModels } from './models';
 import { TINT, View } from './view';
 
 const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
 const query = new URLSearchParams(location.search);
+await loadModels();
 const view = new View($('view'));
 const controls = new Controls($('view'), $('stick'), $('throw'));
 const newSeed = () => Number(query.get('seed')) || Math.floor(Math.random() * 1e9);
@@ -182,7 +184,7 @@ function tell(e: Event): void {
     case 'empty': return beep(120, 100, 0.08, 0.06, 'square');
     case 'splat': return view.splat(e.x, e.y, e.kind);
     case 'smash':
-      view.burst(e.x, e.y, '#f6f0dc', 14);
+      view.smash(e.x, e.y);
       return beep(240, 60, 0.2, 0.16, 'square');
     case 'cut':
       view.jolt(0.25);
@@ -192,8 +194,14 @@ function tell(e: Event): void {
       view.jolt(0.5);
       pop(r.x, r.y, 'Hit! Grab them back', '#ff8a7a');
       return beep(200, 45, 0.4, 0.2, 'sawtooth');
-    case 'deliver': return pop(r.x, r.y, `+${e.points.toLocaleString('en-US')}  +${Math.round(e.seconds)}s`, '#d8ff8a');
-    case 'feed': return beep(note(e.i), undefined, 0.12, 0.12);
+    case 'deliver': {
+      const h = sim.board.hoppers[sim.feed?.hopper ?? sim.open];
+      view.deliver(h.x, h.y);
+      return pop(r.x, r.y, `+${e.points.toLocaleString('en-US')}  +${Math.round(e.seconds)}s`, '#d8ff8a');
+    }
+    case 'feed':
+      view.swallow();
+      return beep(note(e.i), undefined, 0.12, 0.12);
     case 'warp':
       view.burst(r.x, r.y, TINT.wrap, 10);
       return beep(300, 1200, 0.18, 0.1);
@@ -253,6 +261,7 @@ function card(title: string, info: string, rows: [string, string][], go: string)
     return [x, y];
   }));
   $('go').textContent = go;
+  $<HTMLButtonElement>('go').disabled = false;
   $('again').hidden = mode !== 'pause';
   $('practice').hidden = mode === 'pause';
   $('card').hidden = false;
