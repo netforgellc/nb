@@ -32,7 +32,7 @@ export interface Ball {
   /** Held by the magnet, this far from the middle of the bat. */
   held: boolean;
 }
-const isWeak = (b: Block) => b.part === 'hoist' || b.part === 'pull' || b.part === 'key' || b.part === 'pipe';
+const isWeak = (b: Block) => b.part === 'hoist' || b.part === 'pull' || b.part === 'key' || b.part === 'pipe' || b.part === 'collar';
 const newBall = (more: Partial<Ball> = {}): Ball => ({
   x: 0, y: BAT_Y + 0.5, vx: 0, vy: 0, curve: 0, streak: 0, worth: 0, heat: 0, cold: 9, quiet: 0, held: false, ...more,
 });
@@ -58,6 +58,7 @@ export type Happened =
   | { t: 'crack'; part: Block['part']; x: number; y: number; left: number }
   | { t: 'rib'; x: number; y: number; left: number }
   | { t: 'shot'; x: number; y: number }
+  | { t: 'slam'; x: number; y: number }
   | { t: 'freeze'; x: number; y: number }
   | { t: 'note'; pipe: number; x: number; y: number }
   | { t: 'blast'; x: number; y: number }
@@ -158,6 +159,9 @@ export class Game {
     for (const f of this.boss?.fired?.splice(0) ?? []) this.happened.push({ t: 'shot', ...f });
     for (const s of this.boss?.sung?.splice(0) ?? []) this.happened.push({ t: 'note', ...s });
     for (const s of this.boss?.grown?.splice(0) ?? []) this.happened.push({ t: 'freeze', ...s });
+    for (const s of this.boss?.slams?.splice(0) ?? []) this.happened.push({ t: 'slam', ...s });
+    // Glowing metal does to the bat what a falling chunk does
+    if (this.bat.safe <= 0 && this.boss?.burns?.().some((q) => Math.abs(q.x - this.bat.x) < BAT.half + q.half)) this.stun(this.bat.x);
     if (this.phase === 'ready') {
       const o = this.balls[0];
       o.x = this.bat.x;
@@ -604,9 +608,12 @@ export class Game {
     const big = b.w * b.h > 0.3;
     this.smash(b, 6);
     if (!big || this.bat.safe > 0) return;
+    this.stun(b.x);
+  }
+  private stun(x: number) {
     this.bat.stun = 0.5;
     this.bat.safe = 2;
-    this.happened.push({ t: 'stun', x: b.x });
+    this.happened.push({ t: 'stun', x });
   }
 
   private lose() {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Block } from '../src/structure';
-import { CRACKS, groupOf, KEY, RIB_HITS, type Crane, type Gatehouse, type Organ } from '../src/boss';
+import { COLLAR, CRACKS, groupOf, KEY, LINKS, RIB_HITS, type Crane, type Furnace, type Gatehouse, type Organ } from '../src/boss';
 import { HALF, meet, stepFalling } from '../src/fall';
 import { BALL, Game, STEP } from '../src/game';
 import { build, columnX, NAMES, TRIAL, W } from '../src/level';
@@ -448,6 +448,70 @@ describe('the Frozen Organ', () => {
         expect(part('chest').every((b) => b.state === 'up')).toBe(true);
       }
     }
+    expect(boss.stage).toBe(3);
+    expect(g.blocks.some((b) => b.state === 'up')).toBe(false);
+    idle(g, 12, () => g.phase === 'won');
+    expect(g.phase).toBe('won');
+  });
+});
+
+describe('the Blast Furnace', () => {
+  const furnace = () => {
+    const g = new Game(build(NAMES.indexOf('The Blast Furnace')));
+    g.launch();
+    return { g, boss: g.boss as Furnace, part: (p: string) => g.blocks.filter((b) => b.part === p) };
+  };
+  /** Keep the ball out of the way, at the side. */
+  const idle = (g: Game, s: number, until = () => false) => {
+    for (let i = 0; i < s / STEP && !until(); i++) {
+      Object.assign(g.ball, { x: 6.4, y: 3, vx: 0, vy: 9 });
+      g.step();
+    }
+  };
+  const knock = (g: Game, x: number, y: number, vx: number, vy: number) => {
+    Object.assign(g.ball, { x, y, vx, vy, curve: 0 });
+    for (let n = 0; n < 6; n++) g.step();
+  };
+  const cut = (g: Game, i: number) => {
+    const p = g.blocks.filter((b) => b.part === 'pull')[i],
+      s = i ? 1 : -1;
+    for (let k = 0; k < LINKS; k++) knock(g, p.x + s * 0.6, p.y, -s * 11, 1);
+  };
+
+  it('pours where it says it will, which stuns the bat and costs no life', () => {
+    const { g, boss } = furnace();
+    expect(boss.burns()).toEqual([]);
+    idle(g, 9, () => boss.burns().length > 0);
+    const x = boss.burns()[0].x;
+    expect(Math.abs(x)).toBeGreaterThan(2.5);
+    g.want = g.bat.x = -x;
+    idle(g, 0.2);
+    expect(g.bat.stun).toBe(0);
+    g.want = g.bat.x = boss.burns()[0].x;
+    idle(g, 0.02);
+    expect(g.bat.stun).toBeGreaterThan(0);
+    expect(g.lives).toBe(3);
+  });
+
+  it('loses an arm to each hammer, then hangs by its collar, which brings down everything', () => {
+    const { g, boss, part } = furnace(),
+      collar = part('collar')[0],
+      top = () => {
+        for (let k = 0; k < COLLAR; k++) knock(g, collar.x, collar.y + 0.9, 0.5, -11);
+      };
+    top();
+    expect(boss.hold[2]).toBe(COLLAR);
+    cut(g, 1);
+    expect([boss.stage, part('arm')[1].state]).toEqual([1, 'up']);
+    idle(g, 2);
+    expect(part('arm').map((b) => b.state === 'up')).toEqual([true, false]);
+    expect(boss.lean).toBeLessThan(-0.03);
+    cut(g, 0);
+    idle(g, 3);
+    expect(part('arm').some((b) => b.state === 'up')).toBe(false);
+    expect(boss.sag).toBeGreaterThan(0.6);
+    expect(boss.stage).toBe(2);
+    top();
     expect(boss.stage).toBe(3);
     expect(g.blocks.some((b) => b.state === 'up')).toBe(false);
     idle(g, 12, () => g.phase === 'won');

@@ -264,6 +264,11 @@ export class Sound {
           // At the Gatehouse, first a chain goes, then the gate drops, then all of it
           else if (h.left < 2) this.play(h.left ? 'gate_slam' : 'stone_collapse', 1.2, h.x, pitch * (h.left ? 0.75 : 1));
           break;
+        case 'slam':
+          // Until the Foundry has its own sounds
+          this.play('gate_slam', 1.2, h.x, pitch * 0.75);
+          this.play('collapse', 0.9, h.x, pitch);
+          break;
         case 'note':
           this.play('organ', 1, h.x, 2 ** PIPE_NOTE[h.pipe][1], PIPE_NOTE[h.pipe][0]);
           break;

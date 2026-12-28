@@ -16,6 +16,10 @@ export interface Boss {
   sung?: { pipe: number; x: number; y: number }[];
   /** Where new ice has just grown. */
   grown?: { x: number; y: number }[];
+  /** What has just been smashed by something heavy. */
+  slams?: { x: number; y: number }[];
+  /** Where glowing metal comes down on the line of the bat right now. */
+  burns?: () => { x: number; half: number }[];
 }
 /** What a boss can see of the game. */
 export interface Seen {
@@ -560,5 +564,152 @@ export class Organ implements Boss {
         q.state === 'up' &&
         ((q.part === 'pipe' && groupOf(q.order!) === g) || (q.part === 'stile' && STILES[q.order!][2] === g) || this.on.get(q) === g),
     );
+  }
+}
+
+// ---------- the Blast Furnace, in the Foundry ----------
+// It rests on two arms, and over each arm hangs a hammer. Cut the chain, and the hammer smashes the arm: the furnace sags
+// to that side. Without arms it hangs by its collar alone. All the while it pours metal from two spouts, in a curtain that
+// sweeps outward.
+
+export const FURNACE = { foot: 5.5, top: 12.47, arm: 7.9, reach: 4.45, maul: 11.6, rail: 15.2, row: 0.44, rows: 8, waist: 8.95 };
+export const LINKS = 6;
+export const COLLAR = 8;
+/** The outline of the stack: how wide it is at each height. */
+const OUTLINE: [r: number, y: number][] = [[1.55, 5.5], [1.62, 6.9], [2.3, 8.3], [2.36, 8.95], [1.5, 12.2], [1.5, 13]];
+export const girth = (y: number) => {
+  for (let i = 1; i < OUTLINE.length; i++) {
+    const [r0, y0] = OUTLINE[i - 1],
+      [r1, y1] = OUTLINE[i];
+    if (y <= y1) return r0 + ((r1 - r0) * (y - y0)) / (y1 - y0);
+  }
+  return 1.5;
+};
+/** The slices it is built from: where each starts and ends. */
+export const SLICES: [from: number, to: number][] = [
+  [5.5, 6.9], [6.9, 7.6], [7.6, 8.95],
+  ...Array.from({ length: FURNACE.rows }, (_, i): [number, number] => [FURNACE.waist + i * FURNACE.row, FURNACE.waist + (i + 1) * FURNACE.row]),
+];
+const JACKET_GIFTS: Record<number, Power> = { 1: 'three', 11: 'magnet', 21: 'three', 31: 'blast' },
+  SAG = [0, 0.3, 0.8, 0.8],
+  POUR = 2.4, // seconds
+  WARN = 1;
+
+export class Furnace implements Boss {
+  stage = 0;
+  /** Hits that each chain and the collar still take. */
+  hold = [LINKS, LINKS, COLLAR];
+  /** For each spout: 0 to 1 while it warns, and how far a pour has come, or -1. */
+  warn = [0, 0];
+  pour = [-1, -1];
+  slams: { x: number; y: number }[] = [];
+  lean = 0;
+  sag = 0;
+  private tilt = 0;
+  private sink = 0;
+  private wait = 4;
+  private side = 1;
+  private lost: number[] = [];
+  private rest: { b: Block; x: number; y: number; a: number }[] = [];
+  private arms: Block[][] = [[], []];
+  private mauls: Block[] = [];
+  private pulls: Block[] = [];
+
+  constructor(private blocks: Block[]) {
+    const { arm, reach, maul, rail, top, row } = FURNACE,
+      put = (part: NonNullable<Block['part']>, kind: Kind, x: number, y: number, w: number, h: number, a = 0, moves = true) => {
+        const b: Block = {
+          id: blocks.length, kind, part, order: blocks.filter((p) => p.part === part).length, x, y, w, h, a,
+          vx: 0, vy: 0, va: 0, hp: HITS[kind], state: 'up', set: true, burn: 0, crack: 0, fell: 0, still: 0, carries: 0, safe: 0,
+        };
+        blocks.push(b);
+        if (moves) this.rest.push({ b, x, y, a });
+        return b;
+      };
+    for (const [from, to] of SLICES) put('slice', 'ledge', 0, (from + to) / 2, girth((from + to) / 2) * 2, to - from);
+    put('hood', 'ledge', 0, top + 0.17, 3.8, 0.34);
+    put('collar', 'steel', 0, top + 0.72, 2.7, 0.76);
+    for (const [i, s] of [-1, 1].entries()) {
+      put('spout', 'ledge', s * 2.05, 6.22, 1.4, 0.5, -s * 0.42);
+      // A jacket of loose fire brick around the upper part
+      for (let r = 0; r < FURNACE.rows; r++) {
+        const y = SLICES[3 + r][0] + row / 2;
+        for (let j = 0; j < (r < 4 ? 3 : 2); j++) {
+          const b = put('jacket', 'stone', s * (girth(y) + 0.3 + j * 0.6), y, 0.6, row);
+          b.tint = (r + j) % 3 ? '#e8bd8e' : '#a8694f';
+          b.gift = JACKET_GIFTS[b.order!];
+        }
+      }
+      this.arms[i].push(put('arm', 'ledge', s * 3.3, arm, 2.2, 0.6, 0, false), put('knee', 'ledge', s * reach, arm, 1.05, 1.05, 0, false));
+      this.mauls.push(put('maul', 'ledge', s * reach, maul, 1.64, 1.4, 0, false));
+      this.pulls.push(put('pull', 'steel', s * reach, (maul + 0.7 + rail) / 2, 0.3, rail - maul - 0.7, 0, false));
+    }
+    this.step(0);
+  }
+
+  /** Is this chain, or the collar, open to attack? */
+  open(i: number) {
+    return this.hold[i] > 0 && (i < 2 ? this.stage < 2 : this.stage === 2 && this.arms.flat().every((b) => b.state !== 'up'));
+  }
+  /** Where a stream leaves its spout, and where it reaches the line of the bat. */
+  stream(i: number): { x: number; y: number; to: number } {
+    const s = i ? 1 : -1;
+    return { x: s * 2.7, y: 5.95 - this.sag, to: s * (3 + Math.max(0, this.pour[i]) * 2.9) };
+  }
+  burns = () => [0, 1].filter((i) => this.pour[i] > 0.12).map((i) => ({ x: this.stream(i).to, half: 0.12 }));
+
+  step(dt: number, see?: Seen) {
+    if (this.stage === 3) return;
+    // A hammer on its way down
+    for (const i of [0, 1]) {
+      const m = this.mauls[i],
+        [a, k] = this.arms[i];
+      if (m.state === 'up' || a.state !== 'up' || m.y > FURNACE.arm + 1.1) continue;
+      this.slams.push({ x: k.x, y: k.y });
+      this.lost.push(i);
+      for (const b of [a, k]) Object.assign(b, { state: 'fall', vx: (i ? 1 : -1) * 1.2, vy: -3, va: (i ? -1 : 1) * 1.6, fell: 0, still: 0 });
+      this.tilt += (i ? -1 : 1) * 0.5;
+      this.sink += 1.5;
+    }
+    const n = this.lost.length,
+      to = n === 1 ? (this.lost[0] ? -0.055 : 0.055) : 0;
+    this.tilt += ((to - this.lean) * 40 - this.tilt * 3) * dt;
+    this.lean += this.tilt * dt;
+    this.sink += ((SAG[n] - this.sag) * 60 - this.sink * 6) * dt;
+    this.sag += this.sink * dt;
+    const c = Math.cos(this.lean),
+      s = Math.sin(this.lean),
+      py = 9;
+    for (const { b, x, y, a } of this.rest) {
+      if (b.state === 'fall') continue;
+      b.x = x * c - (y - py) * s;
+      b.y = py - this.sag + x * s + (y - py) * c;
+      b.a = a + this.lean;
+    }
+
+    // Pouring. With one arm gone it hurries, and without arms both spouts run.
+    if (see?.phase !== 'play') return;
+    this.wait -= dt;
+    const sides = this.stage === 2 ? [0, 1] : [this.side];
+    for (const i of [0, 1]) this.warn[i] = sides.includes(i) && this.wait < WARN && this.pour[i] < 0 ? 1 - Math.max(0, this.wait) / WARN : 0;
+    if (this.wait <= 0) {
+      for (const i of sides) this.pour[i] = 0;
+      this.side = 1 - this.side;
+      this.wait = POUR + [5, 4, 4][this.stage];
+    }
+    for (const i of [0, 1]) if (this.pour[i] >= 0) this.pour[i] = this.pour[i] + dt / POUR >= 1 ? -1 : this.pour[i] + dt / POUR;
+  }
+
+  hurt(b: Block) {
+    const i = b.part === 'collar' ? 2 : b.order!;
+    if (!this.open(i)) return null;
+    if (--this.hold[i] > 0) return this.hold[i];
+    this.stage++;
+    if (this.stage === 3) {
+      this.pour = [-1, -1];
+      this.warn = [0, 0];
+      return this.blocks.filter((q) => q.state === 'up');
+    }
+    return [b, this.mauls[i]];
   }
 }

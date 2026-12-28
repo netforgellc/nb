@@ -149,7 +149,7 @@ export function stepFalling(blocks: Block[], chains: Chain[], dt: number): Bump[
       if (Math.abs(a.x - b.x) > r || Math.abs(a.y - b.y) > r) continue;
       if (b === a || (b.state === 'fall' && b.id < a.id)) continue;
       // A cannonball flies in front of the building it comes from
-      if ((a.part === 'shot' || a.part === 'icicle') && b.state === 'up') continue;
+      if ((a.part === 'shot' || a.part === 'icicle' || a.part === 'maul') && b.state === 'up') continue;
       const m = meet(a, b);
       // A hammer goes straight through whatever stands below it, a little slower each time
       if (m && a.part === 'hammer' && b.state === 'up' && b.kind !== 'ledge') {

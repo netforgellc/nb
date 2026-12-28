@@ -7,10 +7,11 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Effects } from './effects';
 import { hook } from './fall';
-import { Crane, Gatehouse, Organ } from './boss';
+import { Crane, Furnace, Gatehouse, Organ } from './boss';
 import { Cave } from './cave';
 import { CraneModel } from './crane';
 import { DomeModel } from './dome';
+import { FurnaceModel } from './furnace';
 import { Garden } from './garden';
 import { GateModel } from './gate';
 import type { Place } from './level';
@@ -59,7 +60,7 @@ export class View {
   private rings: THREE.MeshBasicMaterial;
   private marks: THREE.Mesh[] = [];
   private places = new Map<Place, Garden | Mill | Hall | Cave | Works>();
-  private model?: DomeModel | CraneModel | GateModel | OrganModel;
+  private model?: DomeModel | CraneModel | GateModel | OrganModel | FurnaceModel;
   /** For the replay: how far the camera has moved (0 to 1), and what it looks at. */
   look = { k: 0, x: 0, y: 8 };
   private sky = new THREE.HemisphereLight();
@@ -256,7 +257,7 @@ export class View {
       this.scene.remove(this.model.group);
       this.model.dispose();
     }
-    this.model = game.boss instanceof Crane ? new CraneModel(game.blocks, game.boss) : game.boss instanceof Gatehouse ? new GateModel(game.blocks, game.boss) : game.boss instanceof Organ ? new OrganModel(game.blocks, game.boss) : game.boss && new DomeModel(game.blocks);
+    this.model = game.boss instanceof Crane ? new CraneModel(game.blocks, game.boss) : game.boss instanceof Gatehouse ? new GateModel(game.blocks, game.boss) : game.boss instanceof Organ ? new OrganModel(game.blocks, game.boss) : game.boss instanceof Furnace ? new FurnaceModel(game.blocks, game.boss) : game.boss && new DomeModel(game.blocks);
     if (this.model) this.scene.add(this.model.group);
     this.look.k = 0;
     this.tugs.clear();
@@ -293,7 +294,7 @@ export class View {
         case 'break': {
           const b = h.block;
           if (h.burnt) for (let i = 0; i < 7; i++) this.fx.flame(b.x, b.y, b.w, 1.3);
-          this.fx.shatter(b.part === 'mirror' ? 'glass' : isMetal(b.kind, b) ? 'steel' : b.part === 'shot' || b.part === 'tower' || b.part === 'foot' ? 'stone' : b.kind === 'ledge' ? 'wood' : b.kind, b.x, b.y, b.w, b.h, b.a, b.vx, b.vy, h.speed);
+          this.fx.shatter(b.part === 'mirror' ? 'glass' : isMetal(b.kind, b) ? 'steel' : b.part === 'shot' || b.part === 'tower' || b.part === 'foot' || b.part === 'slice' ? 'stone' : b.kind === 'ledge' ? 'wood' : b.kind, b.x, b.y, b.w, b.h, b.a, b.vx, b.vy, h.speed);
           break;
         }
         case 'cut': {
@@ -338,6 +339,12 @@ export class View {
           this.fx.puff(h.x, h.y, 5, 0.6, 0.7);
           this.fx.spark(h.x, h.y, 0, -1, 26);
           this.jolt = Math.min(1, this.jolt + 0.3);
+          break;
+        case 'slam':
+          this.fx.ring(h.x, h.y, 20);
+          this.fx.spark(h.x, h.y, 0, 1, 70);
+          this.fx.puff(h.x, h.y, 8, 1, 0.8);
+          this.flash = this.jolt = 1;
           break;
         case 'blast':
           this.fx.blast(h.x, h.y);

@@ -5,8 +5,8 @@ wild: faster, hotter and worth more with every block, until it finds its way bac
 
 **Status:** steps 1 to 3 are built and liked, and so are the first four worlds of step 4: the Glasshouse with the
 Great Dome, the Timber Mill with the Log Crane, the Castle with the Gatehouse, and the Ice Cavern with the Frozen
-Organ, each with its own sounds and music. The Foundry is under way: the works and its seven levels can be played,
-the Blast Furnace is only a model so far, and it still uses the Castle's sounds.
+Organ, each with its own sounds and music. The Foundry and its seven levels are liked too. The Blast Furnace is waiting
+to be tried, and the Foundry still uses the Castle's sounds.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
 came down. The maintainer found that less fun than the original games' best moment: a good bounce that
@@ -161,7 +161,7 @@ up, in three stages. Their attacks stun the bat or get in the way, and never cos
 | The Log Crane | Lifts logs from a shelf and builds them into the holes in its tower, up to 14 pieces | Hit the hoist three times while it carries a load. The logs drop and the crane tips further. The third load brings it down. A tower with holes in it lifts more slowly |
 | The Gatehouse | Two cannons take turns to fire stone balls at the bat, faster with every stage. The gate shuts now and then, and always behind a ball that gets in | Shutting stretches the gate's two chains next to the trapped ball: seven hits each. The gate falls, and eight hits on the keystone bring down everything |
 | The Frozen Organ | Its three groups of pipes take turns to play. Every third note drops an icicle from under the pipe that sounds, and after each tune ice grows back, up to 48 blocks | Hit the group that plays, and glows: eight hits each. The cracks run into the ice around it. Each group falls by itself, and the last one takes everything with it |
-| The Blast Furnace | Spits sparks and pours glowing metal | Drop steel on its legs, one after another |
+| The Blast Furnace | Pours glowing metal from two spouts, in a curtain that sweeps outward over the bat's line. The spout glows for a second before. In the last stage both run at once | It rests on two arms, with a hammer over each. Six hits on a chain drop the hammer, which smashes the arm, and the furnace sags. Without arms it hangs by its collar: eight hits bring down everything |
 
 ## Power-ups
 

@@ -2,7 +2,7 @@
 //   s stone, r red stone, w wood, H hard stone with iron bands, i and j ice, n snow, k slate, f fire brick, o sooty brick, S steel, a dot is empty,
 //   g clear glass, and a, v, e for amber, violet and green glass, p and d for pale and dark planks.
 // A capital letter from the list in GIFTS hides a power-up in a block.
-import { Crane, Dome, Gatehouse, Organ, type Boss } from './boss';
+import { Crane, Dome, Furnace, Gatehouse, Organ, type Boss } from './boss';
 import { HITS, type Block, type Chain, type Kind, type Power } from './structure';
 
 export interface Level {
@@ -29,7 +29,7 @@ interface Plan {
   stand?: { row: number; foot: number; x?: number; load: string[] }[];
   /** A forge hammer on one chain: the row it hangs in, from which row, and where. It is two blocks wide and two high. */
   hammer?: { row: number; from: number; x: number }[];
-  boss?: 'dome' | 'crane' | 'gate' | 'organ';
+  boss?: 'dome' | 'crane' | 'gate' | 'organ' | 'furnace';
   /** What to do about the boss, shown before the launch. */
   goal?: string;
 }
@@ -725,6 +725,15 @@ HHnn..........nnHH`,
 .oorraarrrraarPoo.
 .fff.HHHHHHHH.fff.`,
   },
+  {
+    // The last boss. Everything there is belongs to the furnace.
+    name: 'The Blast Furnace',
+    place: 'foundry',
+    par: [30, 50],
+    boss: 'furnace',
+    goal: 'Break the glowing chains, and let the hammers do the rest',
+    wall: '.',
+  },
   // ---------- trial walls for later worlds ----------
   {
     name: 'The shaft',
@@ -884,5 +893,5 @@ export function build(index = 0, wall?: string): Level {
       from: blocks.find((q) => q.set && Math.abs(q.x - x) < W / 2 + 0.01 && Math.abs(q.y - roof - H / 2) < 0.1),
     });
   }
-  return { blocks, chains, boss: wall || !plan.boss ? undefined : new { dome: Dome, crane: Crane, gate: Gatehouse, organ: Organ }[plan.boss](blocks) };
+  return { blocks, chains, boss: wall || !plan.boss ? undefined : new { dome: Dome, crane: Crane, gate: Gatehouse, organ: Organ, furnace: Furnace }[plan.boss](blocks) };
 }
