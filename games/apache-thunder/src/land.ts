@@ -88,6 +88,12 @@ export class Land {
   /** The lake's surface now, and how far the flood has come from the dam. */
   lake = 0;
   surge = 0;
+  /** Which of the dam's gates are gone, and whether all of it is. */
+  open = [false, false, false];
+  broken = false;
+  /** A town the flood got into: the water stands this much higher there. */
+  town: (Spot & { r: number; up: number }) | null = null;
+  private wall?: Block;
 
   constructor(readonly zone: Zone) {
     ({ h: this.h, half: this.half, side: this.side, cell: this.cell, edge: this.edge } = zone);
@@ -97,6 +103,7 @@ export class Land {
     for (const b of blocks) this.add(b);
     this.things = new Scenery(zone, blocks);
     this.lake = zone.lake?.y ?? 0;
+    if (zone.lake) this.wall = blocks.find((b) => b.w === 74);
   }
 
   /** How high the water stands here, or would if the ground were lower. */
@@ -104,7 +111,19 @@ export class Land {
     const l = this.zone.lake;
     if (!l) return WATER;
     if (z <= l.z) return this.lake;
-    return this.surge ? l.flood * smooth(this.surge, this.surge - FRONT, Math.hypot(x - l.x, z - l.z)) : WATER;
+    if (!this.surge) return WATER;
+    const { town } = this;
+    const up = town ? town.up * smooth(town.r + 170, town.r + 20, Math.hypot(x - town.x, z - town.z)) : 0;
+    return (l.flood + up) * smooth(this.surge, this.surge - FRONT, Math.hypot(x - l.x, z - l.z));
+  }
+  /** The middle of the dam goes. */
+  breach(): void {
+    this.broken = true;
+    this.surge = Math.max(this.surge, 1);
+    const b = this.wall;
+    if (!b) return;
+    for (const s of [-1, 1]) this.add({ ...b, x: b.x + s * 54, w: 20 });
+    [b.w, b.top] = [34, 4];
   }
   /** Open water, with no bridge over it. */
   wet(x: number, z: number): boolean {

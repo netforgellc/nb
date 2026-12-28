@@ -5,6 +5,8 @@ import { Land, Line } from './land';
 import { CREW, LINES, ONCE, type Topic } from './lines';
 import { Missions } from './missions';
 import { Ship, type Mount } from './ship';
+import { Boats, type Sail } from './boats';
+import { Dam } from './dam';
 import { Train } from './train';
 import { Network, type Trip } from './network';
 import { clamp, ease, flat, mix, rng, towards, turn, type Point, type Spot } from './util';
@@ -42,7 +44,9 @@ export interface Command {
 }
 export const IDLE: Command = { x: 0, z: 0, at: null, way: null, auto: false, gun: false, rocket: false, missile: false, flare: false, drop: false, boost: false };
 
-export type Kind = 'tank' | 'pickup' | 'trooper' | 'flak' | 'sam' | 'radar' | 'command' | 'barracks' | 'fuel' | 'tower' | 'tent' | 'lorry' | 'power' | 'mast' | 'warehouse' | 'tanker' | 'car' | 'bridge' | 'hind' | 'staff' | 'cage' | 'naval' | 'stack' | 'hatch' | 'loco' | 'wagon' | 'coach';
+export type Kind = 'tank' | 'pickup' | 'trooper' | 'flak' | 'sam' | 'radar' | 'command' | 'barracks' | 'fuel' | 'tower' | 'tent' | 'lorry' | 'power' | 'mast' | 'warehouse' | 'tanker' | 'car' | 'bridge' | 'hind' | 'staff' | 'cage' | 'naval' | 'stack' | 'hatch' | 'loco' | 'wagon' | 'coach' | 'gunboat' | 'junk' | 'fisher' | 'sluice' | 'floodgate';
+/** Not to be shot at. */
+export const civil = (f: { kind: Kind }): boolean => f.kind === 'car' || f.kind === 'fisher';
 export type Mode = 'calm' | 'fight' | 'search';
 
 interface Spec {
@@ -88,6 +92,11 @@ export const SPECS: Record<Kind, Spec> = {
   loco: thing(700, 4, 4.4, 0.35, 2.6),
   wagon: thing(160, 4, 4.2, 0.7, 2.8),
   coach: thing(320, 4, 4.4, 0.45, 2.2),
+  gunboat: { hp: 170, r: 4.6, tall: 4, soft: 0.5, sees: 165, range: 135, eye: 3.4, speed: 11, boom: 1.8 },
+  junk: { hp: 45, r: 3, tall: 2.4, soft: 1, sees: 120, range: 95, eye: 2, speed: 9, boom: 1.2 },
+  fisher: { ...thing(24, 3, 2.2, 1, 0.8), speed: 3.5 },
+  sluice: thing(340, 6.8, 7.2, 0.35, 2.4),
+  floodgate: thing(999, 6, 12, 0, 0),
   bridge: thing(260, 6, 0.9, 0.12, 2.4),
   hind: { hp: 120, r: 3.8, tall: 3, soft: 0.7, sees: 165, range: 105, eye: 0, speed: 34, boom: 1.8 },
 };
@@ -142,6 +151,10 @@ export interface Foe extends Point {
   full?: number;
   /** Covered up: doesn't see, shoot or take harm. */
   asleep?: boolean;
+  /** Looks like a fishing boat, or like reeds, until it opens fire. */
+  hidden?: boolean;
+  /** Boats: where they are going. */
+  sail?: Sail;
   /** Behind closed armor: shots bounce off. */
   tough?: boolean;
   /** On the train: which car, from the front. */
@@ -175,7 +188,7 @@ export interface Shot extends Point {
 /** Something the winch can lift. Fuel and ammunition are pulled in; the rest hangs underneath. */
 export interface Cargo extends Point {
   id: string;
-  kind: 'codes' | 'cache' | 'fuel' | 'ammo' | 'truck';
+  kind: 'codes' | 'cache' | 'fuel' | 'ammo' | 'truck' | 'skiff';
   state: 'ground' | 'hook' | 'slung' | 'fall' | 'home' | 'gone';
   hp: number;
   t: number;
@@ -229,9 +242,16 @@ export class Sim {
   jobs: Missions | null = null;
   ship: Ship | null = null;
   train: Train | null = null;
+  boats: Boats | null = null;
+  dam: Dam | null = null;
+  /** Morning mist, from 1 down to 0. It lifts as jobs get done. */
+  get mist(): number {
+    if (!this.zone.lake) return 0;
+    return this.jobs ? clamp(1 - this.jobs.done / 4) : 0.5;
+  }
   /** The zone's last target, whichever it is. */
-  get last(): Ship | Train | null {
-    return this.ship ?? this.train;
+  get last(): Ship | Train | Dam | null {
+    return this.ship ?? this.train ?? this.dam;
   }
   foes: Foe[] = [];
   shots: Shot[] = [];
@@ -267,7 +287,10 @@ export class Sim {
     this.home = zone.home;
     Object.assign(this.me, { ...zone.home, y: this.land.floor(zone.home.x, zone.home.z) + 1.6 });
     this.place();
+    // Before the network, which counts who is part of the map
+    if (zone.canals) this.boats = new Boats(this, zone.canals);
     if (!zone.mission) this.net = new Network(this);
+    if (zone.lake && zone.round && zone.floodgate) this.dam = new Dam(this, zone.lake, zone.round, zone.floodgate);
     const port = zone.sites.find((s) => s.kind === 'port');
     if (port && !zone.mission) this.ship = new Ship(this, port);
     if (zone.rail) this.train = new Train(this, zone.rail);
@@ -313,7 +336,7 @@ export class Sim {
   private place(): void {
     const lines = this.zone.roads.map((q) => new Line(q.points));
     for (const u of this.zone.units) {
-      const f = this.foe(u.kind, u.x, u.z, u.yaw);
+      const f = this.foe(u.kind, u.x, u.z, u.yaw, u.hidden ? { hidden: true } : {});
       if (u.solid) {
         const [w, d, tall] = u.solid;
         f.block = { x: f.x, z: f.z, w, d, yaw: f.yaw, top: f.y + tall };
@@ -345,15 +368,17 @@ export class Sim {
   /** The co-pilot on a topic: another line every time. */
   radio(topic: Topic, keep = 4, now = false, fill: Record<string, string | number> = {}): void {
     let l = this.left.get(topic);
+    // Nobody jokes about sand in a swamp
+    const words = this.zone.green ? LINES[topic].filter((w) => !/\bsand|desert/i.test(w)) : LINES[topic];
     // The plain line comes first, the rest in any order
-    if (!l) this.left.set(topic, (l = topic === 'idle' ? this.mixed(LINES.idle) : [LINES[topic][0], ...this.mixed(LINES[topic].slice(1))]));
+    if (!l) this.left.set(topic, (l = topic === 'idle' ? this.mixed(words) : [words[0], ...this.mixed(words.slice(1))]));
     if (!l.length) {
       if (ONCE.includes(topic)) return;
-      l.push(...this.mixed(LINES[topic]));
+      l.push(...this.mixed(words));
     }
     this.say(l.shift()!.replace(/{(\w+)}/g, (_, k: string) => String(fill[k] ?? '')), keep, false, now);
   }
-  private once(topic: Topic, keep: number): void {
+  once(topic: Topic, keep: number): void {
     if (!this.left.has(topic)) this.radio(topic, keep);
   }
   private mixed(l: readonly string[]): string[] {
@@ -433,6 +458,8 @@ export class Sim {
     this.net?.step(dt);
     this.ship?.step(dt);
     this.train?.step(dt);
+    this.boats?.step(dt);
+    this.dam?.step(dt);
     if (this.zone.rail) this.watch(dt);
     if (((this.t * 60) | 0) % 60 === 0) {
       this.idle();
@@ -605,7 +632,7 @@ export class Sim {
     let [best, found]: [number, Foe | null] = [1, null];
     for (const f of this.foes) {
       // Never civilians
-      if (!f.alive || f.kind === 'car' || f.spared || f.asleep || f.tough) continue;
+      if (!f.alive || civil(f) || f.hidden || f.spared || f.asleep || f.tough) continue;
       const far = flat(f, me);
       if (far > 135) continue;
       let miss: number;
@@ -744,7 +771,7 @@ export class Sim {
     const air = to.kind === 'hind';
     const list = [to];
     if (ups.missiles > 1 && (air ? me.air : me.missiles) >= 2) {
-      const more = this.foes.filter((f) => f !== to && f.alive && !f.spared && !f.asleep && !f.tough && f.kind !== 'car' && f.kind !== 'trooper' && (f.kind === 'hind') === air && flat(f, to!) < 60 && flat(f, me) < 150 && (over || sees(f))).sort((a, b) => +!SPECS[a.kind].range - +!SPECS[b.kind].range || flat(a, to!) - flat(b, to!))[0];
+      const more = this.foes.filter((f) => f !== to && f.alive && !f.spared && !f.asleep && !f.tough && !f.hidden && !civil(f) && f.kind !== 'trooper' && (f.kind === 'hind') === air && flat(f, to!) < 60 && flat(f, me) < 150 && (over || sees(f))).sort((a, b) => +!SPECS[a.kind].range - +!SPECS[b.kind].range || flat(a, to!) - flat(b, to!))[0];
       if (more) list.push(more);
     }
     list.forEach((f, i) => {
@@ -761,7 +788,7 @@ export class Sim {
   /** What the crosshair would be on if hills were made of glass. */
   private behind(c: Command): Foe | null {
     const me = this.me;
-    const l = this.foes.filter((f) => f.alive && !f.spared && !f.asleep && !f.tough && f.kind !== 'car' && f.kind !== 'trooper' && f.kind !== 'hind' && flat(f, me) < 150);
+    const l = this.foes.filter((f) => f.alive && !f.spared && !f.asleep && !f.tough && !f.hidden && !civil(f) && f.kind !== 'trooper' && f.kind !== 'hind' && flat(f, me) < 150);
     const miss = (f: Foe) => (c.at ? flat(f, c.at) : 30 * Math.abs(turn(c.way ?? me.yaw, Math.atan2(f.x - me.x, f.z - me.z))) + flat(f, me) * 0.05) - SPECS[f.kind].r;
     const best = l.sort((a, b) => miss(a) - miss(b))[0];
     return best && miss(best) < 14 ? best : null;
@@ -833,6 +860,7 @@ export class Sim {
       }
     }
     if (this.haul(c, flying, speed, busy && !held, dt)) down = true;
+    if (!down && this.dam?.work(flying && speed < 9, dt)) [down, this.under] = [true, this.dam.brake];
     const lifting = this.crew.some((a) => a.state === 'lift');
     me.cable = clamp(me.cable + (down ? (lifting ? 0 : dt / 0.9) : -dt / 0.6));
   }
@@ -914,7 +942,8 @@ export class Sim {
         [q.x, q.z] = [clamp(q.x, -m, m), clamp(q.z, -m, m)];
         const top = land.top(q.x, q.z);
         if (q.y > top) continue;
-        if (land.wet(q.x, q.z) && top <= land.water(q.x, q.z) + 0.01) {
+        // The patrol boat floats, of course
+        if (q.kind !== 'skiff' && land.wet(q.x, q.z) && top <= land.water(q.x, q.z) + 0.01) {
           q.state = 'gone';
           this.events.push({ k: 'puff', x: q.x, y: top, z: q.z, wet: true });
           this.radio('sunkLoad', 3.5);
@@ -998,7 +1027,8 @@ export class Sim {
     f.moving = 0;
     const me = this.me;
     if (!spec.range) {
-      if (f.trip) this.net!.drive(f, flat(f, me), dt);
+      if (f.sail) this.boats!.sail(f, flat(f, me), dt);
+      else if (f.trip) this.net!.drive(f, flat(f, me), dt);
       return;
     }
     // Without the radar, the missile site only sees what flies right up to it
@@ -1006,7 +1036,7 @@ export class Sim {
     const weak = this.net?.power === false;
     const far = flat(f, me);
     if (((this.t * 60) | 0) % 9 === f.id % 9) {
-      const sight = blind ? 70 : f.kind === 'sam' && this.high ? this.reach(f) + 5 : spec.sees;
+      const sight = blind ? 70 : f.kind === 'sam' && this.high ? this.reach(f) + 5 : spec.sees * (1 - 0.25 * this.mist);
       f.sees = !this.peace && me.state === 'flying' && far < sight && this.land.clear({ x: f.x, y: f.y + spec.eye, z: f.z }, me);
       if (f.sees) {
         f.last = { x: me.x, z: me.z };
@@ -1023,10 +1053,11 @@ export class Sim {
       if (this.t - this.seen > 45) this.radio('spotted', 3.5, true);
       this.seen = this.t;
     }
-    const want = f.mode === 'calm' ? (f.line || f.kind === 'trooper' ? f.yaw : f.home === f ? f.yaw : f.aim + 0.25 * dt) : Math.atan2(f.last.x - f.x, f.last.z - f.z);
+    const want = f.mode === 'calm' ? (f.line || f.sail || f.kind === 'trooper' ? f.yaw : f.home === f ? f.yaw : f.aim + 0.25 * dt) : Math.atan2(f.last.x - f.x, f.last.z - f.z);
     f.aim = towards(f.aim, want, (f.kind === 'tank' ? 1.3 : weak && f.kind === 'flak' ? 0.7 : 2.4) * dt);
     f.tilt = mix(f.tilt, f.mode === 'fight' ? Math.atan2(me.y - f.y - 2, Math.max(8, far)) : f.kind === 'sam' ? 0.5 : 0.05, ease(4, dt));
     if (f.kind === 'hind') this.net!.fly(f, far, dt);
+    else if (f.sail) this.boats!.sail(f, far, dt);
     else if (f.trip) this.net!.drive(f, far, dt);
     else if (f.line) this.drive(f, far, dt);
     else if (f.kind === 'trooper') this.march(f, far, dt);
@@ -1111,6 +1142,11 @@ export class Sim {
       }
       return;
     }
+    if (f.hidden) {
+      // It waits until you are close
+      if (f.mode !== 'fight' || far > (f.kind === 'junk' ? 72 : 88)) return;
+      this.unmask(f);
+    }
     const lined = Math.abs(turn(f.aim, Math.atan2(me.x - f.x, me.z - f.z))) < 0.14;
     if (f.mode !== 'fight' || far > spec.range || !lined || f.wait > 0) return;
     const gun = {
@@ -1119,13 +1155,19 @@ export class Sim {
       pickup: { kind: 'mg', fast: 105, harm: 3, off: 0.055, high: 2, fwd: 1, many: 6, gap: 0.1, rest: 1.7 },
       flak: { kind: 'mg', fast: 135, harm: 4, off: 0.05, high: 1.5, fwd: 2.4, many: 9, gap: 0.075, rest: 1.5 },
       trooper: { kind: 'mg', fast: 110, harm: 1.3, off: 0.075, high: 1.3, fwd: 0.7, many: 2, gap: 0.13, rest: 1.5 },
+      gunboat: { kind: 'mg', fast: 140, harm: 4.2, off: 0.05, high: 3.4, fwd: 6.5, many: 10, gap: 0.075, rest: 1.6 },
+      junk: { kind: 'mg', fast: 110, harm: 3, off: 0.055, high: 2.2, fwd: 2, many: 7, gap: 0.09, rest: 1.7 },
       hind: { kind: 'mg', fast: 140, harm: 3.5, off: 0.05, high: -0.9, fwd: 6, many: 12, gap: 0.075, rest: 2.1 },
-    }[f.kind as 'hind' | 'naval' | 'tank' | 'pickup' | 'flak' | 'trooper'];
+    }[f.kind as 'hind' | 'gunboat' | 'junk' | 'naval' | 'tank' | 'pickup' | 'flak' | 'trooper'];
     // In a campaign they mean it, and more so with every alert level. Hunters are as they are
     const l = this.jobs && f.kind !== 'hind' ? this.net!.level : 0;
-    if (l) Object.assign(gun, { harm: gun.harm * (f.kind === 'pickup' ? 1.25 : TOUGH), off: gun.off * (1.05 - l * 0.09), rest: gun.rest * (1.05 - l * 0.11) });
+    if (l) Object.assign(gun, { harm: gun.harm * (f.kind === 'pickup' || f.kind === 'junk' ? 1.25 : TOUGH), off: gun.off * (1.05 - l * 0.09), rest: gun.rest * (1.05 - l * 0.11) });
     const hard = this.jobs && f.kind !== 'hind' ? (this.zone.hard ?? 0) : 0;
-    if (hard) Object.assign(gun, { harm: gun.harm * (1 + 0.3 * hard), off: gun.off * (1 - 0.2 * hard) });
+    // The third zone is harder by its water and its alarms, more than by its guns
+    const up = Math.min(hard, 1.6);
+    if (up) Object.assign(gun, { harm: gun.harm * (1 + 0.3 * up), off: gun.off * (1 - 0.2 * up) });
+    // Out of the reeds: the surprise is worth enough
+    if (f.hidden === false) gun.harm *= 0.6;
     const o = { x: f.x + Math.sin(f.aim) * gun.fwd, y: f.y + gun.high, z: f.z + Math.cos(f.aim) * gun.fwd };
     const t = far / gun.fast;
     // They lead you, but not perfectly: speed and turns make them miss
@@ -1139,6 +1181,12 @@ export class Sim {
     this.events.push({ k: 'fire', ...o, yaw: f.aim, what: gun.kind as ShotKind, mine: false });
     f.burst++;
     f.wait = (f.burst % gun.many ? gun.gap : gun.rest * (0.8 + this.r() * 0.5)) * (hand ? 1.7 : 1);
+  }
+
+  /** The reeds, or the fishermen, turn out to be neither. */
+  private unmask(f: Foe): void {
+    [f.hidden, f.wait] = [false, 0.7];
+    this.radio(f.kind === 'junk' ? 'junk' : 'ambush', 3, true);
   }
 
   // ---------- shots and damage ----------
@@ -1412,6 +1460,7 @@ export class Sim {
       }
       return;
     }
+    if (f.hidden && mine) this.unmask(f);
     f.hp -= harm;
     f.hurt = 0;
     // The truck with prisoners stops before it burns, unless something very big hits it
@@ -1423,8 +1472,8 @@ export class Sim {
     if (f.hp > 0) return;
     f.alive = false;
     // A car that the enemy hit is not on you
-    const theirs = f.kind === 'car' && !mine;
-    if (f.kind !== 'car') this.score.kills++;
+    const theirs = civil(f) && !mine;
+    if (!civil(f)) this.score.kills++;
     else if (mine) this.score.civilians++;
     if (!theirs) this.jobs?.killed(f);
     const spec = SPECS[f.kind];
@@ -1432,7 +1481,7 @@ export class Sim {
     if (f.kind === 'hind') f.tilt = 2;
     if (spec.boom) this.boom(f.x, f.y + 1.2, f.z, f.kind === 'hind' ? 0.9 : spec.boom, f.kind === 'hind' ? undefined : f.kind);
     if (spec.boom > 0.8 && f.kind !== 'hind') this.fuse(f.x, f.y + 1.2, f.z, spec.boom, mine, false);
-    if (f.kind === 'car' && mine) this.radio('civilian', 4, true);
+    if (civil(f) && mine) this.radio('civilian', 4, true);
     if (f.kind === 'hind') this.radio('hind', 3.5);
     if (f.kind === 'fuel') this.radio('fuel', 3);
     if (f.kind === 'tank') this.radio('tank', 3);

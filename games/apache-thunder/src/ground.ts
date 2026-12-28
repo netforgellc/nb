@@ -144,6 +144,23 @@ function waterLook(pic: Pictures, time: { value: number }, lake: { value: THREE.
   };
   return mat;
 }
+/** White water. `uv.y` is how many meters it has run. */
+function pouring(pic: Pictures, time: { value: number }): THREE.Material {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.3, envMapIntensity: 0.8, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  mat.defines = { USE_UV: '' };
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uTime: time, uDetail: { value: pic.detail } });
+    s.fragmentShader = `uniform float uTime; uniform sampler2D uDetail;\n${s.fragmentShader}`.replace(
+      '#include <map_fragment>',
+      `float a = texture2D(uDetail, vec2(vUv.x * .55, vUv.y * .045 - uTime * .42)).g;
+      float b = texture2D(uDetail, vec2(vUv.x * .9 + .3, vUv.y * .09 - uTime * .71)).r;
+      float white = smoothstep(.35, .72, a * .6 + b * .5 + vUv.y * .009);
+      diffuseColor.rgb = mix(vec3(.10, .19, .18), vec3(.80, .85, .83), white);
+      diffuseColor.a = mix(.72, .97, white) * smoothstep(25., 19., vUv.y) * smoothstep(0., .06, vUv.x) * smoothstep(1., .94, vUv.x);`,
+    );
+  };
+  return mat;
+}
 function roadLook(pic: Pictures): THREE.Material {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.88, envMapIntensity: 0.4, map: pic.detail, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
   mat.onBeforeCompile = (s) => {
@@ -194,6 +211,10 @@ export class Ground {
   private water: THREE.Material;
   private road: THREE.Material;
   private textures: THREE.DataTexture[];
+  /** Water running down the dam's chutes. */
+  private pours: THREE.Mesh[] = [];
+  /** The dam whole and broken, its three gates with the water that comes when they go, and the town's flood gate. */
+  private works: { whole: THREE.Object3D; broken: THREE.Object3D; gates: THREE.Object3D[]; spill: THREE.Mesh[]; door: THREE.Object3D | null } | null = null;
   private lake = { value: new THREE.Vector4() };
   private dam = { value: new THREE.Vector2() };
   /** Which props stand in which square. */
@@ -253,14 +274,46 @@ export class Ground {
       this.bridges[i] = { whole: [whole, ...(this.decks.get(i) ?? [])], broken };
     });
     if (l) {
-      const wall = model('dam');
-      wall.position.set(l.x, 0, l.z + 6);
-      this.group.add(wall);
-      for (const x of [-16, 0, 16]) {
-        const g = model('dam_gate');
-        g.position.set(l.x + x, 11.5, l.z + 3.8);
-        this.group.add(g);
+      const falls = pouring(pic, time);
+      const pour = (x: number, wide: number, line: number[][]) => {
+        const geo = new THREE.PlaneGeometry(1, 1, 4, line.length - 1);
+        const [p, uv] = [geo.attributes.position, geo.attributes.uv];
+        for (let k = 0, run = 0; k < line.length; k++) {
+          if (k) run += Math.hypot(line[k][0] - line[k - 1][0], line[k][1] - line[k - 1][1]);
+          for (let a = 0; a < 5; a++) {
+            const i = k * 5 + a;
+            p.setXYZ(i, l.x + x + (a - 2) * wide * (k < line.length - 1 ? 1 : 1.5), line[k][0], l.z + 6 + line[k][1]);
+            uv.setXY(i, a / 4, run);
+          }
+        }
+        geo.computeVertexNormals();
+        geo.computeBoundingSphere();
+        const m = new THREE.Mesh(geo, falls);
+        m.receiveShadow = true;
+        m.renderOrder = 3;
+        this.group.add(m);
+        return m;
+      };
+      // Down the chutes, then out over their feet
+      this.pours = [-42, -32, 32, 42].map((x) => pour(x, 1.24, [[17.4, 3.9], [16.4, 5.2], [8, 10.4], [1.2, 14.7], [0.25, 17], [0.12, 23]]));
+      const set = (name: string, x: number, y: number, z: number, yaw = 0) => {
+        const o = model(name);
+        o.position.set(x, y, z);
+        o.rotation.y = yaw;
+        this.group.add(o);
+        return o;
+      };
+      const gate = zone.floodgate;
+      let door: THREE.Object3D | null = null;
+      if (gate) {
+        door = set('flood_door', gate.x, 6.5, gate.z, gate.yaw);
+        for (const o of [door, set('flood_gate', gate.x, 0, gate.z, gate.yaw)]) o.scale.x = gate.half / 23;
       }
+      this.works = {
+        whole: set('dam', l.x, 0, l.z + 6), broken: set('dam_broken', l.x, 0, l.z + 6), door,
+        gates: [-16, 0, 16].map((x) => set('dam_gate', l.x + x, 11.5, l.z + 3.8)),
+        spill: [-16, 0, 16].map((x) => pour(x, 3.2, [[16.4, -4], [15.6, 0], [12.6, 4.5], [7, 10], [1.4, 15.4], [0.3, 19], [0.14, 30]])),
+      };
     }
     this.group.add(makePad(land));
   }
@@ -308,7 +361,17 @@ export class Ground {
   }
 
   /** Shows which bridges still stand. */
-  sync(land: Land): void {
+  sync(land: Land, door = 0): void {
+    const w = this.works;
+    if (w) {
+      this.flow();
+      w.whole.visible = !land.broken;
+      w.broken.visible = land.broken;
+      for (const m of this.pours) m.visible = !land.broken;
+      w.gates.forEach((g, i) => (g.visible = !land.broken && !land.open[i]));
+      w.spill.forEach((m, i) => (m.visible = !land.broken && land.open[i]));
+      if (w.door) w.door.position.y = 6.5 * (1 - door);
+    }
     land.bridges.forEach((b, i) => {
       const { whole, broken } = this.bridges[i];
       if (broken.visible === b.down) return;

@@ -30,7 +30,7 @@ export type ZoneId = 'coast' | 'canyon' | 'delta';
 export const ZONES: Record<ZoneId, { name: string; hard: string }> = {
   coast: { name: 'Desert coast', hard: 'Start here' },
   canyon: { name: 'Canyon country', hard: 'Hard. Bring upgrades' },
-  delta: { name: 'River delta', hard: 'Being built. Look around only' },
+  delta: { name: 'River delta', hard: 'Hardest. Bring upgrades' },
 };
 
 export type Levels = Record<UpgradeId, number>;

@@ -39,9 +39,16 @@ export interface Rail {
   points: Spot[];
   y: number[];
 }
+/** A channel boats can use, down to the sea, and what waits on it. */
+export interface Canal {
+  points: Spot[];
+  part: 'patrol' | 'mixed' | 'ambush';
+}
 export interface Unit extends Spot {
   kind: Kind;
   yaw: number;
+  /** In the reeds: nobody points it out until it fires. */
+  hidden?: boolean;
   /** Buildings block sight: half width, half depth, height. */
   solid?: [number, number, number];
   /** Drives up and down a road: which one, between where and where, starting at. */
@@ -73,6 +80,13 @@ export interface Zone {
   rail?: Rail;
   /** The lake behind the dam: everything north of `z` has its water at `y`. When the dam breaks, the low land floods to `flood`. */
   lake?: Spot & { half: number; y: number; flood: number };
+  canals?: Canal[];
+  /** The way boats go round the lake. */
+  round?: Spot[];
+  /** Shuts one channel off above a town. */
+  floodgate?: Spot & { yaw: number; half: number; town: Spot & { r: number } };
+  /** The patrol boat you can steal. */
+  moored?: Spot & { yaw: number };
   /** Green country with grey rock, instead of desert. */
   green?: boolean;
   /** Loose boulders on top of a rock, and the piece of road they fall on. */

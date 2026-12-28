@@ -411,10 +411,16 @@ town's defense and in the warship's chase; it has its own volume control.
 - **Weather:** morning mist over the water that burns off to sun as jobs get done.
 - **Special jobs:** lift a small patrol boat off the water and swing it home; escort a hospital boat down the channels past the
   gunboats.
-- [assumed] Breaching the dam with the town's flood gate still open is possible, floods the town and costs a heavy fine. The co-pilot
-  warns first. The zone can still be finished.
+- Breaching the dam with the town's flood gate still open is possible, floods the town and costs a heavy fine. The co-pilot warns
+  first. The zone can still be finished. (Agreed)
+- The dam has smaller overflow chutes beside the main gates, with water running down them. (Asked for after seeing the first dam)
 - [assumed] Villages and the home base stand on ground above the flood. Only fields, low roads and the enemy's main base go under.
-- [assumed] `Zone.hard` is 2, and mist shortens how far both sides see.
+- [assumed] `Zone.hard` is 2, but guns only get 1.6 of it, and guns that shoot from the reeds hit 40% softer. Mist shortens how far
+  enemies see by up to a quarter.
+- [assumed] Flooding the town costs $1,500. The hospital boat pays $1,200, the patrol boat $1,500.
+- [assumed] About 9 in 10 clumps of reeds are only reeds. Fishermen stand up in their boats; armed longboats show nobody.
+- Measured without upgrades on maps 1 to 8: a scripted player always wins, in 9 to 13 minutes with 1.25 crashes on average. It skips the
+  special jobs.
 
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.

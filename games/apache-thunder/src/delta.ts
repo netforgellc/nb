@@ -7,7 +7,7 @@ import { build, LAYOUTS, SCENERY, turned, type Layout } from './sites';
 import { houses } from './towns';
 import { CELL, EDGE, HALF, SIDE, Slow, Trace } from './terrain';
 import { clamp, flat, mix, noise, rng, rough, smooth, type Spot } from './util';
-import { openSky, Props, type Block, type Bridge, type Objective, type Road, type Site, type SiteKind, type Unit, type Zone } from './zone';
+import { openSky, Props, type Block, type Bridge, type Canal, type Objective, type Road, type Site, type SiteKind, type Unit, type Zone } from './zone';
 
 const Q = Math.PI / 2;
 
@@ -100,6 +100,9 @@ export function ground(seed: number, tries: number): Ground {
     }), 130);
   });
 
+  // The pool at the foot of the dam
+  bank.sweep([{ x: dam.x, z: dam.z, v: 48 }, { x: dam.x, z: dam.z + 34, v: 45 }, { x: dam.x, z: dam.z + 84, v: 20 }], 130);
+
   // ---------- places ----------
   const places: Place[] = [];
   const front = (x: number) => -575 + 150 * smooth(260, 900, Math.abs(x - dam.x)) + noise(x / 240, 2, S + 3) * 120 * smooth(90, 260, Math.abs(x - dam.x)) + noise(x / 80, 3, S + 3) * 34;
@@ -163,7 +166,7 @@ export function ground(seed: number, tries: number): Ground {
   });
   const h = new Float32Array(SIDE * SIDE);
   const valley = new Trace();
-  valley.sweep([{ x: dam.x, z: dam.z - 20, v: 40 }, { x: dam.x, z: -560, v: 46 }, { x: dam.x, z: -430, v: 90 }], 120);
+  valley.sweep([{ x: dam.x, z: dam.z - 20, v: 54 }, { x: dam.x, z: dam.z + 50, v: 52 }, { x: dam.x, z: -560, v: 46 }, { x: dam.x, z: -430, v: 90 }], 120);
   // The lake: a wide middle with arms reaching into the hills
   const lake = new Trace();
   const middle = { x: dam.x + span(-60, 60), z: -960 };
@@ -519,6 +522,118 @@ export function attempt(seed: number, tries: number): { zone: Zone; finish: () =
   }
   houses(towns, { r, roads, roadway, trackway, solids, bank: (p) => bank.at(p), dry: () => 999, height, bumps, stand, put, clearOf, homes: ['hut_0', 'hut_1', 'hut_2', 'hut_3'] });
 
+  // ---------- the flood gate above the big town ----------
+  const gates: (Spot & { yaw: number; half: number; town: Spot & { r: number }; v: number })[] = [];
+  const town = { x: towns[0].x, z: towns[0].z, r: places.find((p) => p.what === 'town')!.r };
+  channels.forEach((c, i) => {
+    const line = new Line(c.points);
+    const by = line.near(town);
+    if (!i || flat(line.place(by), town) > town.r + 150) return;
+    for (let s = Math.max(50, by - 330); s < by - 50; s += 8) {
+      const [a, p, b] = [line.place(s - 14), line.place(s), line.place(s + 14)];
+      if (Math.hypot((a.x + b.x) / 2 - p.x, (a.z + b.z) / 2 - p.z) > 3 || flat(p, town) < town.r + 14 || Math.abs(p.x) > EDGE - 60 || nearBridge(p, 26) || solids.some((q) => flat(q, p) < q.r + 24)) continue;
+      const way = Math.atan2(b.x - a.x, b.z - a.z);
+      const end = (k: number, q: number) => ({ x: p.x + Math.cos(way) * k * q, z: p.z - Math.sin(way) * k * q });
+      let half = 12;
+      while (half < 30 && Math.min(bank.at(end(-1, half)), bank.at(end(1, half))) < 5) half++;
+      if (half > 29 || sites.some((q) => q !== towns[0] && flat(q, p) < Math.hypot(q.w, q.d) + 30)) continue;
+      gates.push({ x: p.x, z: p.z, yaw: way, half, town, v: half * 3 + Math.abs(by - s - 170) * 0.3 + flat(line.place(by), town) });
+    }
+  });
+  if (!gates.length) throw new Error('no room for the flood gate');
+  const { v: _, ...floodgate } = gates.sort((a, b) => a.v - b.v)[0];
+  blocks.push({ x: floodgate.x, z: floodgate.z, w: floodgate.half, d: 3, yaw: floodgate.yaw, top: 17.6 });
+  solids.push({ x: floodgate.x, z: floodgate.z, r: floodgate.half + 6 });
+
+  // ---------- who is on the water ----------
+  // The river and the cross channels are the gunboats'. One arm is full of fishermen, the other has guns in its reeds
+  const busy = r() < 0.5 ? 1 : 2;
+  const part = (i: number): Canal['part'] => (i === busy || i === busy + 2 ? 'mixed' : i === 3 - busy || i === 5 - busy ? 'ambush' : 'patrol');
+  const canals: Canal[] = channels.map((c, i) => ({ part: part(i), points: c.points.filter((p) => Math.abs(p.x) < EDGE - 20 && p.z < EDGE - 40 && p.z > dam.z + 95) }));
+  for (const [i, c] of channels.entries()) {
+    if (part(i) !== 'ambush') continue;
+    const line = new Line(c.points);
+    let last = -999;
+    for (let s = 90, n = 0; s < line.length - 60 && n < 5; s += 14) {
+      if (s - last < 150) continue;
+      const p = line.place(s);
+      const k = r() < 0.5 ? -1 : 1;
+      let q = 8;
+      const at = () => ({ x: p.x + Math.cos(p.yaw) * k * q, z: p.z - Math.sin(p.yaw) * k * q });
+      while (q < 45 && (bank.at(at()) < 9 || height(at()) < 0.9)) q++;
+      const g = at();
+      if (q > 44 || Math.abs(g.x) > EDGE - 60 || g.z > 930 || height(g) > 7.5 || bumps(g, 3, 3) > 1.8 || flat(g, home) < 330 || ways(g) < 12 || nearBridge(g, 20) || sites.some((e) => flat(e, g) < Math.hypot(e.w, e.d) + 40) || solids.some((e) => flat(e, g) < e.r + 5)) continue;
+      last = s;
+      n++;
+      units.push({ kind: 'flak', ...g, yaw: p.yaw + (k * Math.PI) / -2, hidden: true });
+      for (let j = 0; j < 9; j++) {
+        const [a, f] = [j * 0.7 + r() * 0.4, 2.6 + r() * 1.6];
+        const b = { x: g.x + Math.sin(a) * f, z: g.z + Math.cos(a) * f };
+        put('reeds', b.x, height(b) - 0.1, b.z, r() * 6.3, 1 + r() * 0.4);
+      }
+      const palm = turned({ ...g, yaw: p.yaw }, k * 6, 3);
+      put(`palm_${(r() * 3) | 0}`, palm.x, height(palm) - 0.1, palm.z, r() * 6.3, 1);
+    }
+  }
+  // Most reeds are only reeds, or every clump would give a gun away
+  for (const c of channels) {
+    const line = new Line(c.points);
+    for (let s = 30 + r() * 40; s < line.length - 30; s += 28 + r() * 60) {
+      const p = line.place(s);
+      const k = r() < 0.5 ? -1 : 1;
+      let q = 8;
+      const at = () => ({ x: p.x + Math.cos(p.yaw) * k * q, z: p.z - Math.sin(p.yaw) * k * q });
+      while (q < 45 && (bank.at(at()) < 6 + (s % 5) || height(at()) < 0.7)) q++;
+      const g = at();
+      if (q > 44 || g.z > 950 || height(g) > 7.5 || ways(g) < 10 || nearBridge(g, 12) || sites.some((e) => flat(e, g) < Math.hypot(e.w, e.d) + 8) || solids.some((e) => flat(e, g) < e.r + 5) || units.some((e) => flat(e, g) < 12)) continue;
+      for (let j = 0, n = 5 + ((r() * 6) | 0); j < n; j++) {
+        const [a, f] = [r() * 6.3, 1 + r() * 3.4];
+        const b = { x: g.x + Math.sin(a) * f, z: g.z + Math.cos(a) * f };
+        if (height(b) > 0.3) put('reeds', b.x, height(b) - 0.1, b.z, r() * 6.3, 0.9 + r() * 0.5);
+      }
+    }
+  }
+  // Its patrol boat lies at a landing of the enemy's, a good way from your base
+  const landings: (Spot & { yaw: number; v: number; shore: Spot })[] = [];
+  channels.forEach((c, i) => {
+    if (part(i) === 'ambush') return;
+    const line = new Line(c.points);
+    for (let s = 60; s < line.length - 40; s += 10) for (const k of [-1, 1]) {
+      const p = line.place(s);
+      let q = 6;
+      const at = (o = 0) => ({ x: p.x + Math.cos(p.yaw) * k * (q + o), z: p.z - Math.sin(p.yaw) * k * (q + o) });
+      while (q < 40 && bank.at(at()) < 1) q++;
+      const shore = at(13);
+      if (q > 39 || Math.abs(p.x) > 960 || p.z > 880 || p.z < -400 || flat(p, home) < 480 || nearBridge(p, 40) || flat(p, floodgate) < 90 || bumps(shore, 7, 7) > 2.2 || height(shore) < 1 || bank.at(shore) < 9 || ways(shore) < 10 || sites.some((e) => flat(e, shore) < Math.hypot(e.w, e.d) + 60) || solids.some((e) => flat(e, shore) < e.r + 12)) continue;
+      landings.push({ ...at(-8), yaw: p.yaw, shore, v: Math.abs(flat(p, home) - 750) + r() * 160 });
+    }
+  });
+  const moored = landings.sort((a, b) => a.v - b.v)[0];
+  if (moored) {
+    const { shore } = moored;
+    const out = Math.atan2(moored.x - shore.x, moored.z - shore.z);
+    const pier = { x: moored.x - Math.sin(out) * 4 + Math.cos(out) * 4.6, z: moored.z - Math.cos(out) * 4 - Math.sin(out) * 4.6 };
+    put('pier', pier.x, 1.5, pier.z, out);
+    solids.push({ ...pier, r: 9 }, { ...shore, r: 10 });
+    put('tent', shore.x, height(shore), shore.z, out);
+    const side = turned({ ...shore, yaw: out }, 5, 2);
+    put('crates', side.x, height(side), side.z, out + 0.4);
+    for (const [kind, x, z] of [['trooper', -4, 5], ['trooper', 3, 6], ['pickup', -8, -2]] as const) {
+      const g = turned({ ...shore, yaw: out }, x, z);
+      if (height(g) > 0.7 && bank.at(g) > 3) units.push({ kind, ...g, yaw: out });
+    }
+  }
+  // Once round the lake, as wide as the water allows
+  let round: Spot[] = [];
+  for (let k = 1; k > 0.3 && !round.length; k -= 0.08)
+    for (const o of [0, -40, 40, -80, 80]) {
+      const l = Array.from({ length: 24 }, (_, i) => ({ x: dam.x + o + Math.sin((i / 24) * 6.283) * 100 * k, z: dam.z - 45 - 85 * k - 85 * k * Math.cos((i / 24) * 6.283) }));
+      if (l.some((p) => height(p) > LAKE - 2.5)) continue;
+      round = l;
+      break;
+    }
+  if (!round.length) throw new Error('no room on the lake');
+
   // ---------- where the crew came down ----------
   let [low, crash]: [number, Spot | null] = [1e9, null];
   for (let i = 0; i < 3000; i++) {
@@ -555,7 +670,7 @@ export function attempt(seed: number, tries: number): { zone: Zone; finish: () =
   const get = (k: SiteKind) => sites.find((s) => s.kind === k);
   const zone: Zone = {
     seed, tries, name: 'River delta', half: HALF, cell: CELL, side: SIDE, edge: EDGE, h, paint, more, roads, bridges, sites, blocks, units, crew, props: {},
-    lake: { ...dam, y: LAKE, flood: FLOOD }, green: true, home: { x: home.x, z: home.z }, anchorage: null, objectives, hard: 2, mission: false, faults: [],
+    lake: { ...dam, y: LAKE, flood: FLOOD }, green: true, home: { x: home.x, z: home.z }, anchorage: null, objectives, canals, round, floodgate, ...(moored ? { moored: { x: moored.x, z: moored.z, yaw: moored.yaw } } : {}), hard: 2, mission: false, faults: [],
   };
   const trip = convoy(zone);
   add('destroy', 'Knock out a radar', get('radar'));

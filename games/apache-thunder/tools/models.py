@@ -1449,9 +1449,28 @@ def damside(m, s, gap=24.0):
         m.pipe([(x, 21, -5.6), (x, 25.5, -5.6), (x, 26, -4.2)], 0.09, STEEL, "metal", 5)
 
 
+def chute(m, x):
+    """An overflow chute down the face, 5 m wide inside. The game pours the water: from (y 16.6, z 4.4) to (y 0, z 15.6)."""
+    face = [(2.9, 17.6), (4.6, 17.6), (16.2, -1.2), (14.2, -1.2)]
+    slab(m, x - 2.5, x + 2.5, [(z - 0.35, y) for z, y in face], CONC2, 0.05)
+    for s in (-1, 1):
+        a, b = sorted((x + s * 2.5, x + s * 3.2))
+        slab(m, a, b, [(2.8, 18.6), (5.6, 18.6), (17.6, -0.8), (17.6, -3), (13, -3)], CONC, 0.05)
+    # The mouth under the crest, dark behind its trash rack
+    block(m, 5.0, 2.2, 0.3, (x, 18.9, 3.05), DARK, edge=0.02)
+    for k in range(6):
+        block(m, 0.14, 2.2, 0.16, (x - 2.1 + k * 0.84, 18.9, 3.3), STEEL, edge=0.02, mat="metal")
+    block(m, 6.8, 0.6, 1.6, (x, 20.2, 3.5), CONC, edge=0.08)
+    # Teeth at the foot that break up the water
+    for k in range(3):
+        block(m, 0.8, 1.2, 0.9, (x - 1.6 + k * 1.6, 0.2, 17.6), CONC2, edge=0.06)
+
+
 m = Model("dam", 0.6, 4.0)
 for s in (-1, 1):
     damside(m, s)
+    for x in (32, 42):
+        chute(m, s * x)
 for k in range(3):
     slab(m, -23 + k * 16, -9 + k * 16, SPILL, CONC2, 0.05)
 for k in range(4):
@@ -1472,6 +1491,7 @@ for k in range(9):
 m = Model("dam_broken", 0.65, 4.0)  # the middle has gone
 for s in (-1, 1):
     damside(m, s, 34.0)
+    chute(m, s * 42)
     for k in range(3):
         a, b = sorted((s * (34 - k * 4.2), s * (29.6 - k * 4.2)))
         top = (16.5, 9.0, 3.0)[k] + rnd.uniform(-1, 1)
@@ -1509,9 +1529,8 @@ for s in (-1, 1):
         m.pipe([(s * 2.2, 1.8, z), (s * 2.2, 2.6, z)], 0.035, STEEL, n=4)
     for z in (-3.4, -4.2):
         m.cyl(0.32, 0.32, 0.8, (s * 1.9, 1.75, z), (0, 0, 0), OLIVE, n=8)
-m.pipe([(0, 4.1, -1.2), (0, 7.4, -1.5)], 0.09, DARK, n=5)
-block(m, 1.9, 0.12, 0.3, (0, 6.2, -1.4), DARK, edge=0.02)
-block(m, 1.0, 0.3, 0.25, (0, 6.9, -1.4), STEEL, edge=0.04)
+m.pipe([(0, 4.1, -1.2), (0, 5.0, -1.3)], 0.09, DARK, n=5)  # low enough for the bridges
+block(m, 1.9, 0.22, 0.3, (0, 4.95, -1.3), STEEL, edge=0.04)
 block(m, 2.0, 0.7, 2.0, (0, 2.0, -3.9), HULL2, edge=0.1)
 m.text("314", 1.0, (2.05, 1.05, 5.8), (0, P2 - 0.28, 0), WHITE)
 m.text("314", 1.0, (-2.05, 1.05, 5.8), (0, -P2 + 0.28, 0), WHITE)

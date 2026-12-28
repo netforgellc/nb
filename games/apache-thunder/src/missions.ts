@@ -3,12 +3,12 @@
 import { FUEL, type JobSave, type Save } from './campaign';
 import type { Topic } from './lines';
 import { compass, type Part } from './network';
-import { SPECS, type Airman, type Cargo, type Foe, type Kind, type Sim } from './sim';
+import { civil, SPECS, type Airman, type Cargo, type Foe, type Kind, type Sim } from './sim';
 import { turned } from './sites';
 import { clamp, flat, rng, type Point, type Spot } from './util';
 import type { Site, SiteKind } from './zone';
 
-export type JobKind = 'destroy' | 'rescue' | 'hunt' | 'protect' | 'capture' | 'final';
+export type JobKind = 'destroy' | 'rescue' | 'hunt' | 'protect' | 'capture' | 'escort' | 'final';
 export interface Job {
   id: string;
   kind: JobKind;
@@ -39,8 +39,8 @@ export interface Job {
 }
 /** Main objectives before the last one opens. */
 export const NEED = 4;
-const PAY: Record<JobKind, number> = { destroy: 700, rescue: 1000, hunt: 900, protect: 1000, capture: 900, final: 2000 };
-export const BOUNTY: Partial<Record<Kind, number>> = { tank: 80, pickup: 25, trooper: 5, flak: 50, sam: 120, radar: 100, command: 150, barracks: 80, fuel: 20, power: 100, mast: 80, warehouse: 40, bridge: 50, lorry: 15, tanker: 35, hind: 400, tower: 10, staff: 50, naval: 150, stack: 100, hatch: 200, loco: 250, wagon: 60, coach: 120 };
+const PAY: Record<JobKind, number> = { destroy: 700, rescue: 1000, hunt: 900, protect: 1000, capture: 900, escort: 1200, final: 2000 };
+export const BOUNTY: Partial<Record<Kind, number>> = { tank: 80, pickup: 25, trooper: 5, flak: 50, sam: 120, radar: 100, command: 150, barracks: 80, fuel: 20, power: 100, mast: 80, warehouse: 40, bridge: 50, lorry: 15, tanker: 35, hind: 400, tower: 10, staff: 50, naval: 150, stack: 100, hatch: 200, loco: 250, wagon: 60, coach: 120, gunboat: 120, junk: 40, sluice: 100 };
 export const FINE = 400;
 const WAVES: Kind[][] = [['pickup', 'pickup'], ['pickup', 'pickup', 'lorry'], ['pickup', 'tank', 'pickup']];
 
@@ -71,7 +71,13 @@ export class Missions {
       j.freed = true;
       j.pay = 500;
     }
-    const old = zone.sites.find((s) => s.kind === 'landmark' && s.name === 'Old fort') ?? zone.sites.find((s) => s.kind === 'landmark');
+    if (zone.moored) {
+      const j = this.make('cache', 'capture', 'Steal a patrol boat', false, zone.moored, 'It is tied up at a landing. Lift it off the water and carry it home');
+      j.pay = 1500;
+      j.cargo = sim.load('skiff', zone.moored, 'cache');
+    }
+    if (sim.boats) this.make('boat', 'escort', 'Bring the hospital boat to the sea', false, sim.boats.hospital, 'It sets off when you get there. Gunboats will come for it');
+    const old = zone.moored ? undefined : zone.sites.find((s) => s.kind === 'landmark' && s.name === 'Old fort') ?? zone.sites.find((s) => s.kind === 'landmark');
     const secret = old?.name === 'Slot canyon';
     if (old && secret) {
       const j = this.make('cache', 'capture', 'Steal the secret weapon', false, old, 'Hidden in a slot canyon. Carry it out between the walls');
@@ -161,6 +167,7 @@ export class Missions {
     j.people.forEach((a, i) => (a.state = i < q.home ? 'home' : i < q.home + q.lost ? 'lost' : j.freed ? 'wait' : a.state));
     j.people.forEach((a) => a.state === 'home' && (a.t = 99));
     if (j.cargo && q.state !== 'open') j.cargo.state = 'gone';
+    if (j.kind === 'escort' && q.state !== 'open') this.sim.boats!.hospital.state = q.state === 'done' ? 'safe' : 'sunk';
   }
   /** Safe to save: standing at base with everybody out, and no clock running that a reload would turn back. */
   get settled(): boolean {
@@ -201,7 +208,7 @@ export class Missions {
     this.tracked = l[0]?.id ?? '';
   }
   private rank(j: Job): number {
-    return j.kind === 'final' ? 0 : j.main ? (j.kind === 'hunt' || j.kind === 'protect' ? 2 : 1) : 3;
+    return j.kind === 'final' ? 0 : j.main ? (j.kind === 'hunt' || j.kind === 'protect' || j.kind === 'escort' ? 2 : 1) : 3;
   }
   get done(): number {
     return this.jobs.filter((j) => j.main && j.kind !== 'final' && j.state === 'done').length;
@@ -213,7 +220,7 @@ export class Missions {
     this.sim.events.push({ k: 'cash', n, why });
   }
   killed(f: Foe): void {
-    if (f.kind === 'car') this.earn(-FINE, 'civilian hit');
+    if (civil(f)) this.earn(-FINE, 'civilian hit');
     else this.earn(BOUNTY[f.kind] ?? 0, '');
   }
 
@@ -230,6 +237,7 @@ export class Missions {
       else if (j.kind === 'capture') this.capture(j);
       else if (j.kind === 'hunt') this.hunt(j);
       else if (j.kind === 'protect') this.protect(j);
+      else if (j.kind === 'escort') this.escort(j);
       else if (j.kind === 'final') {
         const ship = this.sim.last!;
         j.spot = { x: ship.x, z: ship.z };
@@ -302,6 +310,7 @@ export class Missions {
     if (c.state === 'home') return this.end(j, true);
     if (c.state === 'gone') return this.end(j, false);
     j.spot = { x: c.x, z: c.z };
+    if (c.state === 'slung' && c.kind === 'skiff') this.tell(j, 'skiff', 4);
     if (c.state === 'slung' && j.main && !j.told.has('up')) {
       j.told.add('up');
       // They want it back
@@ -373,6 +382,31 @@ export class Missions {
     if (j.hp <= 0) this.end(j, false);
     else if (j.wave >= 3 && !j.foes.length) this.end(j, true);
   }
+  /** The hospital boat goes down to the sea. Boats come for it three times. */
+  private escort(j: Job): void {
+    const { sim } = this;
+    const b = sim.boats!;
+    const h = b.hospital;
+    j.spot = { x: h.x, z: h.z };
+    j.hp = h.hp;
+    if (h.state === 'safe' || h.state === 'sunk') {
+      sim.radio(h.state === 'safe' ? 'boatSafe' : 'boatSunk', 4.5, true);
+      return this.end(j, h.state === 'safe');
+    }
+    if (!j.on) {
+      if (this.tracked !== j.id || sim.me.state !== 'flying' || flat(sim.me, h) > 210) return;
+      j.on = true;
+      h.state = 'sail';
+      this.tell(j, 'escort', 5);
+    }
+    j.foes = j.foes.filter((f) => f.alive);
+    if (j.wave < 3 && b.way > [0.12, 0.4, 0.68][j.wave]) {
+      const l = b.raiders(++j.wave === 2 ? 1 : 2, j.wave === 2 ? 'gunboat' : 'junk');
+      j.foes.push(...l);
+      if (l.length) sim.radio('raiders', 4, true, { way: compass(l[0], h) });
+    }
+    if (h.hp < 50) this.tell(j, 'boatHurt', 3.5, true);
+  }
   private town(j: Job): Site {
     return this.sim.zone.sites.filter((s) => s.kind === 'town').sort((a, b) => flat(a, j.spot) - flat(b, j.spot))[0];
   }
@@ -416,7 +450,7 @@ export class Missions {
     this.dirty = true;
     if (won) {
       const saved = j.people.length ? j.people.filter((a) => a.state === 'home').length / j.people.length : 1;
-      const share = j.kind === 'protect' ? 0.6 + 0.4 * clamp(j.hp / 100) : 0.4 + 0.6 * saved;
+      const share = j.kind === 'protect' || j.kind === 'escort' ? 0.6 + 0.4 * clamp(j.hp / 100) : 0.4 + 0.6 * saved;
       this.earn(Math.round((j.pay * share) / 50) * 50, j.name);
       if (j.id === 'crew' && sim.me.lives < 3) {
         sim.me.lives++;
@@ -431,7 +465,8 @@ export class Missions {
     if (!this.get('final') && (this.done >= NEED || !open)) {
       this.open();
       this.tracked = 'final';
-      sim.radio(sim.train ? 'finalTrain' : 'final', 6);
+      sim.radio(sim.train ? 'finalTrain' : sim.dam ? 'finalDam' : 'final', 6);
+      if (sim.dam) sim.events.push({ k: 'cut', title: 'Break the dam', words: 'Sink the boats on its lake, shut the town\u2019s flood gate, then blow the three gates' });
       if (sim.train) sim.events.push({ k: 'cut', title: 'Break the track', words: 'Put rockets into the lit rails ahead of the train. It has to stop there' });
     } else if (j.id === this.tracked) this.follow();
   }
@@ -459,6 +494,15 @@ export class Missions {
       train.wake();
       // The codes you stole tell where the engine is weak
       if (this.jobs.find((q) => q.kind === 'capture' && q.main)?.state === 'done') train.parts[0].hp = train.parts[0].full = 580;
+      return j;
+    }
+    const { dam } = sim;
+    if (dam) {
+      const j = this.make('final', 'final', 'Break the dam', true, dam, 'The lake will take their main base with it. Shut the town\u2019s flood gate first');
+      j.foes = dam.parts;
+      dam.wake();
+      // The codes you stole tell where the gates are weak
+      if (this.jobs.find((q) => q.kind === 'capture' && q.main)?.state === 'done') for (const f of dam.sluices) f.hp = f.full = 240;
       return j;
     }
     const s = this.site('port')!;
@@ -500,7 +544,17 @@ export class Missions {
       }
       case 'protect':
         return !j.on ? 'Fly to the town' : `Town ${Math.ceil(j.hp)}%, group ${Math.max(1, j.wave)} of 3${j.from ? ` from the ${j.from}` : ''}`;
+      case 'escort':
+        return !j.on ? 'Fly to the boat' : `Boat ${Math.ceil(j.hp)}%, ${Math.round(sim.boats!.way * 100)}% of the way`;
       case 'final': {
+        const { dam } = sim;
+        if (dam) {
+          if (dam.stage === 4) return 'Fly home';
+          const n = dam.targets.length;
+          const gate = dam.shut ? '' : dam.pull ? '. Pulling the brake' : '. Flood gate still open';
+          if (dam.targets[0]?.kind === 'gunboat') return `Sink the gunboats on the lake: ${n} left${gate}`;
+          return dam.shut ? `Blow the dam\u2019s gates: ${n} left` : 'Hover over the town\u2019s flood gate to shut it';
+        }
         const { train } = sim;
         if (train) {
           const n = train.left().length;
@@ -519,8 +573,12 @@ export class Missions {
   aim(j: Job): Point {
     const { sim } = this;
     let p = j.spot;
+    const { dam } = sim;
+    // Not the dam's gates while the town's is open, and that one is high up
+    if (dam?.brake && j.kind === 'final' && (dam.targets[0]?.kind !== 'gunboat' || flat(sim.me, dam.brake) < 130)) return dam.brake;
     if (j.kind === 'final') p = [...sim.last!.targets].sort((a, b) => flat(a, sim.me) - flat(b, sim.me))[0] ?? (sim.train?.stage === 1 ? sim.train.weak : p);
     else if (j.kind === 'destroy') p = j.part!.foes.filter((f) => f.alive).sort((a, b) => flat(a, sim.me) - flat(b, sim.me))[0] ?? p;
+    else if (j.kind === 'escort') p = j.foes.filter((f) => f.alive && flat(f, j.spot) < 170).sort((a, b) => flat(a, j.spot) - flat(b, j.spot))[0] ?? p;
     else if (j.kind === 'protect') p = j.foes.filter((f) => f.alive).sort((a, b) => flat(a, j.spot) - flat(b, j.spot))[0] ?? p;
     else if (j.kind === 'rescue' && !j.people.some((a) => ['wait', 'held', 'riding', 'run', 'lift'].includes(a.state))) p = sim.home;
     else if (j.kind === 'capture' && j.cargo!.state === 'slung') p = sim.home;
@@ -530,7 +588,7 @@ export class Missions {
   warn(j: Job | undefined, load: string[]): string {
     if (!j) return '';
     const has = (k: string) => load.includes(k);
-    if (['destroy', 'final', 'hunt', 'protect'].includes(j.kind) && !has('rockets') && !has('missiles')) return 'Only the gun can hurt anything with this load.';
+    if (['destroy', 'final', 'hunt', 'protect', 'escort'].includes(j.kind) && !has('rockets') && !has('missiles')) return 'Only the gun can hurt anything with this load.';
     if (j.kind === 'rescue') {
       const n = j.people.filter((a) => a.state !== 'home' && a.state !== 'lost').length;
       const seats = 2 + load.filter((k) => k === 'cabin').length * 4;
