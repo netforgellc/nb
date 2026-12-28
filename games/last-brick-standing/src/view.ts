@@ -7,7 +7,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Effects } from './effects';
 import { hook } from './fall';
-import { Crane, Gatehouse } from './boss';
+import { Crane, Gatehouse, Organ } from './boss';
 import { Cave } from './cave';
 import { CraneModel } from './crane';
 import { DomeModel } from './dome';
@@ -17,6 +17,7 @@ import type { Place } from './level';
 import { Hall } from './hall';
 import { Mill } from './mill';
 import { BALL, BAT, BAT_Y, type Game, type Happened } from './game';
+import { OrganModel } from './organ';
 import { Blocks, iron, linkShape, POWER, sign } from './pieces';
 import { HITS, isMetal, type Block, type Power } from './structure';
 
@@ -56,7 +57,7 @@ export class View {
   private rings: THREE.MeshBasicMaterial;
   private marks: THREE.Mesh[] = [];
   private places = new Map<Place, Garden | Mill | Hall | Cave>();
-  private model?: DomeModel | CraneModel | GateModel;
+  private model?: DomeModel | CraneModel | GateModel | OrganModel;
   /** For the replay: how far the camera has moved (0 to 1), and what it looks at. */
   look = { k: 0, x: 0, y: 8 };
   private sky = new THREE.HemisphereLight();
@@ -253,7 +254,7 @@ export class View {
       this.scene.remove(this.model.group);
       this.model.dispose();
     }
-    this.model = game.boss instanceof Crane ? new CraneModel(game.blocks, game.boss) : game.boss instanceof Gatehouse ? new GateModel(game.blocks, game.boss) : game.boss && new DomeModel(game.blocks);
+    this.model = game.boss instanceof Crane ? new CraneModel(game.blocks, game.boss) : game.boss instanceof Gatehouse ? new GateModel(game.blocks, game.boss) : game.boss instanceof Organ ? new OrganModel(game.blocks, game.boss) : game.boss && new DomeModel(game.blocks);
     if (this.model) this.scene.add(this.model.group);
     this.look.k = 0;
     this.tugs.clear();
@@ -378,8 +379,8 @@ export class View {
       return this.steady ? 0 : s.shake * s.shake;
     });
 
-    // The crane builds logs into its tower: a puff of dust, and the block is whole again
-    if (game.boss instanceof Crane)
+    // The crane builds logs into its tower, and ice grows on the organ: a puff, and the block is whole again
+    if (game.boss instanceof Crane || game.boss instanceof Organ)
       for (const b of game.boss.fresh.splice(0)) {
         this.feel.set(b, { shake: 0.8, cracks: 0 });
         this.fx.puff(b.x, b.y, 4, 0.5, 0.6);

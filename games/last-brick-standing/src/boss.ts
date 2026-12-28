@@ -12,6 +12,8 @@ export interface Boss {
   hurt(b: Block): Block[] | number | null;
   /** Shots it has just fired. */
   fired?: { x: number; y: number }[];
+  /** Notes it has just played: which pipe, and where. */
+  sung?: { pipe: number; x: number; y: number }[];
 }
 /** What a boss can see of the game. */
 export interface Seen {
@@ -403,5 +405,156 @@ export class Gatehouse implements Boss {
     if (this.stage === 1) return [b];
     if (this.stage === 2) return [b, this.gate];
     return this.blocks.filter((q) => q.state === 'up');
+  }
+}
+
+// ---------- the Frozen Organ, in the Ice Cavern ----------
+// Three groups of pipes that take turns to play. A pipe that sounds trembles, so only the group that plays can be
+// cracked. With every third note an icicle comes loose under the pipe, and between two tunes new ice grows.
+
+export const ORGAN = { shelf: 6.6, wide: 5.6 };
+/** Pipes from left to right: where, how thick, how tall. Three towers with lower rows between them. */
+export const PIPES: [x: number, r: number, tall: number][] = [
+  [-4.95, 0.29, 4.7], [-4.3, 0.34, 5.6], [-3.65, 0.29, 4.7],
+  [-2.95, 0.2, 2.7], [-2.5, 0.2, 3.05], [-2.05, 0.2, 3.4],
+  [-1.32, 0.3, 5.2], [-0.68, 0.33, 6], [0, 0.37, 6.7], [0.68, 0.33, 6], [1.32, 0.3, 5.2],
+  [2.05, 0.2, 3.4], [2.5, 0.2, 3.05], [2.95, 0.2, 2.7],
+  [3.65, 0.29, 4.7], [4.3, 0.34, 5.6], [4.95, 0.29, 4.7],
+];
+/** The posts of the case: where, how tall, and which group they belong to. */
+export const STILES: [x: number, tall: number, group: number][] = [[-5.42, 4.9, 0], [-3.27, 4.9, 0], [-1.72, 5.4, 1], [1.72, 5.4, 1], [3.27, 4.9, 2], [5.42, 4.9, 2]];
+export const groupOf = (pipe: number) => (pipe < 6 ? 0 : pipe < 11 ? 1 : 2);
+/** Hits that each group of pipes takes. */
+export const CRACKS = 8;
+/** What each group plays, one pipe after the other. */
+const TUNES = [[1, 4, 2, 5, 0, 3, 1, 5], [8, 6, 9, 7, 10, 8, 7, 9], [15, 12, 14, 11, 16, 13, 15, 11]],
+  BEAT = 0.72,
+  RIME_GIFTS: Record<number, Power> = { 4: 'three', 15: 'magnet', 26: 'plough', 38: 'blast' };
+
+export class Organ implements Boss {
+  stage = 0;
+  hold = [CRACKS, CRACKS, CRACKS];
+  /** The group that plays, or -1 between two tunes. */
+  group = -1;
+  /** How loud each pipe sounds, 0 to 1. */
+  loud = PIPES.map(() => 0);
+  sung: { pipe: number; x: number; y: number }[] = [];
+  /** New ice, for the screen. */
+  fresh: Block[] = [];
+  private next = 0;
+  private beat = 0;
+  private wait = 1.6;
+  private spare = 48; // ice it can still grow, so that nobody can play on forever
+  private drops: Block[] = [];
+  private pipes: Block[] = [];
+  /** Which group the ice grows on. */
+  private on = new Map<Block, number>();
+  private home = new Map<Block, { x: number; y: number }>();
+
+  constructor(private blocks: Block[]) {
+    const { shelf, wide } = ORGAN,
+      base = shelf + 0.3,
+      put = (part: NonNullable<Block['part']>, kind: Kind, x: number, y: number, w: number, h: number) => {
+        const b: Block = {
+          id: blocks.length, kind, part, order: blocks.filter((p) => p.part === part).length, x, y, w, h, a: 0,
+          vx: 0, vy: 0, va: 0, hp: HITS[kind], state: 'up', set: true, burn: 0, crack: 0, fell: 0, still: 0, carries: 0, safe: 0,
+        };
+        blocks.push(b);
+        return b;
+      };
+    put('chest', 'ledge', 0, shelf, wide * 2, 0.6);
+    // Its underside slopes up to both sides, which sends the ball toward the ways in
+    for (const s of [-1, 1]) put('chest', 'ledge', s * 2.75, shelf - 0.36, 5.6, 0.3).a = s * 0.13;
+    PIPES.forEach(([x, r, tall]) => this.pipes.push(put('pipe', 'steel', x, base + tall / 2, r * 2, tall)));
+    STILES.forEach(([x, tall]) => put('stile', 'ledge', x, base + tall / 2, 0.2, tall));
+    const rime = (group: number, x: number, y: number, w = 0.65) => {
+      const b = put('rime', 'ice', x, y, w, 0.44);
+      b.tint = (Math.round(y / 0.44) + Math.round(x)) % 3 ? undefined : '#5fa8ea';
+      b.gift = RIME_GIFTS[b.order!];
+      this.on.set(b, group);
+      this.home.set(b, { x, y });
+    };
+    for (const s of [-1, 1]) {
+      const side = s < 0 ? 0 : 2;
+      // Over the low rows, on the outer towers, and on the middle one. None under the shelf: it would heat the ball up
+      // right above the bat.
+      for (let row = 0; row < 5; row++) for (const x of [2.18, 2.83]) rime(side, s * x, base + 3.62 + row * 0.44);
+      for (let row = 0; row < 4; row++) for (const x of row < 2 ? [3.63, 4.97] : [3.63, 4.3, 4.97]) rime(side, s * x, base + 4.92 + row * 0.44);
+      for (let row = 0; row < 2; row++) rime(1, s * 1.37, base + 5.62 + row * 0.44);
+    }
+    for (let i = 0; i < 4; i++) {
+      const b = put('icicle', 'ice', 0, -9, 0.36, 1.1);
+      b.state = 'gone';
+      this.drops.push(b);
+    }
+  }
+
+  open(pipe: number) {
+    return this.stage < 3 && groupOf(pipe) === this.group && this.hold[this.group] > 0;
+  }
+
+  step(dt: number, see?: Seen) {
+    this.loud = this.loud.map((v) => Math.max(0, v - dt / 0.9));
+    if (this.stage === 3 || see?.phase !== 'play') return;
+    this.wait -= dt;
+    if (this.wait > 0) return;
+    if (this.group < 0) {
+      do this.next = (this.next + 1) % 3;
+      while (this.hold[this.next] <= 0);
+      this.group = this.next;
+      this.beat = 0;
+    }
+    const tune = TUNES[this.group];
+    if (this.beat >= tune.length) {
+      this.group = -1;
+      this.wait = 1.3;
+      this.freeze(see);
+      return;
+    }
+    const i = tune[this.beat],
+      p = this.pipes[i];
+    this.loud[i] = 1;
+    this.sung.push({ pipe: i, x: p.x, y: ORGAN.shelf + 1.6 });
+    if (this.beat % 3 === 2) this.drop(p.x);
+    this.beat++;
+    // It plays faster as it falls apart
+    this.wait = BEAT * (1 - this.stage * 0.12);
+  }
+  private drop(x: number) {
+    const b = this.drops.find((q) => q.state === 'gone');
+    if (!b) return;
+    const y = ORGAN.shelf - 1.8;
+    Object.assign(b, { state: 'fall', x, y, a: 0, hp: 1, vx: 0, vy: -1, va: 0, fell: 0, still: 0, safe: 0, crack: 0, burn: 0 });
+  }
+  /** Ice grows back from the bottom up, but never on a ball. */
+  private freeze(see: Seen) {
+    let n = 8;
+    for (const [b, group] of this.on) {
+      if (!n || !this.spare) return;
+      if (b.state !== 'gone' || this.hold[group] <= 0) continue;
+      if (see.balls.some((o) => Math.abs(o.x - b.x) < b.w / 2 + 0.45 && Math.abs(o.y - b.y) < b.h / 2 + 0.45)) continue;
+      n--;
+      this.spare--;
+      Object.assign(b, { state: 'up', hp: HITS.ice, crack: 0, burn: 0, gift: undefined, vx: 0, vy: 0, va: 0, a: 0, fell: 0, still: 0 });
+      Object.assign(b, this.home.get(b));
+      this.fresh.push(b);
+    }
+  }
+
+  hurt(b: Block) {
+    if (!this.open(b.order!)) return null;
+    const g = this.group;
+    // The crack runs on into the ice around it
+    for (const [q, on] of this.on) if (on === g && q.state === 'up' && !q.crack && Math.abs(q.x - b.x) < 1.1) q.crack = 0.09;
+    if (--this.hold[g] > 0) return this.hold[g];
+    this.stage++;
+    this.group = -1;
+    this.wait = 1.6;
+    if (this.stage === 3) return this.blocks.filter((q) => q.state === 'up');
+    return this.blocks.filter(
+      (q) =>
+        q.state === 'up' &&
+        ((q.part === 'pipe' && groupOf(q.order!) === g) || (q.part === 'stile' && STILES[q.order!][2] === g) || this.on.get(q) === g),
+    );
   }
 }

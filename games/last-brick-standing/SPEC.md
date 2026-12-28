@@ -5,8 +5,8 @@ wild: faster, hotter and worth more with every block, until it finds its way bac
 
 **Status:** steps 1 to 3 are built and liked, and so are the first three worlds of step 4: the Glasshouse with the
 Great Dome, the Timber Mill with the Log Crane, and the Castle with the Gatehouse, each with its own sounds and
-music. The Ice Cavern is under way: the cavern and its seven levels can be played, the Frozen Organ is only a
-model so far, and it still uses the Glasshouse's sounds.
+music. The Ice Cavern and its seven levels are liked too. The Frozen Organ is waiting to be tried, and the cavern
+still uses the Glasshouse's sounds.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
 came down. The maintainer found that less fun than the original games' best moment: a good bounce that
@@ -157,7 +157,7 @@ up, in three stages. Their attacks stun the bat or get in the way, and never cos
 | The Great Dome | Mirrors around it open and close in a wave, quicker with every rib lost | Get in past the mirrors and break the three ribs, nine hits each. Each brings down its own third, the last one everything |
 | The Log Crane | Lifts logs from a shelf and builds them into the holes in its tower, up to 14 pieces | Hit the hoist three times while it carries a load. The logs drop and the crane tips further. The third load brings it down. A tower with holes in it lifts more slowly |
 | The Gatehouse | Two cannons take turns to fire stone balls at the bat, faster with every stage. The gate shuts now and then, and always behind a ball that gets in | Shutting stretches the gate's two chains next to the trapped ball: seven hits each. The gate falls, and eight hits on the keystone bring down everything |
-| The Frozen Organ | Drops icicles in time with its music and freezes new ice | Crack the pipes in the right place, and the cracks run |
+| The Frozen Organ | Its three groups of pipes take turns to play. Every third note drops an icicle from under the pipe that sounds, and after each tune ice grows back, up to 48 blocks | Hit the group that plays, and glows: eight hits each. The cracks run into the ice around it. Each group falls by itself, and the last one takes everything with it |
 | The Blast Furnace | Spits sparks and pours glowing metal | Drop steel on its legs, one after another |
 
 ## Power-ups

@@ -2,7 +2,6 @@ import { BAT, BAT_Y, Game, STEP } from './game';
 import { build, GOALS, NAMES, PAR, PLACE } from './level';
 import { CRANE, Crane, Gatehouse } from './boss';
 import { HALF } from './fall';
-import { OrganModel } from './organ';
 import { loading, POWER, sign } from './pieces';
 import type { Power } from './structure';
 import { Replay, SLOW } from './replay';
@@ -404,7 +403,7 @@ void Promise.all(loading).then(() => {
   $('load').remove();
   if (ask.has('test')) {
     // For checks: step the game by hand and draw only when asked, or with `live` watch a real game
-    Object.assign(window, { OrganModel, lbs: { replay, get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
+    Object.assign(window, { lbs: { replay, get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
     if (ask.get('test') !== 'live') return;
   }
   requestAnimationFrame((t) => {

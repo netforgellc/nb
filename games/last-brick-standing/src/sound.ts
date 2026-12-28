@@ -51,6 +51,9 @@ const stuff = (k: Kind | 'chain', b?: Block) =>
         ? 'wood'
         : 'stone';
 
+/** What each pipe of the organ plays, in half tones: the taller, the lower, and all of it fits together. */
+const NOTES = [0, -5, 0, 9, 7, 4, -3, -8, -12, -8, -3, 4, 7, 9, 0, -5, 0];
+
 /** How loud each layer is at each level. The first layer alone sounds muffled, so the second is never quite off. */
 const LEVELS = [
   [0.7, 0.45, 0.12],
@@ -223,7 +226,7 @@ export class Sound {
         }
         case 'crack':
           // Each hit sounds higher than the last, whether it takes three or eight
-          this.play(h.part === 'key' ? 'stone_break' : 'chain_cut', 0.9, h.x, pitch * (0.85 + 0.5 / h.left));
+          this.play(h.part === 'key' ? 'stone_break' : h.part === 'pipe' ? 'glass_break' : 'chain_cut', 0.9, h.x, pitch * (0.85 + 0.5 / h.left));
           break;
         case 'cut':
           this.play('chain_cut', 1, h.x, pitch);
@@ -245,6 +248,10 @@ export class Sound {
           if (this.place !== 'castle') this.play(FALLS[this.place], h.left ? 0.7 : 1.2, h.x, pitch);
           // At the Gatehouse, first a chain goes, then the gate drops, then all of it
           else if (h.left < 2) this.play(h.left ? 'gate_slam' : 'stone_collapse', 1.2, h.x, pitch * (h.left ? 0.75 : 1));
+          break;
+        case 'note':
+          // Until there are organ notes to pick from
+          this.play('catch', 0.55, h.x, pitch * 2 ** (NOTES[h.pipe] / 12));
           break;
         case 'shot':
           this.play('cannon', 1, h.x, pitch);

@@ -32,7 +32,7 @@ export interface Ball {
   /** Held by the magnet, this far from the middle of the bat. */
   held: boolean;
 }
-const isWeak = (b: Block) => b.part === 'hoist' || b.part === 'pull' || b.part === 'key';
+const isWeak = (b: Block) => b.part === 'hoist' || b.part === 'pull' || b.part === 'key' || b.part === 'pipe';
 const newBall = (more: Partial<Ball> = {}): Ball => ({
   x: 0, y: BAT_Y + 0.5, vx: 0, vy: 0, curve: 0, streak: 0, worth: 0, heat: 0, cold: 9, quiet: 0, held: false, ...more,
 });
@@ -58,6 +58,7 @@ export type Happened =
   | { t: 'crack'; part: Block['part']; x: number; y: number; left: number }
   | { t: 'rib'; x: number; y: number; left: number }
   | { t: 'shot'; x: number; y: number }
+  | { t: 'note'; pipe: number; x: number; y: number }
   | { t: 'blast'; x: number; y: number }
   | { t: 'gift'; gift: Gift }
   | { t: 'power'; power: Power; x: number }
@@ -154,6 +155,7 @@ export class Game {
     this.moveBat(dt);
     this.boss?.step(dt, this);
     for (const f of this.boss?.fired?.splice(0) ?? []) this.happened.push({ t: 'shot', ...f });
+    for (const s of this.boss?.sung?.splice(0) ?? []) this.happened.push({ t: 'note', ...s });
     if (this.phase === 'ready') {
       const o = this.balls[0];
       o.x = this.bat.x;

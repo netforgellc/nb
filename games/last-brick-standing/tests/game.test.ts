@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Block } from '../src/structure';
-import { KEY, RIB_HITS, type Crane, type Gatehouse } from '../src/boss';
+import { CRACKS, groupOf, KEY, RIB_HITS, type Crane, type Gatehouse, type Organ } from '../src/boss';
 import { HALF, meet, stepFalling } from '../src/fall';
 import { BALL, Game, STEP } from '../src/game';
 import { build, columnX, NAMES, TRIAL } from '../src/level';
@@ -17,7 +17,7 @@ describe('the castle stands', () => {
     const g = new Game(build(i));
     for (let n = 0; n < 600; n++) g.step();
     // The gate of the Gatehouse slides, and its cannonballs wait to be fired
-    const waits = (b: Block) => b.state === 'gone' && (b.part === 'gate' || b.part === 'pull' || b.part === 'shot');
+    const waits = (b: Block) => b.state === 'gone' && (b.part === 'gate' || b.part === 'pull' || b.part === 'shot' || b.part === 'icicle');
     expect(g.blocks.every((b) => b.state === 'up' || waits(b))).toBe(true);
   });
 
@@ -380,6 +380,77 @@ describe('the Gatehouse', () => {
     expect(boss.stage).toBe(3);
     expect(g.blocks.some((b) => b.state === 'up')).toBe(false);
     wait(g, 3, 12, () => g.phase === 'won');
+    expect(g.phase).toBe('won');
+  });
+});
+
+describe('the Frozen Organ', () => {
+  const organ = () => {
+    const g = new Game(build(NAMES.indexOf('The Frozen Organ')));
+    g.launch();
+    return { g, boss: g.boss as Organ, part: (p: string) => g.blocks.filter((b) => b.part === p) };
+  };
+  /** Keep the ball out of the way, at the side. */
+  const idle = (g: Game, s: number, until = () => false) => {
+    for (let i = 0; i < s / STEP && !until(); i++) {
+      Object.assign(g.ball, { x: 6.3, y: 4, vx: 0, vy: 9 });
+      g.step();
+    }
+  };
+  /** Hit the tallest pipe of a group from above. */
+  const strike = (g: Game, group: number) => {
+    const p = g.blocks.filter((b) => b.part === 'pipe')[[1, 8, 15][group]];
+    Object.assign(g.ball, { x: p.x, y: p.y + p.h / 2 + 0.5, vx: 0.3, vy: -11, curve: 0 });
+    for (let n = 0; n < 6; n++) g.step();
+  };
+
+  it('can only be cracked where it plays', () => {
+    const { g, boss } = organ();
+    for (const b of g.blocks) if (b.part === 'rime') b.state = 'gone';
+    strike(g, 0);
+    expect(boss.hold).toEqual([CRACKS, CRACKS, CRACKS]);
+    idle(g, 5, () => boss.group >= 0);
+    const on = boss.group;
+    strike(g, (on + 1) % 3);
+    expect(boss.hold).toEqual([CRACKS, CRACKS, CRACKS]);
+    strike(g, on);
+    expect(boss.hold[on]).toBe(CRACKS - 1);
+  });
+
+  it('drops icicles under the pipe that sounds, and grows new ice, but not forever', () => {
+    const { g, boss, part } = organ();
+    let x = NaN;
+    idle(g, 9, () => {
+      for (const h of g.happened.splice(0)) if (h.t === 'note') x = h.x;
+      return part('icicle').some((b) => b.state === 'fall');
+    });
+    expect(part('icicle').find((b) => b.state === 'fall')!.x).toBeCloseTo(x, 1);
+    let grown = 0;
+    for (let k = 0; k < 14; k++) {
+      for (const b of part('rime')) b.state = 'gone';
+      idle(g, 12, () => boss.group >= 0);
+      idle(g, 12, () => boss.group < 0);
+      grown += part('rime').filter((b) => b.state === 'up').length;
+    }
+    expect(grown).toBe(48);
+  });
+
+  it('loses its pipes group by group, and the last one brings down everything', () => {
+    const { g, boss, part } = organ();
+    for (const b of part('rime')) b.state = 'gone';
+    for (let k = 0; k < 400 && boss.stage < 3; k++) {
+      idle(g, 12, () => boss.group >= 0);
+      const on = boss.group,
+        before = boss.stage;
+      strike(g, on);
+      if (boss.stage > before && boss.stage < 3) {
+        expect(part('pipe').filter((_, i) => groupOf(i) === on).some((b) => b.state === 'up')).toBe(false);
+        expect(part('chest').every((b) => b.state === 'up')).toBe(true);
+      }
+    }
+    expect(boss.stage).toBe(3);
+    expect(g.blocks.some((b) => b.state === 'up')).toBe(false);
+    idle(g, 12, () => g.phase === 'won');
     expect(g.phase).toBe('won');
   });
 });
