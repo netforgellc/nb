@@ -2,6 +2,7 @@
 import { again, buy, fresh, gear, PRICES, type Save, type SlotItem, type UpgradeId } from '../src/campaign';
 import type { Job } from '../src/missions';
 import { IDLE, Sim, SPECS, STEP, type Command, type Foe } from '../src/sim';
+import { Grid } from '../src/paths';
 import { flat, rng, type Spot } from '../src/util';
 import type { Zone } from '../src/zone';
 
@@ -31,9 +32,11 @@ export interface Skill {
   idle: number;
   all: boolean;
   shop: boolean;
+  /** Hides from the launcher off the map. */
+  duck: boolean;
 }
-export const SHARP: Skill = { late: 0.25, off: 3, lag: 0.45, dodge: true, idle: 0, all: false, shop: true };
-export const CLUMSY: Skill = { late: 0.4, off: 6, lag: 0.8, dodge: false, idle: 0.3, all: true, shop: true };
+export const SHARP: Skill = { late: 0.25, off: 3, lag: 0.45, dodge: true, idle: 0, all: false, shop: true, duck: true };
+export const CLUMSY: Skill = { late: 0.4, off: 6, lag: 0.8, dodge: false, idle: 0.3, all: true, shop: true, duck: true };
 const WISH: UpgradeId[] = ['armor', 'flares', 'gun', 'missiles', 'armor', 'gun', 'engines', 'rockets', 'winch'];
 /** What to hang on the wings for a job. */
 const pack = (j: Job | undefined, hunters: boolean): SlotItem[] => {
@@ -44,9 +47,31 @@ const pack = (j: Job | undefined, hunters: boolean): SlotItem[] => {
 export interface Mem {
   side: number;
   home: boolean;
+  duck?: boolean;
+  /** The way there through the canyons, where to, and when it was worked out. */
+  way?: { to: Spot; at: number; l: Spot[] };
   /** Where the crosshair is. */
   x?: number;
   z?: number;
+}
+const maps = new WeakMap<Zone, { g: Grid; cost: Float32Array }>();
+/** The next bend on the way there, staying down in the canyons where that isn't much longer. */
+function through(sim: Sim, mem: Mem, to: Spot): Spot {
+  let m = maps.get(sim.zone);
+  if (!m) {
+    const g = new Grid(1080, 24);
+    m = { g, cost: Float32Array.from({ length: g.size }, (_, k) => (sim.land.height(g.spot(k).x, g.spot(k).z) > 24 ? 3.5 : 1)) };
+    maps.set(sim.zone, m);
+  }
+  const { g, cost } = m;
+  if (!mem.way || flat(mem.way.to, to) > 50 || sim.t - mem.way.at > 6) {
+    const end = g.at(to);
+    mem.way = { to: { x: to.x, z: to.z }, at: sim.t, l: (g.route([g.at(sim.me)], (k) => k === end, cost)?.nodes ?? []).map((k) => g.spot(k)) };
+  }
+  const { l } = mem.way;
+  let near = 0;
+  l.forEach((p, i) => flat(p, sim.me) < flat(l[near], sim.me) && (near = i));
+  return l[Math.min(l.length - 1, near + 3)] ?? to;
 }
 /** What the pilot would press now. Called ten times a second. */
 export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Command {
@@ -60,8 +85,9 @@ export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Comm
   const dry = me.fuel < far / 26 + 50;
   const low = me.hp < 40 || (me.rockets < 3 && me.missiles < 1) || me.gun < 60 || dry;
   if (me.state === 'parked') mem.home = me.hp < 99 || me.fuel < sim.gear.fuel * 0.98 || me.rockets < sim.gear.rockets - 0.5 || me.missiles < sim.gear.missiles - 0.5;
-  else if (low) mem.home = true;
-  const go = (to: Spot, k = 1): Command => {
+  else if (low || sim.dam?.stage === 4) mem.home = true;
+  const go = (goal: Spot, k = 1): Command => {
+    const to = skill.duck && sim.zone.rail && flat(goal, me) > 130 ? through(sim, mem, goal) : goal;
     const d = flat(to, me) || 1;
     let [x, z] = [(to.x - me.x) / d, (to.z - me.z) / d];
     // Bends round missile sites that can still see
@@ -80,11 +106,13 @@ export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Comm
   const open = (f: Foe) => sim.land.clear(me, { x: f.x, y: f.y + SPECS[f.kind].tall * 0.7, z: f.z });
   const near = (l: Foe[]): Foe | undefined => l.sort((a, b) => flat(a, me) - flat(b, me))[0];
   const truck = j?.kind === 'rescue' && j.foes[0]?.alive && !j.foes[0].spared ? j.foes[0] : undefined;
-  const goals: Foe[] = !j ? [] : j.kind === 'destroy' ? j.part!.foes : j.kind === 'rescue' ? (truck ? [truck] : !j.freed && j.pen ? [j.pen] : []) : j.kind === 'capture' ? [] : j.kind === 'final' ? sim.ship!.targets : j.foes;
+  const goals: Foe[] = !j ? [] : j.kind === 'destroy' ? j.part!.foes : j.kind === 'rescue' ? (truck ? [truck] : !j.freed && j.pen ? [j.pen] : []) : j.kind === 'capture' ? [] : j.kind === 'final' ? sim.last!.targets : j.foes;
   const goal = near(goals.filter((f) => f.alive && !f.spared));
   let c: Command;
   const waiting = j && (j.kind === 'rescue' && j.freed && !truck) ? j.people.filter((a) => ['wait', 'run', 'lift'].includes(a.state)) : [];
-  const lift: Spot | undefined = aboard < sim.gear.seats ? (waiting.sort((a, b) => flat(a, me) - flat(b, me))[0] ?? (j?.kind === 'capture' && !slung ? j.cargo : undefined)) : undefined;
+  // The town's flood gate, before the dam's
+  const brake = j?.kind === 'final' && sim.dam?.brake && sim.dam.targets[0]?.kind !== 'gunboat' ? sim.dam.brake : undefined;
+  const lift: Spot | undefined = brake ?? (aboard < sim.gear.seats ? (waiting.sort((a, b) => flat(a, me) - flat(b, me))[0] ?? (j?.kind === 'capture' && !slung ? j.cargo : undefined)) : undefined);
   const guards = threats.filter((f) => f.kind !== 'trooper' || flat(f, me) < 50);
   if (mem.home || slung || (aboard && !lift) || !j) c = far < 7 ? { ...IDLE } : go(home, Math.min(1, far / 45));
   else if (lift && (flat(lift, me) > 110 || !guards.length)) c = flat(lift, me) < 5 ? { ...IDLE } : go(lift, Math.min(1, flat(lift, me) / 40));
@@ -110,25 +138,48 @@ export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Comm
     c.at = { x: mem.x + Math.sin(w * 2.3) * skill.off + (r() - 0.5) * 2, y: shot.y + 1, z: mem.z + Math.cos(w * 1.7) * skill.off + (r() - 0.5) * 2 };
     c.gun = Math.hypot(c.at.x - shot.x, c.at.z - shot.z) < 14;
     c.rocket = c.gun && !['trooper', 'tower', 'hind'].includes(shot.kind) && shot !== truck && flat(shot, me) < 90;
-    c.missile = ['tank', 'sam', 'naval', 'stack', 'hatch', 'command', 'power', 'radar', 'hind', 'staff', 'flak'].includes(shot.kind) && me.again <= 0;
+    c.missile = ['tank', 'sam', 'naval', 'stack', 'hatch', 'loco', 'wagon', 'coach', 'command', 'power', 'radar', 'hind', 'staff', 'flak', 'gunboat', 'sluice'].includes(shot.kind) && me.again <= 0;
   }
-  const sam = sim.shots.find((s) => s.kind === 'sam' && !s.fooled);
-  if (sam && !skill.dodge) c.flare = flat(sam, me) < 45;
+  // A rolling train: rockets on the rails in front of it
+  const { train } = sim;
+  if (j?.kind === 'final' && train?.stage === 1 && !train.halted && !train.cuts.length && !mem.home) {
+    const p = train.weak;
+    if (flat(p, me) < 85 && sim.land.clear(me, { ...p, y: p.y + 1 })) {
+      const w = sim.t + mem.side;
+      Object.assign(c, { at: { x: p.x + Math.sin(w * 2.3) * skill.off * 0.6, y: p.y, z: p.z + Math.cos(w * 1.7) * skill.off * 0.6 }, gun: false, rocket: true });
+    }
+  }
+  const sam = sim.shots.find((s) => s.kind === 'sam' && !s.fooled && flat(s, me) < 150);
+  if (sam && !skill.dodge) c.flare = flat(sam, me) < 45 && !sam.long;
   else if (sam) {
     const d = flat(sam, me) || 1;
     [c.x, c.z] = [-(sam.z - me.z) / d, (sam.x - me.x) / d];
-    c.flare = d < 60;
+    c.flare = d < 60 && !sam.long;
   }
+  // Locked from far away: down into the nearest canyon, or behind the nearest rock
+  const long = sim.shots.some((s) => s.long && !s.fooled);
+  // Not when the hook is nearly on it
+  const busy = !!lift && !mem.home && flat(lift, me) < 45 && me.hp > 55;
+  if (skill.duck && !busy && (long || sim.far.lock > 0.45 || (mem.duck && sim.far.lock > 0.05))) {
+    mem.duck = true;
+    let best: Spot | null = sim.far.seen ? null : me;
+    for (let d = 8; d < 170 && !best; d += 9)
+      for (let a = 0; a < 16 && !best; a++) {
+        const p = { x: me.x + Math.sin(a * 0.3927) * d, z: me.z + Math.cos(a * 0.3927) * d };
+        if (!sim.exposed({ ...p, y: sim.land.top(p.x, p.z) + 13 })) best = p;
+      }
+    if (best) [c.x, c.z] = best === me ? [0, 0] : [(best.x - me.x) / (flat(best, me) || 1), (best.z - me.z) / (flat(best, me) || 1)];
+  } else mem.duck = false;
   // Moments of not knowing what to do, in the middle of a fight too
   if (!mem.home && Math.sin(sim.t * 0.9 + mem.side * 3) > 1 - skill.idle * 2) [c.x, c.z, c.gun, c.rocket, c.missile] = [c.x * 0.3, c.z * 0.3, false, false, false];
   return c;
 }
 
 /** One player, one zone, until it is won or time is up. Goes through the saved game at every visit home, as the page does. */
-export function campaign(zone: Zone, seed: number, skill = SHARP, limit = 120): Log {
+export function campaign(zone: Zone, seed: number, skill = SHARP, limit = 120, own: Partial<Save> = {}): Log {
   const r = rng(seed * 77 + 5);
   const log: Log = { jobs: {}, crashes: [], restarts: 0, sorties: 0, minutes: 0, earned: 0, over: '', stuck: '', bought: [], harm: {}, spent: {} };
-  let save: Save = fresh(String(zone.seed));
+  let save: Save = { ...fresh(String(zone.seed), zone.rail ? 'canyon' : zone.lake ? 'delta' : 'coast'), ...structuredClone(own) };
   let sim = new Sim(zone, gear(save.slots, save.ups), save);
   const mem: Mem = { side: seed, home: false };
   const late: Command[] = [];

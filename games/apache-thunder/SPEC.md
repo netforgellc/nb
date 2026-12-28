@@ -1,7 +1,7 @@
 # Apache Thunder: design
 
-**Status:** the first of five war zones, the desert coast, is on the site. The next two, the canyon with the armored train and
-the river delta with the dam, come next. The maintainer played and approved every step.
+**Status:** three of five war zones are built: the desert coast with the warship, the canyon with the armored train, and the
+river delta with the dam. The maintainer played and approved every step.
 
 **Look:** [`docs/style-A.jpg`](docs/style-A.jpg), a Blender concept render, not a screenshot. Its pink fire is a render flaw;
 fire should be orange with a near-white core.
@@ -374,6 +374,53 @@ town's defense and in the warship's chase; it has its own volume control.
 - What is leveled stays leveled for the campaign, after a crash and after a reload.
 - As built: rounds fired at an enemy pass low walls and only damage them, so cover works as it did before. With nobody to shoot
   at, the thumb's aim finds enemy walls and crates, never houses. The scripted campaigns take as long as they did before.
+
+**Step 6, agreed with the maintainer before building**
+
+- **The canyon is built, played and released first.** The river delta follows in the same way, after its own round of questions.
+- **Every zone is open from the start.** There is one hangar for everything: money and upgrades follow you to every zone and every
+  new map. This replaces "one campaign per map, a new map starts with no upgrades" (step 4) and "beat it to reach the next
+  zone" (section 3).
+- **Difficulty is fixed per zone:** the coast is easiest and each later zone is harder. The map says so, and the player chooses.
+- **Losing the last helicopter** restarts the zone and costs what was earned there since it began, never upgrades.
+- **Heights in the canyon:** you can fly over the mesas, but up there radar and missiles see you from far away. Down in the
+  canyons you are hidden.
+- **The armored train** circles the map on its railway from the start, too tough to kill, and you learn to dodge it.
+- **Its finale:** blow up track or a bridge ahead to stop it, then wreck it car by car while a crew repairs the line. If they
+  finish, it rolls again.
+- **Special jobs:** steal a secret weapon crate from a narrow slot canyon and swing it home between the walls; rescue a crew
+  from a cliff ledge in view of the guns; ambush a convoy in a pass by bringing the rocks down on it.
+- **After the maintainer's first flights** (flying high cost nothing, a bit too easy, bare plateaus, unclear that the track is
+  the target):
+  - A **launcher off the map**, always somewhere north, that nobody can reach. In the open on the plateau it locks on in 6
+    seconds, and its missile takes about 6 more. Flares and dodging don't beat it. A canyon or a tall rock does.
+  - About 190 clusters of **tall rocks** on the plateau, and one beside each radar and the mast, as cover.
+  - The **track to break** is lit ahead of the train, with a label.
+- **As built, difficulty:** `Zone.hard` is 0 on the coast and 1 in the canyon. There the enemy starts at alert level 2, guns hit
+  30% harder and spread 20% less, and up to seven gun posts watch the loop. Measured on maps 1 to 6 with upgrades: a scripted
+  player who stays low and hides averages 3 crashes and always wins. One who ignores the launcher averages 9 and gives up on 2 of 6.
+
+**Zone 3, the river delta, agreed with the maintainer before building**
+
+- **The dam finale:** sink the gunboats on the lake, shut the flood gate that protects the town, then rocket the dam gates. The
+  flood races down the valley and wipes out the enemy's main base.
+- **It stays flooded:** low fields and roads are under water, wrecks float about, and you fly home over it.
+- **The delta's own danger is three things, each in its own part of the map:** gunboats that hunt along the channels and call each
+  other over (sinking them, or dropping a bridge into a channel, makes that area safer); guns hidden in reeds and under palms that
+  show themselves only when they fire; armed boats mixed in with fishing boats, so you look before you shoot.
+- **Weather:** morning mist over the water that burns off to sun as jobs get done.
+- **Special jobs:** lift a small patrol boat off the water and swing it home; escort a hospital boat down the channels past the
+  gunboats.
+- Breaching the dam with the town's flood gate still open is possible, floods the town and costs a heavy fine. The co-pilot warns
+  first. The zone can still be finished. (Agreed)
+- The dam has smaller overflow chutes beside the main gates, with water running down them. (Asked for after seeing the first dam)
+- [assumed] Villages and the home base stand on ground above the flood. Only fields, low roads and the enemy's main base go under.
+- [assumed] `Zone.hard` is 2, but guns only get 1.6 of it, and guns that shoot from the reeds hit 40% softer. Mist shortens how far
+  enemies see by up to a quarter.
+- [assumed] Flooding the town costs $1,500. The hospital boat pays $1,200, the patrol boat $1,500.
+- [assumed] About 9 in 10 clumps of reeds are only reeds. Fishermen stand up in their boats; armed longboats show nobody.
+- Measured without upgrades on maps 1 to 8: a scripted player always wins, in 9 to 13 minutes with 1.25 crashes on average. It skips the
+  special jobs.
 
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.

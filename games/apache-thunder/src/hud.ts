@@ -12,7 +12,7 @@ const TEAL = '#8fe3dc';
 const GOLD = '#ffd062';
 /** The small map shows this many meters. */
 const MAP = 700;
-const JOBS: Record<Job['kind'], string> = { destroy: 'Destroy', rescue: 'Rescue', hunt: 'Hunt', protect: 'Protect', capture: 'Capture', final: 'Last target' };
+const JOBS: Record<Job['kind'], string> = { destroy: 'Destroy', rescue: 'Rescue', hunt: 'Hunt', protect: 'Protect', capture: 'Capture', escort: 'Escort', final: 'Last target' };
 const PARTS: Record<Role, string> = { radar: '#cfa4ff', fuel: '#ff9a3a', power: '#ffe04a', mast: '#9fc0ff', command: RED, barracks: '#ff9a7a', bridge: '#d9cdb4', sam: '#ff5f9a' };
 const COLORS: Record<SiteKind, string> = { home: TEAL, town: '#fff', crash: TEAL, landmark: '#d9cdb4', checkpoint: '#ffb27a', base: RED, port: RED, prison: '#ff9a7a', depot: '#ff9a3a', power: '#ffe04a', sam: '#ff5f9a', radar: '#cfa4ff', mast: '#9fc0ff' };
 
@@ -163,13 +163,13 @@ export class Hud {
     const k = clamp(Math.min(w, h) / 700, 0.75, 1.2);
     // A thin marker, only on what is aiming at you or under your crosshair
     for (const f of sim.foes) {
-      if (!f.alive) continue;
+      if (!f.alive || f.hidden) continue;
       const danger = (SPECS[f.kind].range > 0 || (f.kind === 'hatch' && f.lock > 0)) && (f.sees || f.kind === 'hatch') && f.kind !== 'bridge' && (f.kind !== 'trooper' || flat(f, me) < 60);
       const mine = f === sim.target;
       if (!danger && !mine) continue;
       const s = this.view.toScreen({ x: f.x, y: f.y + SPECS[f.kind].tall * 0.5, z: f.z });
       if (!s.on) {
-        if (f.kind === 'sam' || f.kind === 'tank' || f.kind === 'flak' || f.kind === 'hind') this.arrow(f, RED, f.kind === 'hind' ? k * 1.4 : k);
+        if (f.kind === 'sam' || f.kind === 'tank' || f.kind === 'flak' || f.kind === 'gunboat' || f.kind === 'hind') this.arrow(f, RED, f.kind === 'hind' ? k * 1.4 : k);
         continue;
       }
       this.corners(s.x, s.y, (f.kind === 'trooper' ? 11 : 12 + SPECS[f.kind].r * 4.2) * k, mine ? GOLD : RED, mine ? 1 : 0.35 + f.sure * 0.55, k);
@@ -199,6 +199,47 @@ export class Hud {
         p.fillText('MISSILE', s.x, s.y - 21 * k);
       } else this.arrow(m, RED, k * 1.5);
     }
+    // The launcher off the map: a ring that closes round you, and where it looks from
+    const { far } = sim;
+    if (far.lock > 0.04) {
+      const s = this.view.toScreen(me);
+      const from = { x: me.x + Math.sin(far.way) * 400, z: me.z + Math.cos(far.way) * 400 };
+      const color = far.seen ? RED : TEAL;
+      p.lineWidth = 4;
+      p.strokeStyle = 'rgba(20,14,8,.4)';
+      p.beginPath();
+      p.arc(s.x, s.y, 74 * k, 0, 7);
+      p.stroke();
+      p.strokeStyle = color;
+      p.beginPath();
+      p.arc(s.x, s.y, 74 * k, -Math.PI / 2, -Math.PI / 2 + far.lock * 6.283);
+      p.stroke();
+      this.label(far.seen ? 'LONG-RANGE LOCK' : 'HIDDEN', s.x, s.y - 86 * k, color, k);
+      if (far.seen) {
+        this.label('Get low, or behind a rock', s.x, s.y + 98 * k, '#fff6e0', k);
+        this.arrow(from, RED, k * 1.2);
+      }
+    }
+    // The track to break, running towards the train
+    const lit = sim.train?.lit ?? [];
+    if (lit.length) {
+      const l = lit.map((q) => this.view.toScreen({ ...q, y: q.y + 0.4 }));
+      for (const [wide, color] of [[11, 'rgba(20,14,8,.45)'], [6, GOLD]] as const) {
+        p.strokeStyle = color;
+        p.lineWidth = wide * k;
+        p.setLineDash([16 * k, 11 * k]);
+        p.lineDashOffset = sim.t * 40;
+        p.beginPath();
+        l.forEach((s, i) => i && s.on && l[i - 1].on && (p.moveTo(l[i - 1].x, l[i - 1].y), p.lineTo(s.x, s.y)));
+        p.stroke();
+      }
+      p.setLineDash([]);
+      p.lineDashOffset = 0;
+      // Clear of the news at the top and the radio at the bottom
+      const seen = l.filter((s) => s.on && s.y > h * 0.32 && s.y < h * 0.72);
+      const mid = seen[seen.length >> 1];
+      if (mid) this.label('BREAK THE TRACK', mid.x, mid.y - 20 * k, GOLD, k * 1.1);
+    }
     // A missile lock closing in
     if (me.on && me.hold > 0) {
       const s = this.view.toScreen({ x: me.on.x, y: me.on.y + 1.5, z: me.on.z });
@@ -211,7 +252,7 @@ export class Hud {
     }
     // Good sensors see through hills
     if (sim.gear.ups.sensors > 2) for (const f of sim.foes) {
-      if (!f.alive || !SPECS[f.kind].range || f.sees || flat(f, me) > 170) continue;
+      if (!f.alive || f.hidden || !SPECS[f.kind].range || f.sees || flat(f, me) > 170) continue;
       const s = this.view.toScreen({ x: f.x, y: f.y + 1, z: f.z });
       if (s.on) this.corners(s.x, s.y, 9 * k, '#9fc0ff', 0.6, k);
     }
@@ -220,12 +261,19 @@ export class Hud {
       const s = this.view.toScreen(goal);
       if (!s.on) this.arrow(goal, GOLD, k * 1.15, `${Math.round(flat(goal, me) / 10) * 10} m`);
     }
+    // The town's flood gate, while it still has to be shut
+    const brake = sim.dam?.brake;
+    if (brake) {
+      const s = this.view.toScreen({ ...brake, y: 19 });
+      if (s.on) this.label('FLOOD GATE OPEN', s.x, s.y - 14 * k, GOLD, k * 1.05);
+    }
+    const pull = sim.dam?.pull ?? 0;
     // The winch: a ring that fills
     const man = sim.crew.find((a) => a.state === 'lift' || a.state === 'run');
     const seen = sim.crew.find((a) => a.state === 'wait' && flat(a, me) < 60) ?? sim.cargo.find((c) => c.state === 'ground' && flat(c, me) < 60);
     const hook = sim.cargo.find((c) => c.state === 'hook');
-    const full = man ? (man.state === 'lift' ? 0.35 + (man.t / (sim.gear.ups.winch ? 1 : 1.6)) * 0.65 : me.cable * 0.35) : hook ? me.cable * 0.4 + (hook.t / (sim.gear.ups.winch ? 0.6 : 1.1)) * 0.6 : 0;
-    if (man || hook) {
+    const full = man ? (man.state === 'lift' ? 0.35 + (man.t / (sim.gear.ups.winch ? 1 : 1.6)) * 0.65 : me.cable * 0.35) : hook ? me.cable * 0.4 + (hook.t / (sim.gear.ups.winch ? 0.6 : 1.1)) * 0.6 : brake ? pull : 0;
+    if (man || hook || (brake && pull > 0)) {
       const s = this.view.toScreen(me);
       p.lineWidth = 5;
       p.strokeStyle = 'rgba(20,14,8,.45)';
@@ -303,6 +351,17 @@ export class Hud {
     p.stroke();
     p.globalAlpha = 1;
   }
+  private label(words: string, x: number, y: number, color: string, k: number): void {
+    const p = this.pen;
+    p.font = `700 ${Math.round(14 * Math.max(0.95, k))}px system-ui, sans-serif`;
+    p.textAlign = 'center';
+    p.lineWidth = 4;
+    p.lineJoin = 'round';
+    p.strokeStyle = 'rgba(20,14,8,.75)';
+    p.strokeText(words, x, y);
+    p.fillStyle = color;
+    p.fillText(words, x, y);
+  }
   private diamond(x: number, y: number, r: number): void {
     const p = this.pen;
     p.lineWidth = 2.5;
@@ -375,9 +434,36 @@ export class Hud {
       p.lineWidth = 2;
       p.setLineDash([5, 5]);
       p.beginPath();
-      p.arc(x, y, ((sim.blind(sam) ? 70 : 185) / MAP) * S, 0, 7);
+      p.arc(x, y, (sim.reach(sam) / MAP) * S, 0, 7);
       p.stroke();
       p.setLineDash([]);
+    }
+    for (const s of sim.zone.slides ?? []) {
+      if (!sim.land.things.near({ x: s.x, y: sim.land.height(s.x, s.z) + 1, z: s.z }, 1).some((q) => q.t.name === 'boulders')) continue;
+      const [x, y] = at(s);
+      p.fillStyle = '#ffd062';
+      p.beginPath();
+      p.moveTo(x, y - 5);
+      p.lineTo(x + 5, y + 4);
+      p.lineTo(x - 5, y + 4);
+      p.fill();
+    }
+    if (sim.train?.lit.length) {
+      p.strokeStyle = GOLD;
+      p.lineWidth = 4;
+      p.beginPath();
+      sim.train.lit.forEach((q) => p.lineTo(...at(q)));
+      p.stroke();
+    }
+    const boat = sim.boats?.hospital;
+    if (boat && (boat.state === 'wait' || boat.state === 'sail')) dot(boat, 4, '#fff');
+    if (sim.dam?.brake) dot(sim.dam.brake, 4.5, GOLD);
+    if (sim.train) {
+      p.fillStyle = sim.train.stage ? RED : '#c8b8a0';
+      sim.train.cars.forEach((c, i) => {
+        const [x, y] = at(c);
+        p.fillRect(x - (i ? 2 : 3.5), y - (i ? 2 : 3.5), i ? 4 : 7, i ? 4 : 7);
+      });
     }
     if (sim.ship) {
       const [x, y] = at(sim.ship);
@@ -399,7 +485,7 @@ export class Hud {
       p.fill();
       p.restore();
     }
-    for (const f of sim.foes) if (f.alive && !f.asleep && SPECS[f.kind].range && (f.mode !== 'calm' || flat(f, me) < (sim.gear.ups.sensors ? 260 : 120))) {
+    for (const f of sim.foes) if (f.alive && !f.asleep && !f.hidden && SPECS[f.kind].range && (f.mode !== 'calm' || flat(f, me) < (sim.gear.ups.sensors ? 260 : 120))) {
       if (sim.gear.ups.sensors > 1 && f.kind !== 'trooper' && f.kind !== 'sam') {
         const [x, y] = at(f);
         p.fillStyle = 'rgba(255,80,45,.13)';
@@ -551,7 +637,7 @@ function links(p: CanvasRenderingContext2D, at: (v: number) => number, u: number
     p.strokeStyle = 'rgba(255,90,70,.75)';
     p.lineWidth = 1.2 * u;
     p.beginPath();
-    p.arc(at(f.x), at(f.z), (blind ? 70 : 185) * m, 0, 7);
+    p.arc(at(f.x), at(f.z), sim.reach(f) * m, 0, 7);
     p.fill();
     p.stroke();
     const g = net.guides.get(f.id);

@@ -92,11 +92,14 @@ export class Network {
     // Who belongs where
     for (const f of foes) {
       let best = 1e9;
+      if (f.sail) continue;
       zone.sites.forEach((s, i) => {
         const d = flat(s, f) - Math.max(s.w, s.d);
         if (d < best && d < 20 && s.kind !== 'landmark' && s.kind !== 'town') [best, f.site] = [d, i];
       });
     }
+    // Further into the war they are on guard from the start
+    this.level = 1 + (zone.hard ?? 0);
     this.findParts();
     this.fixed = foes.length;
     this.startTraffic();
@@ -137,6 +140,8 @@ export class Network {
     for (const kind of ['base', 'prison'] as const) each(kind, (s, i) => add('barracks', `${s.name}, barracks`, 'Sends patrols and help', i, at(i, 'barracks')));
     // Bridges can be shot at like anything else
     land.bridges.forEach((b, i) => {
+      // The railway's belong to the train
+      if (b.rail) return;
       const f = this.sim.foe('bridge', b.x, b.z, b.yaw, { y: b.y });
       f.block = { x: b.x, z: b.z, w: b.half, d: 4.6, yaw: b.yaw, top: b.y };
       const near = [...zone.sites].filter((s) => s.kind !== 'checkpoint' && s.kind !== 'landmark').sort((p, q) => flat(p, b) - flat(q, b))[0];
@@ -155,7 +160,7 @@ export class Network {
     for (const p of this.parts) p.down = !p.foes.some((f) => f.alive);
     const gone = (role: Role) => !this.has(role);
     [this.fuel, this.power, this.radio] = [!gone('fuel'), !gone('power'), !gone('mast')];
-    this.level = clamp(level, 1, 4);
+    this.level = clamp(Math.max(level, 1 + (this.sim.zone.hard ?? 0)), 1, 4);
     for (const f of this.traffic) {
       if (!f.trip) continue;
       if (!this.fuel && f.trip.job !== 'civil') f.trip.fuel = 0;
@@ -406,6 +411,7 @@ export class Network {
     // Whatever was on it goes with it
     for (const o of foes) if (o.alive && o !== f && land.onBridge(o.x, o.z) === b) this.sim.strike(o, 1e6);
     b.down = true;
+    if (b.rail) return;
     this.trees.clear();
     for (const v of traffic) {
       if (!v.alive || !v.trip || !v.line) continue;

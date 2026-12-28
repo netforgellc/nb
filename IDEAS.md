@@ -8,6 +8,7 @@ add an idea.
 | [Build it, then watch it go](#build-it-then-watch-it-go) | Build something, set it off, see what happens, change it, try again | Rough |
 | [Voxel space](#voxel-space) | Fly a retro voxel galaxy, mine planets, build bases, and get your cargo past pirates | Needs fleshing out |
 | [Brick breaker](#brick-breaker) | Arkanoid and Breakout, with modern graphics and spectacular effects | Rough |
+| [Bull in a china shop](#bull-in-a-china-shop) | Charge around a place where everything can be broken, and enjoy breaking it | Rough |
 
 **Status:** *Rough* (a feeling or a theme) → *Needs fleshing out* (we know roughly what it is) →
 *Ready to design* (the big questions are answered) → *Being made* (it has a folder in `games/` with a
@@ -115,6 +116,42 @@ stands between the idea and a design.
 
 - The ball has to stay easy to follow through all the effects.
 - High-end effects have to run smoothly on a phone, so they need a lighter version there.
+
+---
+
+## Bull in a china shop
+
+**What we know**
+
+- You play a character let loose in a scene where everything can be broken.
+- Breaking things is the point. It should feel like an arcade game, and it should be satisfying.
+- Who the character is, is still open.
+
+**Suggestions**
+
+- *Every material breaks its own way:* china shatters, wood splinters, shelves tip over and take the
+  next shelf with them.
+- *Combos:* keep breaking things without a pause and the score climbs.
+- *Chain reactions as the big prize:* one good charge that brings down the whole room.
+- *Different places, different characters:* a bull in a china shop, a toddler in a museum, a cat in a
+  kitchen.
+- *A bill at the end:* an itemized receipt for everything you broke, as the score.
+
+**To decide**
+
+- Is it always the bull, or a choice of characters who break things differently?
+- What pushes back: a clock, a shopkeeper chasing you, or nothing at all?
+- What do you do besides run into things: charge, kick, throw, spin?
+- Short score-chasing rounds, or a set of places to wreck completely?
+- Seen from above at an angle, or from behind the character?
+- What is the look: realistic materials, toys, or something else?
+
+**Hard parts**
+
+- Hundreds of loose pieces at once is a lot for a phone's browser. How many it can take should be
+  tested on a real phone first.
+- The satisfaction is in the details (sound, weight, a split-second pause on a big hit), so one room
+  has to feel great before there is a second one.
 
 ---
 

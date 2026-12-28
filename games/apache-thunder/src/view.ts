@@ -4,7 +4,7 @@ import { Effects } from './fx';
 import { Ground, loadPictures, lying, type Pictures } from './ground';
 import { Scenery, type Thing } from './scenery';
 import { loadModels, model } from './models';
-import { type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim } from './sim';
+import { type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim, SPECS } from './sim';
 import type { Ship } from './ship';
 import { clamp, ease, flat, mix, type Point } from './util';
 
@@ -20,16 +20,18 @@ interface Body {
   legs?: THREE.Object3D[];
   load?: THREE.Object3D[];
   spin?: THREE.Object3D[];
+  /** Turret and barrels of each gun on a gunboat. */
+  guns?: [THREE.Object3D, THREE.Object3D][];
   dead?: boolean;
   shake: number;
 }
 const WRECKS: Partial<Record<Kind, [string, number]>> = {
-  tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9], power: ['rubble', 2.6], warehouse: ['rubble', 2.4], mast: ['rubble', 1.2], tanker: ['lorry_wreck', 2], car: ['pickup_wreck', 0.8], hind: ['hind_wreck', 1.6], staff: ['pickup_wreck', 1.2], cage: ['cage_wreck', 0],
+  tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9], power: ['rubble', 2.6], warehouse: ['rubble', 2.4], mast: ['rubble', 1.2], tanker: ['lorry_wreck', 2], car: ['pickup_wreck', 0.8], hind: ['hind_wreck', 1.6], staff: ['pickup_wreck', 1.2], gunboat: ['gunboat_wreck', 1.8], junk: ['gunboat_wreck', 0.9], fisher: ['gunboat_wreck', 0], cage: ['cage_wreck', 0],
 };
-const LOADS: Record<Cargo['kind'], string> = { codes: 'crate_codes', cache: 'crate_cache', fuel: 'crate_fuel', ammo: 'crate_ammo', truck: 'lorry' };
+const LOADS: Record<Cargo['kind'], string> = { codes: 'crate_codes', cache: 'crate_cache', fuel: 'crate_fuel', ammo: 'crate_ammo', truck: 'lorry', skiff: 'skiff' };
 const SHIP = { gun: 'ship_gun', aa: 'ship_aa', sam: 'ship_sam', radar: 'ship_radar', stack: 'ship_stack', hatch: 'ship_hatch' };
 const WINGS = [-2.55, -1.55, 1.55, 2.55];
-const RUBBLE: Partial<Record<Kind, [number, number, number]>> = { radar: [0.85, 1.2, 1], command: [1.5, 1.5, 1.35], barracks: [1.25, 1, 0.85], power: [1.35, 1.3, 1.15], warehouse: [1.85, 1.1, 1.5], mast: [0.6, 0.8, 0.6] };
+const RUBBLE: Partial<Record<Kind, [number, number, number]>> = { radar: [0.85, 1.2, 1], command: [1.5, 1.5, 1.35], barracks: [1.25, 1, 0.85], power: [1.35, 1.3, 1.15], warehouse: [1.85, 1.1, 1.5], mast: [0.6, 0.8, 0.6], junk: [0.5, 0.6, 0.6], fisher: [0.4, 0.4, 0.4] };
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -120,6 +122,11 @@ export class View {
     this.ground?.dispose();
     this.ground = new Ground(sim.land, this.pic, this.time);
     this.scene.add(this.ground.group);
+    const { green } = sim.zone;
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.set(green ? 0xb3beb6 : 0xc9ad88);
+    (this.scene.background as THREE.Color).set(green ? 0xa9b5ad : 0xb99f7d);
+    [fog.near, fog.far] = green ? [80, 330] : [110, 420];
     this.reset(sim);
   }
 
@@ -185,6 +192,8 @@ export class View {
     this.bodies = sim.foes.map(() => null);
     for (const o of [...this.loads.values(), ...this.falls.map((f) => f.o)]) this.scene.remove(o);
     this.loads.clear();
+    for (const o of [...this.afloat, this.nurse]) if (o) this.scene.remove(o);
+    [this.afloat, this.nurse] = [[], null];
     this.falls = [];
     if (this.hull) this.scene.remove(this.hull);
     this.hull = sim.ship ? model('warship') : null;
@@ -220,12 +229,14 @@ export class View {
   }
   private build(f: Foe): Body {
     if (f.kind === 'trooper') return this.person('trooper');
+    if (f.car !== undefined) return this.carriage(f);
     if (f.mount) return this.fit(f);
-    const names: Partial<Record<Kind, string>> = { fuel: 'fuel_tank', flak: 'flak', radar: 'radar' };
+    const names: Partial<Record<Kind, string>> = { fuel: 'fuel_tank', flak: 'flak', radar: 'radar', junk: 'longboat', fisher: 'boat' };
     const root = new THREE.Group();
-    root.add(model(names[f.kind] ?? f.kind));
     const b: Body = { root, shake: 0 };
-    if (f.kind === 'bridge') root.clear();
+    // Part of the ground's own picture
+    if (['bridge', 'sluice', 'floodgate'].includes(f.kind)) return b;
+    root.add(model(names[f.kind] ?? f.kind));
     const joint = (name: string, x: number, y: number, z: number, on: THREE.Object3D = root) => {
       const j = model(name);
       j.position.set(x, y, z);
@@ -239,6 +250,22 @@ export class View {
       man.position.set(0, -0.75, -0.75);
       b.top.add(man);
     }
+    if (f.kind === 'gunboat') {
+      // One gun fore and one aft, turning together
+      b.guns = [[1.9, 5.2], [1.75, -6]].map(([y, z]) => {
+        joint('ship_aa', 0, y, z).scale.setScalar(0.62);
+        const top = joint('ship_aa_top', 0, y, z);
+        top.scale.setScalar(0.62);
+        return [top, joint('ship_aa_barrels', 0, 1.4, 0, top)] as [THREE.Object3D, THREE.Object3D];
+      });
+    }
+    if (f.kind === 'junk') {
+      b.top = joint('pickup_gun', 0, 1.75, 4);
+      const man = model('trooper');
+      man.position.set(0, -0.75, -0.75);
+      b.top.add(man);
+    }
+    if (f.kind === 'fisher') joint('aircrew', 0, 1.2, -1.2);
     if (f.kind === 'radar') b.top = joint('radar_dish', 0, 6.1, 0);
     if (f.kind === 'flak') {
       b.top = joint('flak_top', 0, 0.3, 0);
@@ -286,6 +313,63 @@ export class View {
       b.tip = b.top;
     }
     return b;
+  }
+  /** A car of the train, with whatever stands on it. */
+  private carriage(f: Foe): Body {
+    const root = new THREE.Group();
+    const b: Body = { root, shake: 0 };
+    if (!f.mount) {
+      root.add(model(`train_${{ loco: 'loco', wagon: 'tank', coach: 'coach' }[f.kind as 'loco' | 'wagon' | 'coach']}`));
+      return b;
+    }
+    root.add(model('train_flat'));
+    const joint = (name: string, y: number, on: THREE.Object3D = root) => {
+      const j = model(name);
+      j.position.y = y;
+      on.add(j);
+      return j;
+    };
+    joint(SHIP[f.mount], 1.7);
+    b.top = joint(`ship_${f.mount}_top`, f.mount === 'sam' ? 3.7 : 1.7);
+    b.tip = f.mount === 'sam' ? b.top : joint(f.mount === 'gun' ? 'ship_gun_barrel' : 'ship_aa_barrels', f.mount === 'gun' ? 1.7 : 1.4, b.top);
+    return b;
+  }
+  private poseCar(b: Body, f: Foe, sim: Sim, dt: number): void {
+    const train = sim.train!;
+    const c = train.cars[f.car!];
+    b.root.position.set(c.x, c.y + 0.14, c.z);
+    b.root.rotation.set(-c.pitch, c.yaw, 0, 'YXZ');
+    if (!f.alive) {
+      if (!b.dead) {
+        b.dead = true;
+        b.root.clear();
+        b.root.add(model('train_wreck'));
+      }
+      if (dt && Math.random() < 0.3) this.fx.trail(c.x, c.y + 2.5, c.z, 2.6, 1, Math.random() < 0.3 ? 0.8 : 0);
+      return;
+    }
+    if (b.top) b.top.rotation.y = f.asleep ? 0 : f.aim - f.yaw;
+    if (b.tip) b.tip.rotation.x = f.mount === 'sam' ? -Math.max(0.25, f.tilt) : -f.tilt;
+    if (f.kind === 'loco' && dt && Math.random() < 0.1 + train.v * 0.03) this.fx.trail(c.x - Math.sin(c.yaw) * 5.5, c.y + 4.6, c.z - Math.cos(c.yaw) * 5.5, 1.5, 0.5, 0);
+  }
+  private torn: THREE.Object3D[] = [];
+  private tornAt = '';
+  /** The broken places in the track. */
+  private breaks(sim: Sim): void {
+    const cuts = sim.train?.cuts ?? [];
+    const now = cuts.map((c) => c.s | 0).join();
+    if (now === this.tornAt) return;
+    this.tornAt = now;
+    for (const o of this.torn) this.scene.remove(o);
+    this.torn = cuts.filter((c) => c.bridge < 0).map((c) => {
+      const o = model('rail_cut');
+      const { y } = sim.train!.on(c.s);
+      o.position.set(c.x, y + 0.05, c.z);
+      o.rotation.y = c.yaw;
+      this.scene.add(o);
+      return o;
+    });
+    this.ground?.rails(cuts);
   }
   private poseShip(ship: Ship, dt: number): void {
     const o = this.hull!;
@@ -348,7 +432,14 @@ export class View {
       if (w?.[1] && !aboard) fx.burn(e.x, sim.land.floor(e.x, e.z), e.z, w[1]);
       if (e.what === 'me') fx.burn(e.x, sim.land.floor(e.x, e.z), e.z, 1.6);
     } else if (e.k === 'crumble') this.crumble(e.t, sim);
-    else if (e.k === 'bump') {
+    else if (e.k === 'slide') {
+      // Boulders bound down the rock face, dust all the way
+      for (let i = 0; i < 7; i++) {
+        const t = i / 6;
+        fx.crumble(e.x + (e.to.x - e.x) * t, e.y + (sim.land.height(e.to.x, e.to.z) - e.y) * t * t, e.z + (e.to.z - e.z) * t, 3, 3, 3.5, i, 'adobe');
+      }
+      this.jolt = Math.min(1.6, this.jolt + 0.7);
+    } else if (e.k === 'bump') {
       fx.puff(e.x, e.y, e.z, false);
       this.jolt = Math.min(1.6, this.jolt + 0.12);
     } else if (e.k === 'flare') fx.flares(e.x, e.y, e.z);
@@ -498,8 +589,10 @@ export class View {
 
     // ---------- everyone else ----------
     this.drop(land, dt);
-    this.ground?.sync(land);
+    this.ground?.sync(land, sim.dam?.door);
+    this.river(sim, dt);
     if (sim.ship) this.poseShip(sim.ship, dt);
+    this.breaks(sim);
     sim.foes.forEach((f, i) => {
       if (f.away) {
         if (this.bodies[i]) this.scene.remove(this.bodies[i]!.root);
@@ -507,7 +600,7 @@ export class View {
         return;
       }
       if (!this.bodies[i]) {
-        if (flat(f, me) > (f.mount ? 250 : 180)) return;
+        if (flat(f, me) > (f.mount || f.car !== undefined ? 250 : 180)) return;
         this.bodies[i] = this.build(f);
         this.scene.add(this.bodies[i]!.root);
       }
@@ -564,6 +657,44 @@ export class View {
     this.renderer.render(this.scene, cam);
   }
 
+  private afloat: THREE.Object3D[] = [];
+  private nurse: THREE.Object3D | null = null;
+  /** The hospital boat, what the flood carries along, and the mist. */
+  private river(sim: Sim, dt: number): void {
+    const { boats, dam, land } = sim;
+    if (sim.zone.lake) {
+      const { mist } = sim;
+      const fog = this.scene.fog as THREE.Fog;
+      const k = ease(0.5, dt || 1);
+      fog.near = mix(fog.near, mix(105, 62, mist), k);
+      fog.far = mix(fog.far, mix(390, 262, mist), k);
+    }
+    const t = this.time.value;
+    if (boats) {
+      const h = boats.hospital;
+      if (!this.nurse) this.scene.add((this.nurse = model('hospital_boat')));
+      const o = this.nurse;
+      o.visible = h.state !== 'safe' && flat(h, sim.me) < 240 && h.t < 16;
+      // Going down by the stern
+      o.position.set(h.x, h.y - h.t * 0.55 + Math.sin(t * 1.1) * 0.06, h.z);
+      o.rotation.set(-Math.min(0.5, h.t * 0.05), h.yaw, Math.sin(t * 0.8) * 0.012 + Math.min(0.35, h.t * 0.04), 'YXZ');
+      if (o.visible && h.v > 1 && dt && Math.random() < 0.4) this.fx.puff(h.x - Math.sin(h.yaw) * 11, h.y + 0.1, h.z - Math.cos(h.yaw) * 11, true);
+      if (o.visible && h.state === 'sail' && h.hp < 55 && dt && Math.random() < 0.25) this.fx.trail(h.x, h.y + 4, h.z, 1.8, 0.8, 0);
+    }
+    if (!dam || dam.stage < 4) return;
+    dam.wrecks.forEach((w, i) => {
+      const y = land.water(w.x, w.z);
+      const o = this.afloat[i];
+      const here = flat(w, sim.me) < 200 && y > land.height(w.x, w.z) + 0.7;
+      if (o) o.visible = here;
+      else if (here) this.scene.add((this.afloat[i] = model(w.name)));
+      if (!here) return;
+      const q = this.afloat[i];
+      q.position.set(w.x + Math.sin(t * 0.2 + i) * 2, y - (w.name.includes('boat') ? 0.1 : 0.7) + Math.sin(t * 1.3 + i) * 0.12, w.z);
+      q.rotation.set(Math.sin(t * 0.9 + i) * 0.08, w.yaw + t * 0.05, Math.sin(t * 0.7 + i * 2) * 0.1 + (w.name.includes('boat') ? 0 : 0.25), 'YXZ');
+    });
+  }
+
   private stand(b: Body, m: Airman, t: number): void {
     b.root.visible = m.state !== 'aboard' && m.state !== 'riding' && m.state !== 'lost' && !(m.state === 'home' && m.t > 14);
     b.root.position.set(m.x, m.y, m.z);
@@ -578,6 +709,7 @@ export class View {
   }
 
   private pose(b: Body, f: Foe, sim: Sim, dt: number): void {
+    if (f.car !== undefined) return this.poseCar(b, f, sim, dt);
     if (f.mount) return this.poseMount(b, f, sim.ship!, dt);
     const away = flat(f, sim.me) > 190;
     b.root.visible = !away;
@@ -615,6 +747,15 @@ export class View {
       return;
     }
     if (f.kind === 'trooper') return this.stride(b, f.moving || +(f.mode === 'search'), this.time.value + f.id);
+    if (f.sail || f.kind === 'gunboat') {
+      const v = Math.hypot(f.vx ?? 0, f.vz ?? 0);
+      const t = this.time.value + f.id;
+      b.root.position.y += Math.sin(t * 1.4) * 0.07;
+      b.root.rotation.set(-Math.min(0.06, v * 0.005), f.yaw, Math.sin(t * 0.9) * 0.025, 'YXZ');
+      if (v > 3 && dt && Math.random() < v * 0.06) this.fx.puff(f.x - Math.sin(f.yaw) * SPECS[f.kind].r * 1.8, f.y + 0.1, f.z - Math.cos(f.yaw) * SPECS[f.kind].r * 1.8, true);
+      for (const [top, tip] of b.guns ?? []) [top.rotation.y, tip.rotation.x] = [f.aim - f.yaw, -f.tilt];
+      if (f.kind === 'junk') b.top!.visible = !f.hidden;
+    }
     if (f.kind === 'radar') b.top!.rotation.y += dt * (sim.net?.power === false ? 0.3 : 1.1);
     else if (b.top) b.top.rotation.y = f.aim - f.yaw;
     if (b.tip) b.tip.rotation.x = -f.tilt;

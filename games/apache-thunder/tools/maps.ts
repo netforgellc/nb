@@ -2,8 +2,12 @@
 // A third argument is a folder for pictures of the first few, as raw files for tools/sheet.py.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { check } from '../src/check';
-import { attempt, makeCoast } from '../src/coast';
+import * as canyon from '../src/canyon';
+import * as coast from '../src/coast';
+import * as delta from '../src/delta';
 
+// ZONE=canyon and ZONE=delta make those instead of coasts
+const { attempt, make } = process.env.ZONE === 'delta' ? { attempt: delta.attempt, make: delta.makeDelta } : process.env.ZONE === 'canyon' ? { attempt: canyon.attempt, make: canyon.makeCanyon } : { attempt: coast.attempt, make: coast.makeCoast };
 const [n, first, out] = [+(process.argv[2] ?? 20), +(process.argv[3] ?? 1), process.argv[4]];
 const why = new Map<string, number>();
 let [clean, failed, tries, most, time, slow] = [0, 0, 0, 0, 0, 0];
@@ -16,7 +20,7 @@ for (let seed = first; seed < first + n; seed++) {
     continue;
   }
   const t = performance.now();
-  const z = makeCoast(seed);
+  const z = make(seed);
   const ms = performance.now() - t;
   time += ms;
   slow = Math.max(slow, ms);
