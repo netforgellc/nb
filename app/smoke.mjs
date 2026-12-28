@@ -43,7 +43,10 @@ const snap = (name) => {
     console.log(`No picture of ${name}: ${e.message}`);
   }
 };
+let over = false;
 const finish = (code, why) => {
+  if (over) return;
+  over = true;
   console.log(why);
   snap('end');
   log.kill();
@@ -60,3 +63,4 @@ const read = (line) => {
   if (said.startsWith('DONE')) setTimeout(() => finish(/all passed/.test(said) ? 0 : 1, 'Finished'), 500);
 };
 for (const stream of [log.stdout, log.stderr]) createInterface({ input: stream }).on('line', read);
+log.on('close', () => finish(1, 'Lost the phone, or the app closed, before the self-test finished'));
