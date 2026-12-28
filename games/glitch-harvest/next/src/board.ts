@@ -44,7 +44,9 @@ export function makeBoard(rng: Rng): Board {
     p.x = jitter(HALF_W - p.hw - GAP);
     p.y = jitter(HALF_H - p.hh - GAP);
     const free = (q: Point, r: number) => Math.abs(q.x - p.x) > p.hw + r || Math.abs(q.y - p.y) > p.hh + r;
-    if (!free(start, 3.5) || hoppers.some((h) => !free(h, PAD_R + 2))) continue;
+    // Room for the robot, and for the game's name printed below it
+    const title = Math.abs(p.x - start.x) < p.hw + 10 && Math.abs(p.y - start.y - 4.8) < p.hh + 1.8;
+    if (title || !free(start, 3.5) || hoppers.some((h) => !free(h, PAD_R + 2))) continue;
     if (parts.some((q) => Math.abs(q.x - p.x) < p.hw + q.hw + GAP && Math.abs(q.y - p.y) < p.hh + q.hh + GAP)) continue;
     parts.push(p);
   }

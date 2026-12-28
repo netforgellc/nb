@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <link rel="icon" href="data:," />
+    <title>Glitch Harvest: art preview</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #020805; color: #dfe; font: 600 15px system-ui, sans-serif; touch-action: none; }
+      canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+      nav { position: fixed; left: 10px; right: 10px; bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 8px; }
+      button { font: inherit; padding: 10px 12px; border: 0; border-radius: 8px; background: #183527e6; color: #dfe; }
+      output { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 12px; }
+      .bare nav, .bare output { display: none; }
+    </style>
+  </head>
+  <body>
+    <output id="fps"></output>
+    <nav id="nav"></nav>
+    <script type="module" src="/src/look.ts"></script>
+  </body>
+</html>
