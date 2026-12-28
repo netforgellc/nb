@@ -422,6 +422,27 @@ town's defense and in the warship's chase; it has its own volume control.
 - Measured without upgrades on maps 1 to 8: a scripted player always wins, in 9 to 13 minutes with 1.25 crashes on average. It skips the
   special jobs.
 
+**Zone 4, the oil fields at night, agreed with the maintainer before building**
+
+- **Land:** desert that runs down to a shallow gulf. Oil fields and pipelines inland, a refinery and a tanker harbor on the shore, a
+  few platforms standing in the water.
+- **Night:** moonlit blue, so the land can always be made out. Fires, gas flares and lamps give the strong light. Enemies show by
+  their lights and muzzle flashes.
+- **Searchlights** sweep the bases. Once one catches you, every gun nearby aims better until you break away or shoot the lamp out.
+  Knocking out a power station blacks out all the bases it feeds, for good.
+- **Smoke** from burning wells and tanks hides you: guns and missiles lose you inside it, but it slowly damages you. Burning a tank
+  makes new cover where you want it.
+- **The ace, callsign "Viper",** flies a black attack helicopter with a red stripe, slimmer than the hunters. He turns up two or three
+  times during the zone and taunts you on the radio. Shoot him enough and he breaks off trailing smoke, for a small cash reward. He
+  can't be killed early.
+- **Finale:** he defends the refinery, a duel through the smoke while tanks blow up around you. Your guns always work on him, but
+  slowly; a tank that blows up beside him is a big bonus. The refinery burns down in stages behind the duel, and dawn breaks as you
+  fly home.
+- **Special jobs:** blow out a burning well by dropping a big charge from the winch right on the flame; lift workers off a burning
+  platform before it collapses; steal a fuel tanker truck and carry it home without letting it get hit; fly to a spy and back
+  without a searchlight catching you.
+- [assumed] `Zone.hard` is 3, eased where the measurements say so, as in the delta.
+
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.
 
