@@ -13,10 +13,10 @@ export const DEPTH = 1;
 
 const loader = new THREE.TextureLoader();
 export const loading: Promise<unknown>[] = [];
-export function texture(name: string, color = true) {
+export function texture(name: string, color = true, type = 'jpg') {
   let done = () => {};
   loading.push(new Promise<void>((r) => (done = r)));
-  const t = loader.load(`${import.meta.env.BASE_URL}tex/${name}.jpg`, done, undefined, done);
+  const t = loader.load(`${import.meta.env.BASE_URL}tex/${name}.${type}`, done, undefined, done);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 4;
   if (color) t.colorSpace = THREE.SRGBColorSpace;
@@ -29,6 +29,7 @@ export const tex = {
   woodN: texture('wood_n', false),
   wall: texture('wall'),
   wallN: texture('wall_n', false),
+  plants: texture('plants', true, 'webp'),
 };
 
 /** Branching cracks. The brighter a spot, the earlier it cracks. */

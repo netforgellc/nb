@@ -6,15 +6,46 @@ import { noise, tex } from './pieces';
 const FLAT = 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 type Bar = [x: number, y: number, z: number, w: number, h: number, d: number, turn?: number];
 
+/** Where each plant is in the picture, and how wide it is for its height. Made from Poly Haven models: see public/CREDITS.md. */
+const CUT = {
+  tree_a: [0.0039, 0.625, 0.1797, 0.3704, 0.575],
+  tree_b: [0.1914, 0.625, 0.2236, 0.3704, 0.716],
+  tree_d: [0.4229, 0.625, 0.1704, 0.3704, 0.545],
+  pot1: [0.6011, 0.6944, 0.1094, 0.3009, 0.431],
+  pot2: [0.7183, 0.7523, 0.1699, 0.2431, 0.829],
+  pot2b: [0.0039, 0.3727, 0.1504, 0.2431, 0.733],
+  cal_a: [0.1621, 0.4248, 0.229, 0.191, 1.421],
+  cal_c: [0.3989, 0.4248, 0.2236, 0.191, 1.388],
+  cal_d: [0.6304, 0.4248, 0.272, 0.191, 1.688],
+  anth_a: [0.0039, 0.1898, 0.2456, 0.1736, 1.677],
+  anth_b: [0.2573, 0.1898, 0.21, 0.1736, 1.433],
+  fern_a: [0.4751, 0.213, 0.2329, 0.1505, 1.835],
+  fern_b: [0.7158, 0.213, 0.2397, 0.1505, 1.888],
+  fern_c: [0.0039, 0.0301, 0.2705, 0.1505, 2.131],
+  fern_d: [0.2822, 0.0301, 0.3447, 0.1505, 2.715],
+} as const;
+/** How much of the bottom doesn't bend: a pot, a trunk. */
+const STIFF: Partial<Record<keyof typeof CUT, number>> = { pot1: 0.42, pot2: 0.43, pot2b: 0.43, tree_a: 0.3, tree_b: 0.2, tree_d: 0.1 };
+interface Sprite {
+  kind: keyof typeof CUT;
+  x: number;
+  y: number;
+  z: number;
+  high: number;
+  tone: number;
+  flip: boolean;
+}
+const BED = -0.7; // the top edge of the raised bed
+
 export class Garden {
   group = new THREE.Group();
   private pollen: THREE.Points;
-  private plants: { mesh: THREE.InstancedMesh; sway: THREE.IUniform<number> }[] = [];
+  private breeze = { value: 0 };
 
   constructor(few: boolean) {
     this.outside();
     this.frame();
-    this.leaves(few ? 0.6 : 1);
+    this.plant(few);
     this.shafts();
     this.pollen = this.dust(few ? 70 : 150);
   }
@@ -79,69 +110,126 @@ export class Garden {
     });
     mesh.receiveShadow = true;
     this.group.add(mesh);
-    // A low brick wall, on which the greenhouse stands
-    const map = tex.wall.clone(),
-      normalMap = tex.wallN.clone();
-    map.repeat.set(9, 2.6);
-    normalMap.repeat.set(9, 2.6);
-    const brick = new THREE.Mesh(new THREE.BoxGeometry(56, 14, 1), new THREE.MeshStandardMaterial({ map, normalMap, color: '#5b4a40', roughness: 1 }));
-    brick.position.set(0, -8.1, -8);
-    this.group.add(brick);
+    // The raised bed: brick, with a stone edge and dark soil
+    const cloth = (a: THREE.Texture, u: number, v: number) => {
+        const c = a.clone();
+        c.repeat.set(u, v);
+        return c;
+      },
+      brick = new THREE.Mesh(
+        new THREE.BoxGeometry(56, 14, 3.4),
+        new THREE.MeshStandardMaterial({ map: cloth(tex.wall, 9, 2.6), normalMap: cloth(tex.wallN, 9, 2.6), color: '#6b5648', roughness: 1 }),
+      ),
+      edge = new THREE.Mesh(
+        new THREE.BoxGeometry(56, 0.3, 1),
+        new THREE.MeshStandardMaterial({ map: cloth(tex.stone, 24, 0.3), normalMap: cloth(tex.stoneN, 24, 0.3), color: '#8b8475', roughness: 0.95 }),
+      );
+    brick.position.set(0, BED - 7.3, -6.3);
+    edge.position.set(0, BED - 0.13, -4.7);
+    brick.receiveShadow = edge.receiveShadow = true;
+    this.group.add(brick, edge);
   }
 
-  /** Banana leaves and ferns in pots, and baskets that hang at the sides. */
-  private leaves(much: number) {
-    const blade = (w: number, droop: number) => {
-      const g = new THREE.PlaneGeometry(1, 1, 2, 7).translate(0, 0.5, 0),
-        p = g.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const y = p.getY(i),
-          x = p.getX(i);
-        p.setXYZ(i, x * w * Math.sin(Math.PI * Math.min(1, 0.06 + y * 0.93)) ** 0.7, y * (1 - y * droop * 0.35), Math.abs(x) * 0.28 * w + y * y * droop);
-      }
-      g.computeVertexNormals();
-      return g;
-    };
-    const o = new THREE.Object3D(),
-      pots: [number, number, number, number][] = [];
-    const kind = (geometry: THREE.BufferGeometry, list: { x: number; y: number; z: number; n: number; size: number; up: number }[], base: string) => {
-      const sway = { value: 0 },
-        m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55, side: THREE.DoubleSide });
-      m.onBeforeCompile = (s) => {
-        s.uniforms.uSway = sway;
-        s.vertexShader = 'uniform float uSway;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.x += sin(uSway + instanceMatrix[3].x * 2.0 + instanceMatrix[1].x * 5.0) * 0.05 * position.y * position.y;');
-      };
-      const all = list.flatMap((q) => Array.from({ length: Math.round(q.n * much) }, (_, i) => ({ q, i, n: Math.round(q.n * much) }))),
-        mesh = new THREE.InstancedMesh(geometry, m, all.length);
-      all.forEach(({ q, i, n }, k) => {
-        o.position.set(q.x + (noise(k + 3) - 0.5) * 0.3, q.y, q.z + (noise(k + 4) - 0.5) * 0.3);
-        o.rotation.set(0, (i / n) * Math.PI * 2 + noise(k) * 0.9, 0);
-        o.rotateX(q.up + (noise(k + 7) - 0.4) * 0.6);
-        o.scale.setScalar(q.size * (0.65 + noise(k + 11) * 0.6));
-        o.updateMatrix();
-        mesh.setMatrixAt(k, o.matrix);
-        mesh.setColorAt(k, new THREE.Color(base).multiplyScalar((0.55 + noise(k + 23) * 0.75) * (Math.abs(q.x) < HALF ? 0.3 : 1)));
-      });
-      mesh.frustumCulled = false;
-      this.group.add(mesh);
-      this.plants.push({ mesh, sway });
-    };
-    const banana = [-12.6, -9.4, 9.2, 12.4, -5.4, 5.6].map((x, i) => ({ x, y: -0.6, z: i < 4 ? -4.4 - (i % 2) : -6.8, n: 13, size: i < 4 ? 5.2 : 3.6, up: 0.42 }));
-    kind(blade(0.34, 0.75), banana, '#2f5a30');
-    const fern = [-11, -7.9, 7.9, 10.8, -2.6, 0.4, 3.2].map((x, i) => ({ x, y: -0.9, z: i < 4 ? -3.6 : -6.4, n: 26, size: 2.3, up: 0.85 }));
-    const baskets = [-10.4, 10.4].map((x) => ({ x, y: 10.6, z: -3.6, n: 34, size: 2, up: 1.45 }));
-    kind(blade(0.13, 1.1), [...fern, ...baskets], '#3b6a35');
-    for (const q of [...banana, ...fern]) pots.push([q.x, q.y - 0.7, q.z, q.size > 3 ? 0.85 : 0.6]);
-    for (const q of baskets) pots.push([q.x, q.y - 0.3, q.z, 0.6]);
-    const clay = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 0.72, 1.6, 18), new THREE.MeshStandardMaterial({ color: '#7d4a33', roughness: 0.9 }), pots.length);
-    pots.forEach(([x, y, z, r], i) => {
-      o.position.set(x, y, z);
-      o.rotation.set(0, 0, 0);
-      o.scale.set(r, r, r);
-      o.updateMatrix();
-      clay.setMatrixAt(i, o.matrix);
+  /** Photographed plants, cut out and bent by a breeze: trees and pots at the sides, low growth behind the field. */
+  private plant(few: boolean) {
+    const list: Sprite[] = [];
+    const put = (kind: keyof typeof CUT, x: number, y: number, z: number, high: number, tone = 1, flip = false) => list.push({ kind, x, y, z, high, tone, flip });
+    // Trees, from back to front
+    put('tree_d', -15.4, BED, -7.2, 11.5, 0.55);
+    put('tree_d', 14.6, BED, -7.2, 12, 0.5, true);
+    put('tree_b', -11.6, BED, -6.6, 8.4, 0.72);
+    put('tree_a', 11.6, BED, -6.6, 9.2, 0.72, true);
+    put('tree_a', -18.6, BED, -6.4, 8.6, 0.7);
+    put('tree_b', 18.4, BED, -6.4, 8.2, 0.7, true);
+    // The bed: big leaves at the back, ferns along the front edge. Darker behind the field, so the ball stands out.
+    const low = ['cal_a', 'anth_a', 'cal_c', 'anth_b', 'cal_d'] as const,
+      ferns = ['fern_b', 'fern_c', 'fern_a', 'fern_d'] as const,
+      step = few ? 1.9 : 1.45;
+    let k = 0;
+    for (let x = -20; x <= 20; x += step, k++) {
+      const mid = 1 - Math.min(1, Math.max(0, (Math.abs(x) - 6.5) / 3)),
+        tone = 0.78 - mid * 0.46;
+      put(low[k % 5], x + noise(k) * 0.8, BED - 0.1, -6.1 - noise(k + 40) * 0.5, (3.7 - mid * 1.4) * (0.8 + noise(k + 80) * 0.45), tone * 0.8, noise(k + 9) > 0.5);
+      put(ferns[k % 4], x + 0.7 + noise(k + 20) * 0.7, BED - 0.22, -5.3 - noise(k + 60) * 0.3, (1.9 - mid * 0.5) * (0.8 + noise(k + 90) * 0.4), tone, noise(k + 19) > 0.5);
+    }
+    // Pots on the edge of the bed
+    put('pot2', -9.6, BED + 0.03, -4.35, 3.7, 0.95);
+    put('pot1', -12.7, BED + 0.03, -4.4, 5.1, 0.85);
+    put('pot2b', 9.4, BED + 0.03, -4.35, 3.4, 0.95, true);
+    put('pot1', 12.2, BED + 0.03, -4.4, 4.7, 0.85, true);
+    put('pot2', 15, BED + 0.03, -4.4, 3.6, 0.8, true);
+    // Hanging baskets
+    for (const s of [-1, 1]) {
+      const x = s * 10.7;
+      put('fern_c', x, 9.5, -4.5, 1.8, 0.72, s > 0);
+      put('fern_b', x - 0.15, 9.35, -4.2, 2, 0.95, s < 0);
+      this.basket(x, 9.75, -4.4);
+    }
+
+    list.sort((a, b) => a.z - b.z);
+    const g = new THREE.PlaneGeometry(1, 1, 5, 9).translate(0, 0.5, 0),
+      rect = new Float32Array(list.length * 4),
+      own = new Float32Array(list.length * 4);
+    const m = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, alphaToCoverage: !few || matchMedia('(pointer: coarse)').matches,
+      uniforms: { uMap: { value: tex.plants }, uT: this.breeze },
+      vertexShader: `attribute vec4 aRect, aOwn; uniform float uT; varying vec2 vU; varying float vTone, vUp;
+        void main() {
+          vec2 q = vec2(aOwn.w > 0.5 ? 1.0 - uv.x : uv.x, uv.y);
+          vU = aRect.xy + q * aRect.zw; vTone = aOwn.x; vUp = uv.y;
+          vec4 p = instanceMatrix * vec4(position, 1.0);
+          // The higher up, the further it moves: a slow lean of the whole plant, and quicker leaves on top of that
+          float up = max(0.0, uv.y - aOwn.y), high = instanceMatrix[1].y;
+          float gust = 0.6 + 0.4 * sin(uT * 0.31 + p.x * 0.12);
+          p.x += (sin(uT * 0.9 + aOwn.z) * 0.055 + sin(uT * 2.3 + aOwn.z * 3.0 + uv.y * 5.0 + uv.x * 4.0) * 0.016) * gust * up * high;
+          p.y += sin(uT * 1.7 + aOwn.z + uv.x * 7.0) * 0.014 * gust * up * high;
+          gl_Position = projectionMatrix * modelViewMatrix * p;
+        }`,
+      fragmentShader: `uniform sampler2D uMap; varying vec2 vU; varying float vTone, vUp;
+        void main() {
+          vec4 c = texture2D(uMap, vU);
+          float a = clamp((c.a - 0.45) / max(fwidth(c.a), 0.001) + 0.5, 0.0, 1.0);
+          if (a < 0.35) discard;
+          // Less light reaches down into the bed. The sun warms the tops.
+          vec3 light = mix(vec3(0.42, 0.52, 0.46), vec3(1.12, 1.02, 0.80), smoothstep(0.0, 0.85, vUp));
+          gl_FragColor = vec4(c.rgb * light * vTone, a);
+        }`,
     });
-    this.group.add(clay);
+    const mesh = new THREE.InstancedMesh(g, m, list.length),
+      o = new THREE.Matrix4();
+    list.forEach((s, i) => {
+      const [u, v, w, h, wide] = CUT[s.kind];
+      o.makeScale(s.high * wide, s.high, 1).setPosition(s.x, s.y, s.z);
+      mesh.setMatrixAt(i, o);
+      rect.set([u, v, w, h], i * 4);
+      own.set([s.tone, STIFF[s.kind] ?? 0.05, noise(i + 7) * 6.3, s.flip ? 1 : 0], i * 4);
+    });
+    g.setAttribute('aRect', new THREE.InstancedBufferAttribute(rect, 4));
+    g.setAttribute('aOwn', new THREE.InstancedBufferAttribute(own, 4));
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
+  }
+
+  /** A lined wire basket on three wires that meet at a hook. */
+  private basket(x: number, y: number, z: number) {
+    const coir = new THREE.MeshStandardMaterial({ map: tex.wood, color: '#8a6a45', roughness: 1 }),
+      wire = new THREE.MeshStandardMaterial({ color: '#2b332e', roughness: 0.5, metalness: 0.6 }),
+      bowl = new THREE.Mesh(new THREE.SphereGeometry(0.95, 24, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), coir);
+    bowl.position.set(x, y, z);
+    bowl.scale.y = 0.85;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.96, 0.05, 8, 32), wire);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.copy(bowl.position);
+    this.group.add(bowl, rim);
+    const hook = new THREE.Vector3(x, y + 3.4, z),
+      line = (a: THREE.Vector3, b: THREE.Vector3) => {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, a.distanceTo(b), 6), wire);
+        w.position.copy(a).lerp(b, 0.5);
+        w.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+        this.group.add(w);
+      };
+    for (const a of [0.5, 2.6, 4.7]) line(new THREE.Vector3(x + Math.cos(a) * 0.95, y, z + Math.sin(a) * 0.95), hook);
+    line(hook, new THREE.Vector3(x, 26, z));
   }
 
   private shafts() {
@@ -184,6 +272,6 @@ export class Garden {
     const u = (this.pollen.material as THREE.ShaderMaterial).uniforms;
     u.uT.value = t;
     u.uPx.value = px;
-    if (!steady) for (const p of this.plants) p.sway.value = t * 0.7;
+    if (!steady) this.breeze.value = t;
   }
 }
