@@ -292,7 +292,7 @@ export class Sim {
     if (!zone.mission) this.net = new Network(this);
     if (zone.lake && zone.round && zone.floodgate) this.dam = new Dam(this, zone.lake, zone.round, zone.floodgate);
     const port = zone.sites.find((s) => s.kind === 'port');
-    if (port && !zone.mission) this.ship = new Ship(this, port);
+    if (port && zone.anchorage && !zone.mission) this.ship = new Ship(this, port);
     if (zone.rail) this.train = new Train(this, zone.rail);
     this.far.way = launcher(zone.seed);
     this.stock();

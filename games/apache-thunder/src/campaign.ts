@@ -26,11 +26,12 @@ export const LIVES = 3;
 export const RULES = 1;
 
 /** The war zones, easiest first. Each is open from the start. */
-export type ZoneId = 'coast' | 'canyon' | 'delta';
+export type ZoneId = 'coast' | 'canyon' | 'delta' | 'oil';
 export const ZONES: Record<ZoneId, { name: string; hard: string }> = {
   coast: { name: 'Desert coast', hard: 'Start here' },
   canyon: { name: 'Canyon country', hard: 'Hard. Bring upgrades' },
   delta: { name: 'River delta', hard: 'Hardest. Bring upgrades' },
+  oil: { name: 'Oil fields', hard: 'Being built. Look around only' },
 };
 
 export type Levels = Record<UpgradeId, number>;

@@ -61,6 +61,17 @@ function pictures(): THREE.DataTexture {
   return t;
 }
 
+export interface Flame {
+  x: number;
+  y: number;
+  z: number;
+  size: number;
+  t: number;
+  next: number;
+  /** Never burns down, and blows up this hard. */
+  jet?: number;
+}
+
 export class Effects {
   readonly group = new THREE.Group();
   private bits: Bit[] = [];
@@ -82,7 +93,9 @@ export class Effects {
   private marks: THREE.InstancedMesh;
   private marked = 0;
   /** Fires that keep burning. */
-  readonly fires: { x: number; y: number; z: number; size: number; t: number; next: number }[] = [];
+  readonly fires: Flame[] = [];
+  /** Wells and gas flares, set anew for every picture. */
+  steady: Flame[] = [];
   /** What daylight there is, on smoke and dust. Fire shines by itself. */
   readonly dim = { value: new THREE.Vector3(1, 1, 1) };
   /** 0.5 on slower devices: fewer, larger puffs. */
@@ -164,6 +177,7 @@ export class Effects {
     this.land = land;
     [this.bits, this.loose, this.marked] = [[], [], 0];
     this.fires.length = 0;
+    this.steady = [];
     [this.brass, this.nextCase] = [[], 0];
     this.marks.count = this.cases.count = 0;
   }
@@ -304,6 +318,15 @@ export class Effects {
     return this.brass.filter((b) => b.t < LIE).length;
   }
 
+  /** Burning gas under pressure: a tall flame, and black smoke that drifts off. */
+  private spout(f: Flame, jet: number): void {
+    const { r } = this;
+    f.next = 0.045 / this.much;
+    const k = 0.025 + r() * 0.025;
+    for (let i = 0; i < (jet > 2 ? 2 : 1); i++) this.add({ x: f.x + this.spread(f.size * 0.16), y: f.y + r() * f.size * 0.6, z: f.z + this.spread(f.size * 0.16), vy: 5.5 * jet * (0.75 + r() * 0.4), vx: 0.6 + this.spread(0.5), vz: this.spread(0.5), life: 0.42 + r() * 0.3, size: (0.75 + r() * 0.5) * f.size, grow: 1.5 * f.size, heat: 0.95 + r() * 0.2, cool: 0.62, a: 0.9, drag: 0.9, r: k, g: k, b: k });
+    if (r() < (jet > 2 ? 0.3 : 0.12)) this.add({ x: f.x + 0.8 + this.spread(f.size * 0.4), y: f.y + f.size * jet * 1.3, z: f.z + this.spread(f.size * 0.4), vy: 4.2 + r() * 1.6, vx: 2.3 + r() * 1.4, vz: 0.4, life: 3 + r() * 2, size: 1.3 * f.size, grow: 1.7 * f.size, heat: 0.24, cool: 0.4, a: 0.55, drag: 0.2, r: k, g: k * 0.92, b: k * 0.85 });
+  }
+
   private debris(x: number, y: number, z: number, n: number, size: number): void {
     for (let i = 0; i < n; i++) {
       const a = this.r() * 6.3;
@@ -370,10 +393,15 @@ export class Effects {
 
   update(dt: number, camera: THREE.Camera): void {
     this.flash.intensity *= Math.exp(-dt * 11);
-    for (const f of this.fires) {
-      f.t += dt;
+    for (const f of [...this.fires, ...this.steady]) {
+      const { jet } = f;
+      if (!jet) f.t += dt;
       f.next -= dt;
       if (f.next > 0) continue;
+      if (jet) {
+        this.spout(f, jet);
+        continue;
+      }
       const hot = clamp(1.15 - f.t / 26);
       f.next = (hot > 0 ? 0.055 : 0.3) / this.much;
       const k = 0.03 + this.r() * 0.03;

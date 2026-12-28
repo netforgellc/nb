@@ -4,11 +4,12 @@ import { none } from '../src/campaign';
 import { makeCanyon } from '../src/canyon';
 import { makeCoast } from '../src/coast';
 import { makeDelta } from '../src/delta';
+import { makeOil } from '../src/oil';
 import { campaign, CLUMSY, SHARP } from '../tests/player';
 
 const [n, first] = [+(process.argv[2] ?? 6), +(process.argv[3] ?? 1)];
 const skill = { ...(process.argv[4] === 'clumsy' ? CLUMSY : SHARP), duck: !process.env.HIGH };
-const make = process.env.ZONE === 'canyon' ? makeCanyon : process.env.ZONE === 'delta' ? makeDelta : makeCoast;
+const make = process.env.ZONE === 'canyon' ? makeCanyon : process.env.ZONE === 'delta' ? makeDelta : process.env.ZONE === 'oil' ? makeOil : makeCoast;
 const own = process.env.OWN ? { ups: { ...none(), armor: 2, gun: 2, flares: 1, missiles: 1 } } : {};
 for (let seed = first; seed < first + n; seed++) {
   const l = campaign(make(seed), seed, skill, 120, own);

@@ -1981,6 +1981,75 @@ def viper(m):  # the ace. Nose towards +z, rotor at (0, 2.45, 0.2)
 
 m = Model("viper", 0.6, 1.2)
 viper(m)
+burnt("viper_wreck", viper, (0.14, 0, -0.38))
+
+
+# What is left of the big ones
+def burst(m, rad, low, high, n, seed, floor=True):
+    """A tank with its top blown off and its wall torn."""
+    r = random.Random(seed)
+    hs = [r.uniform(low, high) for _ in range(n)]
+    v = [(math.cos(i / n * TAU) * rad, 0.1, math.sin(i / n * TAU) * rad) for i in range(n)]
+    v += [(math.cos(i / n * TAU) * (rad + hs[i] * 0.16), hs[i], math.sin(i / n * TAU) * (rad + hs[i] * 0.16)) for i in range(n)]
+    f = [[i, n + i, n + (i + 1) % n, (i + 1) % n] for i in range(n)]
+    m.add(v, f + [q[::-1] for q in f], lin(CONC), "plain")
+    if floor:
+        m.cyl(rad * 1.07, rad * 1.07, 0.3, (0, 0, 0), (0, 0, 0), CONC2, n=n)
+    for k in range(10):
+        a, d = r.random() * TAU, rad * r.uniform(0.1, 1.25)
+        block(m, r.uniform(1, 2.6), 0.12, r.uniform(0.8, 1.8), (math.cos(a) * d, 0.5, math.sin(a) * d), STEEL, (r.uniform(-0.5, 0.5), a, r.uniform(-0.5, 0.5)), 0.02)
+
+
+def columns_down(m):
+    block(m, 17, 0.4, 10, (0, 0.2, 0), CONC2, edge=0.08)
+    for x, z, rad, h in ((-5, 0, 1.7, 5.5), (0.3, -1, 1.2, 3.2), (5, 0.6, 1.45, 7.0)):
+        m.cyl(rad * 1.25, rad * 1.25, 0.8, (x, 0, z), (0, 0, 0), CONC2, n=14)
+        m.lathe([(rad, 0.8), (rad, h * 0.8), (rad * 1.08, h), (rad * 0.8, h - 0.4), (rad * 0.8, 1)], 14, (x, 0, z), (0.05, 0, 0.06), OILW, smooth=False)
+    # The tall one lies across the slab
+    m.cyl(1.7, 1.6, 13, (-4, 1.7, 3.4), (0.12, 0.25, -P2 + 0.06), OILW, n=14)
+    m.lathe([(1.72, 4), (2.7, 4), (2.7, 4.2), (1.72, 4.2)], 14, (-4, 1.7, 3.4), (0.12, 0.25, -P2 + 0.06), OILG, smooth=False)
+    m.cyl(1.2, 1.1, 8, (1, 1.3, -2.4), (-0.2, 0.5, -P2 + 0.1), OILW, n=12)
+    for k in range(9):
+        m.pipe([(-7 + k * 1.7, 0.4, 4.2 - k % 3), (-6 + k * 1.6, 1.4 + k % 4, 2.4 - k % 2)], 0.17, RUST, n=5)
+
+
+def furnace_down(m):
+    block(m, 14, 0.4, 9, (0, 0.2, 0), CONC2, edge=0.08)
+    for x in (-5, -2.5, 0, 2.5, 5):
+        for z in (-3.2, 3.2):
+            block(m, 0.35, 2.4 + (x * z) % 3.1, 0.35, (x, 1.5, z), RUST, ((x + z) * 0.03, 0, x * 0.03), 0.02)
+    block(m, 11, 2.2, 6.0, (0.3, 1.5, 0), 0x857D6D, (0.05, 0.03, 0.07), 0.2)
+    block(m, 5, 0.3, 6.6, (-3.4, 3.6, 0.4), OILG, (0.12, 0.1, -0.42), 0.03)
+    block(m, 5, 0.3, 6.6, (3.2, 3.2, -0.3), OILG, (-0.1, 0.2, 0.33), 0.03)
+    m.lathe([(0.95, 0), (0.9, 4.2), (1.0, 5.0), (0.75, 4.4), (0.75, 0.4)], 14, (-2.4, 2.6, 0), (0.1, 0, 0.12), 0x8E8676, smooth=False)
+    m.cyl(0.95, 0.85, 7.5, (2.0, 2.6, 0.5), (0.3, 0.6, -P2 + 0.35), 0x8E8676, n=14)
+
+
+def platform_down(m):
+    for x, z in ((-10, -7), (-10, 7), (10, -7), (10, 7)):
+        m.cyl(1.05, 1.05, 20.5 if x < 0 else 16.5, (x, -12.4, z), (0, 0, 0), 0x8F8F86, n=12)
+    for z in (-7, 7):
+        m.pipe([(-10, 0.8, z), (-3, 5.6, z)], 0.34, 0x8F8F86, n=6)
+        m.pipe([(10, 0.8, z), (4, 2.6, z)], 0.34, 0x8F8F86, n=6)
+    # The deck has given way on one side
+    m.move(0, 6.1, 0, 0.05, 0, -0.2)
+    block(m, 27, 1.1, 20, (0, 0, 0), OILG, edge=0.1)
+    block(m, 9, 3.6, 6.5, (-8, 2.2, -5.8), OILW, (0.05, 0, 0.06), 0.1)
+    block(m, 9.4, 0.3, 6.9, (-7.4, 4.3, -5.2), OILG, (0.2, 0.1, -0.15), 0.03)
+    for k in range(3):
+        m.cyl(1.0, 1.0, 2.4 + k, (-9.4 + k * 2.5, 0.5, 5.6), (0.1 * k, 0, 0.1), OILW, n=10)
+    m.cyl(4.6, 4.6, 0.35, (8.6, 1.4, 4.8), (0.16, 0, -0.2), 0x565B58, n=8)
+    lattice(m, 0.5, 7, 2.1, 1.4, 3, 0.13, RED, WHITE, 4.5, -5.0)
+    m.move(6, 7.5, -2, 0.3, 0.4, -1.25)
+    lattice(m, 0, 8, 1.3, 0.7, 3, 0.13, RED, WHITE)
+    m.move()
+
+
+burnt("ref_columns_wreck", columns_down)
+burnt("ref_furnace_wreck", furnace_down)
+burnt("ref_sphere_wreck", lambda m: burst(m, 3.9, 0.8, 4.4, 20, 5))
+burnt("oil_tank_wreck", lambda m: burst(m, 8.0, 1.2, 6.2, 30, 8))
+burnt("platform_wreck", platform_down)
 
 # ---------- shadows, export ----------
 total = 0
@@ -2132,6 +2201,7 @@ if PREVIEW:
     shoot("light", [("searchlight", 0, 0, 0), ("searchlight_top", 0, 4.6, 0), ("trooper", 3, 0.9, 1), ("charge", -4, 0, 0)], (6, 7, 12), (0, 2.4, 0), 40)
     F = [("ref_columns", -12, 0, -14), ("ref_furnace", 8, 0, -14), ("ref_sphere", 24, 0, -14), ("ref_sphere", 24, 0, -2), ("oil_tank", -28, 0, 8), ("oil_tank", -8, 0, 12), ("flare_stack", -34, 0, -16), ("lorry", 14, 0, 14)] + [("pipe_rack", -14 + k * 12, 0, -3) for k in range(3)]
     shoot("refinery", F, (4, 48, 76), (-5, 7, -3), 52)
+    shoot("refinery_wreck", [("ref_columns_wreck", -14, 0, -8), ("ref_furnace_wreck", 6, 0, -8), ("ref_sphere_wreck", 20, 0, -6), ("oil_tank_wreck", -8, 0, 12), ("viper_wreck", 12, 1.2, 10)], (4, 34, 46), (2, 1, 1), 52)
     fl.hide_render = True
     sea = fl.copy()
     sea.data = fl.data.copy()
@@ -2144,6 +2214,7 @@ if PREVIEW:
     sea.data.materials.append(wet)
     P = [("platform", 0, 0, 0), ("heli", 26, 16, 14), ("rotor", 26, 18.5, 14)]
     shoot("platform", P, (30, 34, 52), (1, 8, 0), 44)
+    shoot("platform_wreck", [("platform_wreck", 0, 0, 0)], (30, 34, 52), (1, 5, 0), 40)
     # Night, looking down like the game does
     bg.inputs[0].default_value, bg.inputs[1].default_value = (0.10, 0.20, 0.55, 1), 0.10
     sun.data.energy, sun.data.color = 0.9, (0.33, 0.52, 1)

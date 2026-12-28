@@ -23,7 +23,7 @@ export interface Road {
   kind: 'road' | 'track' | 'lane';
   points: Spot[];
 }
-export type SiteKind = 'home' | 'town' | 'base' | 'depot' | 'power' | 'sam' | 'radar' | 'mast' | 'prison' | 'port' | 'checkpoint' | 'crash' | 'landmark';
+export type SiteKind = 'home' | 'town' | 'base' | 'depot' | 'power' | 'sam' | 'radar' | 'mast' | 'prison' | 'port' | 'field' | 'refinery' | 'platform' | 'checkpoint' | 'crash' | 'landmark';
 export interface Site extends Point {
   kind: SiteKind;
   name: string;

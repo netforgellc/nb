@@ -112,9 +112,9 @@ export class Night {
     const { me, land } = sim;
     [this.n, this.p] = [0, 0];
     const l: Source[] = [];
-    for (const f of fx.fires) {
-      const hot = clamp(1.15 - f.t / 26);
-      if (hot > 0) l.push({ id: `fire ${f.x} ${f.z}`, x: f.x, y: f.y + 3 + f.size * 1.6, z: f.z, color: 0xffb03a, power: 210 * f.size * hot * (0.86 + 0.09 * Math.sin(t * 13 + f.x) + 0.05 * Math.sin(t * 29 + f.z)), reach: 45 + f.size * 17 });
+    for (const f of [...fx.fires, ...fx.steady]) {
+      const hot = f.jet ? 1 : clamp(1.15 - f.t / 26);
+      if (hot > 0) l.push({ id: `fire ${f.x} ${f.z}`, x: f.x, y: f.y + (f.jet ? 2.4 * f.jet : 3) + f.size * 1.6, z: f.z, color: 0xffb03a, power: 210 * f.size * hot * (0.86 + 0.09 * Math.sin(t * 13 + f.x) + 0.05 * Math.sin(t * 29 + f.z)), reach: 45 + f.size * 17 });
     }
     for (const q of this.lamps) {
       if (flat(q, me) > 150 || (q.thing >= 0 && !land.things.stands(q.thing))) continue;

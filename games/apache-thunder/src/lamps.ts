@@ -41,7 +41,7 @@ export function lampPosts(zone: Zone): void {
           if (out.length > was) side = -side;
         }
     }
-    if (['base', 'depot', 'power', 'prison', 'port'].includes(s.kind)) {
+    if (['base', 'depot', 'power', 'prison', 'port', 'field', 'refinery'].includes(s.kind)) {
       const [w, d] = [s.w - 2.6, s.d - 2.6];
       const row = (n: number) => {
         const many = Math.max(2, Math.round(n / 9));

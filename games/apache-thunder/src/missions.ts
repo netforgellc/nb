@@ -462,7 +462,7 @@ export class Missions {
     }
     if (j.kind === 'final') return;
     const open = this.jobs.some((q) => q.main && q.state === 'open');
-    if (!this.get('final') && (this.done >= NEED || !open)) {
+    if (sim.last && !this.get('final') && (this.done >= NEED || !open)) {
       this.open();
       this.tracked = 'final';
       sim.radio(sim.train ? 'finalTrain' : sim.dam ? 'finalDam' : 'final', 6);

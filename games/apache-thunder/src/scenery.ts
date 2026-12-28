@@ -4,7 +4,7 @@ import { clamp, type Point, type Spot } from './util';
 import type { Block, Zone } from './zone';
 
 /** What is left: nothing, a heap, the thing itself lying on its side, or a wreck of its own. */
-type Rest = 'none' | 'heap' | 'tip' | 'pickup_wreck' | 'lorry_wreck' | 'fuel_wreck';
+type Rest = 'none' | 'heap' | 'tip' | 'pickup_wreck' | 'lorry_wreck' | 'fuel_wreck' | 'ref_columns_wreck' | 'ref_furnace_wreck' | 'ref_sphere_wreck' | 'oil_tank_wreck' | 'platform_wreck';
 export type Stuff = 'adobe' | 'concrete' | 'wood' | 'metal' | 'cloth' | 'leaf';
 export interface Make {
   hp: number;
@@ -54,6 +54,13 @@ export const MAKES: Record<string, Make> = {
   barracks: make(130, 6.4, 3.1, 4, 'concrete', 'heap', { soft: 0.5, pay: 60 }),
   containers: make(200, 6.6, 2.5, 4.4, 'metal', 'heap', { soft: 0.5, mx: 3.6, mz: 1.3, pay: 40 }),
   fuel_tank: make(45, 3.3, 3.3, 4.7, 'metal', 'fuel_wreck', { bang: 2.6, pay: 20 }),
+  // The oil fields
+  ref_columns: make(700, 8.2, 4.8, 20, 'metal', 'ref_columns_wreck', { soft: 0.5, bang: 3, pay: 150 }), ref_furnace: make(600, 6.8, 4.4, 15, 'metal', 'ref_furnace_wreck', { soft: 0.5, bang: 2.6, pay: 120 }),
+  ref_sphere: make(260, 4.5, 4.5, 10.4, 'metal', 'ref_sphere_wreck', { soft: 0.6, bang: 3.4, pay: 100 }), oil_tank: make(220, 8.1, 8.1, 9, 'metal', 'oil_tank_wreck', { soft: 0.6, bang: 3.6, pay: 100 }),
+  pipe_rack: make(130, 6, 2, 5.8, 'metal', 'heap', { soft: 0.7, light: true, pay: 20 }), pipeline: make(60, 6, 1.1, 1.8, 'metal', 'none', { bang: 1, light: true }),
+  flare_stack: make(220, 1.7, 1.7, 24, 'metal', 'tip', { soft: 0.6, light: true, pay: 40 }), derrick: make(280, 3.6, 3.6, 21, 'metal', 'tip', { soft: 0.6, pay: 60 }),
+  pumpjack: make(110, 1.4, 5.4, 6.8, 'metal', 'heap', { soft: 0.7, mz: -0.4, light: true, pay: 30 }), wellhead: make(1e9, 0.6, 0.6, 2.2, 'metal', 'none', { light: true }),
+  platform: make(1600, 13.4, 9.9, 10, 'metal', 'platform_wreck', { soft: 0.4, bang: 3, pay: 150 }),
   water_tower: make(130, 2.3, 2.3, 11, 'metal', 'tip', { soft: 0.7, pay: 40, fine: 100 }),
   crane: make(380, 2.8, 4, 17, 'metal', 'tip', { soft: 0.4, pay: 120 }),
   lighthouse: make(520, 3, 3, 18, 'concrete', 'heap', { soft: 0.4, fine: 150 }),

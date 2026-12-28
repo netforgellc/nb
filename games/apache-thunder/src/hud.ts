@@ -14,7 +14,7 @@ const GOLD = '#ffd062';
 const MAP = 700;
 const JOBS: Record<Job['kind'], string> = { destroy: 'Destroy', rescue: 'Rescue', hunt: 'Hunt', protect: 'Protect', capture: 'Capture', escort: 'Escort', final: 'Last target' };
 const PARTS: Record<Role, string> = { radar: '#cfa4ff', fuel: '#ff9a3a', power: '#ffe04a', mast: '#9fc0ff', command: RED, barracks: '#ff9a7a', bridge: '#d9cdb4', sam: '#ff5f9a' };
-const COLORS: Record<SiteKind, string> = { home: TEAL, town: '#fff', crash: TEAL, landmark: '#d9cdb4', checkpoint: '#ffb27a', base: RED, port: RED, prison: '#ff9a7a', depot: '#ff9a3a', power: '#ffe04a', sam: '#ff5f9a', radar: '#cfa4ff', mast: '#9fc0ff' };
+const COLORS: Record<SiteKind, string> = { home: TEAL, town: '#fff', crash: TEAL, landmark: '#d9cdb4', checkpoint: '#ffb27a', base: RED, port: RED, refinery: RED, field: '#ff9a3a', platform: '#ffb27a', prison: '#ff9a7a', depot: '#ff9a3a', power: '#ffe04a', sam: '#ff5f9a', radar: '#cfa4ff', mast: '#9fc0ff' };
 
 export class Hud {
   private pen: CanvasRenderingContext2D;
@@ -555,7 +555,7 @@ export function bigMap(c: HTMLCanvasElement, base: HTMLCanvasElement, sim: Sim):
   p.lineWidth = 3 * u;
   p.lineJoin = 'round';
   // Names that would run into each other are left out, the most useful ones first
-  const rank: SiteKind[] = ['home', 'town', 'base', 'port', 'radar', 'depot', 'power', 'prison', 'mast', 'sam', 'crash', 'landmark', 'checkpoint'];
+  const rank: SiteKind[] = ['home', 'town', 'base', 'port', 'refinery', 'radar', 'field', 'platform', 'depot', 'power', 'prison', 'mast', 'sam', 'crash', 'landmark', 'checkpoint'];
   const used: [number, number, number][] = [];
   const list = [...sim.zone.sites].sort((a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind));
   const mark = (s: Site) => {

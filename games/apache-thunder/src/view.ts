@@ -5,6 +5,7 @@ import { Ground, loadPictures, lying, type Pictures } from './ground';
 import { Scenery, type Thing } from './scenery';
 import { loadModels, model } from './models';
 import { Night } from './night';
+import { Works } from './works';
 import { type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim, SPECS } from './sim';
 import type { Ship } from './ship';
 import { clamp, ease, flat, mix, type Point } from './util';
@@ -44,6 +45,7 @@ export class View {
   private sun = new THREE.DirectionalLight(0xffdcae, 4.3);
   private sky = new THREE.HemisphereLight(0x9db8dd, 0x8a6238, 0.75);
   private night: Night | null = null;
+  private works: Works | null = null;
   private phone = false;
   private time = { value: 0 };
   /** Made when you first come near. */
@@ -133,6 +135,9 @@ export class View {
     (this.scene.background as THREE.Color).set(night ? 0x0e1d3c : green ? 0xa9b5ad : 0xb99f7d);
     [fog.near, fog.far] = green ? [80, 330] : [110, 420];
     this.night?.enter(sim);
+    if (this.works) this.scene.remove(this.works.group);
+    this.works = Works.has(sim) ? new Works(sim) : null;
+    if (this.works) this.scene.add(this.works.group);
     this.reset(sim);
   }
 
@@ -497,6 +502,8 @@ export class View {
         this.falls.push({ t, o, at: 0 });
         if (make.rest === 'tip') this.ground?.falling.add(t.id);
       }
+      // Oil keeps burning long after the bang
+      if ((make.bang ?? 0) > 2 && make.w > 4) this.fx.burn(m.x, t.y, m.z, Math.min(4.2, make.w * 0.6));
       if (make.tall > 4 && !tree) this.jolt = Math.min(1.6, this.jolt + clamp(1 - flat(t, sim.me) / 90) * 0.35);
     }
     this.ground?.broke(t);
@@ -680,6 +687,7 @@ export class View {
     c.copy(right).multiplyScalar(u).addScaledVector(over, v).addScaledVector(SUN, new THREE.Vector3(this.look.x, 8, this.look.z - 6).dot(SUN));
     this.sun.target.position.copy(c);
     this.sun.position.copy(c).addScaledVector(SUN, 170);
+    this.works?.update(sim, fx, this.time.value);
     fx.update(dt, cam);
     this.night?.update(sim, fx, this.heli, this.renderer.domElement.height, this.time.value, dt);
     this.renderer.render(this.scene, cam);
