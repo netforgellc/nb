@@ -14,8 +14,9 @@
 import { execSync } from 'node:child_process';
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url)); // also right when a folder's name has a space
 const out = join(root, 'dist');
 const stripMaps = process.argv.includes('--strip-maps');
 const check = process.argv.includes('--check');
