@@ -20,6 +20,26 @@ export const isNew = (game, now = Date.now()) => {
 // Newest first.
 export const GAMES = [
   {
+    slug: 'glitch-harvest',
+    out: '2026-12-28',
+    no: 'NB-005',
+    name: ['Glitch', 'Harvest'],
+    tag: 'Haul the fruit. Mind the bugs.',
+    bg: '#07281b',
+    glow: '#b4ff39',
+    shell: '#3f8f5a',
+    desk: '#a9d85a',
+    handheld: '#23806a',
+    fill: true,
+    keys: { a: 'Space' },
+    pause: 'Escape',
+    help: [
+      ['Drive', 'D-pad'],
+      ['Throw', 'A'],
+      ['Pause', 'Start'],
+    ],
+  },
+  {
     slug: 'apache-thunder',
     out: '2026-12-27',
     no: 'NB-004',
@@ -136,25 +156,6 @@ export const GAMES = [
       ['Boost', 'A'],
       ['Sound', 'B'],
       ['Pause', 'Start'],
-    ],
-  },
-  {
-    slug: 'glitch-harvest',
-    no: 'NB-005',
-    name: ['Glitch', 'Harvest'],
-    tag: 'Grab the fruit, dodge the skulls, buy back the clock.',
-    bg: '#070d16',
-    glow: '#b4ff39',
-    shell: '#3f8f5a',
-    desk: '#a9d85a',
-    handheld: '#23806a',
-    keys: { a: 'ShiftLeft', b: 'KeyP' },
-    pause: 'KeyP',
-    dusty: true,
-    help: [
-      ['Steer', 'D-pad'],
-      ['Boost', 'A'],
-      ['Pause', 'B'],
     ],
   },
 ];
