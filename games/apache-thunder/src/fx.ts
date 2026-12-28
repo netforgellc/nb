@@ -82,7 +82,9 @@ export class Effects {
   private marks: THREE.InstancedMesh;
   private marked = 0;
   /** Fires that keep burning. */
-  private fires: { x: number; y: number; z: number; size: number; t: number; next: number }[] = [];
+  readonly fires: { x: number; y: number; z: number; size: number; t: number; next: number }[] = [];
+  /** What daylight there is, on smoke and dust. Fire shines by itself. */
+  readonly dim = { value: new THREE.Vector3(1, 1, 1) };
   /** 0.5 on slower devices: fewer, larger puffs. */
   much = 1;
 
@@ -96,7 +98,7 @@ export class Effects {
       this.geo.setAttribute(n, a);
     }
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uMap: { value: pictures() }, uSun: { value: sun } },
+      uniforms: { uMap: { value: pictures() }, uSun: { value: sun }, uDim: this.dim },
       vertexShader: `attribute vec4 at, tint, how; varying vec2 vUv; varying vec4 vTint; varying float vHeat, vTile; varying vec2 vLight; uniform vec3 uSun;
         void main() {
           float c = cos(how.x), s = sin(how.x);
@@ -107,7 +109,7 @@ export class Effects {
           vUv = uv; vTint = tint; vHeat = how.w; vTile = how.z;
           vec2 l = normalize((viewMatrix * vec4(uSun, 0.)).xy); vLight = vec2(l.x * c + l.y * s, -l.x * s + l.y * c);
         }`,
-      fragmentShader: `uniform sampler2D uMap; varying vec2 vUv; varying vec4 vTint; varying float vHeat, vTile; varying vec2 vLight;
+      fragmentShader: `uniform sampler2D uMap; uniform vec3 uDim; varying vec2 vUv; varying vec4 vTint; varying float vHeat, vTile; varying vec2 vLight;
         float get(vec2 u) { return texture2D(uMap, vec2((clamp(u.x, .01, .99) + vTile) / 4., u.y)).r; }
         void main() {
           float d = get(vUv);
@@ -120,7 +122,7 @@ export class Effects {
           vec3 f = mix(vec3(.5, .05, .008), vec3(1.6, .36, .035), smoothstep(.12, .42, h));
           f = mix(f, vec3(2.1, .82, .12), smoothstep(.42, .74, h)); f = mix(f, vec3(3., 2.1, .95), smoothstep(.8, 1.05, h));
           float hot = smoothstep(.06, .3, h);
-          c = mix(c, f, hot);
+          c = mix(c * uDim, f, hot);
           gl_FragColor = vec4(c * a, a * (1. - hot * .35) * (vTile > .5 && vTile < 2.5 ? .15 : 1.));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -160,7 +162,8 @@ export class Effects {
   /** Clears everything away for another map. */
   reset(land: Land): void {
     this.land = land;
-    [this.bits, this.fires, this.loose, this.marked] = [[], [], [], 0];
+    [this.bits, this.loose, this.marked] = [[], [], 0];
+    this.fires.length = 0;
     [this.brass, this.nextCase] = [[], 0];
     this.marks.count = this.cases.count = 0;
   }

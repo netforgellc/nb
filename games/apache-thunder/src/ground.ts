@@ -689,6 +689,7 @@ export function drawMap(land: Land, step: number): HTMLCanvasElement {
         g *= light;
         b *= light;
       }
+      if (zone.night) [r, g, b] = [r * 0.36, g * 0.47, b * 0.86];
       img.data[o] = r;
       img.data[o + 1] = g;
       img.data[o + 2] = b;

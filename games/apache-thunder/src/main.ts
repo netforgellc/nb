@@ -292,6 +292,8 @@ async function enter(words: string): Promise<void> {
     const t = performance.now();
     const mission = query.has('proof');
     const zone = mission ? (await import('./proof')).proof() : await makeZone(seedFrom(words));
+    // Any zone by night, until the oil fields are there
+    if (query.has('night')) zone.night = true;
     took = performance.now() - t;
     save = mission || $<HTMLInputElement>('free').checked ? null : openSave(localStorage, zoneId, words);
     sim = begin(zone);

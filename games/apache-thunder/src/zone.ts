@@ -89,6 +89,8 @@ export interface Zone {
   moored?: Spot & { yaw: number };
   /** Green country with grey rock, instead of desert. */
   green?: boolean;
+  /** Moonlight, and whatever shines by itself. */
+  night?: boolean;
   /** Loose boulders on top of a rock, and the piece of road they fall on. */
   slides?: (Spot & { to: Spot })[];
   sites: Site[];

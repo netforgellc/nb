@@ -4,6 +4,7 @@ import { Effects } from './fx';
 import { Ground, loadPictures, lying, type Pictures } from './ground';
 import { Scenery, type Thing } from './scenery';
 import { loadModels, model } from './models';
+import { Night } from './night';
 import { type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim, SPECS } from './sim';
 import type { Ship } from './ship';
 import { clamp, ease, flat, mix, type Point } from './util';
@@ -41,6 +42,9 @@ export class View {
   private pic!: Pictures;
   private ground: Ground | null = null;
   private sun = new THREE.DirectionalLight(0xffdcae, 4.3);
+  private sky = new THREE.HemisphereLight(0x9db8dd, 0x8a6238, 0.75);
+  private night: Night | null = null;
+  private phone = false;
   private time = { value: 0 };
   /** Made when you first come near. */
   private bodies: (Body | null)[] = [];
@@ -84,6 +88,7 @@ export class View {
   }
 
   async load(sim: Sim, phone: boolean): Promise<void> {
+    this.phone = phone;
     this.pic = await loadPictures();
     await loadModels(this.pic.detail);
     const s = this.scene;
@@ -101,9 +106,8 @@ export class View {
     sky.add(dome);
     const pm = new THREE.PMREMGenerator(this.renderer);
     s.environment = pm.fromScene(sky, 0.01).texture;
-    s.environmentIntensity = 0.55;
     pm.dispose();
-    s.add(new THREE.HemisphereLight(0x9db8dd, 0x8a6238, 0.75));
+    s.add(this.sky);
     const sun = this.sun;
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(phone ? 1536 : 2560);
@@ -122,12 +126,35 @@ export class View {
     this.ground?.dispose();
     this.ground = new Ground(sim.land, this.pic, this.time);
     this.scene.add(this.ground.group);
-    const { green } = sim.zone;
+    const { green, night } = sim.zone;
+    this.lit(!!night);
     const fog = this.scene.fog as THREE.Fog;
-    fog.color.set(green ? 0xb3beb6 : 0xc9ad88);
-    (this.scene.background as THREE.Color).set(green ? 0xa9b5ad : 0xb99f7d);
+    fog.color.set(night ? 0x0e1d3c : green ? 0xb3beb6 : 0xc9ad88);
+    (this.scene.background as THREE.Color).set(night ? 0x0e1d3c : green ? 0xa9b5ad : 0xb99f7d);
     [fog.near, fog.far] = green ? [80, 330] : [110, 420];
+    this.night?.enter(sim);
     this.reset(sim);
+  }
+
+  /** Sun or moon. */
+  private lit(night: boolean): void {
+    const { sun, sky } = this;
+    sun.color.set(night ? 0x4f82ff : 0xffdcae);
+    sun.intensity = night ? 3.2 : 4.3;
+    sky.color.set(night ? 0x3f6cff : 0x9db8dd);
+    sky.groundColor.set(night ? 0x16244a : 0x8a6238);
+    sky.intensity = night ? 1.2 : 0.75;
+    this.scene.environmentIntensity = night ? 0.08 : 0.55;
+    this.renderer.toneMappingExposure = night ? 0.95 : 0.82;
+    if (night) this.fx.dim.value.set(0.13, 0.19, 0.34);
+    else this.fx.dim.value.set(1, 1, 1);
+    (this.disc.material as THREE.ShaderMaterial).uniforms.dim.value = night ? 0.35 : 1;
+    if (night === !!this.night) return;
+    if (this.night) {
+      this.scene.remove(this.night.group);
+      this.night.dispose();
+      this.night = null;
+    } else this.scene.add((this.night = new Night(this.phone)).group);
   }
 
   private makeHeli(): void {
@@ -152,9 +179,9 @@ export class View {
     }
     this.heli.add(this.worn);
     const blur = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: { value: 0 } },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: { value: 0 }, dim: { value: 1 } },
       vertexShader: 'varying vec2 u; void main() { u = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: 'varying vec2 u; uniform float t; void main() { float r = length(u) / 7.25; float a = atan(u.y, u.x); float s = pow(.5 + .5 * cos(a * 4. + t), 3.); float g = pow(.5 + .5 * cos(a * 2. - .9), 14.); float k = smoothstep(1., .97, r) * smoothstep(.05, .2, r); gl_FragColor = vec4(mix(vec3(.05), vec3(.8, .72, .55), g * .55), k * (.13 + s * .17 + g * .16 + smoothstep(.93, .97, r) * .1)); }',
+      fragmentShader: 'varying vec2 u; uniform float t, dim; void main() { float r = length(u) / 7.25; float a = atan(u.y, u.x); float s = pow(.5 + .5 * cos(a * 4. + t), 3.); float g = pow(.5 + .5 * cos(a * 2. - .9), 14.); float k = smoothstep(1., .97, r) * smoothstep(.05, .2, r); gl_FragColor = vec4(mix(vec3(.05), vec3(.8, .72, .55), g * .55) * dim, k * (.13 + s * .17 + g * .16 + smoothstep(.93, .97, r) * .1)); }',
     });
     this.disc = new THREE.Mesh(new THREE.CircleGeometry(7.25, 48).rotateX(-Math.PI / 2), blur);
     this.disc.position.set(0, 2.58, 0);
@@ -654,6 +681,7 @@ export class View {
     this.sun.target.position.copy(c);
     this.sun.position.copy(c).addScaledVector(SUN, 170);
     fx.update(dt, cam);
+    this.night?.update(sim, fx, this.heli, this.renderer.domElement.height, this.time.value, dt);
     this.renderer.render(this.scene, cam);
   }
 
