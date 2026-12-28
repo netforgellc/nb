@@ -252,6 +252,16 @@ export class Ground {
       broken.visible = false;
       this.bridges[i] = { whole: [whole, ...(this.decks.get(i) ?? [])], broken };
     });
+    if (l) {
+      const wall = model('dam');
+      wall.position.set(l.x, 0, l.z + 6);
+      this.group.add(wall);
+      for (const x of [-16, 0, 16]) {
+        const g = model('dam_gate');
+        g.position.set(l.x + x, 11.5, l.z + 3.8);
+        this.group.add(g);
+      }
+    }
     this.group.add(makePad(land));
   }
   private key(x: number, z: number): number {

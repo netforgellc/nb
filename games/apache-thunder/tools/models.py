@@ -1413,6 +1413,243 @@ m = Model("boulders", 0.6, 1.6, ground=True)  # a loose pile, wedged with a beam
 for k, (x, y, z, q) in enumerate(((-1.9, 0.9, 0.6, 1.6), (1.6, 1.0, 1.1, 1.8), (0.1, 0.9, -1.8, 1.7), (-0.2, 2.3, 0.1, 1.35), (2.9, 0.4, -1.4, 0.8), (-2.8, 0.4, -1.6, 0.9))):
     m.rock(q, 70 + k * 5, (x, y, z), 0.85, (0xB07A4E, 0x9A6642, 0xC08A5C)[k % 3], 3, 0.5)
 m.pipe([(-3.6, 0.1, 2.4), (3.2, 0.9, 2.7)], 0.16, WOOD, n=6)
+# ---------- the river delta ----------
+THATCH, THATCH2, BAMBOO, TEAK = 0x8E7A48, 0x75643C, 0x9C8450, 0x5E4430
+GATE, HULL, HULL2, MOSS = 0x5C6B66, 0x4E5A4A, 0x3C463A, 0x55602F
+
+
+def slab(m, x0, x1, side, col, much=0.05, tilt=0.0):
+    """A side view as (z, y) points, drawn out from x0 to x1. `tilt` leans the far end's top."""
+    n = len(side)
+    v = [(x0, y, z) for z, y in side] + [(x1 + tilt * y, y, z) for z, y in side]
+    f = [list(range(n))[::-1], [n + i for i in range(n)]] + [[i, (i + 1) % n, n + (i + 1) % n, n + i] for i in range(n)]
+    m.add(v, f, vary(col, much), "plain", False, None, solid=True)
+
+
+# The dam: 148 m along x, crest at y = 21, the lake (y = 17) behind it at -z, the river (y = 0) in front
+WALL = [(-6, -5), (-6, 21), (3, 21), (3, 17.5), (17, -5)]
+SPILL = [(-6, -5), (-6, 10.6), (-3, 11.5), (0, 11.2), (4, 8.5), (12, -0.5), (20, -2.0), (20, -5)]
+
+
+def damside(m, s, gap=24.0):
+    x = gap
+    while x < 73.9:
+        w = min(10.0, 74 - x)
+        a, b = sorted((s * x, s * (x + w - 0.18)))
+        slab(m, a, b, WALL, mixc(lin(CONC), lin(CONC2), rnd.random()), 0.05)
+        # Damp streaks and moss under the joints
+        c = s * (x + w)
+        slab(m, c - 0.35, c + 0.35, [(3.05, 15), (3.2, 15), (12.2, 0.5), (12.0, 0.3)], MOSS, 0.2)
+        x += w
+    a, b = sorted((s * gap, s * 74))
+    block(m, b - a, 0.9, 0.35, ((a + b) / 2, 21.4, 2.8), CONC)
+    block(m, b - a, 0.9, 0.35, ((a + b) / 2, 21.4, -5.8), CONC)
+    for k in range(5):
+        x = s * (gap + 5 + k * 10)
+        m.pipe([(x, 21, -5.6), (x, 25.5, -5.6), (x, 26, -4.2)], 0.09, STEEL, "metal", 5)
+
+
+m = Model("dam", 0.6, 4.0)
+for s in (-1, 1):
+    damside(m, s)
+for k in range(3):
+    slab(m, -23 + k * 16, -9 + k * 16, SPILL, CONC2, 0.05)
+for k in range(4):
+    x = -24 + k * 16
+    slab(m, x - 1.2, x + 1.2, [(-9, -5), (-9, 23), (4, 23), (8, 17), (14, 2), (14, -5)], CONC, 0.05)
+    block(m, 3.4, 3.6, 4.6, (x, 24.8, -2.5), 0x9A9284, edge=0.1)
+    block(m, 4.0, 0.4, 5.2, (x, 26.8, -2.5), ROOF, edge=0.05)
+    block(m, 1.6, 1.0, 0.1, (x, 25.2, -0.17), GLASS, edge=0.02, mat="glass")
+block(m, 48, 0.8, 5.0, (0, 22.6, -2.5), CONC2, edge=0.08)
+m = Model("dam_gate", 0.5, 1.5)  # one of three, 13.4 m wide, foot at y = 0
+hull(m, [(0.9, 6.7, 0, 7.0, 0.03), (0.2, 6.7, 0, 7.2, 0.03)], GATE, "metal")
+for k in range(6):
+    block(m, 0.28, 7.0, 0.7, (-5.6 + k * 2.24, 3.5, 1.15), STEEL, edge=0.03, mat="metal")
+for y in (0.9, 3.0, 5.2):
+    block(m, 13.2, 0.35, 0.8, (0, y, 1.2), STEEL, edge=0.03, mat="metal")
+for k in range(9):
+    block(m, 0.75, 0.5, 0.06, (-5.4 + k * 1.35, 6.5, 0.94), 0xD0A63A if k % 2 else DARK, (0, 0, 0.5), 0.01)
+m = Model("dam_broken", 0.65, 4.0)  # the middle has gone
+for s in (-1, 1):
+    damside(m, s, 34.0)
+    for k in range(3):
+        a, b = sorted((s * (34 - k * 4.2), s * (29.6 - k * 4.2)))
+        top = (16.5, 9.0, 3.0)[k] + rnd.uniform(-1, 1)
+        slab(m, a, b, [(-6, -5), (-6, top), (2, top - 1.6), (8 + k * 2, -5)], CONC2, 0.1, -s * 0.12)
+    for k in range(9):
+        block(m, rnd.uniform(2, 5), rnd.uniform(1.5, 3), rnd.uniform(2, 4.5), (s * rnd.uniform(14, 34), rnd.uniform(-1.5, 1.2), rnd.uniform(6, 30)), CONC, (rnd.random(), rnd.random() * 6, rnd.random()), 0.15, much=0.12)
+    for k in range(6):
+        # Bent rods, rooted in the end of the wall that still stands
+        y, z = 18.5 - k * 2.7, -3 + (k % 3) * 1.6
+        m.pipe([(s * 34.4, y, z), (s * (32.6 - k * 0.2), y + 0.3, z + 0.3), (s * (31.2 - k * 0.3), y - 0.9, z + 0.8)], 0.09, RUST, n=4)
+
+m = Model("flood_gate", 0.6, 2.0)  # across a channel along x, 46 m, road deck at y = 7
+for x in (-22, -7.5, 7.5, 22):
+    block(m, 3.0, 17, 6, (x, 4.5, 0), CONC, edge=0.2)
+    block(m, 3.6, 3.0, 5.0, (x, 14.4, 0), 0x9A9284, edge=0.1)
+    slab(m, x - 2.2, x + 2.2, [(-3.4, 15.9), (0, 17.6), (3.4, 15.9)], ROOF, 0.05)
+block(m, 47, 0.8, 4.2, (0, 12.6, 0), CONC2, edge=0.08)
+m.pipe([(-23, 13.9, 2.0), (23, 13.9, 2.0)], 0.07, STEEL, "metal", 5)
+m = Model("flood_door", 0.5, 1.2)  # three leaves; foot at y = 0 when shut
+for x in (-14.75, 0, 14.75):
+    block(m, 12.4, 8.5, 0.6, (x, 4.25, 0), 0x3F6E80, edge=0.05, mat="metal")
+    for k in range(4):
+        block(m, 12.2, 0.4, 0.5, (x, 1.0 + k * 2.1, 0.5), STEEL, edge=0.04, mat="metal")
+    m.text(str(int(x / 14.75) + 2), 3.2, (x, 5.0, 0.85), (0, 0, 0), WHITE)
+
+m = Model("gunboat", 0.6, 1.4)  # 19 m; guns stand at (0, 1.9, 5.2) and (0, 1.75, -6)
+hull(m, [(10.2, 0.12, 1.3, 2.7, 0.05), (8.2, 1.1, 0.0, 2.4, 0.2), (4.5, 2.2, -0.6, 2.0, 0.35), (-5, 2.45, -0.7, 1.75, 0.35), (-9.2, 2.2, -0.4, 1.75, 0.3)], HULL)
+hull(m, [(8.0, 0.85, 2.1, 2.28, 0.02), (4.4, 1.95, 1.85, 2.04, 0.02), (-9.0, 2.0, 1.6, 1.8, 0.02)], HULL2, much=0.02)
+hull(m, [(2.9, 1.4, 1.8, 3.4, 0.15), (2.2, 1.6, 1.8, 4.1, 0.2), (-2.6, 1.6, 1.7, 4.1, 0.2)], HULL)
+block(m, 2.5, 0.75, 0.1, (0, 3.35, 2.62), GLASS, (-0.4, 0, 0), 0.02, "glass")
+for s in (-1, 1):
+    block(m, 0.1, 0.7, 2.4, (s * 1.61, 3.35, 0.9), GLASS, edge=0.02, mat="glass")
+    m.pipe([(s * 2.0, 2.6, 7), (s * 2.35, 2.6, 0), (s * 2.2, 2.6, -8.8)], 0.04, STEEL, n=4)
+    for z in (6, 3, 0, -3, -6, -8.6):
+        m.pipe([(s * 2.2, 1.8, z), (s * 2.2, 2.6, z)], 0.035, STEEL, n=4)
+    for z in (-3.4, -4.2):
+        m.cyl(0.32, 0.32, 0.8, (s * 1.9, 1.75, z), (0, 0, 0), OLIVE, n=8)
+m.pipe([(0, 4.1, -1.2), (0, 7.4, -1.5)], 0.09, DARK, n=5)
+block(m, 1.9, 0.12, 0.3, (0, 6.2, -1.4), DARK, edge=0.02)
+block(m, 1.0, 0.3, 0.25, (0, 6.9, -1.4), STEEL, edge=0.04)
+block(m, 2.0, 0.7, 2.0, (0, 2.0, -3.9), HULL2, edge=0.1)
+m.text("314", 1.0, (2.05, 1.05, 5.8), (0, P2 - 0.28, 0), WHITE)
+m.text("314", 1.0, (-2.05, 1.05, 5.8), (0, -P2 + 0.28, 0), WHITE)
+m = Model("gunboat_wreck", 0.75, 1.4)
+hull(m, [(9.6, 0.3, 1.0, 2.2, 0.05), (4.5, 2.2, -0.8, 1.5, 0.3), (-1, 2.4, -1.2, 0.7, 0.3), (-6, 2.3, -1.6, -0.1, 0.3)], CHAR, much=0.2)
+hull(m, [(2.6, 1.4, 1.0, 2.6, 0.2), (-1.6, 1.5, 0.6, 1.9, 0.2)], RUST, much=0.3)
+m = Model("skiff", 0.55, 1.0)  # the small patrol boat, 9 m, light enough to lift
+hull(m, [(4.8, 0.15, 0.8, 1.6, 0.05), (3.2, 1.0, 0.0, 1.35, 0.25), (0, 1.35, -0.3, 1.1, 0.35), (-4.2, 1.25, -0.2, 1.05, 0.3)], 0x46545C)
+hull(m, [(3.0, 0.8, 0.9, 1.4, 0.02), (-4.0, 1.05, 0.7, 1.12, 0.02)], DARK, much=0.02)
+hull(m, [(1.2, 0.8, 1.0, 1.7, 0.1), (0.5, 0.85, 1.0, 2.3, 0.1), (-0.6, 0.85, 1.0, 2.35, 0.1)], 0x46545C)
+block(m, 1.4, 0.5, 0.08, (0, 2.0, 0.86), GLASS, (-0.75, 0, 0), 0.02, "glass")
+for s in (-1, 1):
+    m.pipe([(s * 1.05, 1.1, -3.6), (s * 1.05, 2.9, -3.0), (s * 0.95, 2.9, -1.0)], 0.06, STEEL, "metal", 5)
+    block(m, 0.5, 1.2, 0.7, (s * 0.5, 1.1, -4.4), DARK, edge=0.12)
+m.pipe([(0, 1.4, 2.6), (0, 2.1, 2.7), (0, 2.2, 4.1)], 0.07, DARK, "metal", 6)
+
+m = Model("hospital_boat", 0.6, 1.4)  # 23 m, white, with a green cross on its roof and sides
+hull(m, [(11.8, 0.3, 0.8, 2.5, 0.05), (9.4, 1.8, -0.1, 2.1, 0.3), (4, 2.9, -0.6, 1.8, 0.4), (-8, 2.9, -0.6, 1.8, 0.4), (-11.2, 2.4, -0.1, 1.95, 0.3)], WHITE)
+hull(m, [(11.0, 0.62, 0.0, 0.62, 0.05), (9.4, 1.86, -0.12, 0.5, 0.1), (4, 2.96, -0.62, 0.45, 0.1), (-8, 2.96, -0.62, 0.45, 0.1), (-11.3, 2.46, -0.12, 0.45, 0.1)], 0x3E7A4C)
+hull(m, [(9.0, 1.5, 1.9, 2.12, 0.02), (4, 2.55, 1.7, 1.86, 0.02), (-11, 2.1, 1.7, 1.98, 0.02)], WOOD, much=0.04)
+hull(m, [(5.4, 2.0, 1.8, 4.2, 0.15), (-8.6, 2.1, 1.8, 4.2, 0.15)], WHITE)
+hull(m, [(4.4, 1.5, 4.3, 5.9, 0.2), (0.8, 1.6, 4.3, 6.0, 0.2)], WHITE)
+block(m, 2.6, 0.7, 0.1, (0, 5.3, 4.42), GLASS, edge=0.02, mat="glass")
+block(m, 4.7, 0.14, 15.0, (0, 4.3, -1.7), LIME, edge=0.03)
+for s in (-1, 1):
+    for k in range(6):
+        block(m, 0.1, 0.8, 1.2, (s * 2.08, 3.2, 4.0 - k * 2.2), GLASS, edge=0.02, mat="glass")
+    m.pipe([(s * 2.6, 2.7, 6), (s * 2.7, 2.7, -10)], 0.04, WHITE, n=4)
+GREENX = 0x2F8A4E
+block(m, 3.4, 0.05, 1.1, (0, 4.41, -4.5), GREENX, edge=0.005)
+block(m, 1.1, 0.05, 3.4, (0, 4.415, -4.5), GREENX, edge=0.005)
+m.pipe([(0, 6, 1.5), (0, 8.2, 1.3)], 0.06, STEEL, n=5)
+m.cyl(0.45, 0.4, 1.6, (0, 4.3, -8.0), (0, 0, 0), GREENX, n=10)
+m = Model("longboat", 0.55, 1.0)  # a long river boat with a woven roof; a gun can hide under it
+hull(m, [(6.6, 0.1, 1.0, 1.9, 0.04), (4.6, 0.6, 0.1, 1.15, 0.2), (0, 0.95, -0.25, 0.8, 0.3), (-4.6, 0.8, -0.1, 0.95, 0.25), (-5.8, 0.4, 0.4, 1.3, 0.1)], TEAK)
+hull(m, [(4.2, 0.45, 0.7, 0.86, 0.02), (0, 0.78, 0.5, 0.72, 0.02), (-4.4, 0.62, 0.6, 0.84, 0.02)], WOOD)
+for k in range(7):
+    m.lathe([(0.95, -0.36), (1.0, 0.36)], 14, (0, 0.95, -2.4 + k * 0.68), (P2, 0, 0), mixc(lin(THATCH), lin(THATCH2), k % 2), smooth=False)
+for z in (2.6, 3.2):
+    m.lathe([(0.001, 0.38), (0.42, 0.0), (0.42, 0.34)][:2][::-1], 8, (0.1, 0.85, z), (0, 0, 0), BAMBOO)
+
+
+def stilt(m, w, d, at, floor=1.7, tall=2.5, wall=TEAK, roof=THATCH, rise=2.2):
+    """A wooden house on posts under a steep thatched roof, gables along x."""
+    x, y, z = at
+    for a in range(int(w // 2.6) + 1):
+        for b in (-1, 0, 1):
+            px = x - w / 2 + 0.3 + a * (w - 0.6) / int(w // 2.6)
+            m.cyl(0.13, 0.11, floor + 0.3, (px, y - 0.3, z + b * (d / 2 - 0.3)), (0, 0, 0), TEAK, n=6)
+    block(m, w + 0.5, 0.22, d + 0.5, (x, y + floor, z), WOOD, edge=0.03)
+    block(m, w, tall, d, (x, y + floor + tall / 2, z), wall, edge=0.04)
+    for k in range(int(w / 0.8)):
+        for s in (-1, 1):
+            block(m, 0.09, tall, 0.08, (x - w / 2 + 0.4 + k * 0.8, y + floor + tall / 2, z + s * (d / 2 + 0.03)), mixc(lin(wall), lin(DARK), 0.35), edge=0.01)
+    top = y + floor + tall
+    long, half = w + 1.5, d / 2 + 1.0
+    for s in (-1, 1):
+        for k in range(5):
+            # Thatch in overlapping courses, a little uneven
+            c0, c1 = k / 5, (k + 1.25) / 5
+            y0, y1 = top - 0.35 + rise * c0, top - 0.35 + rise * min(1, c1)
+            z0, z1 = half * (1 - c0), half * (1 - min(1, c1))
+            v = [(x - long / 2, y0, z + s * z0), (x + long / 2, y0, z + s * z0), (x + long / 2, y1, z + s * z1), (x - long / 2, y1, z + s * z1)]
+            v += [(p, q + 0.22, r) for p, q, r in v]
+            m.add(v, [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], vary(mixc(lin(roof), lin(THATCH2), rnd.random() * 0.6), 0.12), "plain", False, None, solid=True)
+        e = x + s * (w / 2 - 0.02)
+        g = [(e, top - 0.05, z - d / 2), (e, top - 0.05, z + d / 2), (e, top + rise - 0.5, z)]
+        m.add(g, [[0, 1, 2], [2, 1, 0]], vary(wall, 0.05), "plain")
+    m.pipe([(x - long / 2 - 0.2, top + rise - 0.1, z), (x + long / 2 + 0.2, top + rise - 0.1, z)], 0.17, THATCH2, n=6)
+
+
+def steps(m, x, z, floor):
+    for k in range(5):
+        block(m, 1.2, 0.08, 0.35, (x, floor * (k + 0.6) / 5, z + 1.5 - k * 0.34), WOOD, edge=0.01)
+    for s in (-1, 1):
+        m.pipe([(x + s * 0.62, 0, z + 1.75), (x + s * 0.62, floor, z)], 0.06, WOOD, n=4)
+
+
+m = Model("hut_0", 0.65, 1.5)
+stilt(m, 7.6, 5.4, (0, 0, 0))
+block(m, 1.1, 1.9, 0.1, (1.6, 2.75, 2.76), DARK, edge=0.02)
+block(m, 1.0, 0.8, 0.1, (-1.8, 3.0, 2.76), DARK, edge=0.02)
+steps(m, 1.6, 2.95, 1.7)
+m = Model("hut_1", 0.65, 1.8)  # a bigger one with a porch
+stilt(m, 9.6, 5.6, (0, 0, -1), 1.8, 2.7, WOOD, THATCH, 2.6)
+block(m, 9.8, 0.2, 2.4, (0, 1.75, 2.9), WOOD, edge=0.03)
+for x in (-4.6, -1.6, 1.6, 4.6):
+    m.pipe([(x, 0, 3.9), (x, 4.0, 3.9)], 0.1, TEAK, n=5)
+for k in range(8):
+    block(m, 1.28, 0.1, 2.9, (-4.5 + k * 1.28, 4.1, 3.0), THATCH if k % 2 else THATCH2, (0.24, 0, 0), 0.02, much=0.15)
+block(m, 1.2, 2.0, 0.1, (0, 2.85, 1.86), DARK, edge=0.02)
+steps(m, 2.8, 4.1, 1.8)
+m = Model("hut_2", 0.65, 1.5)  # tin roof, painted boards
+stilt(m, 11, 7.6, (0, 0, 0), 1.3, 2.8, 0x4F7470, RUST, 1.9)
+for x in (-3.4, 0, 3.4):
+    block(m, 1.5, 1.25, 0.08, (x, 2.9, 3.86), LIME, edge=0.02)
+    block(m, 1.15, 0.9, 0.1, (x, 2.9, 3.9), DARK, edge=0.02)
+steps(m, -4.4, 4.0, 1.3)
+m = Model("hut_3", 0.65, 1.5)  # small, with nets and jars outside
+stilt(m, 5.4, 4.6, (0, 0, 0), 1.6, 2.3, BAMBOO, THATCH2, 2.0)
+block(m, 1.0, 1.8, 0.1, (0, 2.55, 2.36), DARK, edge=0.02)
+steps(m, 0, 2.5, 1.6)
+for x in (-2.2, -1.5):
+    m.lathe([(0.2, 0), (0.42, 0.35), (0.38, 0.75), (0.22, 0.95)], 9, (x, 0, 3.0), (0, 0, 0), 0x7A4A30)
+
+m = Model("tree_0", 0.45, 2.2, ground=True)
+m2 = Model("tree_1", 0.45, 2.2, ground=True)
+for m, seed, tall, wide in ((m, 4, 7.5, 3.4), (m2, 9, 10.5, 4.1)):
+    q = random.Random(seed)
+    m.pipe([(0, -0.3, 0), (0.2, tall * 0.4, 0.1), (-0.1, tall * 0.8, -0.1)], 0.42, 0x5B4A38, n=7, ends=0.2)
+    for k in range(4):
+        a = k * 1.57 + q.random()
+        m.pipe([(0.1, tall * 0.5, 0), (math.cos(a) * wide * 0.5, tall * 0.72, math.sin(a) * wide * 0.5)], 0.16, 0x5B4A38, n=5, ends=0.07)
+    # Many small clumps with a ragged edge of single leaves
+    clumps = []
+    for k in range(15):
+        a, d = k * 2.4, wide * math.sqrt(k / 15) * 0.86
+        c = (math.cos(a) * d, tall * (1.0 - 0.24 * (d / wide) ** 2) + q.uniform(-0.4, 0.4), math.sin(a) * d)
+        clumps.append((c, wide * q.uniform(0.27, 0.38)))
+        m.rock(clumps[-1][1], seed + k, c, 0.72, (0x3A5222, 0x48632A, 0x334A1F)[k % 3], 1, 0.7)
+    for k in range(230):
+        c, big = clumps[k % 15]
+        d = Vector((q.gauss(0, 1), q.uniform(-0.25, 1.0), q.gauss(0, 1))).normalized()
+        p = Vector(c) + Vector((d.x, d.y * 0.75, d.z)) * big * q.uniform(0.9, 1.2)
+        u = d.cross(Vector((q.gauss(0, 1), q.gauss(0, 1), q.gauss(0, 1)))).normalized() * q.uniform(0.3, 0.5)
+        w = (d * 0.35 + u.cross(d)).normalized() * q.uniform(0.35, 0.6)
+        m.add([tuple(p - u), tuple(p - w), tuple(p + u), tuple(p + w)], [[0, 1, 2, 3], [3, 2, 1, 0]], [x * q.uniform(0.75, 1.35) for x in lin((0x587634, 0x6B853A, 0x4A6A2C)[k % 3])], "plain")
+m = Model("reeds", 0.3, 0.8, ground=True)
+q = random.Random(12)
+for k in range(46):
+    a, d, L = q.random() * TAU, q.random() ** 0.6 * 1.7, q.uniform(1.6, 3.0)
+    x, z, b = math.cos(a) * d, math.sin(a) * d, q.random() * TAU
+    s = Vector((math.cos(b), 0, math.sin(b))) * 0.07
+    lean = Vector((q.uniform(-0.5, 0.5), 0, q.uniform(-0.5, 0.5)))
+    p = Vector((x, -0.4, z))
+    v = [tuple(p - s), tuple(p + s), tuple(p + s * 0.8 + lean * 0.4 + Vector((0, L * 0.65, 0))), tuple(p + lean + Vector((0, L, 0))), tuple(p - s * 0.8 + lean * 0.4 + Vector((0, L * 0.65, 0)))]
+    m.add(v, [[0, 1, 2, 3, 4], [4, 3, 2, 1, 0]], [x * q.uniform(0.7, 1.2) for x in lin((0x6E7A36, 0x8A8444, 0x55682C)[k % 3])], "plain")
+
 m = Model("hook", 0.2, 0.2)
 m.cyl(0.09, 0.13, 0.3, (0, 0, 0), (0, 0, 0), 0xB89A3C, n=8)
 m.lathe([(0.3, -0.12), (0.36, -0.06), (0.3, 0.0), (0.24, -0.06), (0.3, -0.12)], 12, (0, 0, 0), (0, 0, 0), 0xC8742A)
@@ -1549,4 +1786,11 @@ if PREVIEW:
     T = [("train_loco", 0, 0, 26), ("train_flat", 0, 0, 9), ("ship_gun", 0, 1.7, 9), ("ship_gun_top", 0, 1.7, 9), ("ship_gun_barrel", 0, 3.4, 9), ("train_tank", 0, 0, -8), ("train_flat", 0, 0, -25), ("ship_aa", 0, 1.7, -25), ("ship_aa_top", 0, 1.7, -25), ("ship_aa_barrels", 0, 3.1, -25), ("train_coach", 12, 0, 20), ("train_wreck", 12, 0, 0), ("boulders", 22, 0, 6), ("rail_cut", 12, 0, -16)]
     shoot("train", T, (44, 32, 34), (4, 1, 0), 52)
     shoot("ship", S, (52, 46, 50), (0, 4, 2), 58)
+    G = [("gunboat", -26, 0, 4), ("ship_aa", -26, 1.9, 9.2), ("ship_aa_top", -26, 1.9, 9.2), ("ship_aa_barrels", -26, 3.3, 9.2), ("gunboat_wreck", -26, 0, -20), ("skiff", -14, 0, 6), ("hospital_boat", 0, 0, 2), ("longboat", 13, 0, 6), ("boat", 22, 0, 6), ("reeds", 14, 0, -8), ("reeds", 17, 0, -9)]
+    shoot("boats", G, (0, 30, 52), (-4, 0, -3), 58)
+    shoot("huts", [("hut_0", -20, 0, 0), ("hut_1", -7, 0, 0), ("hut_2", 8, 0, 0), ("hut_3", 21, 0, 0), ("tree_0", -14, 0, -12), ("tree_1", 1, 0, -13), ("tree_0", 15, 0, -12), ("palm_0", 24, 0, -9), ("reeds", -26, 0, 5), ("car", 14, 0, 9)], (4, 20, 38), (0, 2, -2), 52)
+    D = [("dam", 0, 0, 0)] + [("dam_gate", x, 11.5, -2.2) for x in (-16, 0, 16)] + [("heli", 26, 27, 34), ("rotor", 26, 29.5, 34)]
+    shoot("dam", D, (24, 58, 112), (0, 8, 0), 56)
+    shoot("dam_broken", [("dam_broken", 0, 0, 0)], (24, 58, 112), (0, 8, 0), 56)
+    shoot("flood_gate", [("flood_gate", 0, 0, 0), ("flood_door", 0, 5.0, 0), ("flood_gate", 0, 0, -34), ("flood_door", 0, -1.5, -34), ("gunboat", 34, 0, 0)], (26, 34, 54), (4, 5, -10), 56)
 print("DONE")

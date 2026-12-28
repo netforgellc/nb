@@ -491,6 +491,7 @@ export function attempt(seed: number, tries: number): { zone: Zone; finish: () =
   const units: Unit[] = [];
   const put = (name: string, x: number, y: number, z: number, yaw = 0, s = 1) => props.put(name, x, y, z, yaw, s);
   for (const [s, l] of layouts) build(l, s, { units, blocks, put });
+  blocks.push({ x: dam.x, z: dam.z + 5, w: 74, d: 5, yaw: 0, top: 21 });
   const solids: { x: number; z: number; r: number }[] = [];
   const stand = (name: string, p: Spot, yaw: number, y = height(p)) => {
     put(name, p.x, y, p.z, yaw);
@@ -516,7 +517,7 @@ export function attempt(seed: number, tries: number): { zone: Zone; finish: () =
     solids.push({ x: p.x, z: p.z, r: 12 });
     for (const [kind, x, z] of [['trooper', 5, 3], ['trooper', -6, -3], ['pickup', -9, 8]] as const) if (bank.at(turned(c, x, z)) > 5) units.push({ kind, ...turned(c, x, z), yaw: p.yaw + x });
   }
-  houses(towns, { r, roads, roadway, trackway, solids, bank: (p) => bank.at(p), dry: () => 999, height, bumps, stand, put, clearOf });
+  houses(towns, { r, roads, roadway, trackway, solids, bank: (p) => bank.at(p), dry: () => 999, height, bumps, stand, put, clearOf, homes: ['hut_0', 'hut_1', 'hut_2', 'hut_3'] });
 
   // ---------- where the crew came down ----------
   let [low, crash]: [number, Spot | null] = [1e9, null];
@@ -611,7 +612,8 @@ export function attempt(seed: number, tries: number): { zone: Zone; finish: () =
       const wet = paint[k * 4 + 2] / 255;
       if (Math.max(h[k + 4], h[k - 4], h[k + m], h[k - m]) - y > 6 && dice < 0.2) put(`rock_${(r() * 4) | 0}`, x, y - 0.2, z, r() * 6.3, 0.5 + r() * r() * 2.2);
       else if (dice < 0.03 + wood * 0.16 + wet * 0.1) put(`bush_${r() < 0.6 ? 1 : 0}`, x, y - 0.05, z, r() * 6.3, 0.7 + r() * 1.2);
-      else if (z < 1000 && dice > 0.985 - wood * 0.07 - wet * 0.03) put(`palm_${(r() * 3) | 0}`, x, y - 0.1, z, r() * 6.3, 0.85 + r() * 0.45);
+      else if (wet > 0.8 && y < 1.6 && z > dam.z && dice > 0.5) put('reeds', x, y - 0.1, z, r() * 6.3, 0.8 + r() * 0.5);
+      else if (z < 1000 && dice > 0.985 - wood * 0.05 - wet * 0.03) put(r() < 0.25 + wood * 0.45 ? `tree_${(r() * 2) | 0}` : `palm_${(r() * 3) | 0}`, x, y - 0.1, z, r() * 6.3, 0.85 + r() * 0.45);
     }
     zone.props = props.done();
   };
