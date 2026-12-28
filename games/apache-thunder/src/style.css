@@ -871,6 +871,16 @@ dl.thumbs,
   color: var(--gold);
   font-size: 13px;
 }
+#radio.enemy img {
+  display: none;
+}
+#radio.enemy {
+  padding-left: 16px;
+  background: rgba(58, 8, 6, 0.8);
+}
+#radio.enemy b {
+  color: #ff7a5c;
+}
 #radio #say {
   position: static;
   max-width: none;

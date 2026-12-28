@@ -7,7 +7,7 @@ import { loadModels, model } from './models';
 import { Night } from './night';
 import { Works } from './works';
 import { LAMP } from './lights';
-import { type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim, SPECS } from './sim';
+import { flies, type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim, SPECS } from './sim';
 import type { Ship } from './ship';
 import { clamp, ease, flat, mix, type Point } from './util';
 
@@ -29,7 +29,7 @@ interface Body {
   shake: number;
 }
 const WRECKS: Partial<Record<Kind, [string, number]>> = {
-  tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9], power: ['rubble', 2.6], warehouse: ['rubble', 2.4], mast: ['rubble', 1.2], tanker: ['lorry_wreck', 2], car: ['pickup_wreck', 0.8], hind: ['hind_wreck', 1.6], staff: ['pickup_wreck', 1.2], gunboat: ['gunboat_wreck', 1.8], junk: ['gunboat_wreck', 0.9], fisher: ['gunboat_wreck', 0], cage: ['cage_wreck', 0], light: ['rubble', 0.4],
+  tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9], power: ['rubble', 2.6], warehouse: ['rubble', 2.4], mast: ['rubble', 1.2], tanker: ['lorry_wreck', 2], car: ['pickup_wreck', 0.8], hind: ['hind_wreck', 1.6], staff: ['pickup_wreck', 1.2], gunboat: ['gunboat_wreck', 1.8], junk: ['gunboat_wreck', 0.9], fisher: ['gunboat_wreck', 0], cage: ['cage_wreck', 0], light: ['rubble', 0.4], viper: ['viper_wreck', 1.8],
 };
 const LOADS: Record<Cargo['kind'], string> = { codes: 'crate_codes', cache: 'crate_cache', fuel: 'crate_fuel', ammo: 'crate_ammo', truck: 'lorry', skiff: 'skiff', charge: 'charge', tanker: 'tanker' };
 const SHIP = { gun: 'ship_gun', aa: 'ship_aa', sam: 'ship_sam', radar: 'ship_radar', stack: 'ship_stack', hatch: 'ship_hatch' };
@@ -131,6 +131,7 @@ export class View {
     this.scene.add(this.ground.group);
     const { green, night } = sim.zone;
     this.lit(!!night);
+    this.morning = 0;
     const fog = this.scene.fog as THREE.Fog;
     fog.color.set(night ? 0x0c1424 : green ? 0xb3beb6 : 0xc9ad88);
     (this.scene.background as THREE.Color).set(night ? 0x0c1424 : green ? 0xa9b5ad : 0xb99f7d);
@@ -161,6 +162,25 @@ export class View {
       this.night.dispose();
       this.night = null;
     } else this.scene.add((this.night = new Night(this.phone)).group);
+  }
+
+  private morning = 0;
+  /** The night gives way to a red morning, from 0 to 1. */
+  private dawn(k: number): void {
+    this.morning = k;
+    const { sun, sky } = this;
+    const c = (night: number, day: number) => new THREE.Color(night).lerp(new THREE.Color(day), k);
+    sun.color.copy(c(0x86a4e8, 0xffc49a));
+    sun.intensity = mix(1.9, 2.9, k);
+    sky.color.copy(c(0x6684cc, 0xb4a4c8));
+    sky.groundColor.copy(c(0x2a2530, 0x6a5452));
+    sky.intensity = mix(0.85, 0.95, k);
+    this.scene.environmentIntensity = mix(0.08, 0.42, k);
+    this.renderer.toneMappingExposure = mix(0.95, 0.88, k);
+    this.fx.dim.value.set(mix(0.15, 0.95, k), mix(0.18, 0.78, k), mix(0.26, 0.7, k));
+    (this.disc.material as THREE.ShaderMaterial).uniforms.dim.value = mix(0.35, 0.9, k);
+    (this.scene.fog as THREE.Fog).color.copy(c(0x0c1424, 0xc08a72));
+    (this.scene.background as THREE.Color).copy(c(0x0c1424, 0xb8806c));
   }
 
   private makeHeli(): void {
@@ -314,6 +334,15 @@ export class View {
       b.spin = [joint('rotor', 0, 2.75, 0.3), joint('tail_rotor', -0.4, 2.7, -9.4)];
       const disc = new THREE.Mesh(this.disc.geometry, this.disc.material);
       disc.position.set(0, 2.85, 0.3);
+      disc.renderOrder = 8;
+      root.add(disc);
+    }
+    if (f.kind === 'viper') {
+      b.spin = [joint('rotor', 0, 2.45, 0.2)];
+      b.spin[0].scale.setScalar(0.92);
+      const disc = new THREE.Mesh(this.disc.geometry, this.disc.material);
+      disc.position.set(0, 2.55, 0.2);
+      disc.scale.setScalar(0.92);
       disc.renderOrder = 8;
       root.add(disc);
     }
@@ -691,6 +720,7 @@ export class View {
     this.sun.position.copy(c).addScaledVector(SUN, 170);
     this.works?.update(sim, fx, this.time.value);
     if (sim.oil) fx.banks = sim.oil.banks.filter((b) => flat(b, sim.me) < 150);
+    if (sim.ace && sim.ace.dawn !== this.morning) this.dawn(sim.ace.dawn);
     fx.update(dt, cam);
     this.night?.update(sim, fx, this.heli, this.renderer.domElement.height, this.time.value, dt);
     this.renderer.render(this.scene, cam);
@@ -752,7 +782,7 @@ export class View {
     if (f.mount) return this.poseMount(b, f, sim.ship!, dt);
     const away = flat(f, sim.me) > 190;
     b.root.visible = !away;
-    const falling = f.kind === 'hind' && !f.alive && !f.down;
+    const falling = flies(f.kind) && !f.alive && !f.down;
     if (!f.alive && !b.dead && !falling) this.wreck(b, f);
     if (away) {
       // Far behind you: thrown away, and made again if you come back
@@ -776,13 +806,13 @@ export class View {
     b.root.rotation.y = f.yaw;
     if (b.spin) {
       b.spin[0].rotation.y = this.spin * 0.9;
-      b.spin[1].rotation.x = this.spin * 1.6;
+      if (b.spin[1]) b.spin[1].rotation.x = this.spin * 1.6;
       // Nose down with speed, and leaning into turns
       const [s, c] = [Math.sin(f.yaw), Math.cos(f.yaw)];
       const [ahead, side] = [(f.vx ?? 0) * s + (f.vz ?? 0) * c, (f.vx ?? 0) * c - (f.vz ?? 0) * s];
       b.root.rotation.set(falling ? 0.5 : ahead * 0.009, f.yaw, falling ? 0.4 : -side * 0.012, 'YXZ');
       if (falling && Math.random() < 0.6) this.fx.trail(f.x, f.y + 1.5, f.z, 2, 1, 0.75);
-      else if (f.hp < 60 && Math.random() < 0.3) this.fx.trail(f.x, f.y + 1.5, f.z, 1, 0.8, 0);
+      else if ((f.kind === 'viper' ? f.spared || f.hp < f.full! * 0.5 : f.hp < 60) && Math.random() < 0.5) this.fx.trail(f.x, f.y + 1.5, f.z, 1, 0.8, 0);
       return;
     }
     if (f.kind === 'trooper') return this.stride(b, f.moving || +(f.mode === 'search'), this.time.value + f.id);
@@ -818,7 +848,7 @@ export class View {
       if (s) m.scale.set(...s);
       b.root.add(m);
     }
-    b.root.position.set(x, y, z);
+    b.root.position.set(x, y + (f.kind === 'viper' ? 1.1 : 0), z);
   }
 
   /** Where a point in the world is on the screen, in pixels, and whether it is in front of the camera. */

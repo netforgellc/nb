@@ -441,7 +441,14 @@ town's defense and in the warship's chase; it has its own volume control.
 - **Special jobs:** blow out a burning well by dropping a big charge from the winch right on the flame; lift workers off a burning
   platform before it collapses; steal a fuel tanker truck and carry it home without letting it get hit; fly to a spy and back
   without a searchlight catching you.
-- [assumed] `Zone.hard` is 3, eased where the measurements say so, as in the delta.
+- [assumed] `Zone.hard` is 3; guns get 1.6 of it, as in the delta.
+- One patrol helicopter, on the maintainer's word: two were too much together with the hunters. While Viper is out no hunter comes, and
+  the patrol goes home for the duel.
+- Armed boats circle the platforms, three of them at the one that burns. The workers have three minutes from when you arrive.
+- [assumed] Viper visits after the first, second and third main job, for $250 each time he is driven off. In the duel he has 1,100
+  health, 940 with the stolen codes; a tank blown up within 25 m of him takes 170 and more. Landing for repairs doesn't heal him.
+- Measured on maps 1 to 5: without upgrades the scripted player wins in 14 to 26 minutes with 1 or 2 restarts, about like the delta
+  measured the same way. With a few upgrades it wins in 7 to 9 minutes with one crash. It skips the special jobs.
 
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.

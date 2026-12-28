@@ -1,5 +1,5 @@
 // Everything written or drawn over the picture.
-import { SPECS, type Sim } from './sim';
+import { flies, SPECS, type Sim } from './sim';
 import type { View } from './view';
 import { NEED, type Job } from './missions';
 import { LEVELS, type Network, type Role } from './network';
@@ -21,7 +21,7 @@ export class Hud {
   private small: CanvasRenderingContext2D;
   private news: { title: string; words: string }[] = [];
   private fresh = 0;
-  private queue: { words: string; keep: number; old: number }[] = [];
+  private queue: { words: string; keep: number; old: number; who: string }[] = [];
   private left = 0;
   private sting = 0;
   private from = { x: 0, z: 0 };
@@ -46,9 +46,9 @@ export class Hud {
     $('radio').hidden = true;
   }
   /** Urgent lines cut in. The others wait a moment, and are dropped when they are no longer news. */
-  say(words: string, keep: number, now: boolean): void {
+  say(words: string, keep: number, now: boolean, who = ''): void {
     if (now) [this.queue, this.left] = [[], 0];
-    if ($('say').textContent !== words) this.queue.push({ words, keep, old: 0 });
+    if ($('say').textContent !== words) this.queue.push({ words, keep, old: 0, who });
   }
   /** What something you destroyed has done to them. */
   cut(title: string, words: string): void {
@@ -78,6 +78,8 @@ export class Hud {
       const next = this.queue.shift();
       $('say').textContent = next?.words ?? '';
       $('radio').hidden = !next;
+      $('radio').classList.toggle('enemy', !!next?.who);
+      $('pal').textContent = next?.who || sim.pal;
       if (next) {
         this.left = next.keep;
         this.onair();
@@ -169,7 +171,7 @@ export class Hud {
       if (!danger && !mine) continue;
       const s = this.view.toScreen({ x: f.x, y: f.y + SPECS[f.kind].tall * 0.5, z: f.z });
       if (!s.on) {
-        if (f.kind === 'sam' || f.kind === 'tank' || f.kind === 'flak' || f.kind === 'gunboat' || f.kind === 'hind') this.arrow(f, RED, f.kind === 'hind' ? k * 1.4 : k);
+        if (f.kind === 'sam' || f.kind === 'tank' || f.kind === 'flak' || f.kind === 'gunboat' || flies(f.kind)) this.arrow(f, RED, flies(f.kind) ? k * 1.4 : k);
         continue;
       }
       this.corners(s.x, s.y, (f.kind === 'trooper' ? 11 : 12 + SPECS[f.kind].r * 4.2) * k, mine ? GOLD : RED, mine ? 1 : 0.35 + f.sure * 0.55, k);
@@ -223,6 +225,22 @@ export class Hud {
     if (sim.oil?.hides) {
       const s = this.view.toScreen(me);
       this.label('HIDDEN IN SMOKE', s.x, s.y - 66 * k, TEAL, k);
+    }
+    const { ace } = sim;
+    const rival = ace?.parts[0];
+    if (rival?.alive && !rival.asleep && flat(rival, me) < 170) {
+      const s = this.view.toScreen({ x: rival.x, y: rival.y + 2, z: rival.z });
+      if (s.on) this.label('VIPER', s.x, s.y - 42 * k, RED, k);
+      if (ace!.bait) {
+        const t = ace!.bait;
+        const q = this.view.toScreen({ x: t.x, y: t.y + t.make.tall * 0.6, z: t.z });
+        if (q.on) {
+          p.strokeStyle = GOLD;
+          p.lineWidth = 3;
+          this.diamond(q.x, q.y, 24 * k);
+          this.label('SHOOT THE TANK', q.x, q.y + 46 * k, GOLD, k);
+        }
+      }
     }
     const beam = sim.lights?.holder;
     if (beam && me.state === 'flying') {
@@ -517,7 +535,7 @@ export class Hud {
       p.stroke();
     }
     if (sim.net) for (const f of sim.net.traffic) if (f.alive && f.trip && flat(f, me) < MAP) dot(f, 2.2, f.trip.job === 'civil' ? '#fff' : f.trip.fuel <= 0 ? '#8a7a68' : '#ffb04a');
-    for (const f of sim.foes) if (f.kind === 'hind' && f.alive) dot(f, 6, RED);
+    for (const f of sim.foes) if (flies(f.kind) && f.alive) dot(f, f.kind === 'viper' ? 7.5 : 6, RED);
     const out = (i: number) => !!sim.net && sim.net.parts.some((q) => q.site === i) && sim.net.parts.every((q) => q.site !== i || q.down);
     sim.zone.sites.forEach((s, i) => {
       if (s.kind !== 'landmark' && flat(s, me) < MAP) dot(s, s.kind === 'home' ? 6 : 4.5, out(i) ? '#6b5a48' : COLORS[s.kind]);

@@ -40,7 +40,7 @@ export interface Job {
 /** Main objectives before the last one opens. */
 export const NEED = 4;
 const PAY: Record<JobKind, number> = { destroy: 700, rescue: 1000, hunt: 900, protect: 1000, capture: 900, escort: 1200, special: 1200, final: 2000 };
-export const BOUNTY: Partial<Record<Kind, number>> = { tank: 80, pickup: 25, trooper: 5, flak: 50, sam: 120, radar: 100, command: 150, barracks: 80, fuel: 20, power: 100, mast: 80, warehouse: 40, bridge: 50, lorry: 15, tanker: 35, hind: 400, tower: 10, light: 20, staff: 50, naval: 150, stack: 100, hatch: 200, loco: 250, wagon: 60, coach: 120, gunboat: 120, junk: 40, sluice: 100 };
+export const BOUNTY: Partial<Record<Kind, number>> = { tank: 80, pickup: 25, trooper: 5, flak: 50, sam: 120, radar: 100, command: 150, barracks: 80, fuel: 20, power: 100, mast: 80, warehouse: 40, bridge: 50, lorry: 15, tanker: 35, hind: 400, viper: 500, tower: 10, light: 20, staff: 50, naval: 150, stack: 100, hatch: 200, loco: 250, wagon: 60, coach: 120, gunboat: 120, junk: 40, sluice: 100 };
 export const FINE = 400;
 const WAVES: Kind[][] = [['pickup', 'pickup'], ['pickup', 'pickup', 'lorry'], ['pickup', 'tank', 'pickup']];
 
@@ -476,7 +476,8 @@ export class Missions {
     if (sim.last && !this.get('final') && (this.done >= NEED || !open)) {
       this.open();
       this.tracked = 'final';
-      sim.radio(sim.train ? 'finalTrain' : sim.dam ? 'finalDam' : 'final', 6);
+      sim.radio(sim.train ? 'finalTrain' : sim.dam ? 'finalDam' : sim.ace ? 'finalViper' : 'final', 6);
+      if (sim.ace) sim.events.push({ k: 'cut', title: 'Viper is waiting', words: 'At the refinery. Your guns work on him, but a tank blowing up beside him works better' });
       if (sim.dam) sim.events.push({ k: 'cut', title: 'Break the dam', words: 'Sink the boats on its lake, shut the town\u2019s flood gate, then blow the three gates' });
       if (sim.train) sim.events.push({ k: 'cut', title: 'Break the track', words: 'Put rockets into the lit rails ahead of the train. It has to stop there' });
     } else if (j.id === this.tracked) this.follow();
@@ -514,6 +515,15 @@ export class Missions {
       dam.wake();
       // The codes you stole tell where the gates are weak
       if (this.jobs.find((q) => q.kind === 'capture' && q.main)?.state === 'done') for (const f of dam.sluices) f.hp = f.full = 240;
+      return j;
+    }
+    const { ace } = sim;
+    if (ace && !sim.ship) {
+      const j = this.make('final', 'final', 'Shoot down Viper', true, ace, 'He defends the refinery. Blow up a tank while he is next to it');
+      j.foes = ace.parts;
+      ace.wake();
+      // The codes you stole tell where he is weak
+      if (this.jobs.find((q) => q.kind === 'capture' && q.main)?.state === 'done') for (const f of ace.parts) f.hp = f.full = 940;
       return j;
     }
     const s = this.site('port')!;
@@ -568,6 +578,8 @@ export class Missions {
           if (dam.targets[0]?.kind === 'gunboat') return `Sink the gunboats on the lake: ${n} left${gate}`;
           return dam.shut ? `Blow the dam\u2019s gates: ${n} left` : 'Hover over the town\u2019s flood gate to shut it';
         }
+        const { ace } = sim;
+        if (ace) return ace.stage === 4 ? 'Fly home' : ace.bait ? 'He is next to a tank. Blow it up!' : `Shoot down Viper: ${Math.max(1, Math.ceil((1 - ace.s) * 100))}% left`;
         const { train } = sim;
         if (train) {
           const n = train.left().length;

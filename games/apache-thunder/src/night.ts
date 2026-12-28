@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { Effects } from './fx';
 import { LANTERN } from './lamps';
-import type { Foe, Kind, Sim } from './sim';
+import { flies, type Foe, type Kind, type Sim } from './sim';
 import { clamp, ease, flat, mix, type Point } from './util';
 
 const MOST = 160;
@@ -147,7 +147,7 @@ export class Night {
     for (const f of sim.foes) {
       if (!f.alive || f.away || f.hidden || flat(f, me) > 150) continue;
       if (f.kind === 'mast' && t % 1.6 < 0.9) this.dot(f.x, f.y + MAST, f.z, 1.1, 1, 0.08, 0.04);
-      if (f.kind === 'hind') this.wings(f, t);
+      if (flies(f.kind)) this.wings(f, t);
       this.heads(f, land);
     }
     this.search(sim, dt);
@@ -171,6 +171,12 @@ export class Night {
   private wings(f: Foe, t: number): void {
     const [s, c] = [Math.sin(f.yaw), Math.cos(f.yaw)];
     const at = (x: number, y: number, z: number, size: number, r: number, g: number, b: number) => this.dot(f.x + c * x + s * z, f.y + y, f.z - s * x + c * z, size, r, g, b);
+    if (f.kind === 'viper') {
+      // Red on both sides: he wants to be known
+      for (const x of [3.33, -3.33]) at(x, -0.3, -0.7, 1.2, 1, 0.02, 0);
+      if (t % 0.9 < 0.1) at(0, 3.3, -9.9, 2, 1, 0.1, 0.05);
+      return;
+    }
     at(3.1, 0.2, -0.4, 1.1, 1, 0, 0);
     at(-3.1, 0.2, -0.4, 1.1, 0, 1, 0.08);
     if ((t + f.id) % 1.1 < 0.12) at(0, 3, -9, 2, 1, 0.15, 0.1);

@@ -3,7 +3,7 @@
 import { Line, rounded } from './land';
 import type { Topic } from './lines';
 import { RoadNet } from './paths';
-import { SPECS, type Foe, type Kind, type Sim } from './sim';
+import { flies, SPECS, type Foe, type Kind, type Sim } from './sim';
 import { clamp, ease, flat, mix, rng, towards, turn, type Spot } from './util';
 import type { Site } from './zone';
 
@@ -55,6 +55,24 @@ const RISE = [0, 0, 1, 3, 5];
 export const GRACE = 60;
 const HUNT_GAP = 95;
 
+/** Flies a helicopter one step towards a spot, over whatever is in the way, with its nose to `face` or else ahead. */
+export function helm(land: Sim['land'], f: Foe, to: Spot, fast: number, push: number, face: Spot | null, dt: number): void {
+  const [vx, vz] = [f.vx ?? 0, f.vz ?? 0];
+  const d = flat(to, f) || 1;
+  const v = Math.min(fast, d * 0.9);
+  const [dx, dz] = [((to.x - f.x) / d) * v - vx, ((to.z - f.z) / d) * v - vz];
+  const need = Math.hypot(dx, dz) || 1;
+  const a = Math.min(need * 2, push) / need;
+  [f.vx, f.vz] = [vx + dx * a * dt, vz + dz * a * dt];
+  f.x += f.vx * dt;
+  f.z += f.vz * dt;
+  let want = land.top(f.x, f.z) + 14;
+  for (let i = 1; i <= 7; i++) want = Math.max(want, land.top(f.x + f.vx * i * 0.28, f.z + f.vz * i * 0.28) + 14 - Math.max(0, i * 0.28 - 0.5) * 12);
+  f.y = Math.max(land.top(f.x, f.z) + 3, f.y + clamp((want - f.y) * 2.2, -9, 22) * dt);
+  f.yaw = towards(f.yaw, face ? Math.atan2(face.x - f.x, face.z - f.z) : Math.atan2(f.vx, f.vz), 2.1 * dt);
+  f.moving = Math.hypot(f.vx, f.vz) / SPECS[f.kind].speed;
+}
+
 export class Network {
   readonly net: RoadNet;
   readonly parts: Part[] = [];
@@ -94,7 +112,7 @@ export class Network {
     // Who belongs where
     for (const f of foes) {
       let best = 1e9;
-      if (f.sail) continue;
+      if (f.sail || f.lap) continue;
       zone.sites.forEach((s, i) => {
         const d = flat(s, f) - Math.max(s.w, s.d);
         if (d < best && d < 20 && s.kind !== 'landmark' && s.kind !== 'town') [best, f.site] = [d, i];
@@ -559,7 +577,7 @@ export class Network {
   private hunters(): void {
     const { sim } = this;
     const { me } = sim;
-    const out = sim.foes.find((f) => f.kind === 'hind' && f.alive && !(f.rounds && f.mode === 'calm'));
+    const out = sim.foes.find((f) => flies(f.kind) && f.alive && !(f.rounds && f.mode === 'calm'));
     if (out) {
       this.hunt = 0;
       // A radar that sees you tells them where you are
@@ -586,7 +604,6 @@ export class Network {
     const { me, land } = this.sim;
     if (this.spotted && !this.sim.peace) [f.last, f.forget] = [{ x: me.x, z: me.z }, Math.max(f.forget, 8)];
     if (this.sim.peace || me.state === 'gone' || me.state === 'parked') f.forget = Math.min(f.forget, 0);
-    const [vx, vz] = [f.vx ?? 0, f.vz ?? 0];
     let to: Spot;
     let fast = SPECS.hind.speed;
     if (f.forget > 0) {
@@ -611,20 +628,7 @@ export class Network {
       // Not over your head on the way back
       to = d < 60 ? { x: f.x + (f.x - me.x), z: f.z + (f.z - me.z) } : home;
     }
-    const d = flat(to, f) || 1;
-    const v = Math.min(fast, d * 0.9);
-    const [dx, dz] = [((to.x - f.x) / d) * v - vx, ((to.z - f.z) / d) * v - vz];
-    const need = Math.hypot(dx, dz) || 1;
-    const a = Math.min(need * 2, 15) / need;
-    [f.vx, f.vz] = [vx + dx * a * dt, vz + dz * a * dt];
-    f.x += f.vx * dt;
-    f.z += f.vz * dt;
-    let want = land.top(f.x, f.z) + 14;
-    for (let i = 1; i <= 7; i++) want = Math.max(want, land.top(f.x + f.vx * i * 0.28, f.z + f.vz * i * 0.28) + 14 - Math.max(0, i * 0.28 - 0.5) * 12);
-    f.y = Math.max(land.top(f.x, f.z) + 3, f.y + clamp((want - f.y) * 2.2, -9, 22) * dt);
-    const face = f.sees || (f.forget > 0 && flat(f, f.last) < 90) ? Math.atan2(f.last.x - f.x, f.last.z - f.z) : Math.atan2(f.vx, f.vz);
-    f.yaw = towards(f.yaw, face, 2.1 * dt);
-    f.moving = Math.hypot(f.vx, f.vz) / SPECS.hind.speed;
+    helm(land, f, to, fast, 15, f.sees || (f.forget > 0 && flat(f, f.last) < 90) ? f.last : null, dt);
   }
   /** You crashed: the hunters go home and the sirens stop. */
   calm(): void {

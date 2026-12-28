@@ -94,6 +94,6 @@ describe('oil fields', () => {
     for (const o of on) expect(things.stands(o.id)).toBe(false);
   });
   it('start without a warship', () => {
-    expect(new Sim(zones[0]).last).toBeNull();
+    expect(new Sim(zones[0]).ship).toBeNull();
   });
 });

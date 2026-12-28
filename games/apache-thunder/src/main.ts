@@ -55,7 +55,7 @@ function react(e: Happening): void {
   } else if (e.k === 'ouch') {
     hud.ouch(e.harm, e.x, e.z);
     sound.hit(e.harm);
-  } else if (e.k === 'say') hud.say(e.words, e.keep, e.now);
+  } else if (e.k === 'say') hud.say(e.words, e.keep, e.now, e.who);
   else if (e.k === 'aboard' || e.k === 'home' || e.k === 'hooked' || e.k === 'locked') sound.ping(true);
   else if (e.k === 'dropped' || e.k === 'saved') sound.ping(false);
   else if (e.k === 'slide') sound.boom(1.6, at.far, at.pan);
@@ -102,7 +102,7 @@ function tick(dt: number): void {
   sound.steady({
     on: playing && m.state !== 'gone' ? (m.state === 'parked' ? 0.5 : 1) : 0, speed: Math.hypot(m.vx, m.vz), push: m.state === 'flying' ? Math.hypot(m.ax - m.vx * 0.22, m.az - m.vz * 0.22, m.vy) : 0, lock: playing ? lock : 0,
     chased: playing && m.state === 'flying' && sim.shots.some((s) => s.kind === 'sam'), winch: playing && m.cable > 0.02 && (m.cable < 0.97 || sim.crew.some((a) => a.state === 'lift')), hp: m.hp, siren: playing && sim.net ? sim.net.siren() : 9999,
-    playing, fight: playing && !sim.over && (sim.foes.some((f) => f.alive && f.mode === 'fight') || (sim.last?.stage ?? 0) > (sim.train || sim.dam ? 0 : 1) || !!sim.jobs?.jobs.some((j) => j.on && j.kind === 'protect' && j.foes.length)),
+    playing, fight: playing && !sim.over && (sim.foes.some((f) => f.alive && f.mode === 'fight') || (sim.last?.stage ?? 0) > (sim.train || sim.dam || sim.ace ? 0 : 1) || !!sim.ace?.out || !!sim.jobs?.jobs.some((j) => j.on && j.kind === 'protect' && j.foes.length)),
   });
 }
 

@@ -2,16 +2,16 @@
 // the winch, lift workers off a burning platform, steal a tanker truck, and fetch a spy without being seen in a searchlight.
 import type { Job, Missions } from './missions';
 import type { Thing } from './scenery';
-import type { Airman, Cargo, Sim } from './sim';
+import type { Airman, Cargo, Foe, Kind, Sim } from './sim';
 import { turned } from './sites';
-import { clamp, flat, rng, type Point, type Spot } from './util';
+import { clamp, ease, flat, mix, rng, towards, turn, type Point, type Spot } from './util';
 
 /** The wind blows towards +x, for the smoke too. */
 const DRIFT = 25;
 const LONG = 31;
 const WIDE = 15;
 /** Seconds that a burning platform stands once you are there. */
-const STANDS = 150;
+const STANDS = 180;
 /** Seconds out of the light before the spy dares to come out. */
 const SHY = 15;
 /** How close to the flame the charge has to land. */
@@ -45,6 +45,56 @@ export class Oil {
   constructor(private sim: Sim) {
     const at = sim.zone.props.wellhead ?? [];
     for (let i = 0; i < at.length; i += 5) this.wells.push({ x: at[i], y: at[i + 1], z: at[i + 2], out: false });
+    // Boats watch the platforms, most of them the one that burns
+    this.rigs.forEach((t, i) => (i ? (['gunboat'] as const) : (['gunboat', 'junk', 'gunboat'] as const)).forEach((kind, n, l) => this.launch(kind, t, (n / l.length) * 6.28 + 0.6)));
+  }
+  /** The platforms, the nearest to home first. */
+  private get rigs(): Thing[] {
+    const { land, home, zone } = this.sim;
+    return land.things.things.filter((t) => t.name === 'platform').sort((a, b) => flat(a, home ?? zone.home) - flat(b, home ?? zone.home));
+  }
+
+  // ---------- boats ----------
+  readonly fleet: Foe[] = [];
+  private deep(p: Spot, less = 0): boolean {
+    return this.sim.land.height(p.x, p.z) < -1.4 + less && Math.max(Math.abs(p.x), Math.abs(p.z)) < this.sim.land.edge - 12;
+  }
+  private launch(kind: Kind, c: Spot, a: number): void {
+    const { sim } = this;
+    for (let k = 0; k < 24; k++) {
+      const [b, d] = [a + k * 0.53, 46 - (k >> 3) * 8];
+      const p = { x: c.x + Math.sin(b) * d, z: c.z + Math.cos(b) * d };
+      if (!this.deep(p) || this.fleet.some((o) => flat(o, p) < 24)) continue;
+      const f = sim.foe(kind, p.x, p.z, b + 1.57, { y: sim.land.water(p.x, p.z), lap: { x: c.x, z: c.z }, vx: 0, vz: 0 });
+      f.block = { x: p.x, z: p.z, w: kind === 'gunboat' ? 2.6 : 1.4, d: kind === 'gunboat' ? 9.8 : 6.2, yaw: f.yaw, top: f.y + 2 };
+      this.fleet.push(f);
+      return;
+    }
+  }
+  /** Round the platform, or round you when they have seen you, and never aground. */
+  private sail(f: Foe, dt: number): void {
+    const { sim } = this;
+    const c = f.lap!;
+    const hot = f.mode !== 'calm' && f.forget > 0;
+    const mid = hot && flat(f.last, c) < 120 ? f.last : c;
+    const a = Math.atan2(f.x - mid.x, f.z - mid.z) + 0.6;
+    const to = { x: mid.x + Math.sin(a) * 45, z: mid.z + Math.cos(a) * 45 };
+    const want = Math.atan2(to.x - f.x, to.z - f.z);
+    const ahead = (yaw: number, d: number) => ({ x: f.x + Math.sin(yaw) * d, z: f.z + Math.cos(yaw) * d });
+    const free = (yaw: number) => [11, 22].every((d) => {
+      const p = ahead(yaw, d);
+      return this.deep(p) && flat(p, c) > 23 && !this.fleet.some((o) => o !== f && o.alive && flat(o, p) < 13);
+    });
+    const way = [0, 0.4, -0.4, 0.9, -0.9, 1.5, -1.5, 2.2, -2.2, 3.1].map((o) => want + o).find(free);
+    f.yaw = towards(f.yaw, way ?? want, 0.95 * dt);
+    const fast = way === undefined ? 0 : (f.kind === 'gunboat' ? 10 : 9) * (hot ? 1 : 0.45) * (Math.abs(turn(f.yaw, way)) > 0.9 ? 0.4 : 1);
+    const v = mix(Math.hypot(f.vx ?? 0, f.vz ?? 0), fast, ease(0.8, dt));
+    const p = ahead(f.yaw, v * dt);
+    if (this.deep(p, 0.5) && flat(p, c) > 18) [f.x, f.z, f.vx, f.vz] = [p.x, p.z, Math.sin(f.yaw) * v, Math.cos(f.yaw) * v];
+    else [f.vx, f.vz] = [0, 0];
+    f.y = sim.land.water(f.x, f.z);
+    f.home = { x: f.x, z: f.z };
+    Object.assign(f.block!, { x: f.x, z: f.z, yaw: f.yaw, top: f.y + 2 });
   }
 
   // ---------- smoke ----------
@@ -55,7 +105,8 @@ export class Oil {
   /** A tank went up: new cover, for a while. */
   burn(p: Point, size: number, long: number): void {
     this.fires.push({ x: p.x, y: p.y, z: p.z, size, until: this.sim.t + long });
-    if (this.fires.length > 10) this.fires.shift();
+    // In the duel at the refinery not everything may vanish in it
+    if (this.fires.length > (this.sim.ace?.stage === 1 ? 4 : 10)) this.fires.shift();
   }
   /** How thick the smoke is at a spot, 0 to 1. */
   smoke(p: Spot): number {
@@ -78,6 +129,7 @@ export class Oil {
     const { sim } = this;
     const { me } = sim;
     this.fires = this.fires.filter((f) => f.until > sim.t);
+    for (const f of this.fleet) if (f.alive) this.sail(f, dt);
     const flying = me.state === 'flying';
     this.thick = flying ? this.smoke(me) : 0;
     if (this.hides) {
@@ -108,11 +160,10 @@ export class Oil {
       this.dump = m.firm(turned({ ...home, yaw: 0 }, 27, 4));
     }
 
-    const rigs = land.things.things.filter((t) => t.name === 'platform').sort((a, b) => flat(a, home) - flat(b, home));
-    this.platform = rigs[0] ?? null;
+    this.platform = this.rigs[0] ?? null;
     if (this.platform) {
       const t = this.platform;
-      const j = m.special('platform', 'Save the platform workers', t, 'Four of them on a burning platform. It won\u2019t stand long once you get there', 1300);
+      const j = m.special('platform', 'Save the platform workers', t, 'Four of them on a burning platform, with armed boats around it. It won\u2019t stand long once you get there', 1300);
       const pad = turned(t, 8.2, 4.6);
       for (let i = 0; i < 4; i++) {
         const p = turned({ ...pad, yaw: t.yaw }, i % 2 ? 1.9 : -1.9, i > 1 ? 1.7 : -1.7);

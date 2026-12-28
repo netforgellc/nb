@@ -123,7 +123,7 @@ describe('the four jobs of the oil fields', () => {
     const j = job(s, 'platform');
     s.jobs!.track('platform');
     const pad = j.people[0].deck!;
-    run(s, 160, {}, () => put(s, { x: pad.x + 60, z: pad.z }));
+    run(s, 200, {}, () => put(s, { x: pad.x + 60, z: pad.z }));
     expect(j.state).toBe('failed');
   });
 
