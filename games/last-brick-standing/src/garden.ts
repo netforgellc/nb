@@ -70,8 +70,8 @@ export class Garden {
           gl_FragColor = vec4(c, 1.0);
         }`,
     });
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(56, 40), m);
-    p.position.set(0, 8, -9.5);
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(70, 50), m);
+    p.position.set(0, 10, -9.5);
     this.group.add(p);
   }
 
@@ -79,7 +79,7 @@ export class Garden {
   private frame() {
     const bars: Bar[] = [],
       Z = -8.6;
-    for (let x = -24; x <= 24; x += 2) bars.push([x, 5, Z, x % 8 === 0 ? 0.3 : 0.1, 32, x % 8 === 0 ? 0.5 : 0.16]);
+    for (let x = -24; x <= 24; x += 2) bars.push([x, 11, Z, x % 8 === 0 ? 0.3 : 0.1, 44, x % 8 === 0 ? 0.5 : 0.16]);
     for (const y of [-1.5, 2.2, 6, 9.8]) bars.push([0, y, Z, 50, y === 9.8 ? 0.42 : 0.12, 0.3]);
     // Round arches above the crossbar
     for (const cx of [-16, 0, 16])

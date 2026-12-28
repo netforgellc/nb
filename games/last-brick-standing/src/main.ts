@@ -1,9 +1,9 @@
 import { BAT, BAT_Y, Game, STEP } from './game';
 import { build, NAMES, PAR, PLACE } from './level';
-import { DomeModel } from './dome';
 import { HALF } from './fall';
 import { loading, POWER, sign } from './pieces';
 import type { Power } from './structure';
+import { Replay, SLOW } from './replay';
 import { Sound } from './sound';
 import { View, type Quality } from './view';
 
@@ -15,6 +15,8 @@ const quality: Quality = wanted === '0' ? 0 : wanted === '1' ? 1 : wanted === '2
 
 const view = new View($('view'), quality);
 const sound = new Sound();
+const replay = new Replay();
+let shown = false; // the replay of this level
 let wall = Math.max(0, Math.min(NAMES.length - 1, Math.floor(+(ask.get('wall') ?? 1)) - 1)) || 0;
 let game = new Game(build(wall));
 let nextUp = false;
@@ -22,13 +24,32 @@ let paused = false,
   ended = 0,
   last = 0,
   owed = 0;
-view.steady = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Settings are remembered. A browser that forbids it just forgets them. */
+const SAVE = 'last-brick-standing';
+const saved: { sound?: number; music?: number; steady?: boolean } = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(SAVE) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+})();
+const keep = () => {
+  try {
+    localStorage.setItem(SAVE, JSON.stringify({ sound: sound.volume, music: sound.music, steady: view.steady }));
+  } catch {
+    // Private windows may refuse
+  }
+};
+view.steady = saved.steady ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- starting and stopping ----------
 function fresh() {
   game = new Game(build(wall));
   view.start(game, PLACE[wall]);
   ended = 0;
+  replay.clear();
+  shown = false;
+  document.body.classList.remove('replay');
   held.clear();
   showing = 0;
   finger = null;
@@ -90,7 +111,10 @@ $('again').onclick = () => {
   sound.wake();
   fresh();
 };
-$('pause').onclick = () => open('pause');
+$('pause').onclick = () => {
+  skip();
+  open('pause');
+};
 $('leave').hidden = parent === window;
 $('leave').onclick = () => parent.postMessage('nb:exit', location.origin);
 NAMES.forEach((name, i) => {
@@ -109,9 +133,24 @@ const fps = $<HTMLInputElement>('fpsbox');
 fps.onchange = () => ($('fps').hidden = !fps.checked);
 const steady = $<HTMLInputElement>('steady');
 steady.checked = view.steady;
-steady.onchange = () => (view.steady = steady.checked);
+steady.onchange = () => {
+  view.steady = steady.checked;
+  keep();
+};
 const volume = $<HTMLInputElement>('volume');
+const music = $<HTMLInputElement>('music');
+const level = (v: unknown, or: number) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : or);
+sound.setVolume(level(saved.sound, sound.volume));
+sound.setMusic(level(saved.music, sound.music));
+volume.value = String(sound.volume);
+music.value = String(sound.music);
 volume.oninput = () => sound.setVolume(+volume.value);
+music.oninput = () => sound.setMusic(+music.value);
+volume.onchange = music.onchange = keep;
+/** Any tap or key ends the replay. */
+const skip = () => {
+  if (replay.on) replay.stop(game);
+};
 
 // ---------- controls ----------
 const held = new Set<string>();
@@ -127,6 +166,7 @@ const rebase = () => {
 const screen = $('view');
 screen.addEventListener('pointerdown', (e) => {
   sound.wake();
+  if (replay.on) return skip();
   if (paused || !$('card').hidden) return;
   if (e.pointerType === 'mouse') {
     if (game.isHeld) pointAt(view.across(e.clientX));
@@ -152,6 +192,8 @@ addEventListener('pointermove', (e) => {
   }
 });
 const lift = (e: PointerEvent) => {
+  // An iPhone allows sound when the finger comes up, not when it goes down
+  if (!paused && $('card').hidden) sound.wake();
   if (finger?.id !== e.pointerId) return;
   // A tap launches. Letting go after aiming does too.
   if ((finger.far < 10 || game.isHeld) && e.type === 'pointerup') {
@@ -167,6 +209,7 @@ const LEFT = ['ArrowLeft', 'KeyA'],
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   sound.wake();
+  if (replay.on) return e.repeat ? undefined : skip();
   if (e.code === 'Escape' || e.code === 'KeyP') {
     if (e.repeat) return;
     if (paused) open(null);
@@ -274,9 +317,22 @@ function frame(now: number) {
     frames = since = worst = 0;
   }
   if (!paused) advance(dt);
-  view.draw(game, paused ? 0 : dt);
+  view.draw(game, paused ? 0 : replay.on ? dt * SLOW : dt);
+}
+/** One step of the slow-motion replay. The camera glides in, and back again at the end. */
+function again(dt: number) {
+  const list = replay.step(game, dt);
+  view.show(list, game);
+  sound.hear(list, 0.62);
+  const k = Math.min(1, replay.done * 4, (1 - replay.done) * 6);
+  view.look.k = replay.on ? k * k * (3 - 2 * k) : 0;
+  if (replay.on) return;
+  document.body.classList.remove('replay');
+  hint();
+  ended = 1.5;
 }
 function advance(dt: number) {
+  if (shown && document.body.classList.contains('replay')) return again(dt);
   keys(dt);
   owed += dt;
   while (owed >= STEP) {
@@ -286,6 +342,8 @@ function advance(dt: number) {
   const list = game.happened.splice(0);
   view.show(list, game);
   sound.hear(list);
+  sound.follow(game.phase === 'play' ? game.streak : 0, dt);
+  if (!shown) replay.record(game, list, dt);
   for (const h of list) {
     if (h.t === 'streak') streak(h.count, h.points, false);
     if (h.t === 'ended') streak(h.count, h.points, true);
@@ -311,6 +369,17 @@ function advance(dt: number) {
   $('score').textContent = game.score ? game.score.toLocaleString('en-US') : '';
   if (game.phase === 'won' || game.phase === 'over') {
     ended += dt;
+    if (game.phase === 'won' && !shown && ended > 0.6) {
+      shown = true;
+      const at = view.steady ? null : replay.start(game);
+      if (at) {
+        Object.assign(view.look, at);
+        document.body.classList.add('replay');
+        $('hint').textContent = touch ? 'Tap to skip' : 'Click to skip';
+        showing = 0;
+        $('streak').style.opacity = '0';
+      }
+    }
     if (ended > 1.8 && $('card').hidden) end();
   }
 }
@@ -322,7 +391,7 @@ void Promise.all(loading).then(() => {
   $('load').remove();
   if (ask.has('test')) {
     // For checks: step the game by hand and draw only when asked, or with `live` watch a real game
-    Object.assign(window, { DomeModel, lbs: { get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
+    Object.assign(window, { lbs: { replay, get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
     if (ask.get('test') !== 'live') return;
   }
   requestAnimationFrame((t) => {

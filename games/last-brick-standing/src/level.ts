@@ -2,11 +2,13 @@
 //   s stone, r red stone, w wood, H hard stone with iron bands, i ice, S steel, a dot is empty,
 //   g clear glass, and a, v, e for amber, violet and green glass.
 // A capital letter from the list in GIFTS hides a power-up in a block.
+import { Dome } from './boss';
 import { HITS, type Block, type Chain, type Kind, type Power } from './structure';
 
 export interface Level {
   blocks: Block[];
   chains: Chain[];
+  boss?: Dome;
 }
 export type Place = 'glasshouse' | 'castle';
 /** A platform on two chains: which row it hangs in, from which row, where, and what stands on it. */
@@ -23,6 +25,7 @@ interface Plan {
   par: [three: number, two: number];
   wall: string;
   hang?: Hang[];
+  boss?: 'dome';
 }
 
 export const W = 0.75;
@@ -165,6 +168,14 @@ rrssrrsggggsrrsBrr
 sggsrrssssssrrsggs
 sggs.ssrrrrss.sggs`,
   },
+  {
+    // The boss. This row hangs under its sill, with two power-ups to start with.
+    name: 'The Great Dome',
+    place: 'glasshouse',
+    par: [18, 34],
+    boss: 'dome',
+    wall: `${'.\n'.repeat(15)}....ggMvaavBgg....`,
+  },
   // ---------- trial walls for later worlds ----------
   {
     name: 'The shaft',
@@ -291,5 +302,5 @@ export function build(index = 0, wall?: string): Level {
       });
     }
   }
-  return { blocks, chains };
+  return { blocks, chains, boss: plan.boss && !wall ? new Dome(blocks) : undefined };
 }

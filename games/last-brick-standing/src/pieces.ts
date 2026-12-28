@@ -190,6 +190,7 @@ export class Blocks {
   constructor(blocks: Block[]) {
     const kinds = new Map<string, Block[]>();
     for (const b of blocks) {
+      if (b.part) continue; // a boss draws its own parts
       const key = `${b.kind} ${b.w} ${b.h}`;
       kinds.set(key, [...(kinds.get(key) ?? []), b]);
       for (const at of bands(b)) this.straps.push({ b, at });

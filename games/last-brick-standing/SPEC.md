@@ -3,9 +3,9 @@
 A brick breaker in the tradition of Breakout and Arkanoid. Get the ball in behind the wall, and it runs
 wild: faster, hotter and worth more with every block, until it finds its way back to you.
 
-**Status:** steps 1 and 2 are built and liked, including the wider field. Step 3 is under way: the Glasshouse and
-its first seven levels can be played. The Great Dome, the sounds, the music and the slow-motion replay are
-still to come. The three castle trial walls stay in the wall picker until their worlds are built.
+**Status:** steps 1 and 2 are built and liked. Step 3, the Glasshouse, is complete enough to play from start to
+finish: seven levels, the Great Dome, sounds and music picked by the maintainer, and the slow-motion replay.
+It is waiting to be tried. The three castle trial walls stay in the wall picker until their worlds are built.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
 came down. The maintainer found that less fun than the original games' best moment: a good bounce that
@@ -153,7 +153,7 @@ up, in three stages. Their attacks stun the bat or get in the way, and never cos
 
 | Boss | How it fights back | What brings it down |
 |---|---|---|
-| The Great Dome | Mirrored panes swing round to send the ball back | Break the three ribs behind the panes |
+| The Great Dome | Mirrors around it open and close in a wave, quicker with every rib lost | Get in past the mirrors and break the three ribs, nine hits each. Each brings down its own third, the last one everything |
 | The Log Crane | Picks up fallen logs and rebuilds its tower | Drop the load while it is lifting, and the crane tips |
 | The Gatehouse | Fires stone balls at the bat and lowers a gate | Break the gate's chains, then the arch above it |
 | The Frozen Organ | Drops icicles in time with its music and freezes new ice | Crack the pipes in the right place, and the cracks run |
@@ -225,12 +225,13 @@ from four rendered looks. `tools/style-study.py` makes those pictures again.
 material, dust and sparks, glow, light shafts and haze.
 
 **The last collapse:** the level is already won, so the camera is free to move. It replays about three
-seconds in slow motion from below or from the side. Any key or tap skips it. **[assumed: the angles]**
+seconds in slow motion from below or from the side. Any key or tap skips it. It is left out when fewer than
+four blocks break at the end, and with "Less shaking". **[assumed: the angles]**
 
 ## Sound
 
-- **Status:** the first set of sounds was judged bad and is switched off. They get their own pass once the
-  game plays well.
+- **Status:** the first set was judged bad. The second was picked by ear by the maintainer, group by group.
+  Wood borrows the stone sounds until the Timber Mill is built.
 - **Real recordings for each material,** with several versions, so that a big collapse doesn't sound
   like one sound repeated. Only free recordings we may use, listed in a credits file.
 - **Creaks and groans** warn you what is under strain. They matter for play, so they come through

@@ -13,6 +13,10 @@ export interface Block {
   w: number;
   h: number;
   a: number;
+  /** Part of a boss: what it is, which one, and which rib holds it up. */
+  part?: 'rib' | 'pane' | 'mirror' | 'sill';
+  order?: number;
+  third?: number;
   /** A power-up hides in it. */
   gift?: Power;
   /** Seconds until it breaks from fire, or from a crack that is on its way. 0 is neither. */

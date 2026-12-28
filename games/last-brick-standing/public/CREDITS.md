@@ -4,30 +4,36 @@ Everything here is public domain (CC0). Thank you anyway.
 
 ## Sounds, from Freesound
 
-Cut, leveled and made mono.
+| File | Original | By | Changes |
+|---|---|---|---|
+| `glass_break_0.mp3` | [Glass Break 1](https://freesound.org/people/ElevatorFan2020/sounds/848281/) | ElevatorFan2020 | trimmed, faded, loudness matched |
+| `glass_break_1.mp3` | [Glass Break 5](https://freesound.org/people/ElevatorFan2020/sounds/848286/) | ElevatorFan2020 | trimmed, faded, loudness matched |
+| `glass_break_2.mp3` | [Glass Break 4](https://freesound.org/people/ElevatorFan2020/sounds/848285/) | ElevatorFan2020 | trimmed, faded, loudness matched |
+| `glass_break_3.mp3` | [Glass Break 6](https://freesound.org/people/ElevatorFan2020/sounds/848287/) | ElevatorFan2020 | trimmed, faded, loudness matched |
+| `stone_break_0.mp3` | [BricksFalling_OWI.wav](https://freesound.org/people/JamesCato101/sounds/542330/) | JamesCato101 | trimmed, faded, loudness matched |
+| `stone_break_1.mp3` | [BricksFalling_OWI.wav](https://freesound.org/people/JamesCato101/sounds/542330/) | JamesCato101 | trimmed, faded, loudness matched |
+| `stone_break_2.mp3` | [BricksFalling_OWI.wav](https://freesound.org/people/JamesCato101/sounds/542330/) | JamesCato101 | trimmed, faded, loudness matched |
+| `stone_hit_0.mp3` | [Stone on Stone Hit](https://freesound.org/people/xtra1/sounds/858891/) | xtra1 | trimmed, faded, loudness matched |
+| `stone_hit_1.mp3` | [Stone on Stone Hit](https://freesound.org/people/xtra1/sounds/858891/) | xtra1 | trimmed, faded, loudness matched |
+| `stone_hit_2.mp3` | [Stone on Stone Hit](https://freesound.org/people/xtra1/sounds/858891/) | xtra1 | trimmed, faded, loudness matched |
+| `stone_hit_3.mp3` | [Stone on Stone Hit](https://freesound.org/people/xtra1/sounds/858891/) | xtra1 | trimmed, faded, loudness matched |
+| `metal_hit_0.mp3` | [Metal Plate Hit 1](https://freesound.org/people/loganzsound/sounds/784152/) | loganzsound | trimmed, faded, loudness matched |
+| `metal_hit_1.mp3` | [Metal Plate Hit 2](https://freesound.org/people/loganzsound/sounds/784153/) | loganzsound | trimmed, faded, loudness matched |
+| `metal_hit_2.mp3` | [Metal Plate Hit 4](https://freesound.org/people/loganzsound/sounds/784155/) | loganzsound | trimmed, faded, loudness matched |
+| `metal_hit_3.mp3` | [Metal Plate Hit 5](https://freesound.org/people/loganzsound/sounds/784156/) | loganzsound | trimmed, faded, loudness matched |
+| `bat_0.mp3` | [Bat_hit2](https://freesound.org/people/hashtagsmcgee/sounds/851452/) | hashtagsmcgee | trimmed, faded, loudness matched, treble reduced |
+| `glass_big_0.mp3` | [breaking_glass_mirror_Rode_NTG3.wav](https://freesound.org/people/gladkiy/sounds/276938/) | gladkiy | trimmed, faded, loudness matched |
+| `collapse_0.mp3` | [Big falling debris (crash)](https://freesound.org/people/xkeril/sounds/703247/) | xkeril | trimmed, faded, loudness matched |
+| `chain_cut_0.mp3` | [long chain falling on hard drive and fork, trap laying sound](https://freesound.org/people/banditysmig/sounds/850010/) | banditysmig | trimmed, faded, loudness matched |
+| `creak_0.mp3` | [Wood Creak Single V10](https://freesound.org/people/Rudmer_Rotteveel/sounds/506665/) | Rudmer_Rotteveel | trimmed, faded, loudness matched |
+| `catch_0.mp3` | [G4 soft - kalimba](https://freesound.org/people/hollandm/sounds/691805/) | hollandm | trimmed, faded, loudness matched |
+| `lost_0.mp3` | [Dull_Thud_01.flac](https://freesound.org/people/wwstudioswastaken/sounds/616295/) | wwstudioswastaken | trimmed, faded, loudness matched |
+| `ambience_0.mp3` | [garden afternoon light birds crickets fountain water sweet.flac](https://freesound.org/people/kyles/sounds/637582/) | kyles | low rumble removed, cut and crossfaded into a loop |
 
-| File | Original | By |
-|---|---|---|
-| `stone_hit_0.mp3` | [ROCK_IMPACT_GALETS_OUTDOORS_260128 50](https://freesound.org/people/kevinklang/sounds/843548/) | kevinklang |
-| `stone_hit_1.mp3` | [impact-stone-heavy.wav](https://freesound.org/people/kasparsj/sounds/513694/) | kasparsj |
-| `stone_hit_2.mp3` | [Dropping Rock 1](https://freesound.org/people/OutbreakProtocol/sounds/746473/) | OutbreakProtocol |
-| `stone_break_0.mp3` | [Stone crash](https://freesound.org/people/discofield/sounds/711657/) | discofield |
-| `stone_break_1.mp3` | [Concrete SMASH 2](https://freesound.org/people/magnuswaker/sounds/522099/) | magnuswaker |
-| `stone_break_2.mp3` | [Stone Impact Rubble Debris 14](https://freesound.org/people/Sheyvan/sounds/569510/) | Sheyvan |
-| `rubble.mp3` | [rubble falling sound](https://freesound.org/people/jsabcyan/sounds/884958/) | jsabcyan |
-| `collapse.mp3` | [building collapse / demolition](https://freesound.org/people/greyfeather/sounds/712918/) | greyfeather |
-| `wood_hit_0.mp3` | [Wood Hit](https://freesound.org/people/alegemaate/sounds/364691/) | alegemaate |
-| `wood_hit_1.mp3` | [Balsa hit 0](https://freesound.org/people/LloydEvans09/sounds/185840/) | LloydEvans09 |
-| `wood_break_0.mp3` | [Crack of branch 3.wav](https://freesound.org/people/deleted_user_2104797/sounds/164472/) | deleted_user_2104797 |
-| `wood_break_1.mp3` | [Stick Breaking.wav](https://freesound.org/people/190129_Tristan_Woolmington/sounds/492478/) | 190129_Tristan_Woolmington |
-| `wood_fall.mp3` | [R29-04-Crashing Collapse of Wood Building.wav](https://freesound.org/people/craigsmith/sounds/487142/) | craigsmith |
-| `creak_0.mp3` | [Wood Creak Single V10](https://freesound.org/people/Rudmer_Rotteveel/sounds/506665/) | Rudmer_Rotteveel |
-| `creak_1.mp3` | [2022-02-06 wood creak 2.wav](https://freesound.org/people/sit_walk/sounds/618084/) | sit_walk |
-| `creak_2.mp3` | [Creaking Wood](https://freesound.org/people/Breviceps/sounds/456814/) | Breviceps |
-| `chain_0.mp3` | [Chain.ogg](https://freesound.org/people/egomassive/sounds/536737/) | egomassive |
-| `chain_1.mp3` | [chains_7rattle.wav](https://freesound.org/people/coffeeflan/sounds/209380/) | coffeeflan |
-| `bat_0.mp3` | [Metal Ping 2.wav](https://freesound.org/people/JarredGibb/sounds/217460/) | JarredGibb |
-| `bat_1.mp3` | [SFX_MetalPing-04](https://freesound.org/people/Wavewire/sounds/837455/) | Wavewire |
+## Music, from OpenGameArt
+
+`music_calm.mp3`, `music_mid.mp3` and `music_full.mp3` are [Cozy Puzzle In-Game 1](https://opengameart.org/content/cozy-puzzle-in-game-1) by MintoDog.
+Bars 17 to 48, split into three frequency bands that add up to the original.
 
 ## Textures, from Poly Haven
 
@@ -36,3 +42,7 @@ Cut, leveled and made mono.
 | `stone` | [medieval_wall_01](https://polyhaven.com/a/medieval_wall_01) |
 | `wood` | [rough_wood](https://polyhaven.com/a/rough_wood) |
 | `wall` | [stone_block_wall](https://polyhaven.com/a/stone_block_wall) |
+
+## Plants, from Poly Haven
+
+`plants.webp` holds pictures of these models: [potted_plant_01](https://polyhaven.com/a/potted_plant_01), [potted_plant_02](https://polyhaven.com/a/potted_plant_02), [anthurium_botany_01](https://polyhaven.com/a/anthurium_botany_01), [calathea_orbifolia_01](https://polyhaven.com/a/calathea_orbifolia_01), [fern_02](https://polyhaven.com/a/fern_02), [pachira_aquatica_01](https://polyhaven.com/a/pachira_aquatica_01).

@@ -1,4 +1,5 @@
 // Balls, bat, power-ups, score, and what happens when things break. No drawing in here.
+import type { Dome } from './boss';
 import { GRAVITY, HALF, hook, meet, stepFalling } from './fall';
 import { build, type Level } from './level';
 import { massOf, unsupported, type Block, type Chain, type Kind, type Power } from './structure';
@@ -53,6 +54,7 @@ export type Happened =
   | { t: 'streak'; x: number; y: number; count: number; points: number }
   | { t: 'ended'; count: number; points: number }
   | { t: 'burn'; block: Block }
+  | { t: 'rib'; x: number; y: number; left: number }
   | { t: 'blast'; x: number; y: number }
   | { t: 'gift'; gift: Gift }
   | { t: 'power'; power: Power; x: number }
@@ -80,6 +82,7 @@ export class Game {
   happened: Happened[] = [];
   /** Where the player wants the bat. */
   want = 0;
+  boss?: Dome;
   /** The bottom of the wall. */
   private floor = 0;
   private holding = 0;
@@ -92,6 +95,7 @@ export class Game {
   constructor(level: Level = build()) {
     this.blocks = level.blocks;
     this.chains = level.chains;
+    this.boss = level.boss;
     this.measure();
   }
 
@@ -145,6 +149,7 @@ export class Game {
     if (this.phase === 'over') return;
     this.time += dt;
     this.moveBat(dt);
+    this.boss?.swing(dt);
     if (this.phase === 'ready') {
       const o = this.balls[0];
       o.x = this.bat.x;
@@ -377,8 +382,20 @@ export class Game {
     if (b.state !== 'up') return;
     this.count(b);
     this.smash(b, speed, burnt);
+    if (b.part === 'rib') this.ribGone(b);
     // Cracks jump from ice to the ice next to it
     if (b.kind === 'ice') for (const n of this.next(b)) if (n.kind === 'ice' && !n.crack) n.crack = 0.09;
+  }
+  private ribGone(rib: Block) {
+    const down = this.boss!.lose(rib);
+    this.happened.push({ t: 'rib', x: rib.x, y: rib.y, left: 3 - this.boss!.stage });
+    for (const b of down) {
+      b.state = 'fall';
+      b.vx = (b.x - rib.x) * 0.5;
+      b.va = (b.x < rib.x ? 1 : -1) * 0.8;
+      this.count(b);
+    }
+    if (down.length) this.happened.push({ t: 'loose', count: down.length, x: rib.x, y: rib.y });
   }
   private smash(b: Block, speed: number, burnt = false) {
     if (b.state === 'gone') return;
@@ -408,8 +425,12 @@ export class Game {
   }
   private explode(b: Block) {
     this.happened.push({ t: 'blast', x: b.x, y: b.y });
-    this.down(b, 7);
-    for (const n of [...this.blocks]) if (n.state === 'up' && n.kind !== 'ledge' && Math.hypot(n.x - b.x, (n.y - b.y) * 1.3) < 1.35) this.down(n, 7);
+    // An explosion counts as one hit on a rib
+    const hurt = (n: Block) => {
+      if (n.part !== 'rib' || --n.hp <= 0) this.down(n, 7);
+    };
+    hurt(b);
+    for (const n of [...this.blocks]) if (n.state === 'up' && n.kind !== 'ledge' && n !== b && Math.hypot(n.x - b.x, (n.y - b.y) * 1.3) < 1.35) hurt(n);
   }
   /** Set fire to a block's neighbors, and to the block itself if it still stands. */
   private light(b: Block) {
@@ -509,7 +530,7 @@ export class Game {
     const force = speed * Math.min(2.4, massOf(a));
     if (force > 1.5) this.happened.push({ t: 'land', kind: a.kind, x, y, force });
     if (!b) return;
-    if (b.state === 'up' && b.kind !== 'ledge' && this.time > b.safe) {
+    if (b.state === 'up' && b.kind !== 'ledge' && b.part !== 'rib' && this.time > b.safe) {
       const harm = Math.floor(force / 2.2);
       if (harm > 0) {
         b.safe = this.time + 0.2;
@@ -550,7 +571,7 @@ export class Game {
       this.phase = 'won';
       for (const o of this.balls) this.endStreak(o);
       this.happened.push({ t: 'won' });
-    } else if (left.length <= 10 && !this.isHeld && this.balls.every((o) => o.cold > 3)) {
+    } else if (left.length <= 10 && !left.some((b) => b.part === 'rib') && !this.isHeld && this.balls.every((o) => o.cold > 3)) {
       // The last few strays give up if you can't get at them
       this.stray += dt;
       if (this.stray > 0.4) {

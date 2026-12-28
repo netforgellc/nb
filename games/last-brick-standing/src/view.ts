@@ -7,6 +7,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Effects } from './effects';
 import { HALF, hook } from './fall';
+import { DomeModel } from './dome';
 import { Garden } from './garden';
 import type { Place } from './level';
 import { BALL, BAT, BAT_Y, TOP, type Game, type Happened } from './game';
@@ -45,6 +46,9 @@ export class View {
   private torches: THREE.PointLight[] = [];
   private castle = new THREE.Group();
   private garden?: Garden;
+  private dome?: DomeModel;
+  /** For the replay: how far the camera has moved (0 to 1), and what it looks at. */
+  look = { k: 0, x: 0, y: 8 };
   private sky = new THREE.HemisphereLight();
   private sun = new THREE.DirectionalLight();
   private cool = new THREE.DirectionalLight('#7fa6ff', 0.7);
@@ -357,6 +361,13 @@ export class View {
       this.scene.remove(this.blocks.group);
       this.blocks.dispose();
     }
+    if (this.dome) {
+      this.scene.remove(this.dome.group);
+      this.dome.dispose();
+    }
+    this.dome = game.boss && new DomeModel(game.blocks);
+    if (this.dome) this.scene.add(this.dome.group);
+    this.look.k = 0;
     this.tugs.clear();
     this.feel = new Map(game.blocks.map((b) => [b, { shake: 0, cracks: 0 }]));
     this.blocks = new Blocks(game.blocks);
@@ -378,8 +389,9 @@ export class View {
           if (h.kind === 'chain') this.fx.spark(h.x, h.y, h.nx, h.ny, 22);
           else {
             const wood = h.kind === 'wood' || h.kind === 'post' || h.kind === 'beam',
-              clear = h.kind === 'glass' || h.kind === 'ice';
-            this.fx.spark(h.x, h.y, h.nx, h.ny, wood || clear ? 4 : h.kind === 'steel' ? 24 : 10);
+              metal = h.kind === 'steel' || !!h.block?.part,
+              clear = h.kind === 'glass' || h.kind === 'ice' || metal;
+            this.fx.spark(h.x, h.y, h.nx, h.ny, metal ? 24 : wood || clear ? 4 : 10);
             if (!clear) this.fx.puff(h.x, h.y, wood ? 1 : 2, 0.3, 0.5);
           }
           // Everything near trembles, and what carries a lot trembles most
@@ -390,7 +402,7 @@ export class View {
         case 'break': {
           const b = h.block;
           if (h.burnt) for (let i = 0; i < 7; i++) this.fx.flame(b.x, b.y, b.w, 1.3);
-          this.fx.shatter(b.kind, b.x, b.y, b.w, b.h, b.a, b.vx, b.vy, h.speed);
+          this.fx.shatter(b.part === 'mirror' ? 'glass' : b.part && b.part !== 'pane' ? 'steel' : b.kind, b.x, b.y, b.w, b.h, b.a, b.vx, b.vy, h.speed);
           break;
         }
         case 'cut': {
@@ -418,6 +430,11 @@ export class View {
           break;
         case 'bat':
           this.fx.spark(h.x, BAT_Y + 0.3, 0, 1, 8);
+          break;
+        case 'rib':
+          this.fx.ring(h.x, h.y, 30);
+          this.fx.spark(h.x, h.y, 0, 0, 60);
+          this.flash = this.jolt = 1;
           break;
         case 'blast':
           this.fx.blast(h.x, h.y);
@@ -453,6 +470,12 @@ export class View {
       s.cracks += (to - s.cracks) * Math.min(1, dt * 14);
       if (b.burn && Math.random() < dt * 26) this.fx.flame(b.x, b.y, b.w);
       return { burn: b.burn ? 0.16 + Math.sin(t * 40 + b.id) * 0.06 : 0, x: Math.sin(t * 71 + b.id) * k, y: Math.sin(t * 83 + b.id * 2) * k * 0.6, a: Math.sin(t * 77 + b.id * 3) * k * 0.4, cracks: s.cracks };
+    });
+
+    this.dome?.draw(t, (b) => {
+      const s = this.feel.get(b)!;
+      s.shake = Math.max(0, s.shake - dt * 1.6);
+      return this.steady ? 0 : s.shake * s.shake;
     });
 
     let n = 0;
@@ -567,6 +590,18 @@ export class View {
     const j = this.steady ? 0 : this.jolt * this.jolt * 0.11,
       home = this.camera.userData;
     this.camera.position.set(Math.sin(t * 61) * j, home.y + Math.sin(t * 73) * j, home.far);
+    this.camera.quaternion.identity();
+    if (this.look.k > 0) {
+      // The replay: closer, from below and from the side
+      const { k, x, y } = this.look,
+        from = this.camera.position.clone(),
+        side = x > 0 ? -1 : 1,
+        straight = this.camera.quaternion.clone();
+      this.camera.position.set(x * 0.5 + side * home.far * 0.2, y - home.far * 0.13, home.far * 0.62);
+      this.camera.lookAt(x * 0.7, y, 0);
+      this.camera.quaternion.copy(straight.slerp(this.camera.quaternion, k));
+      this.camera.position.lerpVectors(from, this.camera.position.clone(), k);
+    }
     if (this.composer) this.composer.render(dt);
     else this.gl.render(this.scene, this.camera);
   }

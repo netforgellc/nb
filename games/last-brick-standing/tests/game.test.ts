@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { RIB_HITS } from '../src/boss';
 import { HALF, meet } from '../src/fall';
 import { BALL, Game, STEP } from '../src/game';
 import { build, columnX, NAMES, TRIAL } from '../src/level';
 import { unsupported, type Power } from '../src/structure';
+import { Replay } from '../src/replay';
 import { caught } from '../tools/catching';
 import { play } from './bot';
 
@@ -19,7 +21,8 @@ describe('the castle stands', () => {
     const { blocks, chains } = build(i);
     for (const a of blocks)
       for (const b of blocks) {
-        const m = a.id < b.id ? meet(a, b) : null;
+        // The parts of the dome are meant to cross each other
+        const m = a.id < b.id && !(a.part && b.part) ? meet(a, b) : null;
         if (m) expect(Math.max(...m.points.map((p) => p[2])), `${a.id} and ${b.id}`).toBeLessThan(0.03);
       }
     for (const c of chains) expect(c.from?.set).toBe(true);
@@ -172,6 +175,62 @@ describe('materials', () => {
   });
 });
 
+describe('the Great Dome', () => {
+  const dome = () => new Game(build(NAMES.indexOf('The Great Dome')));
+  const part = (g: Game, p: string) => g.blocks.filter((b) => b.part === p);
+  /** Hit a rib from the inside, as the ball would. */
+  const hitRib = (g: Game, i: number) => {
+    const b = part(g, 'rib')[i],
+      had = b.hp;
+    for (let n = 0; n < 400 && b.hp === had; n++) {
+      if (n % 40 === 0) Object.assign(g.ball, { x: b.x - Math.sin(b.a) * 0.6, y: b.y + Math.cos(b.a) * 0.6, vx: Math.sin(b.a) * 9, vy: -Math.cos(b.a) * 9, curve: 0 });
+      g.step();
+    }
+  };
+
+  it('stands by itself, and its mirrors keep opening and closing', () => {
+    const g = dome(),
+      m = part(g, 'mirror')[5];
+    const seen = Array.from({ length: 1200 }, () => (g.step(), m.a));
+    expect(g.blocks.every((b) => b.state === 'up')).toBe(true);
+    expect(Math.max(...seen) - Math.min(...seen)).toBeGreaterThan(1.3);
+  });
+
+  it('each rib brings down its own third, and the last one everything', () => {
+    const g = dome();
+    g.launch();
+    for (let k = 0; k < RIB_HITS; k++) hitRib(g, 0);
+    run(g, 1.2);
+    expect(g.boss!.stage).toBe(1);
+    expect(part(g, 'pane').filter((b) => b.third === 0 && b.state === 'up')).toEqual([]);
+    expect(part(g, 'mirror').filter((b) => b.third === 2).every((b) => b.state === 'up')).toBe(true);
+    expect(part(g, 'sill').every((b) => b.state === 'up')).toBe(true);
+    for (const i of [2, 1]) for (let k = 0; k < RIB_HITS; k++) hitRib(g, i);
+    run(g, 4);
+    expect(g.blocks.filter((b) => b.part && b.state === 'up')).toEqual([]);
+  });
+
+  it('explosions and the wrecking ball need as many hits on a rib as the ball', () => {
+    for (const p of ['blast', 'plough'] as const) {
+      const g = dome();
+      g.launch();
+      g.give(p);
+      hitRib(g, 1);
+      expect(part(g, 'rib')[1].hp, p).toBe(RIB_HITS - 1);
+    }
+  });
+
+  it('can be beaten without any power-ups', () => {
+    let won = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const level = build(NAMES.indexOf('The Great Dome'));
+      for (const b of level.blocks) b.gift = undefined;
+      if (play(new Game(level), seed, 'in').phase === 'won') won++;
+    }
+    expect(won).toBeGreaterThanOrEqual(8);
+  }, 240_000);
+});
+
 describe('power-ups', () => {
   it('fall out of their block, and the bat catches them', () => {
     const g = shoot('sP..ssssssss\\n....ssssssss', 1);
@@ -301,4 +360,39 @@ describe('a whole game', () => {
     // Without easing off on the way back, this player catches only about one in three
     expect(caught(0.35, 12, 1, 200)).toBeGreaterThanOrEqual(55);
   }, 60_000);
+});
+
+describe('the replay', () => {
+  const finish = (wall: string) => {
+    const g = new Game(build(0, wall)),
+      r = new Replay();
+    g.launch();
+    Object.assign(g.ball, { x: columnX(1), y: 11, vx: 0, vy: 12, curve: 0 });
+    for (let i = 0, over = 0; i < 60 * 40 && over < 40; i++) {
+      g.step(1 / 120);
+      g.step(1 / 120);
+      r.record(g, g.happened.splice(0), 1 / 60);
+      if (g.phase === 'won') over++;
+    }
+    expect(g.phase).toBe('won');
+    return { g, r };
+  };
+  it('shows the last breaks once each, then puts everything back', () => {
+    const { g, r } = finish('iiii\niiii');
+    const after = JSON.stringify([g.blocks, g.balls, g.bat.x]);
+    expect(r.start(g)).not.toBeNull();
+    let broken = 0,
+      most = 0;
+    for (let i = 0; i < 2000 && r.on; i++) {
+      broken += r.step(g, 1 / 60).filter((h) => h.t === 'break').length;
+      most = Math.max(most, g.blocks.filter((b) => b.state === 'up').length);
+    }
+    expect([broken, most, g.phase]).toEqual([8, 8, 'won']);
+    expect(JSON.stringify([g.blocks, g.balls, g.bat.x])).toBe(after);
+  });
+  it('is left out when the end is a single block', () => {
+    const { g, r } = finish('.s');
+    expect(r.start(g)).toBeNull();
+    expect(g.phase).toBe('won');
+  });
 });
