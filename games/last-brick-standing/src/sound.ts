@@ -1,6 +1,7 @@
 // Real recordings, picked by ear and mixed by what happens. See public/CREDITS.md.
 import { HALF } from './fall';
 import type { Happened } from './game';
+import { Mood } from './mood';
 import type { Block, Kind } from './structure';
 
 /** How many recordings of each, how loud, how many at once, and the shortest time between two. */
@@ -26,6 +27,13 @@ const AMBIENCE = { file: 'ambience_0', from: 0.5, to: 26.5 };
 const stuff = (k: Kind | 'chain', b?: Block) =>
   b?.part === 'pane' || k === 'glass' || k === 'ice' ? 'glass' : b?.part || k === 'steel' || k === 'hard' || k === 'chain' ? 'metal' : 'stone';
 
+/** How loud each layer is at each level. The first layer alone sounds muffled, so the second is never quite off. */
+const LEVELS = [
+  [0.7, 0.45, 0.12],
+  [0.7, 0.7, 0.35],
+  [0.7, 0.7, 0.7],
+];
+
 export class Sound {
   volume = 0.8;
   music = 0.6;
@@ -36,8 +44,8 @@ export class Sound {
   private buffers = new Map<string, AudioBuffer>();
   private playing = new Map<Name, number>();
   private last = new Map<Name, number>();
-  private full = 0;
-  private wait = 0;
+  private mood = new Mood();
+  private set = false;
 
   /** Browsers only allow sound after a tap or key. */
   wake() {
@@ -64,7 +72,7 @@ export class Sound {
         .then(() => Promise.all(MUSIC.files.map(load)))
         .then((bs) => {
           const at = c.currentTime + 0.1;
-          this.layers = bs.map((b, i) => this.loop(b, MUSIC, i ? 0 : 0.7, this.tune!, at));
+          this.layers = bs.map((b, i) => this.loop(b, MUSIC, LEVELS[0][i], this.tune!, at));
         })
         .catch(() => {});
     }
@@ -93,14 +101,13 @@ export class Sound {
   hush() {
     void this.ctx?.suspend();
   }
-  /** The music fills out as the streak grows, and calms down a little after it ends. */
+  /** The music fills out as the streak grows, and stays up for a good while after it. */
   follow(streak: number, dt: number) {
-    const want = streak >= 15 ? 2 : streak >= 5 ? 1 : 0;
-    this.wait = want >= this.full ? 1.6 : this.wait - dt;
-    const to = want > this.full || this.wait <= 0 ? want : this.full;
-    if (to === this.full || !this.layers.length) return;
-    this.full = to;
-    this.layers.forEach((g, i) => g.gain.setTargetAtTime(i <= to ? 0.7 : 0, this.ctx!.currentTime, 0.35));
+    const was = this.mood.level,
+      level = this.mood.step(streak, dt);
+    if (!this.layers.length || (level === was && this.set)) return;
+    this.set = true;
+    this.layers.forEach((g, i) => g.gain.setTargetAtTime(LEVELS[level][i], this.ctx!.currentTime, level > was ? 0.35 : 2.5));
   }
 
   play(name: Name, loud = 1, x = 0, pitch = 1) {

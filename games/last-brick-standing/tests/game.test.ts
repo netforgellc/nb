@@ -4,6 +4,7 @@ import { HALF, meet } from '../src/fall';
 import { BALL, Game, STEP } from '../src/game';
 import { build, columnX, NAMES, TRIAL } from '../src/level';
 import { unsupported, type Power } from '../src/structure';
+import { Mood } from '../src/mood';
 import { Replay } from '../src/replay';
 import { caught } from '../tools/catching';
 import { play } from './bot';
@@ -394,5 +395,27 @@ describe('the replay', () => {
     const { g, r } = finish('.s');
     expect(r.start(g)).toBeNull();
     expect(g.phase).toBe('won');
+  });
+});
+
+describe('the music', () => {
+  const after = (m: Mood, streak: number, s: number) => {
+    for (let i = 0; i < s * 60; i++) m.step(streak, 1 / 60);
+    return m.level;
+  };
+  it('fills out at once, stays up long after a streak, then steps down one level at a time', () => {
+    const m = new Mood(14);
+    expect(after(m, 5, 0.05)).toBe(1);
+    expect(after(m, 20, 0.05)).toBe(2);
+    expect(after(m, 0, 13)).toBe(2);
+    expect(after(m, 0, 2)).toBe(1);
+    expect(after(m, 0, 14)).toBe(0);
+  });
+  it('a new streak in between keeps it up', () => {
+    const m = new Mood(14);
+    after(m, 20, 0.1);
+    after(m, 0, 10);
+    after(m, 15, 0.1);
+    expect(after(m, 0, 10)).toBe(2);
   });
 });
