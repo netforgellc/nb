@@ -428,6 +428,91 @@ m.ball(0.2, (0.04, 0, 0.12), FUR, scale=(1.25, 0.95, 0.65), n=12)
 for q in (-1, 0, 1):
     m.ball(0.075, (0.24, q * 0.1, 0.08), FUR2, n=8)
 
+# ---------- candidates to take the skull's place: a bug and a rotten fruit. Their origin is on the ground / in the middle ----------
+SHELL, SHELL2, HIDE, WIRE = "2f6bff", "1c44c4", "161b36", "5fe9ff"
+m = Model("bug_body", 0.55, 0.4)
+m.ball(0.5, (-0.16, 0, 0.42), HIDE, scale=(1.12, 0.9, 0.5), n=18)
+m.ball(0.45, (-0.2, 0, 0.5), "ff2a3c", "glow", (1.1, 0.8, 0.5), n=16)  # shows when the wings open
+for i in range(3):
+    m.tube([(-0.1 - i * 0.2, -0.3 + i * 0.05, 0.6 - i * 0.03), (-0.1 - i * 0.2, 0, 0.735 - i * 0.03), (-0.1 - i * 0.2, 0.3 - i * 0.05, 0.6 - i * 0.03)], 0.03, HIDE, "matt", 6)
+m.ball(0.37, (0.34, 0, 0.46), SHELL2, scale=(0.72, 1.12, 0.78), n=18)
+m.ball(0.3, (0.62, 0, 0.43), HIDE, scale=(0.9, 1.08, 0.85), n=16)
+for q in (-1, 1):
+    m.ball(0.17, (0.68, q * 0.2, 0.62), CREAM, scale=(1, 1, 0.9), n=14)
+    m.tube([(0.8, q * 0.16, 0.32), (0.98, q * 0.2, 0.3), (1.1, q * 0.06, 0.29)], 0.055, CREAM, "toy", 8, 0.012)
+    m.tube([(0.6, q * 0.08, 0.66), (0.72, q * 0.16, 0.92), (0.92, q * 0.34, 1.02)], 0.026, HIDE, "toy", 6)
+    m.ball(0.06, (0.93, q * 0.35, 1.03), WIRE, "glow", n=8)
+
+
+def case(q):
+    """One wing case with circuit lines on it. The origin is its hinge at the front, in the middle."""
+    long, wide, high = 0.62, 0.56, 0.42
+
+    def at(u, b, k=1.0):
+        r = math.sin(u)
+        return Vector((-long + long * math.cos(u) * k, q * (0.012 + wide * r * math.sin(b) * k), -high + high * r * math.cos(b) * k + (k - 1) * 0.1))
+
+    bm = bmesh.new()
+    rows, cols = 13, 9
+    skins = [[[bm.verts.new(at(0.02 + (math.pi - 0.04) * i / (rows - 1), math.radians(98) * j / (cols - 1), k)) for j in range(cols)] for i in range(rows)] for k in (1.0, 0.9)]
+    for g in skins:
+        for i in range(rows - 1):
+            for j in range(cols - 1):
+                bm.faces.new([g[i][j], g[i + 1][j], g[i + 1][j + 1], g[i][j + 1]])
+    a, b = skins
+    loop = [(i, 0) for i in range(rows)] + [(rows - 1, j) for j in range(1, cols)] + [(i, cols - 1) for i in range(rows - 2, -1, -1)] + [(0, j) for j in range(cols - 2, 0, -1)]
+    for (i, j), (k, l) in zip(loop, loop[1:] + loop[:1]):
+        bm.faces.new([a[i][j], a[k][l], b[k][l], b[i][j]])
+    w = Model("bug_wing_l" if q > 0 else "bug_wing_r", 0.3, 0.3)
+    w.bm(bm, SHELL, "toy", (0, 0, 0), (0, 0, 0))
+    for line in ([(0.5, 0.35), (1.1, 0.35), (1.45, 0.65), (2.3, 0.65)], [(0.75, 0.8), (1.25, 0.8), (1.55, 1.15), (2.0, 1.15)], [(1.75, 0.25), (2.65, 0.25)]):
+        pts = [at(u0 + (u1 - u0) * k / 4, b0 + (b1 - b0) * k / 4, 1.015) for (u0, b0), (u1, b1) in zip(line, line[1:]) for k in range(4)] + [at(*line[-1], 1.015)]
+        w.tube(pts, 0.019, WIRE, "glow", 6)
+        w.ball(0.045, pts[-1], WIRE, "glow", n=8)
+        w.ball(0.045, pts[0], WIRE, "glow", n=8)
+
+
+case(1)
+case(-1)
+m = Model("bug_leg", 0.3, 0.2)  # reaches out to its left (+y)
+m.tube([(0, 0, 0), (0, 0.2, 0.12), (0, 0.36, 0.14)], 0.055, HIDE, "toy", 7, 0.05)
+m.tube([(0, 0.35, 0.145), (0.02, 0.5, -0.05), (0.04, 0.6, -0.33)], 0.05, SHELL2, "toy", 7, 0.025)
+
+ROT, ROT2, ROT3, MOLD, GUM = "a8707c", "744a63", "c4967a", "c8f0cc", "3d0a1c"
+
+
+def rotten(p):
+    a = math.sin(p.x * 7 + 1) * math.sin(p.y * 6 + 2) + math.sin(p.z * 8 + p.x * 3)
+    return ROT2 if a > 0.55 else ROT3 if a < -0.8 else ROT
+
+
+def fangs(m, r, z, up, n, big):
+    for i in range(n):
+        a = math.radians(-78 + 156 * i / (n - 1))
+        k = big * (1 if i % 2 else 0.72)
+        m.lathe([(0.075 * k, 0), (0.05 * k, 0.13 * k), (0, 0.27 * k)], (math.cos(a) * r, math.sin(a) * r, z), CREAM, "toy", (0 if up else 180, 0, 0), 7)
+
+
+m = Model("rot_top", 0.55, 0.4)
+m.lathe([(0, 0.0), (0.56, 0.0), (0.63, 0.05), (0.62, 0.2), (0.53, 0.38), (0.37, 0.49), (0.22, 0.5), (0.1, 0.44), (0, 0.38)], col=ROT, n=26, paint=lambda p: GUM if p.z < 0.02 else rotten(p), wave=lambda a, z: 1 + 0.035 * math.cos(a * 5))
+fangs(m, 0.565, 0.03, False, 9, 1.0)
+for q in (-1, 1):
+    m.ball(0.17, (0.49, q * 0.23, 0.26), "120a10", "matt", (0.6, 1, 0.9), (0, -25, q * 22), 12)
+    m.tube([(0.58, q * 0.06, 0.32), (0.55, q * 0.22, 0.42), (0.42, q * 0.4, 0.46)], 0.05, ROT2, "toy", 7, 0.03)
+m.tube([(0, 0, 0.36), (-0.02, 0.02, 0.6), (-0.12, 0.06, 0.74), (-0.24, 0.08, 0.72)], 0.05, "4a3323", "matt", 8, 0.04)
+m.leaf(0.42, 0.13, (-0.04, 0.02, 0.6), (0, 25, 130), "7a6a2a", 0.7)
+for a, z, k, r in ((140, 0.36, 0.56, 0.17), (165, 0.2, 0.63, 0.12), (-112, 0.34, 0.57, 0.15), (-80, 0.2, 0.63, 0.1), (-150, 0.44, 0.45, 0.1), (75, 0.42, 0.48, 0.11)):
+    c, d = math.cos(math.radians(a)), math.sin(math.radians(a))
+    m.ball(r, (c * k, d * k, z), MOLD, "matt", (1, 1, 0.4), (0, 90 - math.degrees(math.atan2(z, k)) * 1.2, a), 10)
+    for t in range(5):
+        m.ball(0.03, (c * k * 1.06 + math.cos(t * 1.26) * r * 0.5 * d, d * k * 1.06 - math.cos(t * 1.26) * r * 0.5 * c, z + 0.03 + math.sin(t * 1.26) * r * 0.5), "8fc79a", "matt", n=6)
+m = Model("rot_jaw", 0.55, 0.4)  # hinged at the back
+m.lathe([(0, -0.44), (0.2, -0.46), (0.34, -0.42), (0.5, -0.27), (0.58, -0.1), (0.58, -0.03), (0.53, 0.0), (0, -0.02)], (0.5, 0, 0), ROT2, n=26, paint=lambda p: GUM if p.z > -0.025 else rotten(p), wave=lambda a, z: 1 + 0.035 * math.cos(a * 5))
+for i in range(8):
+    a = math.radians(-70 + 20 * i)
+    m.lathe([(0.07, 0), (0.045, 0.12), (0, 0.23)], (0.5 + math.cos(a) * 0.49, math.sin(a) * 0.49, -0.02), CREAM, "toy", n=7)
+m.ball(0.24, (0.62, 0, 0.0), "e0486a", scale=(1.25, 0.9, 0.28), n=12)
+
 # ---------- shadows, export ----------
 total = 0
 obs = {k: m.make() for k, m in Model.all.items()}

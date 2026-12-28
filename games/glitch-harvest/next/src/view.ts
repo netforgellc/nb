@@ -4,6 +4,7 @@ import { HALF_H, HALF_W, PAD_R, wrapX, wrapY } from './board';
 import { G, type Rule } from './glitch';
 import { Ground } from './ground';
 import { DogModel, HeliModel, Skulls, YetiModel } from './guests';
+import { Bugs, Rots } from './foes';
 import { Frost, Hole } from './holes';
 import { HopperModel, LOOKS, Robot, chip, model, pieces, reflections, release, type Mood } from './models';
 import { dims, shade } from './shade';
@@ -23,6 +24,7 @@ export const TINT: Record<Rule, string> = { ice: '#bfeaff', wrap: '#00e5ff', dar
 
 const color = (c: string) => new THREE.Color(c);
 const [BONE, PINK, CYAN, INK, GRAY, RED, AMBER, GOLD] = ['#f3ead2', '#ff2bd6', '#00f0ff', '#1a0f2e', '#7d8791', '#ff2038', '#ffb02e', '#ffd23a'].map(color);
+const [SHELL, ROT] = ['#2f6bff', '#a8707c'].map(color);
 /** What broken picture is made of: mostly dark, with a little color. */
 const BLOCKS = [INK, PINK, INK, CYAN];
 
@@ -127,6 +129,11 @@ export class View {
 
   private fruits = new Map(KINDS.map((k) => [k, Swarm.of(k, FRUITS)]));
   private skulls = new Skulls(this.scene);
+  private bugs = new Bugs(this.scene);
+  private rots = new Rots(this.scene);
+  /** MOCKUP: which enemy to draw. */
+  private foe = new URLSearchParams(location.search).get('foe') ?? 'skull';
+  private foeOf = (id: number) => (this.foe === 'all' ? ['skull', 'bug', 'rot'][id % 3] : this.foe);
   /** Skulls' eyes in the dark: drawn over everything, so a skull facing away or behind a part still shows. */
   private glints: Swarm;
   private halos: Swarm;
@@ -321,7 +328,7 @@ export class View {
   }
   /** A skull breaks into blocks. */
   smash(x: number, y: number): void {
-    this.blocks(x, y, (i) => (i % 9 === 4 ? PINK : i % 9 === 8 ? CYAN : BONE), 26, 6, 0.27);
+    this.blocks(x, y, (i) => (i % 9 === 4 ? PINK : i % 9 === 8 ? CYAN : this.foe === 'bug' ? SHELL : this.foe === 'rot' ? ROT : BONE), 26, 6, 0.27);
   }
   splat = (x: number, y: number, kind: Kind) => this.burst(x, y, JUICE[kind], 9);
   jolt = (much: number) => void (this.shake = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : much);
@@ -435,7 +442,7 @@ export class View {
     }
     this.visitor(sim, t, dt);
     for (const w of [...this.fruits.values(), ...this.loose]) w.done();
-    this.skulls.done();
+    for (const w of [this.skulls, this.bugs, this.rots]) w.done();
 
     this.ring.visible = !!sim.target && sim.line.length > 0 && !sim.over;
     if (sim.target) this.ring.position.set(nearX(sim.target.x), 0.06, nearY(sim.target.y));
@@ -516,7 +523,9 @@ export class View {
       const face = dazed ? t * 8 : a.hunting ? Math.atan2(to.y, to.x) : Math.atan2(a.vy, a.vx);
       const y = 0.98 * out - 0.7 * (1 - out) + Math.sin(t * 2.6 + a.id) * 0.09;
       const look = dazed ? GRAY : a.hunting ? RED : AMBER;
-      this.skulls.add(nearX(a.x), y, nearY(a.y), face, dazed ? 0.6 : a.hunting ? 0.35 + Math.abs(Math.sin(t * 7 + a.id)) * 0.65 : 0.08, (a.id * 13) % 61, look);
+const foe = this.foeOf(a.id);
+      if (foe === 'skull') this.skulls.add(nearX(a.x), y, nearY(a.y), face, dazed ? 0.6 : a.hunting ? 0.35 + Math.abs(Math.sin(t * 7 + a.id)) * 0.65 : 0.08, (a.id * 13) % 61, look);
+      else (foe === 'bug' ? this.bugs : this.rots).add(nearX(a.x), -1.5 * (1 - out), nearY(a.y), face, a.hunting && !dazed ? 1 : 0, (a.id * 13) % 61, look, t, dazed);
       if (this.much.dark <= 0.5 && !sim.glitches.at('dark', a)) continue;
       // Two eyes side by side on the screen whichever way it faces, leaning towards where it is going.
       const tint = a.hunting ? RED : AMBER;
