@@ -6,6 +6,8 @@ import { ITEMS, key, type Item, type Look } from './unlocks';
 
 const FACING = -Math.PI / 2 + 0.35;
 const DEEP = 1.1;
+/** The turntable's radius. */
+const PLATE = 1.6;
 /** What is on each shelf, from the top. An upright phone has room for more shelves, but not for wide ones. */
 interface Shelf { items: Item[]; y: number }
 const of = (...slots: string[]) => ITEMS.filter((i) => slots.includes(i.slot));
@@ -78,7 +80,7 @@ export class Bench {
         items.forEach((item, i) => {
           const s = this.stands.find((a) => a.item === item)!;
           Object.assign(s, { row, x: (i - (items.length - 1) / 2) * gap, y });
-          s.root.position.set(s.x, y, 0.05);
+          s.root.position.set(s.x, y, 0.18);
         });
       });
     };
@@ -180,8 +182,10 @@ export class Bench {
     const { wide: across, high: up } = LAYOUTS[tall ? 'tall' : 'wide'];
     const [wide, high] = tall ? [across + 0.5, up + 3.5] : [across + 7.3, up + 0.2];
     this.unit = Math.min(w / wide, room / high);
-    this.stage.position.set(tall ? 0 : -across / 2 - 3.2, tall ? up + 0.35 : 1.4, 0.2);
-    this.stage.scale.setScalar(tall ? 1.15 : 1.75);
+    // Far enough forward for the whole turntable to clear the wall, whatever stands on it.
+    const big = tall ? 1.08 : 1.58;
+    this.stage.scale.setScalar(big);
+    this.stage.position.set(tall ? 0 : -across / 2 - 3, tall ? up + 0.4 : 1.5, PLATE * big - DEEP + 0.15);
     const half = Math.tan((this.camera.fov * Math.PI) / 360);
     const away = h / this.unit / 2 / half;
     const middle = new THREE.Vector3(tall ? 0 : -3.15, high / 2 - 0.35 + (top - bottom) / 2 / this.unit, 0);
@@ -196,7 +200,7 @@ export class Bench {
       const on = i === this.at;
       const big = s.root.scale.x + ((on ? 1.12 : 1) - s.root.scale.x) * (1 - Math.exp(-12 * dt));
       s.root.scale.setScalar(big);
-      s.root.position.z = 0.05 + (big - 1) * 3;
+      s.root.position.z = 0.18 + (big - 1) * 3;
       s.thing.rotation.y = FACING + (on ? Math.sin(t * 1.6) * 0.5 : 0);
       s.dot.position.y = s.tall + Math.sin(t * 3) * 0.06;
     });
