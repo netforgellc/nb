@@ -379,6 +379,13 @@ export class Hud {
       p.stroke();
       p.setLineDash([]);
     }
+    if (sim.train) {
+      p.fillStyle = sim.train.stage ? RED : '#c8b8a0';
+      sim.train.cars.forEach((c, i) => {
+        const [x, y] = at(c);
+        p.fillRect(x - (i ? 2 : 3.5), y - (i ? 2 : 3.5), i ? 4 : 7, i ? 4 : 7);
+      });
+    }
     if (sim.ship) {
       const [x, y] = at(sim.ship);
       p.save();

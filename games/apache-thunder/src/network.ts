@@ -137,6 +137,8 @@ export class Network {
     for (const kind of ['base', 'prison'] as const) each(kind, (s, i) => add('barracks', `${s.name}, barracks`, 'Sends patrols and help', i, at(i, 'barracks')));
     // Bridges can be shot at like anything else
     land.bridges.forEach((b, i) => {
+      // The railway's belong to the train
+      if (b.rail) return;
       const f = this.sim.foe('bridge', b.x, b.z, b.yaw, { y: b.y });
       f.block = { x: b.x, z: b.z, w: b.half, d: 4.6, yaw: b.yaw, top: b.y };
       const near = [...zone.sites].filter((s) => s.kind !== 'checkpoint' && s.kind !== 'landmark').sort((p, q) => flat(p, b) - flat(q, b))[0];
@@ -406,6 +408,7 @@ export class Network {
     // Whatever was on it goes with it
     for (const o of foes) if (o.alive && o !== f && land.onBridge(o.x, o.z) === b) this.sim.strike(o, 1e6);
     b.down = true;
+    if (b.rail) return;
     this.trees.clear();
     for (const v of traffic) {
       if (!v.alive || !v.trip || !v.line) continue;

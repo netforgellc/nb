@@ -77,6 +77,8 @@ export class Land {
   /** Solid things, by the squares they touch, so that looking one up stays quick on a big map. */
   /** Solid things that move: the parts of a ship. */
   moving: Block[] = [];
+  /** How far from the first of them the others can be. */
+  reach = 50;
   /** Walls, houses, trees and the like. */
   readonly things: Scenery;
   private squares = new Map<number, Block[]>();
@@ -147,7 +149,7 @@ export class Land {
       const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];
       if (Math.abs(dx * c - dz * s) < b.w && Math.abs(dx * s + dz * c) < b.d) y = Math.max(y, b.top);
     }
-    if (this.moving.length && Math.abs(x - this.moving[0].x) < 50 && Math.abs(z - this.moving[0].z) < 50)
+    if (this.moving.length && Math.abs(x - this.moving[0].x) < this.reach && Math.abs(z - this.moving[0].z) < this.reach)
       for (const b of this.moving) {
         const [dx, dz] = [x - b.x, z - b.z];
         const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];

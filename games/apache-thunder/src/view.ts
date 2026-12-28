@@ -220,6 +220,7 @@ export class View {
   }
   private build(f: Foe): Body {
     if (f.kind === 'trooper') return this.person('trooper');
+    if (f.car !== undefined) return this.carriage(f);
     if (f.mount) return this.fit(f);
     const names: Partial<Record<Kind, string>> = { fuel: 'fuel_tank', flak: 'flak', radar: 'radar' };
     const root = new THREE.Group();
@@ -286,6 +287,63 @@ export class View {
       b.tip = b.top;
     }
     return b;
+  }
+  /** A car of the train, with whatever stands on it. */
+  private carriage(f: Foe): Body {
+    const root = new THREE.Group();
+    const b: Body = { root, shake: 0 };
+    if (!f.mount) {
+      root.add(model(`train_${{ loco: 'loco', wagon: 'tank', coach: 'coach' }[f.kind as 'loco' | 'wagon' | 'coach']}`));
+      return b;
+    }
+    root.add(model('train_flat'));
+    const joint = (name: string, y: number, on: THREE.Object3D = root) => {
+      const j = model(name);
+      j.position.y = y;
+      on.add(j);
+      return j;
+    };
+    joint(SHIP[f.mount], 1.7);
+    b.top = joint(`ship_${f.mount}_top`, f.mount === 'sam' ? 3.7 : 1.7);
+    b.tip = f.mount === 'sam' ? b.top : joint(f.mount === 'gun' ? 'ship_gun_barrel' : 'ship_aa_barrels', f.mount === 'gun' ? 1.7 : 1.4, b.top);
+    return b;
+  }
+  private poseCar(b: Body, f: Foe, sim: Sim, dt: number): void {
+    const train = sim.train!;
+    const c = train.cars[f.car!];
+    b.root.position.set(c.x, c.y + 0.14, c.z);
+    b.root.rotation.set(-c.pitch, c.yaw, 0, 'YXZ');
+    if (!f.alive) {
+      if (!b.dead) {
+        b.dead = true;
+        b.root.clear();
+        b.root.add(model('train_wreck'));
+      }
+      if (dt && Math.random() < 0.3) this.fx.trail(c.x, c.y + 2.5, c.z, 2.6, 1, Math.random() < 0.3 ? 0.8 : 0);
+      return;
+    }
+    if (b.top) b.top.rotation.y = f.asleep ? 0 : f.aim - f.yaw;
+    if (b.tip) b.tip.rotation.x = f.mount === 'sam' ? -Math.max(0.25, f.tilt) : -f.tilt;
+    if (f.kind === 'loco' && dt && Math.random() < 0.1 + train.v * 0.03) this.fx.trail(c.x - Math.sin(c.yaw) * 5.5, c.y + 4.6, c.z - Math.cos(c.yaw) * 5.5, 1.5, 0.5, 0);
+  }
+  private torn: THREE.Object3D[] = [];
+  private tornAt = '';
+  /** The broken places in the track. */
+  private breaks(sim: Sim): void {
+    const cuts = sim.train?.cuts ?? [];
+    const now = cuts.map((c) => c.s | 0).join();
+    if (now === this.tornAt) return;
+    this.tornAt = now;
+    for (const o of this.torn) this.scene.remove(o);
+    this.torn = cuts.filter((c) => c.bridge < 0).map((c) => {
+      const o = model('rail_cut');
+      const { y } = sim.train!.on(c.s);
+      o.position.set(c.x, y + 0.05, c.z);
+      o.rotation.y = c.yaw;
+      this.scene.add(o);
+      return o;
+    });
+    this.ground?.rails(cuts);
   }
   private poseShip(ship: Ship, dt: number): void {
     const o = this.hull!;
@@ -500,6 +558,7 @@ export class View {
     this.drop(land, dt);
     this.ground?.sync(land);
     if (sim.ship) this.poseShip(sim.ship, dt);
+    this.breaks(sim);
     sim.foes.forEach((f, i) => {
       if (f.away) {
         if (this.bodies[i]) this.scene.remove(this.bodies[i]!.root);
@@ -507,7 +566,7 @@ export class View {
         return;
       }
       if (!this.bodies[i]) {
-        if (flat(f, me) > (f.mount ? 250 : 180)) return;
+        if (flat(f, me) > (f.mount || f.car !== undefined ? 250 : 180)) return;
         this.bodies[i] = this.build(f);
         this.scene.add(this.bodies[i]!.root);
       }
@@ -578,6 +637,7 @@ export class View {
   }
 
   private pose(b: Body, f: Foe, sim: Sim, dt: number): void {
+    if (f.car !== undefined) return this.poseCar(b, f, sim, dt);
     if (f.mount) return this.poseMount(b, f, sim.ship!, dt);
     const away = flat(f, sim.me) > 190;
     b.root.visible = !away;

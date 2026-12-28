@@ -2,10 +2,12 @@
 // ground and its scenery are made in squares as you come near, and thrown away behind you.
 import { asset } from './asset';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Line, type Land } from './land';
 import { many, model } from './models';
 import { Scenery, tips, type Thing } from './scenery';
 import { clamp, rng } from './util';
+import type { Rail } from './zone';
 
 export interface Pictures {
   detail: THREE.Texture;
@@ -204,6 +206,7 @@ export class Ground {
         else s.set(name, [i]);
       }
     for (const r of zone.roads) if (r.kind === 'road') this.makeRoad(new Line(r.points));
+    if (zone.rail) this.makeRails(zone.rail);
     const concrete = new THREE.MeshStandardMaterial({ color: 0x7d7465, roughness: 0.95, envMapIntensity: 0.4 });
     zone.bridges.forEach((q, i) => {
       const [whole, broken] = ['bridge', 'bridge_down'].map((name) => {
@@ -228,6 +231,45 @@ export class Ground {
   }
   private key(x: number, z: number): number {
     return Math.floor((x + this.land.half) / this.size + 500) * 1000 + Math.floor((z + this.land.half) / this.size + 500);
+  }
+
+  /** The railway in pieces of about 4 m, so that a broken one can be left out. */
+  private pieces: { x: number; z: number; mesh: THREE.InstancedMesh[]; i: number; m: THREE.Matrix4; out: boolean }[] = [];
+  private makeRails({ points, y }: Rail): void {
+    const steel = new THREE.MeshStandardMaterial({ color: 0x8b7f74, metalness: 0.7, roughness: 0.45 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0x4a3829, roughness: 0.95 });
+    const box = (w: number, h: number, d: number, x: number, up: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, up, z);
+    const shapes = [mergeGeometries([-0.76, 0.76].map((x) => box(0.13, 0.16, 1.03, x, 0.06, 0)))!, mergeGeometries([-0.4, -0.2, 0, 0.2, 0.4].map((z) => box(2.5, 0.14, 0.075, 0, -0.06, z)))!];
+    const EACH = 48;
+    for (let from = 0; from < points.length - 1; from += EACH) {
+      const n = Math.min(EACH, points.length - 1 - from);
+      const mesh = [steel, wood].map((look, k) => new THREE.InstancedMesh(shapes[k], look, n));
+      for (let i = 0; i < n; i++) {
+        const [a, b, ya, yb] = [points[from + i], points[from + i + 1], y[from + i], y[from + i + 1]];
+        const long = Math.hypot(b.x - a.x, b.z - a.z) || 0.01;
+        const [x, z] = [(a.x + b.x) / 2, (a.z + b.z) / 2];
+        const m = new THREE.Matrix4().compose(new THREE.Vector3(x, (ya + yb) / 2 + 0.12, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.atan2(yb - ya, long), Math.atan2(b.x - a.x, b.z - a.z), 0, 'YXZ')), new THREE.Vector3(1, 1, long));
+        for (const q of mesh) q.setMatrixAt(i, m);
+        this.pieces.push({ x, z, mesh, i, m, out: false });
+      }
+      for (const q of mesh) {
+        q.computeBoundingSphere();
+        q.receiveShadow = true;
+        this.group.add(q);
+      }
+    }
+  }
+  rails(cuts: { x: number; z: number }[]): void {
+    const none = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const p of this.pieces) {
+      const out = cuts.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 6);
+      if (out === p.out) continue;
+      p.out = out;
+      for (const q of p.mesh) {
+        q.setMatrixAt(p.i, out ? none : p.m);
+        q.instanceMatrix.needsUpdate = true;
+      }
+    }
   }
 
   /** Shows which bridges still stand. */
