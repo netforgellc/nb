@@ -1,6 +1,7 @@
 // Real recordings, picked by ear and mixed by what happens. See public/CREDITS.md.
 import { HALF } from './fall';
 import type { Happened } from './game';
+import type { Place } from './level';
 import { Mood } from './mood';
 import { isMetal, type Block, type Kind } from './structure';
 
@@ -18,6 +19,11 @@ const SOUNDS = {
   wood_collapse: [1, 0.75, 2, 0.5],
   log_land: [1, 0.9, 3, 0.06],
   winch: [1, 0.35, 1, 0.05],
+  stone_collapse: [1, 0.75, 2, 0.5],
+  gate_move: [1, 0.5, 1, 0.5],
+  gate_slam: [1, 0.8, 2, 0.2],
+  cannon: [1, 0.8, 2, 0.2],
+  stone_ball: [1, 0.7, 3, 0.05],
   chain_cut: [1, 0.7, 2, 0.1],
   creak: [1, 0.45, 1, 0.8],
   catch: [1, 0.6, 2, 0.1],
@@ -28,15 +34,17 @@ type Name = keyof typeof SOUNDS;
 const PLACES = {
   glasshouse: { music: [0.1, 65.184739], ambience: [0.5, 26.5] },
   mill: { music: [0.1, 88.988889], ambience: [0.5, 26.5] },
-} as const;
-type Heard = keyof typeof PLACES;
+  castle: { music: [0.1, 86.5], ambience: [0.5, 26.5] },
+} as const satisfies Record<Place, unknown>;
+/** What a big collapse sounds like there. */
+const FALLS = { glasshouse: 'collapse', mill: 'wood_collapse', castle: 'stone_collapse' } as const;
 
 const WOODEN = new Set(['leg', 'jib', 'truss', 'shelf', 'log']);
 /** What something is made of, for the ear. */
 const stuff = (k: Kind | 'chain', b?: Block) =>
   b?.part === 'pane' || k === 'glass' || k === 'ice'
     ? 'glass'
-    : k === 'hard' || isMetal(k, b)
+    : b?.part !== 'key' && (k === 'hard' || isMetal(k, b))
       ? 'metal'
       : k === 'wood' || k === 'post' || k === 'beam' || (b?.part && WOODEN.has(b.part))
         ? 'wood'
@@ -56,8 +64,8 @@ export class Sound {
   private out?: GainNode;
   private tune?: GainNode;
   private layers: GainNode[] = [];
-  private place: Heard = 'glasshouse';
-  private world = 'glasshouse';
+  private place: Place = 'glasshouse';
+  private gateWas = '';
   private loops: { s: AudioBufferSourceNode; g: GainNode }[] = [];
   private buffers = new Map<string, AudioBuffer>();
   private playing = new Map<Name, number>();
@@ -90,11 +98,10 @@ export class Sound {
     return this.ctx!.decodeAudioData(await (await fetch(`${import.meta.env.BASE_URL}sounds/${f}.mp3`)).arrayBuffer());
   }
   /** Another world has its own music and background. */
-  go(place: string) {
-    this.world = place;
-    const to: Heard = place === 'mill' ? 'mill' : 'glasshouse';
-    if (to === this.place) return;
-    this.place = to;
+  go(place: Place) {
+    this.gateWas = '';
+    if (place === this.place) return;
+    this.place = place;
     if (this.loops.length) void this.settle();
   }
   /** Fade out what plays, then load and start what belongs here. Only one place is kept: music takes a lot of memory. */
@@ -171,11 +178,25 @@ export class Sound {
     s.connect(g).connect(p).connect(this.out!);
     s.onended = () => this.playing.set(name, (this.playing.get(name) ?? 1) - 1);
     s.start();
+    return { s, g };
   }
 
   /** The winch of the crane, for as long as it turns. */
   winch(on: boolean, x: number) {
     if (on) this.play('winch', 1, x);
+  }
+
+  /** The gate of the Gatehouse slams shut, and rattles up again. */
+  gate(phase: string) {
+    const was = this.gateWas;
+    this.gateWas = phase;
+    if (phase === was) return;
+    if (phase === 'closed') this.play('gate_slam');
+    if (phase !== 'raise') return;
+    // The recording is longer than the gate takes
+    const p = this.play('gate_move');
+    p?.g.gain.setTargetAtTime(0, this.ctx!.currentTime + 1.3, 0.12);
+    p?.s.stop(this.ctx!.currentTime + 2);
   }
 
   /** `pitch` is lower for the replay. */
@@ -191,24 +212,25 @@ export class Sound {
         }
         case 'break': {
           const what = stuff(h.block.kind, h.block);
-          if (h.block.part === 'mirror') this.play('glass_big', 0.6, h.x, pitch);
+          if (h.block.part === 'shot') this.play('stone_ball', 1, h.x, pitch);
+          else if (h.block.part === 'mirror') this.play('glass_big', 0.6, h.x, pitch);
           else if (what === 'metal') this.play('metal_hit', 1, h.x, pitch * 0.8);
           else this.play(`${what}_break`, 0.6 + Math.min(0.4, h.speed * 0.05), h.x, pitch);
           break;
         }
         case 'crack':
-          // Each hit on the chain sounds higher than the last
-          this.play('chain_cut', 0.9, h.x, pitch * (1.5 - h.left * 0.2));
+          // Each hit sounds higher than the last, whether it takes three or eight
+          this.play(h.part === 'key' ? 'stone_break' : 'chain_cut', 0.9, h.x, pitch * (0.85 + 0.5 / h.left));
           break;
         case 'cut':
           this.play('chain_cut', 1, h.x, pitch);
           break;
         case 'loose':
           this.play('creak', 1, h.x, pitch * 0.9);
-          if (h.count >= 5) this.play(this.place === 'mill' ? 'wood_collapse' : 'collapse', 0.9, h.x, pitch);
+          if (h.count >= 5) this.play(FALLS[this.place], 0.9, h.x, pitch);
           break;
         case 'land':
-if (h.block.part === 'log' || h.block.part === 'jib') this.play('log_land', Math.min(1.2, 0.4 + h.force * 0.03), h.x, pitch);
+          if (h.block.part === 'log' || h.block.part === 'jib') this.play('log_land', Math.min(1.2, 0.4 + h.force * 0.03), h.x, pitch);
           else if (h.force > 3) {
             const what = stuff(h.kind);
             this.play(what === 'glass' ? 'stone_hit' : `${what}_hit`, Math.min(0.8, h.force * 0.07), h.x, pitch * 0.85);
@@ -216,18 +238,13 @@ if (h.block.part === 'log' || h.block.part === 'jib') this.play('log_land', Math
           break;
         case 'rib':
           this.play('metal_hit', 1.2, h.x, pitch * 0.6);
-          if (this.place === 'mill') {
-            this.play('chain_cut', 1.2, h.x, pitch);
-            this.play('wood_collapse', h.left ? 0.6 : 1.2, h.x, pitch);
-            break;
-          }
-          this.play('collapse', h.left ? 0.8 : 1.2, h.x, pitch);
-          if (this.world === 'glasshouse') this.play('glass_big', 1, h.x, pitch);
-          else this.play('chain_cut', 1.2, h.x, pitch);
+          this.play(this.place === 'glasshouse' ? 'glass_big' : 'chain_cut', 1.2, h.x, pitch);
+          if (this.place !== 'castle') this.play(FALLS[this.place], h.left ? 0.7 : 1.2, h.x, pitch);
+          // At the Gatehouse, first a chain goes, then the gate drops, then all of it
+          else if (h.left < 2) this.play(h.left ? 'gate_slam' : 'stone_collapse', 1.2, h.x, pitch * (h.left ? 0.75 : 1));
           break;
         case 'shot':
-          // Until the Castle has its own sounds
-          this.play('log_land', 0.9, h.x, pitch * 1.3);
+          this.play('cannon', 1, h.x, pitch);
           break;
         case 'blast':
           this.play('collapse', 0.7, h.x, pitch * 1.3);

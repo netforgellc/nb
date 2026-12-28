@@ -4,8 +4,8 @@ A brick breaker in the tradition of Breakout and Arkanoid. Get the ball in behin
 wild: faster, hotter and worth more with every block, until it finds its way back to you.
 
 **Status:** steps 1 to 4 are built and liked: the rules, the Glasshouse with the Great Dome, and the Timber Mill with
-the Log Crane, each with its own sounds and music. The Castle's hall and seven levels are liked too. The
-Gatehouse is waiting to be tried, and the Castle still uses the Glasshouse's sounds.
+the Log Crane, each with its own sounds and music. The Castle's hall and seven levels are liked too. It has
+its own sounds and music now, and the Gatehouse is waiting to be tried.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
 came down. The maintainer found that less fun than the original games' best moment: a good bounce that

@@ -41,6 +41,12 @@ Everything here is public domain (CC0). Thank you anyway.
 | `log_land_0.mp3` | [wooden log drop](https://freesound.org/people/ventousawins/sounds/681416/) | ventousawins | trimmed, faded, loudness matched |
 | `winch_0.mp3` | [G27-03-Metallic Crank.wav](https://freesound.org/people/craigsmith/sounds/438349/) | craigsmith | trimmed, faded, loudness matched |
 | `ambience_mill_0.mp3` | [Inside a traditional Dutch windmill, 2](https://freesound.org/people/pcwvdmark/sounds/345846/) | pcwvdmark | low rumble removed, loud knocks tamed, cut and crossfaded into a loop |
+| `stone_collapse_0.mp3` | [Foley_Stones_Falls_Debris_Stereo_DR05.wav](https://freesound.org/people/Nox_Sound/sounds/550342/) | Nox_Sound | trimmed, faded, loudness matched |
+| `gate_move_0.mp3` | [Metal warehouse door opened with chains.wav](https://freesound.org/people/MichelleGrobler/sounds/410560/) | MichelleGrobler | trimmed, faded, loudness matched |
+| `gate_slam_0.mp3` | [door metal locker or shed close hard slam rattle solid nice.wav](https://freesound.org/people/kyles/sounds/450792/) | kyles | trimmed, faded, loudness matched |
+| `cannon_0.mp3` | [S16-27 Black powder explosion; slow; 3 versions.wav](https://freesound.org/people/craigsmith/sounds/674878/) | craigsmith | trimmed, faded, loudness matched |
+| `stone_ball_0.mp3` | [Foley_Impact_Stones_Strong_Debris_Stereo_DS.wav](https://freesound.org/people/Nox_Sound/sounds/554148/) | Nox_Sound | trimmed, faded, loudness matched, treble reduced |
+| `ambience_castle_0.mp3` | [Silencyo_CC_Fire in Fireplace_Close Up_Reverberant2.aif](https://freesound.org/people/silencyo/sounds/81801/) | silencyo | low rumble removed, loud pops tamed, hiss between crackles lowered, cut and crossfaded into a loop |
 
 ## Music, from OpenGameArt
 
@@ -48,6 +54,9 @@ Everything here is public domain (CC0). Thank you anyway.
 Bars 17 to 48, split into three frequency bands that add up to the original.
 
 `mill_calm.mp3`, `mill_mid.mp3` and `mill_full.mp3` are [Cozy Puzzle In-Game 3](https://opengameart.org/content/cozy-puzzle-in-game-3) by MintoDog,
+cut to a loop and split into three frequency bands that add up to the original.
+
+`castle_calm.mp3`, `castle_mid.mp3` and `castle_full.mp3` are [Magic Puzzle Title](https://opengameart.org/content/magic-puzzle-title) by MintoDog,
 cut to a loop and split into three frequency bands that add up to the original.
 
 ## Textures, from Poly Haven

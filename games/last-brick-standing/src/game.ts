@@ -55,7 +55,7 @@ export type Happened =
   | { t: 'streak'; x: number; y: number; count: number; points: number }
   | { t: 'ended'; count: number; points: number }
   | { t: 'burn'; block: Block }
-  | { t: 'crack'; x: number; y: number; left: number }
+  | { t: 'crack'; part: Block['part']; x: number; y: number; left: number }
   | { t: 'rib'; x: number; y: number; left: number }
   | { t: 'shot'; x: number; y: number }
   | { t: 'blast'; x: number; y: number }
@@ -398,7 +398,7 @@ export class Game {
   private hurtBoss(weak: Block) {
     const down = this.boss!.hurt(weak);
     if (down === null) return;
-    if (typeof down === 'number') return void this.happened.push({ t: 'crack', x: this.busy.x, y: this.busy.y, left: down });
+    if (typeof down === 'number') return void this.happened.push({ t: 'crack', part: weak.part, x: this.busy.x, y: this.busy.y, left: down });
     this.happened.push({ t: 'rib', x: weak.x, y: weak.y, left: 3 - this.boss!.stage });
     for (const b of down) {
       b.state = 'fall';

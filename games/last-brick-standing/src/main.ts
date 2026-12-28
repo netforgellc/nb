@@ -353,6 +353,7 @@ function advance(dt: number) {
   view.show(list, game);
   sound.hear(list);
   if (game.boss instanceof Crane) sound.winch(game.boss.phase === 'lift', CRANE.x + CRANE.reach);
+  if (game.boss instanceof Gatehouse) sound.gate(game.boss.phase);
   sound.follow(game.phase === 'play' ? game.streak : 0, dt);
   if (!shown) replay.record(game, list, dt);
   for (const h of list) {
