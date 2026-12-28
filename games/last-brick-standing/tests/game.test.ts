@@ -3,7 +3,7 @@ import type { Block } from '../src/structure';
 import { CRACKS, groupOf, KEY, RIB_HITS, type Crane, type Gatehouse, type Organ } from '../src/boss';
 import { HALF, meet, stepFalling } from '../src/fall';
 import { BALL, Game, STEP } from '../src/game';
-import { build, columnX, NAMES, TRIAL } from '../src/level';
+import { build, columnX, NAMES, TRIAL, W } from '../src/level';
 import { unsupported, type Power } from '../src/structure';
 import { Mood } from '../src/mood';
 import { Replay } from '../src/replay';
@@ -452,6 +452,49 @@ describe('the Frozen Organ', () => {
     expect(g.blocks.some((b) => b.state === 'up')).toBe(false);
     idle(g, 12, () => g.phase === 'won');
     expect(g.phase).toBe('won');
+  });
+});
+
+describe('the forge hammers', () => {
+  const drop = () => {
+    const g = new Game(build(NAMES.indexOf('The drop hammers')));
+    g.launch();
+    const hammer = g.blocks.find((b) => b.part === 'hammer')!,
+      below = g.blocks.filter((b) => b.set && b.y < hammer.y && Math.abs(b.x - hammer.x) < W * 0.9),
+      others = g.blocks.filter((b) => b !== hammer && !below.includes(b));
+    return { g, hammer, below, others };
+  };
+  it('hang still, and crash through everything below once the chain goes, but nothing else', () => {
+    const { g, hammer, below, others } = drop();
+    const wait = (s: number) => {
+      for (let i = 0; i < s / STEP; i++) {
+        Object.assign(g.ball, { x: 6.4, y: 3, vx: 0, vy: 9 });
+        g.step();
+      }
+    };
+    wait(2);
+    expect(hammer.state).toBe('up');
+    expect(below).toHaveLength(10);
+    g.chains[0].state = 'gone';
+    recheck(g);
+    wait(2);
+    expect(below.every((b) => b.state === 'gone')).toBe(true);
+    expect(others.every((b) => b.state === 'up')).toBe(true);
+    expect(hammer.state).toBe('gone');
+    expect(g.best).toBeGreaterThanOrEqual(11);
+  });
+  it('stun the bat, and cost no life', () => {
+    const { g, hammer } = drop();
+    g.chains[0].state = 'gone';
+    recheck(g);
+    g.want = hammer.x;
+    let stunned = false;
+    for (let i = 0; i < 2 / STEP; i++) {
+      Object.assign(g.ball, { x: 6.4, y: 3, vx: 0, vy: 9 });
+      g.step();
+      stunned ||= g.bat.stun > 0;
+    }
+    expect([stunned, g.lives]).toEqual([true, 3]);
   });
 });
 

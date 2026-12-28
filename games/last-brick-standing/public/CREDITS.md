@@ -88,6 +88,9 @@ cut to a loop and split into three frequency bands that add up to the original.
 | `wall` | [stone_block_wall](https://polyhaven.com/a/stone_block_wall) |
 | `boards` | [weathered_planks](https://polyhaven.com/a/weathered_planks) |
 | `bark` | [pine_bark](https://polyhaven.com/a/pine_bark) |
+| `brick` | [factory_brick](https://polyhaven.com/a/factory_brick) |
+| `rust` | [rust_coarse_01](https://polyhaven.com/a/rust_coarse_01) |
+| `tread` | [metal_plate](https://polyhaven.com/a/metal_plate) |
 
 ## Textures, from ambientCG
 

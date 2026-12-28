@@ -42,7 +42,8 @@ const PLACES = {
   mill: { music: [0.1, 88.988889], ambience: [0.5, 26.5] },
   castle: { music: [0.1, 86.5], ambience: [0.5, 26.5] },
   cavern: { music: [0.1, 87.372721], ambience: [0.5, 27.5] },
-} as const satisfies Record<Place, unknown>;
+} as const satisfies Partial<Record<Place, unknown>>;
+type Heard = keyof typeof PLACES;
 /** What a big collapse sounds like there. */
 const FALLS = { glasshouse: 'collapse', mill: 'wood_collapse', castle: 'stone_collapse', cavern: 'ice_collapse' } as const;
 
@@ -80,7 +81,7 @@ export class Sound {
   private out?: GainNode;
   private tune?: GainNode;
   private layers: GainNode[] = [];
-  private place: Place = 'glasshouse';
+  private place: Heard = 'glasshouse';
   private gateWas = '';
   private loops: { s: AudioBufferSourceNode; g: GainNode }[] = [];
   private buffers = new Map<string, AudioBuffer>();
@@ -114,8 +115,10 @@ export class Sound {
     return this.ctx!.decodeAudioData(await (await fetch(`${import.meta.env.BASE_URL}sounds/${f}.mp3`)).arrayBuffer());
   }
   /** Another world has its own music and background. */
-  go(place: Place) {
+  go(where: Place) {
     this.gateWas = '';
+    // Until the Foundry has its own
+    const place = where === 'foundry' ? 'castle' : where;
     if (place === this.place) return;
     this.place = place;
     if (this.loops.length) void this.settle();
@@ -248,7 +251,7 @@ export class Sound {
           if (h.count >= 5) this.play(FALLS[this.place], 0.9, h.x, pitch);
           break;
         case 'land':
-          if (h.block.part === 'log' || h.block.part === 'jib') this.play('log_land', Math.min(1.2, 0.4 + h.force * 0.03), h.x, pitch);
+          if (h.block.part === 'log' || h.block.part === 'jib' || h.block.part === 'hammer') this.play('log_land', Math.min(1.2, 0.4 + h.force * 0.03), h.x, pitch);
           else if (h.force > 3) {
             const what = stuff(h.kind);
             this.play(what === 'glass' ? 'stone_hit' : `${what}_hit`, Math.min(0.8, h.force * 0.07), h.x, pitch * 0.85);

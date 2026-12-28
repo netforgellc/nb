@@ -20,6 +20,7 @@ import { BALL, BAT, BAT_Y, type Game, type Happened } from './game';
 import { OrganModel } from './organ';
 import { Blocks, iron, linkShape, POWER, sign } from './pieces';
 import { HITS, isMetal, type Block, type Power } from './structure';
+import { Works } from './works';
 
 /** 0 is for weak phones, 1 for phones, 2 for computers. */
 export type Quality = 0 | 1 | 2;
@@ -33,6 +34,7 @@ const LIGHT: Record<Place, { sky: string; ground: string; bright: number; sun: s
   mill: { sky: '#a99a94', ground: '#4a2f1c', bright: 0.75, sun: '#ffd6a4', strong: 3.9, fill: '#8a9cc0' },
   castle: { sky: '#7f92b8', ground: '#2a1c12', bright: 0.5, sun: '#ffd9ac', strong: 2, fill: '#7fa6ff' },
   cavern: { sky: '#a9d2f5', ground: '#1c3350', bright: 0.75, sun: '#e4f1ff', strong: 2.3, fill: '#5aa4ff' },
+  foundry: { sky: '#9a94a4', ground: '#7a3416', bright: 0.75, sun: '#ffe0bc', strong: 2.7, fill: '#ff8a4a' },
 };
 
 export class View {
@@ -56,7 +58,7 @@ export class View {
   private bat = new THREE.Group();
   private rings: THREE.MeshBasicMaterial;
   private marks: THREE.Mesh[] = [];
-  private places = new Map<Place, Garden | Mill | Hall | Cave>();
+  private places = new Map<Place, Garden | Mill | Hall | Cave | Works>();
   private model?: DomeModel | CraneModel | GateModel | OrganModel;
   /** For the replay: how far the camera has moved (0 to 1), and what it looks at. */
   look = { k: 0, x: 0, y: 8 };
@@ -179,7 +181,7 @@ export class View {
   }
   /** Go to the place a level is in. */
   private go(place: Place) {
-    if (!this.places.has(place)) this.places.set(place, new { glasshouse: Garden, mill: Mill, castle: Hall, cavern: Cave }[place](this.quality < 2));
+    if (!this.places.has(place)) this.places.set(place, new { glasshouse: Garden, mill: Mill, castle: Hall, cavern: Cave, foundry: Works }[place](this.quality < 2));
     for (const [name, p] of this.places) {
       if (!p.group.parent) this.scene.add(p.group);
       p.group.visible = name === place;

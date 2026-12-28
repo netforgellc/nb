@@ -548,7 +548,7 @@ export class Game {
     if (force > 1.5) this.happened.push({ t: 'land', block: a, kind: a.kind, x, y, force });
     if (!b) return;
     if (b.state === 'up' && b.kind !== 'ledge' && b.part !== 'rib' && !isWeak(b) && this.time > b.safe) {
-      const harm = Math.floor(force / 2.2);
+      const harm = a.part === 'hammer' ? b.hp : Math.floor(force / 2.2);
       if (harm > 0) {
         b.safe = this.time + 0.2;
         b.hp -= harm;
@@ -556,7 +556,7 @@ export class Game {
       }
     }
     if (b.state === 'fall') return;
-    if (this.time > a.safe && speed > 5) {
+    if (this.time > a.safe && speed > 5 && a.part !== 'hammer') {
       a.safe = this.time + 0.2;
       a.hp -= Math.floor(speed / 3);
       if (a.hp <= 0) this.smash(a, speed);

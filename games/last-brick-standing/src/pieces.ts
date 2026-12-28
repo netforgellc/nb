@@ -34,6 +34,12 @@ export const tex = {
   bark: texture('bark'),
   barkN: texture('bark_n', false),
   cave: texture('cave'),
+  brick: texture('brick'),
+  brickN: texture('brick_n', false),
+  rust: texture('rust'),
+  rustN: texture('rust_n', false),
+  tread: texture('tread'),
+  treadN: texture('tread_n', false),
   caveN: texture('cave_n', false),
   ice: texture('ice'),
   iceN: texture('ice_n', false),
@@ -176,6 +182,8 @@ export const iron = new THREE.MeshStandardMaterial({ color: '#6d6a68', roughness
 
 /** Iron bands: where they sit on a block, and their size. */
 function bands(b: Block): [number, number, number, number, number][] {
+  // A forge hammer: a thick face, and two straps
+  if (b.part === 'hammer') return [[0, -b.h * 0.43, b.w + 0.1, 0.16, DEPTH + 0.12], ...[-0.27, 0.27].map((x): [number, number, number, number, number] => [x * b.w, 0.06, 0.13, b.h - 0.06, DEPTH + 0.07]), [0, b.h / 2, 0.42, 0.14, 0.42]];
   if (b.kind === 'beam') return [-0.47, -0.2, 0.2, 0.47].map((x) => [x * b.w, 0, 0.16, b.h + 0.05, DEPTH + 0.06]);
   if (b.kind === 'post') return [-0.3, 0.3].map((y) => [0, y * b.h, b.w + 0.04, 0.07, 0.45]);
   if (b.kind === 'hard') return [-0.36, 0.36].map((x) => [x * b.w, 0, 0.09, b.h - 0.005, DEPTH + 0.05]);
@@ -198,7 +206,7 @@ export class Blocks {
   constructor(blocks: Block[]) {
     const kinds = new Map<string, Block[]>();
     for (const b of blocks) {
-      if (b.part && b.part !== 'leg' && b.part !== 'rime') continue; // a boss draws its own parts
+      if (b.part && b.part !== 'leg' && b.part !== 'rime' && b.part !== 'hammer') continue; // a boss draws its own parts
       const key = `${b.kind} ${b.w} ${b.h}`;
       kinds.set(key, [...(kinds.get(key) ?? []), b]);
       for (const at of bands(b)) this.straps.push({ b, at });

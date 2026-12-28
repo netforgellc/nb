@@ -151,6 +151,12 @@ export function stepFalling(blocks: Block[], chains: Chain[], dt: number): Bump[
       // A cannonball flies in front of the building it comes from
       if ((a.part === 'shot' || a.part === 'icicle') && b.state === 'up') continue;
       const m = meet(a, b);
+      // A hammer goes straight through whatever stands below it, a little slower each time
+      if (m && a.part === 'hammer' && b.state === 'up' && b.kind !== 'ledge') {
+        if (-a.vy > 1.5) bumps.push({ a, b, speed: -a.vy, x: b.x, y: b.y + b.h / 2 });
+        a.vy *= 0.94;
+        continue;
+      }
       if (m) touch(a, b, m.nx, m.ny, m.points);
     }
   }

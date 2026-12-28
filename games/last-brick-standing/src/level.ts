@@ -1,5 +1,5 @@
 // The walls, as small drawings. One letter per block:
-//   s stone, r red stone, w wood, H hard stone with iron bands, i and j ice, n snow, k slate, S steel, a dot is empty,
+//   s stone, r red stone, w wood, H hard stone with iron bands, i and j ice, n snow, k slate, f fire brick, o sooty brick, S steel, a dot is empty,
 //   g clear glass, and a, v, e for amber, violet and green glass, p and d for pale and dark planks.
 // A capital letter from the list in GIFTS hides a power-up in a block.
 import { Crane, Dome, Gatehouse, Organ, type Boss } from './boss';
@@ -10,7 +10,7 @@ export interface Level {
   chains: Chain[];
   boss?: Boss;
 }
-export type Place = 'glasshouse' | 'mill' | 'castle' | 'cavern';
+export type Place = 'glasshouse' | 'mill' | 'castle' | 'cavern' | 'foundry';
 /** A platform on two chains: which row it hangs in, from which row, where, and what stands on it. */
 interface Hang {
   row: number;
@@ -27,6 +27,8 @@ interface Plan {
   hang?: Hang[];
   /** A gallery on two wooden props: the row of its floor, and the row the props stand on. */
   stand?: { row: number; foot: number; x?: number; load: string[] }[];
+  /** A forge hammer on one chain: the row it hangs in, from which row, and where. It is two blocks wide and two high. */
+  hammer?: { row: number; from: number; x: number }[];
   boss?: 'dome' | 'crane' | 'gate' | 'organ';
   /** What to do about the boss, shown before the launch. */
   goal?: string;
@@ -586,6 +588,143 @@ HHnn..........nnHH`,
     goal: 'Hit the pipes that glow while they play',
     wall: '.',
   },
+  // ---------- 5. the Foundry ----------
+  {
+    // Open at both sides, with a corridor inside where the ball runs wild
+    name: 'Cast iron',
+    place: 'foundry',
+    par: [22, 38],
+    wall: `
+.ffffffffffffffff.
+.foTfoofoofoofoof.
+.ffffffffffffffff.
+..................
+.rrfBrrffffrrffrr.
+.ffffffffffffffff.
+.ooSSooffffooSSoo.
+.rrffffrrrrffPfrr.`,
+  },
+  {
+    // Two hammers on chains. Cut one, and it falls through everything below it
+    name: 'The drop hammers',
+    place: 'foundry',
+    par: [28, 46],
+    hammer: [{ row: 5, from: 3, x: -3 }, { row: 5, from: 3, x: 3 }],
+    wall: `
+.ffffffffffffffff.
+.foBfoofoofoofoof.
+.ffffffffffffffff.
+.f..............f.
+.f..............f.
+.f..............f.
+.f..............f.
+.f..............f.
+.ffffffffffffffff.
+.oorMrroooorrrroo.
+.ffffffffffffffff.
+.rrooorrrrrroTorr.
+.HHffffHHHHffffHH.`,
+  },
+  {
+    // A steel pot full of glowing glass, in a room of brick
+    name: 'The crucible',
+    place: 'foundry',
+    par: [28, 46],
+    wall: `
+.ffffffffffffffff.
+.foFffooffooffoof.
+.f..............f.
+.f..............f.
+.f.SaaaaaaaaaaS.f.
+.f.SaaaaaaaaTaS.f.
+.f.SaaaaaaaaaaS.f.
+.f.SSaaaaaaaaSS.f.
+.f..SSSaaaaSSS..f.
+.f..............f.
+.ffffrrffffrrffff.
+.oPrrffooooffrroo.`,
+  },
+  {
+    // Rollers of steel, set so that the ball runs between them
+    name: 'The rolling mill',
+    place: 'foundry',
+    par: [34, 56],
+    wall: `
+.ffffffffffffffff.
+.oPfoofoooofoofoo.
+..................
+.SS..SS....SS..SS.
+..................
+.ffrrffrrrrfBrrff.
+.ffrrffrrrrffrrff.
+..................
+...SS..SSSS..SS...
+..................
+.oorroorrrroorroo.
+.fffTffffffffffff.
+.HHff.fHHHHf.ffHH.`,
+  },
+  {
+    // Drawers of brick behind sooty fronts
+    name: 'The pattern shop',
+    place: 'foundry',
+    par: [30, 50],
+    wall: `
+.oooooooooooooooo.
+.ofToffoffoffoffo.
+.offoffoffoffoffo.
+..................
+.ooooooo..ooooooo.
+.orrorro..orMorro.
+..................
+.ofFoffoffoffoffo.
+.offoffoffoffoffo.
+.oooooo.oo.oooooo.`,
+  },
+  {
+    // Three hammers over three floors
+    name: 'The hoist',
+    place: 'foundry',
+    par: [32, 54],
+    hammer: [{ row: 4.4, from: 3, x: -4.5 }, { row: 5, from: 3, x: 0 }, { row: 4.4, from: 3, x: 4.5 }],
+    wall: `
+.ffffffffffffffff.
+.rPoorroooorroorr.
+.ffffffffffffffff.
+.f..............f.
+.f..............f.
+.f..............f.
+.f..............f.
+.ooffffoFooffffoo.
+.f..............f.
+.f..............f.
+.ffffffffffffffff.
+.rroorroooorBoorr.
+.SSff.ffSSff.ffSS.`,
+  },
+  {
+    // Everything at once: hammers at the sides, a load of steel in the middle
+    name: 'The great forge',
+    place: 'foundry',
+    par: [36, 60],
+    hang: [{ row: 7, from: 3, load: ['SffS', 'ff'] }],
+    hammer: [{ row: 5, from: 3, x: -4.5 }, { row: 5, from: 3, x: 4.5 }],
+    wall: `
+.ffffffffffffffff.
+.foTrrooffoorroof.
+.fffffBffffffffff.
+.S..............S.
+.f..............f.
+.f..............f.
+.f..............f.
+.f..............f.
+.f..............f.
+.S..............S.
+.ffffffffffffffff.
+.oMrraarrrraarroo.
+.oorraarrrraarPoo.
+.fff.HHHHHHHH.fff.`,
+  },
   // ---------- trial walls for later worlds ----------
   {
     name: 'The shaft',
@@ -679,6 +818,9 @@ const KINDS: Record<string, { kind: Kind; tint?: string }> = {
   n: { kind: 'stone', tint: '#c3dcff' },
   k: { kind: 'stone', tint: '#6f86ab' },
   S: { kind: 'steel' },
+  // Pale fire brick, and dark brick black with soot
+  f: { kind: 'stone', tint: '#e8bd8e' },
+  o: { kind: 'stone', tint: '#8d7a70' },
 };
 
 /** Build one of the walls, or one drawn by hand for trying things out. */
@@ -730,6 +872,17 @@ export function build(index = 0, wall?: string): Level {
     load.forEach((line, up) =>
       [...line].forEach((c, i) => put(KINDS[c].kind, mid + (i - (line.length - 1) / 2) * W, top + (up + 0.5) * H, W, H, false, KINDS[c].tint)),
     );
+  }
+  for (const { row, from, x } of wall ? [] : (plan.hammer ?? [])) {
+    const roof = TOP - from * H,
+      top = TOP - row * H,
+      b = put('steel', x, top - H, W * 2 - 0.06, H * 2, false);
+    b.part = 'hammer';
+    b.tint = '#39414d';
+    chains.push({
+      id: chains.length, x, y: roof, block: b, lx: 0, ly: H, length: roof - top, hp: 1, state: 'up', carries: 0,
+      from: blocks.find((q) => q.set && Math.abs(q.x - x) < W / 2 + 0.01 && Math.abs(q.y - roof - H / 2) < 0.1),
+    });
   }
   return { blocks, chains, boss: wall || !plan.boss ? undefined : new { dome: Dome, crane: Crane, gate: Gatehouse, organ: Organ }[plan.boss](blocks) };
 }
