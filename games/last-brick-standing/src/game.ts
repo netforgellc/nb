@@ -1,5 +1,5 @@
 // Balls, bat, power-ups, score, and what happens when things break. No drawing in here.
-import type { Boss } from './boss';
+import { Crane, type Boss } from './boss';
 import { GRAVITY, HALF, hook, meet, stepFalling } from './fall';
 import { build, type Level } from './level';
 import { massOf, unsupported, type Block, type Chain, type Kind, type Power } from './structure';
@@ -47,13 +47,14 @@ export type Happened =
   | { t: 'break'; block: Block; x: number; y: number; speed: number; burnt?: boolean }
   | { t: 'cut'; chain: Chain; x: number; y: number }
   | { t: 'loose'; count: number; x: number; y: number }
-  | { t: 'land'; kind: Kind; x: number; y: number; force: number }
+  | { t: 'land'; block: Block; kind: Kind; x: number; y: number; force: number }
   | { t: 'wall'; x: number; y: number }
   | { t: 'bat'; x: number; off: number }
   | { t: 'stun'; x: number }
   | { t: 'streak'; x: number; y: number; count: number; points: number }
   | { t: 'ended'; count: number; points: number }
   | { t: 'burn'; block: Block }
+  | { t: 'crack'; x: number; y: number; left: number }
   | { t: 'rib'; x: number; y: number; left: number }
   | { t: 'blast'; x: number; y: number }
   | { t: 'gift'; gift: Gift }
@@ -393,7 +394,11 @@ export class Game {
   }
   private hurtBoss(weak: Block) {
     const down = this.boss!.hurt(weak);
-    if (!down) return;
+    if (!down) {
+      const b = this.boss;
+      if (b instanceof Crane && b.loaded) this.happened.push({ t: 'crack', x: this.busy.x, y: this.busy.y, left: b.grip });
+      return;
+    }
     this.happened.push({ t: 'rib', x: weak.x, y: weak.y, left: 3 - this.boss!.stage });
     for (const b of down) {
       b.state = 'fall';
@@ -536,7 +541,7 @@ export class Game {
   private bump(a: Block, b: Block | null, speed: number, x: number, y: number) {
     if (a.state !== 'fall') return;
     const force = speed * Math.min(2.4, massOf(a));
-    if (force > 1.5) this.happened.push({ t: 'land', kind: a.kind, x, y, force });
+    if (force > 1.5) this.happened.push({ t: 'land', block: a, kind: a.kind, x, y, force });
     if (!b) return;
     if (b.state === 'up' && b.kind !== 'ledge' && b.part !== 'rib' && b.part !== 'hoist' && this.time > b.safe) {
       const harm = Math.floor(force / 2.2);

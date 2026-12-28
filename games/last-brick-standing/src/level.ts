@@ -26,6 +26,8 @@ interface Plan {
   wall: string;
   hang?: Hang[];
   boss?: 'dome' | 'crane';
+  /** What to do about the boss, shown before the launch. */
+  goal?: string;
 }
 
 export const W = 0.75;
@@ -174,6 +176,7 @@ sggs.ssrrrrss.sggs`,
     place: 'glasshouse',
     par: [18, 34],
     boss: 'dome',
+    goal: 'Get past the mirrors and break the three ribs',
     wall: `${'.\n'.repeat(15)}....ggMvaavBgg....`,
   },
   // ---------- 2. the Timber Mill ----------
@@ -307,6 +310,7 @@ HHww..wHHHHw..wwHH`,
     place: 'mill',
     par: [24, 40],
     boss: 'crane',
+    goal: 'Break the glowing chain while it lifts the logs',
     wall: '.',
   },
   // ---------- trial walls for later worlds ----------
@@ -376,6 +380,7 @@ sHggggsssssssggggH
   },
 ];
 export const PAR = PLANS.map((p) => p.par);
+export const GOALS = PLANS.map((p) => p.goal);
 export const PLACE = PLANS.map((p) => p.place);
 export const NAMES = PLANS.map((p) => p.name);
 /** The castle trial wall, which has something of everything. Tests use it. */

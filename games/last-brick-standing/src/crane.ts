@@ -20,6 +20,8 @@ export class CraneModel {
   private braces: { b: Block; o: THREE.Mesh }[] = [];
   private chain: THREE.InstancedMesh;
   private hot = iron.clone();
+  /** Three glowing shackles on the chain: one goes with every hit. */
+  private shackles: { o: THREE.Group; halo: THREE.Mesh }[] = [];
   private one = new THREE.Object3D();
   private of = (part: Block['part']) => this.blocks.filter((b) => b.part === part);
 
@@ -113,6 +115,22 @@ export class CraneModel {
     this.chain.frustumCulled = false;
     this.chain.castShadow = true;
     part(this.hook, new THREE.TorusGeometry(0.19, 0.06, 8, 20), iron, 0, -0.1);
+    const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 2.3, 0.4) }),
+      haze = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        vertexShader: 'varying vec2 vU; void main() { vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'varying vec2 vU; void main() { float d = max(0.0, 1.0 - length(vU)); gl_FragColor = vec4(vec3(1.0, 0.34, 0.06) * d * d, 1.0); }',
+      });
+    for (let i = 0; i < GRIP; i++) {
+      const o = new THREE.Group(),
+        halo = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), haze);
+      halo.position.z = 0.3;
+      part(o, new THREE.CylinderGeometry(0.23, 0.23, 0.17, 18), glow, 0, 0);
+      for (const y of [-0.13, 0.13]) part(o, new THREE.CylinderGeometry(0.26, 0.26, 0.07, 18), iron, 0, y);
+      o.add(halo);
+      this.group.add(o);
+      this.shackles.push({ o, halo });
+    }
     const sling = new THREE.Group();
     this.hook.add(sling);
     for (const s of [-1, 1]) {
@@ -165,6 +183,7 @@ export class CraneModel {
     const h = this.of('hoist')[0],
       up = h.state !== 'gone',
       hit = h.state === 'up' ? shake(h) : 0;
+    this.shackles.forEach(({ o }, i) => (o.visible = up && this.boss.loaded && i < this.boss.grip));
     this.pulley.visible = this.chain.visible = this.hook.visible = up;
     if (!up) return;
     const c = Math.cos(h.a),
@@ -183,6 +202,13 @@ export class CraneModel {
       this.one.updateMatrix();
       this.chain.setMatrixAt(i, this.one.matrix);
     }
+    // Spread along whatever chain is out, with a slow pulse
+    this.shackles.forEach(({ o, halo }, i) => {
+      const k = 0.5 - (i + 1) / (GRIP + 1);
+      o.position.set(h.x - s * h.h * k, h.y + c * h.h * k, 0);
+      o.rotation.z = h.a;
+      halo.scale.setScalar(0.85 + Math.sin(t * 5 - i * 0.9) * 0.2);
+    });
     this.chain.count = n;
     this.chain.instanceMatrix.needsUpdate = true;
     // It glows while it can be made to drop its load, and hotter with every hit

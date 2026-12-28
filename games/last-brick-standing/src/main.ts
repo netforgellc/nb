@@ -1,5 +1,6 @@
 import { BAT, BAT_Y, Game, STEP } from './game';
-import { build, NAMES, PAR, PLACE } from './level';
+import { build, GOALS, NAMES, PAR, PLACE } from './level';
+import { CRANE, Crane } from './boss';
 import { HALF } from './fall';
 import { loading, POWER, sign } from './pieces';
 import type { Power } from './structure';
@@ -46,6 +47,7 @@ view.steady = saved.steady ?? matchMedia('(prefers-reduced-motion: reduce)').mat
 function fresh() {
   game = new Game(build(wall));
   view.start(game, PLACE[wall]);
+  sound.go(PLACE[wall]);
   ended = 0;
   replay.clear();
   shown = false;
@@ -256,6 +258,7 @@ function balls() {
   $('balls').setAttribute('aria-label', `${game.lives} balls left`);
 }
 function hint() {
+  $('goal').textContent = game.phase === 'ready' && game.boss && game.boss.stage < 3 ? GOALS[wall] ?? '' : '';
   const t = game.isHeld ? (touch ? 'Slide to aim, let go to fire' : 'Aim, then click') : game.phase !== 'ready' ? '' : game.lives < 3 ? 'Launch again' : touch ? 'Slide to move, tap to launch' : 'Move the mouse, click to launch';
   $('hint').textContent = t;
 }
@@ -349,6 +352,7 @@ function advance(dt: number) {
   const list = game.happened.splice(0);
   view.show(list, game);
   sound.hear(list);
+  if (game.boss instanceof Crane) sound.winch(game.boss.phase === 'lift', CRANE.x + CRANE.reach);
   sound.follow(game.phase === 'play' ? game.streak : 0, dt);
   if (!shown) replay.record(game, list, dt);
   for (const h of list) {

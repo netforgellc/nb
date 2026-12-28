@@ -28,12 +28,27 @@ Everything here is public domain (CC0). Thank you anyway.
 | `creak_0.mp3` | [Wood Creak Single V10](https://freesound.org/people/Rudmer_Rotteveel/sounds/506665/) | Rudmer_Rotteveel | trimmed, faded, loudness matched |
 | `catch_0.mp3` | [G4 soft - kalimba](https://freesound.org/people/hollandm/sounds/691805/) | hollandm | trimmed, faded, loudness matched |
 | `lost_0.mp3` | [Dull_Thud_01.flac](https://freesound.org/people/wwstudioswastaken/sounds/616295/) | wwstudioswastaken | trimmed, faded, loudness matched |
-| `ambience_0.mp3` | [garden afternoon light birds crickets fountain water sweet.flac](https://freesound.org/people/kyles/sounds/637582/) | kyles | low rumble removed, cut and crossfaded into a loop |
+| `ambience_glasshouse_0.mp3` | [garden afternoon light birds crickets fountain water sweet.flac](https://freesound.org/people/kyles/sounds/637582/) | kyles | low rumble removed, cut and crossfaded into a loop |
+| `wood_break_0.mp3` | [Small_wooden_piece_chop-010.wav](https://freesound.org/people/Matislav/sounds/521460/) | Matislav | trimmed, faded, loudness matched, treble reduced |
+| `wood_break_1.mp3` | [Small_wooden_piece_chop-013.wav](https://freesound.org/people/Matislav/sounds/521457/) | Matislav | trimmed, faded, loudness matched, treble reduced |
+| `wood_break_2.mp3` | [Small_wooden_piece_chop-017.wav](https://freesound.org/people/Matislav/sounds/521461/) | Matislav | trimmed, faded, loudness matched, treble reduced |
+| `wood_break_3.mp3` | [Small_wooden_piece_chop-012.wav](https://freesound.org/people/Matislav/sounds/521458/) | Matislav | trimmed, faded, loudness matched, treble reduced |
+| `wood_hit_0.mp3` | [Wooden Log Hit 14](https://freesound.org/people/deadrobotmusic/sounds/609986/) | deadrobotmusic | trimmed, faded, loudness matched |
+| `wood_hit_1.mp3` | [Wooden Log Hit 10](https://freesound.org/people/deadrobotmusic/sounds/609984/) | deadrobotmusic | trimmed, faded, loudness matched |
+| `wood_hit_2.mp3` | [Wooden Log Hit 25](https://freesound.org/people/deadrobotmusic/sounds/609991/) | deadrobotmusic | trimmed, faded, loudness matched |
+| `wood_hit_3.mp3` | [Wooden Log Hit 6](https://freesound.org/people/deadrobotmusic/sounds/609987/) | deadrobotmusic | trimmed, faded, loudness matched |
+| `wood_collapse_0.mp3` | [Wood Collapse](https://freesound.org/people/modusmogulus/sounds/794522/) | modusmogulus | trimmed, faded, loudness matched |
+| `log_land_0.mp3` | [wooden log drop](https://freesound.org/people/ventousawins/sounds/681416/) | ventousawins | trimmed, faded, loudness matched |
+| `winch_0.mp3` | [G27-03-Metallic Crank.wav](https://freesound.org/people/craigsmith/sounds/438349/) | craigsmith | trimmed, faded, loudness matched |
+| `ambience_mill_0.mp3` | [Inside a traditional Dutch windmill, 2](https://freesound.org/people/pcwvdmark/sounds/345846/) | pcwvdmark | low rumble removed, loud knocks tamed, cut and crossfaded into a loop |
 
 ## Music, from OpenGameArt
 
-`music_calm.mp3`, `music_mid.mp3` and `music_full.mp3` are [Cozy Puzzle In-Game 1](https://opengameart.org/content/cozy-puzzle-in-game-1) by MintoDog.
+`glasshouse_calm.mp3`, `glasshouse_mid.mp3` and `glasshouse_full.mp3` are [Cozy Puzzle In-Game 1](https://opengameart.org/content/cozy-puzzle-in-game-1) by MintoDog.
 Bars 17 to 48, split into three frequency bands that add up to the original.
+
+`mill_calm.mp3`, `mill_mid.mp3` and `mill_full.mp3` are [Cozy Puzzle In-Game 3](https://opengameart.org/content/cozy-puzzle-in-game-3) by MintoDog,
+cut to a loop and split into three frequency bands that add up to the original.
 
 ## Textures, from Poly Haven
 

@@ -13,19 +13,33 @@ const SOUNDS = {
   bat: [1, 0.7, 3, 0.05],
   glass_big: [1, 0.7, 2, 0.4],
   collapse: [1, 0.75, 2, 0.5],
+  wood_break: [4, 0.65, 7, 0.03],
+  wood_hit: [4, 0.6, 5, 0.03],
+  wood_collapse: [1, 0.75, 2, 0.5],
+  log_land: [1, 0.9, 3, 0.06],
+  winch: [1, 0.35, 1, 0.05],
   chain_cut: [1, 0.7, 2, 0.1],
   creak: [1, 0.45, 1, 0.8],
   catch: [1, 0.6, 2, 0.1],
   lost: [1, 0.8, 1, 0.3],
 } as const;
 type Name = keyof typeof SOUNDS;
-/** Where the loops start and end inside their files: mp3 adds a little silence at the ends. */
-const MUSIC = { files: ['music_calm', 'music_mid', 'music_full'], from: 0.1, to: 65.184739 };
-const AMBIENCE = { file: 'ambience_0', from: 0.5, to: 26.5 };
+/** The music and the background of each place, and where the loops start and end inside their files: mp3 adds a little silence. */
+const PLACES = {
+  glasshouse: { music: [0.1, 65.184739], ambience: [0.5, 26.5] },
+  mill: { music: [0.1, 88.988889], ambience: [0.5, 26.5] },
+} as const;
+type Heard = keyof typeof PLACES;
 
-/** What something is made of, for the ear. Wood borrows the stone sounds until its own world is built. */
+/** What something is made of, for the ear. */
 const stuff = (k: Kind | 'chain', b?: Block) =>
-  b?.part === 'pane' || k === 'glass' || k === 'ice' ? 'glass' : k === 'hard' || isMetal(k, b) ? 'metal' : 'stone';
+  b?.part === 'pane' || k === 'glass' || k === 'ice'
+    ? 'glass'
+    : k === 'hard' || isMetal(k, b)
+      ? 'metal'
+      : k === 'wood' || k === 'post' || k === 'beam' || b?.part
+        ? 'wood'
+        : 'stone';
 
 /** How loud each layer is at each level. The first layer alone sounds muffled, so the second is never quite off. */
 const LEVELS = [
@@ -41,11 +55,12 @@ export class Sound {
   private out?: GainNode;
   private tune?: GainNode;
   private layers: GainNode[] = [];
+  private place: Heard = 'glasshouse';
+  private loops: { s: AudioBufferSourceNode; g: GainNode }[] = [];
   private buffers = new Map<string, AudioBuffer>();
   private playing = new Map<Name, number>();
   private last = new Map<Name, number>();
   private mood = new Mood();
-  private set = false;
 
   /** Browsers only allow sound after a tap or key. */
   wake() {
@@ -61,24 +76,47 @@ export class Sound {
       this.tune = c.createGain();
       this.tune.gain.value = this.music;
       this.tune.connect(squeeze);
-      const load = async (f: string) => c.decodeAudioData(await (await fetch(`${import.meta.env.BASE_URL}sounds/${f}.mp3`)).arrayBuffer());
       // The game plays on without any that fail
       const all = Object.entries(SOUNDS).flatMap(([name, [n]]) =>
-        Array.from({ length: n }, (_, i) => load(`${name}_${i}`).then((b) => void this.buffers.set(`${name}_${i}`, b), () => {})),
+        Array.from({ length: n }, (_, i) => this.load(`${name}_${i}`).then((b) => void this.buffers.set(`${name}_${i}`, b), () => {})),
       );
-      void Promise.all(all)
-        .then(() => load(AMBIENCE.file))
-        .then((b) => this.loop(b, AMBIENCE, 0.3, this.out!))
-        .then(() => Promise.all(MUSIC.files.map(load)))
-        .then((bs) => {
-          const at = c.currentTime + 0.1;
-          this.layers = bs.map((b, i) => this.loop(b, MUSIC, LEVELS[0][i], this.tune!, at));
-        })
-        .catch(() => {});
+      void Promise.all(all).then(() => this.settle());
     }
     if (this.ctx.state !== 'running') void this.ctx.resume();
   }
-  private loop(b: AudioBuffer, { from, to }: { from: number; to: number }, loud: number, into: GainNode, at = 0) {
+  private async load(f: string) {
+    return this.ctx!.decodeAudioData(await (await fetch(`${import.meta.env.BASE_URL}sounds/${f}.mp3`)).arrayBuffer());
+  }
+  /** Another world has its own music and background. */
+  go(place: string) {
+    const to: Heard = place === 'mill' ? 'mill' : 'glasshouse';
+    if (to === this.place) return;
+    this.place = to;
+    if (this.loops.length) void this.settle();
+  }
+  /** Fade out what plays, then load and start what belongs here. Only one place is kept: music takes a lot of memory. */
+  private async settle() {
+    const c = this.ctx!,
+      place = this.place,
+      { music, ambience } = PLACES[place];
+    for (const { s, g } of this.loops.splice(0)) {
+      g.gain.setTargetAtTime(0, c.currentTime, 0.4);
+      s.stop(c.currentTime + 2);
+    }
+    this.layers = [];
+    try {
+      const b = await this.load(`ambience_${place}_0`);
+      if (place !== this.place) return;
+      this.loop(b, ambience, 0.3, this.out!);
+      const bs = await Promise.all(['calm', 'mid', 'full'].map((l) => this.load(`${place}_${l}`)));
+      if (place !== this.place) return;
+      const at = c.currentTime + 0.1;
+      this.layers = bs.map((q, i) => this.loop(q, music, LEVELS[this.mood.level][i], this.tune!, at));
+    } catch {
+      // The game plays on without it
+    }
+  }
+  private loop(b: AudioBuffer, [from, to]: readonly [number, number], loud: number, into: GainNode, at = 0) {
     const s = this.ctx!.createBufferSource(),
       g = this.ctx!.createGain();
     s.buffer = b;
@@ -88,6 +126,7 @@ export class Sound {
     g.gain.value = loud;
     s.connect(g).connect(into);
     s.start(at, from);
+    this.loops.push({ s, g });
     return g;
   }
   setVolume(v: number) {
@@ -105,8 +144,7 @@ export class Sound {
   follow(streak: number, dt: number) {
     const was = this.mood.level,
       level = this.mood.step(streak, dt);
-    if (!this.layers.length || (level === was && this.set)) return;
-    this.set = true;
+    if (!this.layers.length || level === was) return;
     this.layers.forEach((g, i) => g.gain.setTargetAtTime(LEVELS[level][i], this.ctx!.currentTime, level > was ? 0.35 : 2.5));
   }
 
@@ -132,6 +170,11 @@ export class Sound {
     s.start();
   }
 
+  /** The winch of the crane, for as long as it turns. */
+  winch(on: boolean, x: number) {
+    if (on) this.play('winch', 1, x);
+  }
+
   /** `pitch` is lower for the replay. */
   hear(list: Happened[], pitch = 1) {
     for (const h of list)
@@ -139,7 +182,7 @@ export class Sound {
         case 'hit': {
           const what = stuff(h.kind, h.block);
           // Glass breaks at once, so its break is all you hear
-          if (h.kind !== 'chain' && what !== 'glass') this.play(what === 'metal' ? 'metal_hit' : 'stone_hit', h.block?.state === 'gone' ? 0.35 : 0.9, h.x, pitch);
+          if (h.kind !== 'chain' && what !== 'glass') this.play(`${what}_hit`, h.block?.state === 'gone' ? 0.35 : 0.9, h.x, pitch);
           if (h.block && h.block.carries >= 4 && h.block.state === 'up') this.play('creak', 1, h.x, pitch);
           break;
         }
@@ -147,21 +190,34 @@ export class Sound {
           const what = stuff(h.block.kind, h.block);
           if (h.block.part === 'mirror') this.play('glass_big', 0.6, h.x, pitch);
           else if (what === 'metal') this.play('metal_hit', 1, h.x, pitch * 0.8);
-          else this.play(what === 'glass' ? 'glass_break' : 'stone_break', 0.6 + Math.min(0.4, h.speed * 0.05), h.x, pitch);
+          else this.play(`${what}_break`, 0.6 + Math.min(0.4, h.speed * 0.05), h.x, pitch);
           break;
         }
+        case 'crack':
+          // Each hit on the chain sounds higher than the last
+          this.play('chain_cut', 0.9, h.x, pitch * (1.5 - h.left * 0.2));
+          break;
         case 'cut':
           this.play('chain_cut', 1, h.x, pitch);
           break;
         case 'loose':
           this.play('creak', 1, h.x, pitch * 0.9);
-          if (h.count >= 5) this.play('collapse', 0.9, h.x, pitch);
+          if (h.count >= 5) this.play(this.place === 'mill' ? 'wood_collapse' : 'collapse', 0.9, h.x, pitch);
           break;
         case 'land':
-          if (h.force > 3) this.play(stuff(h.kind) === 'metal' ? 'metal_hit' : 'stone_hit', Math.min(0.8, h.force * 0.07), h.x, pitch * 0.85);
+if (h.block.part === 'log' || h.block.part === 'jib') this.play('log_land', Math.min(1.2, 0.4 + h.force * 0.03), h.x, pitch);
+          else if (h.force > 3) {
+            const what = stuff(h.kind);
+            this.play(what === 'glass' ? 'stone_hit' : `${what}_hit`, Math.min(0.8, h.force * 0.07), h.x, pitch * 0.85);
+          }
           break;
         case 'rib':
           this.play('metal_hit', 1.2, h.x, pitch * 0.6);
+          if (this.place === 'mill') {
+            this.play('chain_cut', 1.2, h.x, pitch);
+            this.play('wood_collapse', h.left ? 0.6 : 1.2, h.x, pitch);
+            break;
+          }
           this.play('collapse', h.left ? 0.8 : 1.2, h.x, pitch);
           this.play('glass_big', 1, h.x, pitch);
           break;

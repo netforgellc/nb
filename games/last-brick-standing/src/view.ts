@@ -441,6 +441,12 @@ export class View {
         case 'bat':
           this.fx.spark(h.x, BAT_Y + 0.3, 0, 1, 8);
           break;
+        case 'crack':
+          this.fx.spark(h.x, h.y, 0, 0, 45);
+          this.fx.ring(h.x, h.y, 2);
+          this.jolt = Math.min(1, this.jolt + 0.35);
+          this.flash = 0.7;
+          break;
         case 'rib':
           this.fx.ring(h.x, h.y, 30);
           this.fx.spark(h.x, h.y, 0, 0, 60);
