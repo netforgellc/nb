@@ -1,4 +1,5 @@
 // Puts it together: the frame loop, the numbers on the screen and the cards.
+import './trouble';
 import './style.css';
 import { Controls } from './input';
 import { CHIPS, EVERY, TIERS, tierFor, worth, type Chip, type Offer } from './chips';

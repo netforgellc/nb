@@ -1,8 +1,9 @@
 // Everything you hear besides the music. Made here from pulse waves and noise, except for the visitors: they bring
-// recordings from their own games (see public/sounds/CREDITS.md).
+// recordings from their own games (see assets/sounds/CREDITS.md).
 import type { Kind } from './sim';
 import type { Rule } from './glitch';
 import type { Who } from './visitors';
+import { file } from './files';
 import { Music, pulse, type Mood } from './music';
 import { rising } from './tune';
 
@@ -94,7 +95,7 @@ export class Sound {
     src.start();
     this.treads = { gain, tone };
     return Promise.all(CLIPS.map((name) =>
-      fetch(`${import.meta.env.BASE_URL}sounds/${name}.mp3`)
+      fetch(file(`sounds/${name}.mp3`))
         .then((r) => r.arrayBuffer())
         .then((b) => c.decodeAudioData(b))
         .then((b) => {

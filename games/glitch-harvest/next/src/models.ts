@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { file } from './files';
 import { dims } from './shade';
 import { find, type Look } from './unlocks';
 
@@ -39,9 +40,9 @@ function unpack(g: THREE.BufferGeometry, m: THREE.Matrix4): THREE.BufferGeometry
 export async function loadModels(): Promise<void> {
   // visitors.glb is copied out of the other games by tools/borrow.py.
   for (const name of ['models', 'visitors']) {
-    const file = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}${name}.glb`);
-    file.scene.updateMatrixWorld(true);
-    for (const o of file.scene.children) {
+    const loaded = await new GLTFLoader().loadAsync(file(`${name}.glb`));
+    loaded.scene.updateMatrixWorld(true);
+    for (const o of loaded.scene.children) {
       const pieces: Piece[] = [];
       o.traverse((m) => {
         if (m instanceof THREE.Mesh) pieces.push({ geometry: unpack(m.geometry, m.matrixWorld), look: (m.material as THREE.Material).name });

@@ -1,4 +1,4 @@
-"""Copies the yeti and the helicopter out of their own games into public/visitors.glb.
+"""Copies the yeti and the helicopter out of their own games into assets/visitors.glb.
 
     python3 tools/borrow.py        (from the next/ folder; needs nothing installed)
 
@@ -50,6 +50,6 @@ for game, names, rename in WANT:
 out["buffers"] = [{"byteLength": len(body)}]
 head = json.dumps(out, separators=(",", ":")).encode()
 head += b" " * (-len(head) % 4)
-path = Path(__file__).resolve().parents[1] / "public" / "visitors.glb"
+path = Path(__file__).resolve().parents[1] / "assets" / "visitors.glb"
 path.write_bytes(struct.pack("<III", 0x46546C67, 2, 28 + len(head) + len(body)) + struct.pack("<II", len(head), 0x4E4F534A) + head + struct.pack("<II", len(body), 0x004E4942) + body)
 print(f"{path.name}: {path.stat().st_size // 1024} KB")

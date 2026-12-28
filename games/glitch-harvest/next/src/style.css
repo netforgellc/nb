@@ -75,6 +75,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
 #card > div { position: relative; width: min(430px, calc(100vw - 28px)); margin: 10px 10px 24px; padding: 24px 28px 22px; border-radius: 12px; background: radial-gradient(circle at 14px 14px, #020805 4px, var(--gold) 4.5px 8px, transparent 8.5px), radial-gradient(circle at calc(100% - 14px) 14px, #020805 4px, var(--gold) 4.5px 8px, transparent 8.5px), url('./traces.svg') center / 360px 300px, var(--mask); box-shadow: 0 0 0 2px #18563b, 0 12px 40px #000a; display: grid; gap: 14px; }
 #card > div::after { content: ''; position: absolute; left: 34px; right: 34px; bottom: -13px; height: 13px; background: repeating-linear-gradient(90deg, var(--gold) 0 13px, #0b3a27 13px 19px); border-radius: 0 0 3px 3px; }
 section { display: grid; gap: 13px; }
+/* Nothing to press until the game is ready */
+#card:not([data-at]) nav { display: none; }
 h1 { position: relative; margin: 0; font-size: 34px; font-weight: 700; line-height: 1; letter-spacing: .01em; text-transform: uppercase; }
 #card h1 { text-shadow: 0 2px 0 #041a10; }
 /* The name of the game is torn along two bands. */

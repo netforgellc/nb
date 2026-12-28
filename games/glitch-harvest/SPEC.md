@@ -261,7 +261,7 @@ for 12 seconds and then leave one by one. It speeds up in the last 10 seconds.
 - **Effects:** treads, a rising scale for fruit joining and delivered, a chitter from the nearest hunting bug, a different
   call for each glitch. What is to the left is heard on the left, and what is far away is quieter.
 - **Visitors** bring recordings from their own games, made a little coarser. All CC0, listed in
-  `next/public/sounds/CREDITS.md`. No synthesized voices.
+  `next/assets/sounds/CREDITS.md`. No synthesized voices.
 - Music and effects have their own volume. Every cue that matters is also visible.
 
 ## 15. Controls
