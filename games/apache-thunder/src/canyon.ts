@@ -380,6 +380,20 @@ export function attempt(seed: number, tries: number): { zone: Zone; finish: () =
       }
     if (exposure(land, s) > EXPOSED * 1.4) throw new Error(`${s.kind} in plain sight`);
   }
+  // Loose boulders over the main road, on its inner side, away from the railway
+  const slides: (Spot & { to: Spot })[] = [];
+  const inner = keep[1];
+  for (let i = 0; i < 240 && slides.length < 6; i++) {
+    const on = inner.place(r() * inner.length);
+    if (slides.some((q) => flat(q.to, on) < 420)) continue;
+    // `turned` puts +x to the right of the way, and the middle of the loop canyon is on that side
+    for (const k of [-27, -29]) {
+      const p = turned(on, k, 0);
+      if (!tower(p, 10.5)) continue;
+      slides.push({ ...p, to: { x: on.x, z: on.z } });
+      break;
+    }
+  }
   // And some just because they look good
   for (let i = 0; i < 500 && towers.length < 26; i++) tower({ x: span(-1000, 1000), z: span(-1000, 1000) }, span(8, 17));
 
@@ -474,6 +488,7 @@ export function attempt(seed: number, tries: number): { zone: Zone; finish: () =
   const units: Unit[] = [];
   const put = (name: string, x: number, y: number, z: number, yaw = 0, s = 1) => props.put(name, x, y, z, yaw, s);
   for (const [s, l] of layouts) build(l, s, { units, blocks, put });
+  for (const s of slides) put('boulders', s.x, height(s) - 0.2, s.z, r() * 6.28);
   const solids: { x: number; z: number; r: number }[] = [];
   const stand = (name: string, p: Spot, yaw: number, y = height(p)) => {
     put(name, p.x, y, p.z, yaw);
@@ -482,7 +497,7 @@ export function attempt(seed: number, tries: number): { zone: Zone; finish: () =
     blocks.push({ ...p, w: s[0], d: s[1], yaw, top: y + s[2] });
     solids.push({ ...p, r: Math.hypot(s[0], s[1]) });
   };
-  const clearOf = (p: Spot, size: number, gap = 1.5) => !solids.some((s) => flat(s, p) < s.r + size + gap) && bank.at(p) > size + 6 && g.wall.at(p) < -size - 9;
+  const clearOf = (p: Spot, size: number, gap = 1.5) => !solids.some((s) => flat(s, p) < s.r + size + gap) && bank.at(p) > size + 6 && railway.at(p) > size + 3 && g.wall.at(p) < -size - 9;
   houses(towns, { r, roads, roadway: ways, trackway: new Trace(), solids, bank: (p) => bank.at(p), dry: () => 999, height, bumps, stand, put, clearOf });
 
   // Checkpoints watch the road bridges
@@ -532,7 +547,7 @@ export function attempt(seed: number, tries: number): { zone: Zone; finish: () =
     if (p && objectives.length < 6 && !objectives.some((o) => flat(o, p) < 150)) objectives.push({ job, name, x: p.x, z: p.z });
   };
   const zone: Zone = {
-    seed, tries, name: 'Canyon country', half: HALF, cell: CELL, side: SIDE, edge: EDGE, h, paint, more, roads, bridges, rail: { points: track.at, y: track.y }, sites, blocks, units, crew, props: {},
+    seed, tries, name: 'Canyon country', half: HALF, cell: CELL, side: SIDE, edge: EDGE, h, paint, more, roads, bridges, rail: { points: track.at, y: track.y }, slides, sites, blocks, units, crew, props: {},
     home: { x: home.x, z: home.z }, anchorage: null, objectives, mission: false, faults: [],
   };
   const trip = convoy(zone);

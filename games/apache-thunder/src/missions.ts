@@ -141,7 +141,7 @@ export class Missions {
       j.cargo = sim.load('codes', j.spot, 'codes');
     } else if (kind === 'hunt') {
       const s = this.site('base') ?? this.site('port')!;
-      this.make(id, kind, 'Stop the commander\u2019s convoy', main, s, 'It sets off when you do');
+      this.make(id, kind, 'Stop the commander\u2019s convoy', main, s, sim.zone.slides?.length ? 'It sets off when you do. Boulders over the road can stop it' : 'It sets off when you do');
     } else if (kind === 'protect') {
       const s = sim.zone.sites.filter((q) => q.kind === 'town').sort((a, b) => flat(a, at) - flat(b, at))[0];
       const j = this.make(id, kind, `Defend ${s.name}`, main, s, 'Three attacks by road. They start when you get there');

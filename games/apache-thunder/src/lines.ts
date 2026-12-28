@@ -142,6 +142,9 @@ export const LINES = {
   shipStops: ['She\u2019s dead in the water. Hatches openin\u2019 up front. That\u2019s the ammunition. Shoot that.'],
   shipBlows: ['That was the magazine! Git clear, git clear!'],
   shipBack: ['She got out, and ran smack into our navy. Here she comes again. Second helpin\u2019.'],
+  // ---------- canyon country ----------
+  high: ['We\u2019re stickin\u2019 up like a rooster on a barn. Their missiles see us from way off up here. Down in the canyons they don\u2019t.'],
+  rocks: ['Timber! Well. Rocks.', 'Look out below!', 'Mother Nature\u2019s on our side today.'],
   // ---------- the armored train ----------
   trainNear: ['Hear that? That\u2019s their armored train. Don\u2019t pick a fight with it. Not yet.', 'Train\u2019s comin\u2019 round the mountain. Let\u2019s be elsewhere.', 'Here comes that train again. Tuck in behind somethin\u2019.'],
   trainTough: ['We\u2019re just scratchin\u2019 the paint. Leave that train be for now.', 'Might as well throw biscuits at it. Leave it be for now.'],

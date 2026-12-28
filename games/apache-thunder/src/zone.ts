@@ -71,6 +71,8 @@ export interface Zone {
   roads: Road[];
   bridges: Bridge[];
   rail?: Rail;
+  /** Loose boulders on top of a rock, and the piece of road they fall on. */
+  slides?: (Spot & { to: Spot })[];
   sites: Site[];
   blocks: Block[];
   units: Unit[];

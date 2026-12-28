@@ -80,7 +80,7 @@ export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Comm
   const open = (f: Foe) => sim.land.clear(me, { x: f.x, y: f.y + SPECS[f.kind].tall * 0.7, z: f.z });
   const near = (l: Foe[]): Foe | undefined => l.sort((a, b) => flat(a, me) - flat(b, me))[0];
   const truck = j?.kind === 'rescue' && j.foes[0]?.alive && !j.foes[0].spared ? j.foes[0] : undefined;
-  const goals: Foe[] = !j ? [] : j.kind === 'destroy' ? j.part!.foes : j.kind === 'rescue' ? (truck ? [truck] : !j.freed && j.pen ? [j.pen] : []) : j.kind === 'capture' ? [] : j.kind === 'final' ? sim.ship!.targets : j.foes;
+  const goals: Foe[] = !j ? [] : j.kind === 'destroy' ? j.part!.foes : j.kind === 'rescue' ? (truck ? [truck] : !j.freed && j.pen ? [j.pen] : []) : j.kind === 'capture' ? [] : j.kind === 'final' ? sim.last!.targets : j.foes;
   const goal = near(goals.filter((f) => f.alive && !f.spared));
   let c: Command;
   const waiting = j && (j.kind === 'rescue' && j.freed && !truck) ? j.people.filter((a) => ['wait', 'run', 'lift'].includes(a.state)) : [];
@@ -110,7 +110,16 @@ export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Comm
     c.at = { x: mem.x + Math.sin(w * 2.3) * skill.off + (r() - 0.5) * 2, y: shot.y + 1, z: mem.z + Math.cos(w * 1.7) * skill.off + (r() - 0.5) * 2 };
     c.gun = Math.hypot(c.at.x - shot.x, c.at.z - shot.z) < 14;
     c.rocket = c.gun && !['trooper', 'tower', 'hind'].includes(shot.kind) && shot !== truck && flat(shot, me) < 90;
-    c.missile = ['tank', 'sam', 'naval', 'stack', 'hatch', 'command', 'power', 'radar', 'hind', 'staff', 'flak'].includes(shot.kind) && me.again <= 0;
+    c.missile = ['tank', 'sam', 'naval', 'stack', 'hatch', 'loco', 'wagon', 'coach', 'command', 'power', 'radar', 'hind', 'staff', 'flak'].includes(shot.kind) && me.again <= 0;
+  }
+  // A rolling train: rockets on the rails in front of it
+  const { train } = sim;
+  if (j?.kind === 'final' && train?.stage === 1 && !train.halted && !train.cuts.length && !mem.home) {
+    const p = train.weak;
+    if (flat(p, me) < 85 && sim.land.clear(me, { ...p, y: p.y + 1 })) {
+      const w = sim.t + mem.side;
+      Object.assign(c, { at: { x: p.x + Math.sin(w * 2.3) * skill.off * 0.6, y: p.y, z: p.z + Math.cos(w * 1.7) * skill.off * 0.6 }, gun: false, rocket: true });
+    }
   }
   const sam = sim.shots.find((s) => s.kind === 'sam' && !s.fooled);
   if (sam && !skill.dodge) c.flare = flat(sam, me) < 45;
@@ -125,10 +134,10 @@ export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Comm
 }
 
 /** One player, one zone, until it is won or time is up. Goes through the saved game at every visit home, as the page does. */
-export function campaign(zone: Zone, seed: number, skill = SHARP, limit = 120): Log {
+export function campaign(zone: Zone, seed: number, skill = SHARP, limit = 120, own: Partial<Save> = {}): Log {
   const r = rng(seed * 77 + 5);
   const log: Log = { jobs: {}, crashes: [], restarts: 0, sorties: 0, minutes: 0, earned: 0, over: '', stuck: '', bought: [], harm: {}, spent: {} };
-  let save: Save = fresh(String(zone.seed));
+  let save: Save = { ...fresh(String(zone.seed), zone.rail ? 'canyon' : 'coast'), ...structuredClone(own) };
   let sim = new Sim(zone, gear(save.slots, save.ups), save);
   const mem: Mem = { side: seed, home: false };
   const late: Command[] = [];

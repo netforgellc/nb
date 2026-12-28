@@ -1308,7 +1308,7 @@ for s in (-1, 1):
     for k in range(6):
         block(m, 0.06, 0.2, 1.1, (s * 1.56, 3.1, -5.5 + k * 2.2), DARK, edge=0.02)
     rivets(m, s * 1.6, 2.4, -7, 7, 18)
-    rivets(m, s * 1.6, 1.4, -7, 7, 18)
+    rivets(m, s * 1.56, 1.62, -7, 7, 18)
     block(m, 0.1, 1.9, 1.2, (s * 1.58, 2.1, 0), PLATE2, edge=0.03)
 for z in (-4.6, 0, 4.6):
     block(m, 1.5, 0.22, 1.7, (0, 4.28, z), PLATE2, edge=0.05)
@@ -1409,6 +1409,10 @@ for v, col in enumerate((0x7D7546, 0x6A6A3A)):
         c = [x * r.uniform(0.7, 1.25) for x in lin(col)]
         q = [tuple(-s * 0.4), tuple(s * 0.4), tuple(d * 0.7 + s), tuple(d), tuple(d * 0.7 - s)]
         m.add(q, [[0, 1, 2, 3, 4], [4, 3, 2, 1, 0]], c, "plain")
+m = Model("boulders", 0.6, 1.6, ground=True)  # a loose pile, wedged with a beam
+for k, (x, y, z, q) in enumerate(((-1.9, 0.9, 0.6, 1.6), (1.6, 1.0, 1.1, 1.8), (0.1, 0.9, -1.8, 1.7), (-0.2, 2.3, 0.1, 1.35), (2.9, 0.4, -1.4, 0.8), (-2.8, 0.4, -1.6, 0.9))):
+    m.rock(q, 70 + k * 5, (x, y, z), 0.85, (0xB07A4E, 0x9A6642, 0xC08A5C)[k % 3], 3, 0.5)
+m.pipe([(-3.6, 0.1, 2.4), (3.2, 0.9, 2.7)], 0.16, WOOD, n=6)
 m = Model("hook", 0.2, 0.2)
 m.cyl(0.09, 0.13, 0.3, (0, 0, 0), (0, 0, 0), 0xB89A3C, n=8)
 m.lathe([(0.3, -0.12), (0.36, -0.06), (0.3, 0.0), (0.24, -0.06), (0.3, -0.12)], 12, (0, 0, 0), (0, 0, 0), 0xC8742A)
@@ -1542,7 +1546,7 @@ if PREVIEW:
     S = [("warship", 0, 0.1, 0), ("ship_gun", 0, 5.2, 27), ("ship_gun_top", 0, 5.2, 27), ("ship_gun_barrel", 0, 6.9, 27), ("ship_radar", 0, 18.9, 6), ("ship_stack", 0, 7.5, -5.5), ("ship_stack", 0, 7.5, -15), ("ship_hatch_open", 0, 4.7, 19.5)]
     S += [(q, 0, 11.4 + (1.4 if "barrels" in q else 0), 10) for q in ()] + [("ship_aa", 0, 8.9, -24), ("ship_aa_top", 0, 8.9, -24), ("ship_aa_barrels", 0, 10.3, -24), ("ship_sam", 0, 8.4, 1), ("ship_sam_top", 0, 10.4, 1)]
     S += [("ship_aa", -14, 0, 20), ("ship_aa_top", -14, 0, 20), ("ship_aa_barrels", -14, 1.4, 20), ("ship_wreck", -14, 0, 12), ("ship_stack_wreck", -14, 0, 4), ("ship_hatch", -14, 0, -8), ("heli", 20, 14, 20), ("rotor", 20, 16.5, 20)]
-    T = [("train_loco", 0, 0, 26), ("train_flat", 0, 0, 9), ("ship_gun", 0, 1.7, 9), ("ship_gun_top", 0, 1.7, 9), ("ship_gun_barrel", 0, 3.4, 9), ("train_tank", 0, 0, -8), ("train_flat", 0, 0, -25), ("ship_aa", 0, 1.7, -25), ("ship_aa_top", 0, 1.7, -25), ("ship_aa_barrels", 0, 3.1, -25), ("train_coach", 12, 0, 20), ("train_wreck", 12, 0, 0), ("rail_cut", 12, 0, -16)]
+    T = [("train_loco", 0, 0, 26), ("train_flat", 0, 0, 9), ("ship_gun", 0, 1.7, 9), ("ship_gun_top", 0, 1.7, 9), ("ship_gun_barrel", 0, 3.4, 9), ("train_tank", 0, 0, -8), ("train_flat", 0, 0, -25), ("ship_aa", 0, 1.7, -25), ("ship_aa_top", 0, 1.7, -25), ("ship_aa_barrels", 0, 3.1, -25), ("train_coach", 12, 0, 20), ("train_wreck", 12, 0, 0), ("boulders", 22, 0, 6), ("rail_cut", 12, 0, -16)]
     shoot("train", T, (44, 32, 34), (4, 1, 0), 52)
     shoot("ship", S, (52, 46, 50), (0, 4, 2), 58)
 print("DONE")

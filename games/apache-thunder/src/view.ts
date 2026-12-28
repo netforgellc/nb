@@ -406,7 +406,14 @@ export class View {
       if (w?.[1] && !aboard) fx.burn(e.x, sim.land.floor(e.x, e.z), e.z, w[1]);
       if (e.what === 'me') fx.burn(e.x, sim.land.floor(e.x, e.z), e.z, 1.6);
     } else if (e.k === 'crumble') this.crumble(e.t, sim);
-    else if (e.k === 'bump') {
+    else if (e.k === 'slide') {
+      // Boulders bound down the rock face, dust all the way
+      for (let i = 0; i < 7; i++) {
+        const t = i / 6;
+        fx.crumble(e.x + (e.to.x - e.x) * t, e.y + (sim.land.height(e.to.x, e.to.z) - e.y) * t * t, e.z + (e.to.z - e.z) * t, 3, 3, 3.5, i, 'adobe');
+      }
+      this.jolt = Math.min(1.6, this.jolt + 0.7);
+    } else if (e.k === 'bump') {
       fx.puff(e.x, e.y, e.z, false);
       this.jolt = Math.min(1.6, this.jolt + 0.12);
     } else if (e.k === 'flare') fx.flares(e.x, e.y, e.z);

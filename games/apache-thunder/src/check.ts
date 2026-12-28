@@ -92,6 +92,7 @@ export function check(zone: Zone): string[] {
     if (flat(a, zone.home) * 2 > 0.5 * 8 * 60 * 30) bad.push(`${a.name} is out of reach`);
     if (Math.max(Math.abs(a.x), Math.abs(a.z)) > zone.edge) bad.push(`${a.name} is in the storm`);
   });
+  if (zone.slides && zone.slides.length < 3) bad.push(`only ${zone.slides.length} rockslides`);
   if (!convoy(zone, net)) bad.push('no route for a convoy');
   const town = zone.sites.find((s) => s.kind === 'town');
   if (!town || reach.far[net.near(town)] === Infinity) bad.push('no route for an escort');

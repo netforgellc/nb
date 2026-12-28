@@ -375,9 +375,19 @@ export class Hud {
       p.lineWidth = 2;
       p.setLineDash([5, 5]);
       p.beginPath();
-      p.arc(x, y, ((sim.blind(sam) ? 70 : 185) / MAP) * S, 0, 7);
+      p.arc(x, y, (sim.reach(sam) / MAP) * S, 0, 7);
       p.stroke();
       p.setLineDash([]);
+    }
+    for (const s of sim.zone.slides ?? []) {
+      if (!sim.land.things.near({ x: s.x, y: sim.land.height(s.x, s.z) + 1, z: s.z }, 1).some((q) => q.t.name === 'boulders')) continue;
+      const [x, y] = at(s);
+      p.fillStyle = '#ffd062';
+      p.beginPath();
+      p.moveTo(x, y - 5);
+      p.lineTo(x + 5, y + 4);
+      p.lineTo(x - 5, y + 4);
+      p.fill();
     }
     if (sim.train) {
       p.fillStyle = sim.train.stage ? RED : '#c8b8a0';
@@ -558,7 +568,7 @@ function links(p: CanvasRenderingContext2D, at: (v: number) => number, u: number
     p.strokeStyle = 'rgba(255,90,70,.75)';
     p.lineWidth = 1.2 * u;
     p.beginPath();
-    p.arc(at(f.x), at(f.z), (blind ? 70 : 185) * m, 0, 7);
+    p.arc(at(f.x), at(f.z), sim.reach(f) * m, 0, 7);
     p.fill();
     p.stroke();
     const g = net.guides.get(f.id);

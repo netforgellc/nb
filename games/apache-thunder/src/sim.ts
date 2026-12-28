@@ -197,6 +197,7 @@ export type Happening =
   | { k: 'say'; words: string; keep: number; now: boolean }
   | { k: 'cut'; title: string; words: string }
   | { k: 'railcut'; x: number; z: number }
+  | { k: 'slide'; x: number; y: number; z: number; to: Spot }
   | { k: 'bump'; x: number; y: number; z: number }
   | { k: 'alarm'; x: number; z: number }
   | { k: 'horn' | 'creak'; x: number; z: number }
@@ -369,6 +370,15 @@ export class Sim {
     this.events.push({ k: 'say', words, keep, now });
   }
 
+  /** Up over the rim, where nothing hides you. Only canyon country has one. */
+  get high(): boolean {
+    return !!this.zone.rail && this.me.state === 'flying' && this.land.height(this.me.x, this.me.z) > 27;
+  }
+  /** How far a missile site reaches now. */
+  reach(f: Foe): number {
+    return this.blind(f) ? 70 : this.high ? 290 : SPECS.sam.range;
+  }
+
   // ---------- one step ----------
   step(c: Command): void {
     const dt = STEP;
@@ -383,10 +393,14 @@ export class Sim {
     this.net?.step(dt);
     this.ship?.step(dt);
     this.train?.step(dt);
-    if (((this.t * 60) | 0) % 60 === 0) this.idle();
+    if (((this.t * 60) | 0) % 60 === 0) {
+      this.idle();
+      if (this.high && !this.peace && this.foes.some((f) => f.kind === 'sam' && f.alive && !f.asleep && flat(f, this.me) < 330 && !this.blind(f))) this.once('high', 5);
+    }
     this.jobs?.step(dt);
     this.move(dt);
     this.chain();
+    if (this.rocks.length) this.crush();
     this.judge();
   }
 
@@ -951,7 +965,7 @@ export class Sim {
     const weak = this.net?.power === false;
     const far = flat(f, me);
     if (((this.t * 60) | 0) % 9 === f.id % 9) {
-      const sight = blind ? 70 : spec.sees;
+      const sight = blind ? 70 : f.kind === 'sam' && this.high ? this.reach(f) + 5 : spec.sees;
       f.sees = !this.peace && me.state === 'flying' && far < sight && this.land.clear({ x: f.x, y: f.y + spec.eye, z: f.z }, me);
       if (f.sees) {
         f.last = { x: me.x, z: me.z };
@@ -1044,7 +1058,7 @@ export class Sim {
     const spec = SPECS[f.kind];
     if (f.kind === 'sam') {
       // You hear the lock build, and hiding breaks it
-      const on = f.mode === 'fight' && far < (blind ? 70 : spec.range) && f.wait <= 0;
+      const on = f.mode === 'fight' && far < this.reach(f) && f.wait <= 0;
       if (on && f.lock === 0) this.events.push({ k: 'lock' });
       f.lock = clamp(f.lock + (on ? dt / ((blind ? 3 : 1.9) * (this.net?.power === false ? 1.8 : 1)) : -dt * 1.5));
       if (f.lock >= 1) {
@@ -1191,19 +1205,37 @@ export class Sim {
     const { make } = t;
     const m = this.land.things.aim(t);
     this.events.push({ k: 'crumble', ...m, t });
+    if (t.name === 'boulders') this.tumble(t, mine);
     if (make.bang) this.fuse(m.x, t.y + 0.8, m.z, make.bang, mine);
     // Ammunition
     else if (t.name === 'crates' && t.owner === 'foe') this.fuse(m.x, t.y + 0.8, m.z, 0.9, mine);
     if (!mine || !this.jobs) return true;
-    if (t.owner === 'foe') this.jobs.earn(make.pay!, '');
+    if (t.owner === 'foe') this.jobs.earn(make.pay ?? 0, '');
     if (t.owner === 'town') {
-      this.jobs.earn(-make.fine!, 'property');
+      this.jobs.earn(-(make.fine ?? 0), 'property');
       if (this.t - this.scolded > 14) {
         this.scolded = this.t;
         this.radio('property', 4, true);
       }
     }
     return true;
+  }
+  /** Rocks on their way down to the road. */
+  private rocks: { at: number; x: number; z: number; mine: boolean }[] = [];
+  private tumble(t: Thing, mine: boolean): void {
+    const s = this.zone.slides?.find((q) => flat(q, t) < 6);
+    if (!s) return;
+    this.rocks.push({ at: this.t + 0.9, x: s.to.x, z: s.to.z, mine });
+    this.events.push({ k: 'slide', x: t.x, y: t.y, z: t.z, to: { ...s.to } });
+    if (mine) this.radio('rocks', 3.5, true);
+  }
+  private crush(): void {
+    for (const q of this.rocks) {
+      if (this.t < q.at) continue;
+      q.at = Infinity;
+      for (const f of this.foes) if (f.alive && f.kind !== 'hind' && f.kind !== 'bridge' && f.car === undefined && flat(f, q) < 18) this.strike(f, 700, q.mine);
+    }
+    this.rocks = this.rocks.filter((q) => q.at < Infinity);
   }
   /** An explosion's harm to everything that only stands there. */
   private level(x: number, y: number, z: number, wide: number, harm: number, mine: boolean): void {
