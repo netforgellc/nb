@@ -108,8 +108,8 @@ class Model:
         uvs += [t[::-1], t]
         self.add(verts, faces, vary(col, much), mat, False, uvs, at, rot, True)
 
-    def lathe(self, profile, n=16, at=(0, 0, 0), rot=(0, 0, 0), col=0x808080, mat="plain", cols=None, sx=1, sz=1, smooth=True):
-        """Spin a list of (radius, height) round the y axis."""
+    def lathe(self, profile, n=16, at=(0, 0, 0), rot=(0, 0, 0), col=0x808080, mat="plain", cols=None, sx=1, sz=1, smooth=True, open=False):
+        """Spin a list of (radius, height) round the y axis. `open` = its inside can be seen too."""
         verts, faces, cc, uvs = [], [], [], []
         base = vary(col, 0.06)
         for k, (r, y) in enumerate(profile):
@@ -124,6 +124,8 @@ class Model:
                 uvs.append([(profile[k][1], i / n), (profile[k + 1][1], i / n), (profile[k + 1][1], (i + 1) / n), (profile[k][1], (i + 1) / n)])
         if sum((a[0] + b[0]) ** 2 * (b[1] - a[1]) for a, b in zip(profile, profile[1:])) < 0:
             faces, uvs = [f[::-1] for f in faces], [t[::-1] for t in uvs]
+        if open:
+            self.add(verts, [f[::-1] for f in faces], cc, mat, smooth, [t[::-1] for t in uvs], at, rot)
         self.add(verts, faces, cc, mat, smooth, uvs, at, rot)
 
     def cyl(self, r0, r1, h, at=(0, 0, 0), rot=(0, 0, 0), col=0x808080, mat="plain", n=12):
@@ -239,6 +241,16 @@ class Model:
             self.c[i] = [x * k for x in self.c[i]]
 
     def make(self):
+        # Blender drops a face that uses the same corners as another. The back of a thin sheet gets corners of its own
+        seen = set()
+        for k, f in enumerate(self.f):
+            key = frozenset(f)
+            if key in seen:
+                n = len(self.v)
+                self.v += [self.v[i].copy() for i in f]
+                self.c += [list(self.c[i]) for i in f]
+                self.f[k] = list(range(n, n + len(f)))
+            seen.add(key)
         me = bpy.data.meshes.new(self.name)
         me.from_pydata([(p.x, -p.z, p.y) for p in self.v], [], self.f)
         names = sorted(set(self.m))
@@ -584,6 +596,7 @@ for i in range(NX):
         q = [i * (NY + 1) + j, (i + 1) * (NY + 1) + j, (i + 1) * (NY + 1) + j + 1, i * (NY + 1) + j + 1]
         f += [q]
 m.add(v, f, vary(0xC9C1AE, 0.02), "plain", True)
+m.add(v, [q[::-1] for q in f], vary(0x8C8878, 0.02), "plain", True)
 m.add([(x, y, z - 0.09) for x, y, z in v], [q[::-1] for q in f], vary(0x8C8878, 0.02), "plain", True)
 for x in (-2.6, 0, 2.6):
     m.pipe([(x, 0.5, 0.35 + x * x * 0.075), (x, 3.8, 0.4 + x * x * 0.075)], 0.07, OLIVE2, n=5)
@@ -608,7 +621,7 @@ m.pipe([(5.8, 4.5, -3.4), (5.8, 13, -3.4)], 0.1, RED, n=6)
 for y in (8, 10, 12):
     m.pipe([(5.0, y, -3.4), (6.6, y, -3.4)], 0.05, WHITE, n=4)
 for z in (-1.2, 0.6):
-    m.lathe([(0.001, 0), (0.6, 0.12), (1.0, 0.4)], 14, (-2.6 + z * 1.4, 8.2, z), (0.9, 0.7, 0), WHITE)
+    m.lathe([(0.001, 0), (0.6, 0.12), (1.0, 0.4)], 14, (-2.6 + z * 1.4, 8.2, z), (0.9, 0.7, 0), WHITE, open=True)
     m.pipe([(-2.6 + z * 1.4, 7.6, z), (-2.6 + z * 1.4, 8.3, z)], 0.07, DARK, n=5)
 
 m = Model("barracks", 0.65, 1.5)
@@ -669,17 +682,59 @@ for sx in (-1, 1):
     m.pipe([(sx * 1.2, 5.3, sx * 1.2), (sx * 1.2, 7.7, sx * 1.2)], 0.06, WOOD, n=5)
 block(m, 3.4, 0.12, 3.4, (0, 7.75, 0), ROOF, (0.1, 0, 0))
 
-m = Model("tent", 0.6, 1.2)
-n = 7
-for z0, z1 in ((-3.2, 3.2),):
-    prof = [(-2.6, 0), (-2.4, 1.3), (-0.0, 2.7), (2.4, 1.3), (2.6, 0)]
-    for (x0, y0), (x1, y1) in zip(prof, prof[1:]):
-        rows = 6
-        v = [(x, y - 0.07 * math.sin(k / rows * math.pi * 3) ** 2, z0 + (z1 - z0) * k / rows) for k in range(rows + 1) for x, y in ((x0, y0), (x1, y1))]
-        m.add(v, [[2 * k, 2 * k + 2, 2 * k + 3, 2 * k + 1] for k in range(rows)], vary(0x7D7552, 0.05), "plain")
-    for z in (z0, z1):
-        m.add([(x, y, z) for x, y in prof], [[0, 1, 2, 3, 4]] if z > 0 else [[4, 3, 2, 1, 0]], vary(0x6A6346, 0.04), "plain")
-block(m, 1.1, 1.7, 0.05, (0, 0.85, 3.23), CHAR)
+def cloth(m, grid, col, seams=(), thick=0.0, dust=0.45, seed=1):
+    """A sheet of tent canvas over a grid of points, rows along the tent: bleached on top, dusty at the foot, dark at the seams."""
+    nr, nc = len(grid), len(grid[0])
+    top = max(p[1] for row in grid for p in row)
+    v = [p for row in grid for p in row]
+    cc = []
+    for k, row in enumerate(grid):
+        for p in row:
+            q = 0.86 + 0.2 * p[1] / top + 0.16 * noise.noise(Vector(p) * 0.7 + Vector((seed * 5, 0, 0))) + 0.07 * noise.noise(Vector(p) * 2.6)
+            c = [x * q * (0.8 if k in seams else 1) for x in lin(col)]
+            cc.append(mixc(c, lin(0xA98B60), 0.65 * max(0, 1 - p[1] / dust)))
+    f = [[a * nc + b, a * nc + b + 1, (a + 1) * nc + b + 1, (a + 1) * nc + b] for a in range(nr - 1) for b in range(nc - 1)]
+    if thick:
+        n = nr * nc
+        rim = [b for b in range(nc)] + [a * nc + nc - 1 for a in range(1, nr)] + [(nr - 1) * nc + b for b in range(nc - 2, -1, -1)] + [a * nc for a in range(nr - 2, 0, -1)]
+        v += [(x, y - thick, z) for x, y, z in v]
+        cc += [[x * 0.5 for x in c] for c in cc]
+        f += [[n + i for i in q[::-1]] for q in f]
+        f += [[rim[(i + 1) % len(rim)], rim[i], rim[i] + n, rim[(i + 1) % len(rim)] + n] for i in range(len(rim))]
+    # The tent stands round the origin, so outwards is away from it
+    m.add(v, f, cc, "plain", True, None, solid=True)
+
+
+def peg(m, a, b):  # a rope from the tent to a peg
+    m.pipe([a, b], 0.022, 0xC8BC9A, n=4)
+    d = (Vector(b) - Vector(a)).normalized() * 0.1
+    m.pipe([(b[0] + d.x, 0.2, b[2] + d.z), (b[0] - d.x, -0.05, b[2] - d.z)], 0.035, WOOD, n=5)
+
+
+m = Model("tent", 0.6, 1.2)  # 5.2 m wide, 6.4 m along z, door towards +z
+CANVAS, CANVAS2 = 0x8A8059, 0x776D4B
+ROWS = 16
+zs = [-3.2 + 6.4 * k / ROWS for k in range(ROWS + 1)]
+slack = [math.sin(k / ROWS * math.pi * 4) ** 2 for k in range(ROWS + 1)]  # held up by a pole every 1.6 m
+for s in (-1, 1):
+    cloth(m, [[(s * (2.62 - 0.17 * u + 0.05 * math.sin(k * 1.9) * (1 - u)), 1.45 * u, z) for u in (0, 0.12, 0.5, 1)] for k, z in enumerate(zs)], CANVAS2, (0, 4, 8, 12, 16), seed=2 + s)
+    # The roof hangs over the walls, with a loose edge
+    slope = [(s * 2.86 * u, 2.86 - 1.56 * u ** 0.94) for u in (0, 0.03, 0.2, 0.4, 0.6, 0.8, 0.93, 1)]
+    cloth(m, [[(x, y - 0.13 * g * math.sin(math.pi * min(1, abs(x) / 2.86)) - 0.05 * g - (0.07 * g if abs(x) > 2.8 else 0), z * 1.045) for x, y in slope] for z, g in zip(zs, slack)], CANVAS, (0, 4, 8, 12, 16), 0.05, 0.1, 5 + s)
+    for k in (0, 4, 8, 12, 16):
+        peg(m, (s * 2.8, 1.32, zs[k] * 1.04), (s * 3.75, 0.05, zs[k] * 1.12))
+    e = s * 3.18
+    m.add([(-2.6, 0, e), (2.6, 0, e), (2.45, 1.45, e), (0, 2.8, e), (-2.45, 1.45, e)], [[0, 1, 2, 3, 4]], [mixc(lin(CANVAS2), lin(0xA98B60), 0.5)] * 2 + [lin(CANVAS2)] * 3, "plain", False, solid=True)
+    m.pipe([(0, 0, s * 3.3), (0, 3.02, s * 3.3)], 0.05, WOOD, n=6)
+    peg(m, (0, 2.95, s * 3.3), (0.0, 0.05, s * 4.7) if s < 0 else (1.9, 0.05, 4.5))
+peg(m, (0, 2.95, 3.3), (-1.9, 0.05, 4.5))
+m.pipe([(0, 2.88, -3.38), (0, 2.88, 3.38)], 0.045, CANVAS2, n=5)
+# The door: a dark way in, its flaps tied back
+m.add([(-0.62, 0, 3.2), (0.62, 0, 3.2), (0.5, 1.75, 3.2), (0, 2.2, 3.2), (-0.5, 1.75, 3.2)], [[0, 1, 2, 3, 4]], lin(CHAR), "plain", False, solid=True)
+for s in (-1, 1):
+    m.pipe([(s * 0.12, 2.15, 3.27), (s * 0.55, 1.6, 3.32), (s * 0.78, 0.95, 3.34), (s * 0.72, 0.05, 3.36)], 0.09, CANVAS, n=6, ends=0.17)
+    m.ball(0.12, (s * 0.77, 1.0, 3.36), 0xC8BC9A, n=6, sy=0.35)
+block(m, 0.75, 0.03, 0.6, (1.35, 2.22, 1.0), 0x6E6B4A, (0, 0, -0.52), 0.0)  # a patch
 
 m = Model("crates", 0.6, 0.8)
 for x, y, z, s, c in ((0, 0, 0, 1.3, OLIVE), (1.4, 0, 0.2, 1.2, WOOD), (0.4, 1.3, 0.1, 1.1, OLIVE2), (-0.2, 0, 1.5, 1.2, WOOD), (1.3, 0, 1.6, 1.0, OLIVE)):
@@ -882,7 +937,7 @@ for a in range(3):
         m.pipe([(c * r0, 0.4 + k * 2.6, s * r0), (c2 * r1, 0.4 + (k + 1) * 2.6, s2 * r1)], 0.05, col, n=4)
     m.pipe([(c * 0.3, 16, s * 0.3), (c * 8.5, 0, s * 8.5)], 0.03, DARK, n=4)
 for y, a in ((15, 0.4), (17.5, 2.6), (12.5, 4.4)):
-    m.lathe([(0.001, 0), (0.6, 0.15), (0.95, 0.45)], 12, (math.sin(a) * 0.5, y, math.cos(a) * 0.5), (P2, a, 0), WHITE)
+    m.lathe([(0.001, 0), (0.6, 0.15), (0.95, 0.45)], 12, (math.sin(a) * 0.5, y, math.cos(a) * 0.5), (P2, a, 0), WHITE, open=True)
 m = Model("power", 0.6, 1.8)  # generator hall with chimneys and transformers, 13 x 8
 block(m, 8, 5, 8, (-2.5, 2.5, 0), CONC, edge=0.12)
 block(m, 8.4, 0.4, 8.4, (-2.5, 5.1, 0), CONC2)
@@ -1579,7 +1634,7 @@ m = Model("longboat", 0.55, 1.0)  # a long river boat with a woven roof; a gun c
 hull(m, [(6.6, 0.1, 1.0, 1.9, 0.04), (4.6, 0.6, 0.1, 1.15, 0.2), (0, 0.95, -0.25, 0.8, 0.3), (-4.6, 0.8, -0.1, 0.95, 0.25), (-5.8, 0.4, 0.4, 1.3, 0.1)], TEAK)
 hull(m, [(4.2, 0.45, 0.7, 0.86, 0.02), (0, 0.78, 0.5, 0.72, 0.02), (-4.4, 0.62, 0.6, 0.84, 0.02)], WOOD)
 for k in range(7):
-    m.lathe([(0.95, -0.36), (1.0, 0.36)], 14, (0, 0.95, -2.4 + k * 0.68), (P2, 0, 0), mixc(lin(THATCH), lin(THATCH2), k % 2), smooth=False)
+    m.lathe([(0.95, -0.36), (1.0, 0.36)], 14, (0, 0.95, -2.4 + k * 0.68), (P2, 0, 0), mixc(lin(THATCH), lin(THATCH2), k % 2), smooth=False, open=True)
 for z in (2.6, 3.2):
     m.lathe([(0.001, 0.38), (0.42, 0.0), (0.42, 0.34)][:2][::-1], 8, (0.1, 0.85, z), (0, 0, 0), BAMBOO)
 
@@ -2137,28 +2192,49 @@ m = Model("camo_net", 0.6, 1.6)  # 10 x 8, 3.6 m high
 netting(m, 10, 8, 3.7, 4)
 
 m = Model("big_tent", 0.6, 1.6)  # 11 m along x, 6 m deep, door towards +z
-prof = [(-3.1, 0), (-2.9, 1.7), (-1.5, 2.9), (0, 3.4), (1.5, 2.9), (2.9, 1.7), (3.1, 0)]
-rows = 10
-for a, b in zip(prof, prof[1:]):
-    v = [(-5.5 + 11 * k / rows, y - 0.09 * math.sin(k / rows * math.pi * 5) ** 2, -z) for k in range(rows + 1) for z, y in (a, b)]
-    m.add(v, [[2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2] for k in range(rows)], vary(0x626A48, 0.05), "plain")
-for x in (-5.5, 5.5):
-    m.add([(x, y, -z) for z, y in prof], [list(range(7))[::-1]] if x > 0 else [list(range(7))], vary(0x545B3E, 0.04), "plain")
-for k in range(6):  # ribs show through
-    x = -5.5 + 11 * k / 5
-    m.pipe([(x, y + 0.03, z) for z, y in prof], 0.05, 0x4A5034, n=4)
-for x in (-3.4, 3.4):
-    block(m, 1.5, 0.7, 0.06, (x, 1.25, 3.03), CHAR, (-0.12, 0, 0), 0.02)
-    block(m, 1.7, 0.12, 0.35, (x, 1.72, 3.05), 0x545B3E, (0.3, 0, 0), 0.02)
-block(m, 1.9, 2.1, 0.1, (0, 1.05, 3.1), CHAR, (-0.05, 0, 0), 0.02)
-block(m, 2.5, 0.08, 1.7, (0, 2.3, 3.7), 0x626A48, (0.14, 0, 0), 0.02)
+BIG, BIG2 = 0x6E7650, 0x596043
+RIBS, PER = 5, 6
+arc = [(3.1 - 0.12 * u, 1.55 * u) for u in (0, 0.13, 0.55, 1)] + [(2.98 * math.cos(a) ** 0.86, 1.55 + 1.95 * math.sin(a) ** 0.92) for a in (0.22, 0.45, 0.7, 0.95, 1.2, 1.4)]
+arc = arc + [(0, 3.5)] + [(-z, y) for z, y in arc[::-1]]
+rows = []
+for k in range(RIBS * PER + 1):
+    g = math.sin((k % PER) / PER * math.pi)  # slack between the ribs
+    rows.append([(-5.5 + 11 * k / (RIBS * PER), max(0, y - 0.15 * g * (y / 3.5) ** 0.6) if y else 0, z * (1 - 0.035 * g * min(1, y))) for z, y in arc])
+cloth(m, rows, BIG, range(0, RIBS * PER + 1, PER), seed=3)
 for s in (-1, 1):
-    m.pipe([(s * 1.15, 0, 4.45), (s * 1.15, 2.15, 4.45)], 0.05, WOOD, n=5)
-    for x in (-5.4, 0, 5.4):
-        m.pipe([(x, 1.75, s * 2.95), (x, 0.02, s * 4.6)], 0.02, 0xC8BC9A, n=4)
-block(m, 1.1, 1.1, 0.08, (-5.56, 2.0, 0), WHITE, (0, P2, 0), 0.02)
-for w, h in ((0.8, 0.22), (0.22, 0.8)):
-    block(m, w, h, 0.1, (-5.6, 2.0, 0), RED, (0, P2, 0), 0.01)
+    e = s * 5.49
+    end = [(e, y, z) for z, y in arc]
+    m.add(end, [list(range(len(end)))], [mixc(lin(BIG2), lin(0xA98B60), 0.55 * max(0, 1 - y / 0.45)) for _, y, _ in end], "plain", False, solid=True)
+    m.pipe([(s * 5.56, y + 0.02, z) for z, y in arc], 0.075, BIG2, n=6)  # the hem
+    m.pipe([(s * 5.55, 0.0, 0), (s * 5.55, 3.4, 0)], 0.035, 0x454B33, n=4)
+    peg(m, (s * 5.5, 3.4, 0), (s * 7.2, 0.05, 0.9))
+    peg(m, (s * 5.5, 3.4, 0), (s * 7.2, 0.05, -0.9))
+for k in range(1, RIBS):  # the ribs push up through the cloth
+    m.pipe([(-5.5 + 11 * k / RIBS, y + 0.015, z * 1.004) for z, y in arc], 0.055, 0x4E5539, n=6)
+for z in (-1.75, 1.75):  # a strap along the roof on each side
+    m.pipe([(-5.5 + 11 * k / (RIBS * PER), rows[k][0][1] + 3.12 - 0.13 * math.sin((k % PER) / PER * math.pi), z) for k in range(RIBS * PER + 1)], 0.03, 0x4E5539, n=4)
+for s in (-1, 1):
+    for k in range(RIBS + 1):
+        if s > 0 and k in (2, 3):
+            continue
+        x = -5.5 + 11 * k / RIBS
+        peg(m, (x, 1.62, s * 2.97), (x * 1.04, 0.05, s * 4.45))
+    for x in (-4.4, -2.2, 2.2, 4.4) if s > 0 else (-4.4, -2.2, 0, 2.2, 4.4):  # windows, their covers rolled up
+        block(m, 1.15, 0.6, 0.06, (x, 1.12, s * 2.98), CHAR, (-0.08 * s, 0, 0), 0.02)
+        m.pipe([(x - 0.72, 1.52, s * 3.02), (x + 0.72, 1.52, s * 3.02)], 0.1, BIG, n=7)
+# The way in, under an awning
+block(m, 1.5, 2.0, 0.12, (0, 1.0, 3.02), CHAR, (-0.03, 0, 0), 0.02)
+for s in (-1, 1):
+    m.pipe([(s * 0.7, 2.05, 3.1), (s * 0.88, 1.1, 3.16), (s * 0.84, 0.03, 3.18)], 0.11, BIG, n=6, ends=0.17)
+    m.pipe([(s * 1.25, 0, 4.75), (s * 1.25, 2.08, 4.75)], 0.045, WOOD, n=6)
+    peg(m, (s * 1.25, 2.05, 4.75), (s * 1.9, 0.05, 5.6))
+cloth(m, [[(-1.4 + 2.8 * k / 6, 2.42 - 0.34 * u - 0.1 * math.sin(k / 6 * math.pi) * math.sin(u * math.pi * 0.8), 2.85 + 2.0 * u) for u in (0, 0.25, 0.5, 0.75, 1)] for k in range(7)], BIG, (0, 6), 0.05, 0.1, 9)
+m.cyl(0.11, 0.11, 1.0, (3.3, 3.0, -1.2), (0, 0, 0), STEEL, "metal", 8)  # stove pipe
+m.cyl(0.19, 0.03, 0.16, (3.3, 4.02, -1.2), (0, 0, 0), STEEL, "metal", 8)
+block(m, 1.0, 0.03, 0.8, (-3.3, 3.02, 1.55), 0x5E6340, (0.62, 0.1, 0), 0.0)  # a patch
+block(m, 1.2, 1.2, 0.08, (-5.56, 1.95, 0), WHITE, (0, P2, 0), 0.02)
+for w, h in ((0.86, 0.24), (0.24, 0.86)):
+    block(m, w, h, 0.1, (-5.6, 1.95, 0), RED, (0, P2, 0), 0.01)
 
 m = Model("nest", 0.6, 0.9)  # a round sandbag post with a machine gun, the gun towards +z; a man stands at 0, -0.5
 for k in range(4):
@@ -2221,7 +2297,7 @@ for y in (4, 7.5, 11):
 for k in range(3):
     a = k * TAU / 3 + 0.5
     m.pipe([(0, 9.5, 0), (math.cos(a) * 4, 0.02, math.sin(a) * 4)], 0.018, DARK, n=4)
-m.lathe([(0.001, 0), (0.45, 0.08), (0.85, 0.3), (1.05, 0.55)], 16, (2.0, 1.7, 0.4), (0.9, 0.5, 0), 0xC9C4B2)
+m.lathe([(0.001, 0), (0.45, 0.08), (0.85, 0.3), (1.05, 0.55)], 16, (2.0, 1.7, 0.4), (0.9, 0.5, 0), 0xC9C4B2, open=True)
 m.pipe([(2.0, 0, 0.4), (2.0, 1.7, 0.4)], 0.07, OLIVE, n=6)
 block(m, 2.0, 0.08, 0.9, (-1.6, 0.85, 0.3), WOOD)
 for x in (-2.4, -0.8):
@@ -2245,7 +2321,7 @@ for z in (-0.75, 0.75):
 m = Model("windsock", 0.4, 0.7)  # blows towards +x
 m.pipe([(0, 0, 0), (0, 6, 0)], 0.06, WHITE, n=6)
 for k in range(5):
-    m.lathe([(0.36 - k * 0.05, 0), (0.31 - k * 0.05, 0.5)], 10, (0.15 + k * 0.5, 5.7 - k * k * 0.03, 0), (0, 0, -P2 - 0.05 * k), RED if k % 2 == 0 else WHITE)
+    m.lathe([(0.36 - k * 0.05, 0), (0.31 - k * 0.05, 0.5)], 10, (0.15 + k * 0.5, 5.7 - k * k * 0.03, 0), (0, 0, -P2 - 0.05 * k), RED if k % 2 == 0 else WHITE, open=True)
 
 m = Model("jeep", 0.55, 0.8)  # open, nose towards +z
 block(m, 1.7, 0.55, 3.7, (0, 0.8, 0), OLIVE, edge=0.08)
