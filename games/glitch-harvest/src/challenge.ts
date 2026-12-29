@@ -1,0 +1,17 @@
+// A link that gives a friend the same board and a score to beat. Everything in it can be edited by whoever sends it, so
+// each part is checked, and the score is only a friendly claim.
+import { RULES_NO } from './sim';
+
+export interface Challenge { seed: number; score: number }
+const MOST = 1e8;
+
+export const toHash = (c: Challenge): string => `#c=${RULES_NO}.${(c.seed >>> 0).toString(36)}.${Math.min(MOST, Math.max(0, Math.floor(c.score))).toString(36)}`;
+
+/** The challenge in a link, 'old' if it was made for different rules, or null. */
+export function fromHash(hash: string): Challenge | 'old' | null {
+  const m = /^#c=(\d{1,4})\.([0-9a-z]{1,7})\.([0-9a-z]{1,6})$/.exec(hash);
+  if (!m) return null;
+  if (Number(m[1]) !== RULES_NO) return 'old';
+  const [seed, score] = [parseInt(m[2], 36), parseInt(m[3], 36)];
+  return !seed || seed > 0xffffffff || score > MOST ? null : { seed, score };
+}

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <link rel="icon" href="data:," />
+    <title>Glitch Harvest</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="hud">
+      <div id="clock"><b>60</b><span id="digits"></span><i></i></div>
+      <div id="rules"></div>
+      <div id="points"><small>Score</small><div id="score">0</div><div id="target" hidden></div><div id="next" hidden><i></i><i></i><i></i><span></span></div></div>
+      <div id="owned"></div>
+      <button id="pause" aria-label="Pause"><i></i></button>
+      <output id="fps" hidden></output>
+      <p id="say" aria-live="polite"></p>
+      <p id="hint" aria-live="polite" hidden></p>
+      <div id="marks"></div>
+      <div id="stick"><i></i></div>
+      <button id="throw"><span>Throw</span></button>
+    </div>
+    <div id="rip"><i></i><i></i><i></i><i></i></div>
+    <div id="card">
+      <div>
+        <h1 id="title">Glitch Harvest</h1>
+        <section id="main">
+          <p id="info"></p>
+          <div id="total" hidden><small>Score</small><b></b><em hidden>New best!</em></div>
+          <div id="rows"></div>
+          <button id="news" hidden></button>
+          <p id="soon" hidden></p>
+          <button id="go" disabled>Loading…</button>
+          <nav>
+            <button id="again">Restart</button>
+            <button id="tobench">Workbench</button>
+            <button data-page="how">How to play</button>
+            <button data-page="practice">Practice</button>
+            <button data-page="settings">Settings</button>
+            <button id="share">Challenge a friend</button>
+            <button id="normal">Play a different board</button>
+            <button id="exit" hidden>Back to the console</button>
+          </nav>
+        </section>
+        <section id="how" hidden>
+          <ol>
+            <li><b>Collect fruit.</b> It follows you in a line. Bigger fruit is worth more.</li>
+            <li><b>Follow the green arrow</b> to the open hopper before the clock runs out. Every fruit adds time.</li>
+            <li><b>Haul long lines.</b> They pay up to 5 times as much, but slow you down.</li>
+            <li><b>Throw fruit at bugs.</b> They cut your line. A hit with no fruit ends the run.</li>
+            <li><b>Every 3 deliveries</b> you choose an upgrade. More fruit means better ones.</li>
+          </ol>
+          <p id="keys"></p>
+        </section>
+        <section id="practice" hidden><p>Meet one of them soon and often. These runs don't count.</p></section>
+        <section id="settings" hidden>
+          <label><input id="calm" type="checkbox" /><span>Calm glitches<small>Less tearing, shaking and tilting</small></span></label>
+          <label class="slide"><span>Music</span><input id="tunes" type="range" min="0" max="10" /></label>
+          <label class="slide"><span>Effects</span><input id="effects" type="range" min="0" max="10" /></label>
+          <label><input id="showfps" type="checkbox" /><span>Show frame rate</span></label>
+        </section>
+        <button id="back" hidden>Back</button>
+      </div>
+    </div>
+    <div id="bench" hidden>
+      <h1>Workbench</h1>
+      <div id="label">
+        <b id="what"></b>
+        <span id="need"></span>
+        <i id="bar"><i></i></i>
+        <button id="leave">Back</button>
+      </div>
+    </div>
+    <div id="chips" hidden>
+      <div>
+        <h1>Upgrade</h1>
+        <p id="why"></p>
+        <div id="offer"></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
