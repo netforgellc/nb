@@ -9,6 +9,7 @@ add an idea.
 | [Voxel space](#voxel-space) | Fly a retro voxel galaxy, mine planets, build bases, and get your cargo past pirates | Needs fleshing out |
 | [Last Brick Standing](#last-brick-standing) | A brick breaker where the ball gets in behind the wall and runs wild | Released |
 | [Bull in a china shop](#bull-in-a-china-shop) | Charge around a place where everything can be broken, and enjoy breaking it | Rough |
+| [House builder](#house-builder) | Build a house for real, block by block, and the simulation decides whether it stands | Rough |
 
 **Status:** *Rough* (a feeling or a theme) → *Needs fleshing out* (we know roughly what it is) →
 *Ready to design* (the big questions are answered) → *Being made* (it has a folder in `games/` with a
@@ -125,6 +126,55 @@ Started as "Arkanoid and Breakout with modern graphics". The design is in
   tested on a real phone first.
 - The satisfaction is in the details (sound, weight, a split-second pause on a big hit), so one room
   has to feel great before there is a second one.
+
+---
+
+## House builder
+
+**What we know**
+
+- You build a house, and it is fully simulated.
+- You build with real materials: concrete, blocks, bricks and so on.
+
+**Suggestions**
+
+- *Built the way a real house is:* footings and slab, then walls course by course, lintels over
+  openings, then floor joists, roof framing, sheathing and roofing. Each step needs the one before.
+- *Real structure:* every piece carries load to the piece below it. A wall without a lintel sags over
+  a window, a roof without ties pushes the walls out, a slab on soft ground cracks. Show the strain as
+  colors on demand, like an engineer's view.
+- *Real materials behave like themselves:* mortar and concrete need time to cure before they carry
+  weight, bricks must be bonded (staggered) or the wall splits along the joint, timber spans only so
+  far.
+- *The weather as the test:* when the house is done (or whenever you like), send in wind, heavy rain,
+  snow load or an earthquake and watch what holds. Collapses should be slow and readable, so you can
+  see which piece gave way first.
+- *First person and hands on:* carry blocks, spread mortar, tap a brick level, pour concrete from a
+  mixer. Fits how other games here are played.
+- *Modes:* a free sandbox with everything; jobs from clients written as funny notes ("a bungalow, a
+  view of the lake, and it must survive my brother-in-law's parties"); and perhaps a budget.
+- *Sharing:* a house as a link, and a challenge to survive the same storm.
+
+**To decide**
+
+- What is the fun: careful, satisfying building, or watching it fail and fixing it? Or both?
+- How real is "fully simulated": every block a physics object, or a structural check that decides what
+  holds and only goes loose when something fails?
+- Do you lay every brick by hand, or drag out a wall and watch it built course by course?
+- First person on site, or a camera floating over the plot like a model?
+- Just the shell, or also wiring, plumbing and finishes inside?
+- Sandbox, client jobs, a budget, or all three?
+- Realistic look, or a model or toy look?
+
+**Hard parts**
+
+- A house has tens of thousands of bricks. Simulating each as a loose physics body is far too much for
+  a phone's browser. More likely: a structural model over the whole building that turns pieces into
+  loose bodies only where it fails. That should be tried first, on a real phone.
+- Placing many small pieces with a thumb needs good tools (snap to courses, fill a wall) or it gets
+  tedious fast.
+- The simulation must be believable without being an engineering course: failures need a visible
+  reason the player understands.
 
 ---
 
