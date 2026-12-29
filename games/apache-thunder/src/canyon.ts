@@ -607,7 +607,7 @@ export function attempt(seed: number, tries: number): { zone: Zone; finish: () =
   };
   const zone: Zone = {
     seed, tries, name: 'Canyon country', half: HALF, cell: CELL, side: SIDE, edge: EDGE, h, paint, more, roads, bridges, rail: { points: track.at, y: track.y }, slides, sites, blocks, units, crew, props: {},
-    home: { x: home.x, z: home.z }, anchorage: null, objectives, hard: 1, mission: false, faults: [],
+    home: { x: home.x, z: home.z }, anchorage: null, objectives, hard: 1, guns: -0.35, mission: false, faults: [],
   };
   const trip = convoy(zone);
   add('destroy', 'Knock out a radar', find('radar'));

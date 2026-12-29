@@ -381,7 +381,7 @@ town's defense and in the warship's chase; it has its own volume control.
 - **Every zone is open from the start.** There is one hangar for everything: money and upgrades follow you to every zone and every
   new map. This replaces "one campaign per map, a new map starts with no upgrades" (step 4) and "beat it to reach the next
   zone" (section 3).
-- **Difficulty is fixed per zone:** the coast is easiest and each later zone is harder. The map says so, and the player chooses.
+- **Difficulty is fixed per zone:** the coast is easy, the canyon medium, the oil fields hard and the delta very hard. The map says so, and the player chooses.
 - **Losing the last helicopter** restarts the zone and costs what was earned there since it began, never upgrades.
 - **Heights in the canyon:** you can fly over the mesas, but up there radar and missiles see you from far away. Down in the
   canyons you are hidden.
@@ -397,7 +397,8 @@ town's defense and in the warship's chase; it has its own volume control.
   - About 190 clusters of **tall rocks** on the plateau, and one beside each radar and the mast, as cover.
   - The **track to break** is lit ahead of the train, with a label.
 - **As built, difficulty:** `Zone.hard` is 0 on the coast and 1 in the canyon. There the enemy starts at alert level 2, guns hit
-  30% harder and spread 20% less, and up to seven gun posts watch the loop. Measured on maps 1 to 6 with upgrades: a scripted
+  10% softer and spread 7% more than on the coast (they hit 30% harder until the zones were put in the order easy, medium, hard, very
+  hard), and up to seven gun posts watch the loop. Measured before that change, on maps 1 to 6 with upgrades: a scripted
   player who stays low and hides averages 3 crashes and always wins. One who ignores the launcher averages 9 and gives up on 2 of 6.
 
 **Zone 3, the river delta, agreed with the maintainer before building**
@@ -415,7 +416,7 @@ town's defense and in the warship's chase; it has its own volume control.
   first. The zone can still be finished. (Agreed)
 - The dam has smaller overflow chutes beside the main gates, with water running down them. (Asked for after seeing the first dam)
 - [assumed] Villages and the home base stand on ground above the flood. Only fields, low roads and the enemy's main base go under.
-- [assumed] `Zone.hard` is 2, but guns only get 1.6 of it, and guns that shoot from the reeds hit 40% softer. Mist shortens how far
+- [assumed] `Zone.hard` is 2, guns get 2.4 (`Zone.guns`), and guns that shoot from the reeds hit 40% softer. Mist shortens how far
   enemies see by up to a quarter.
 - [assumed] Flooding the town costs $1,500. The hospital boat pays $1,200, the patrol boat $1,500.
 - [assumed] About 9 in 10 clumps of reeds are only reeds. Fishermen stand up in their boats; armed longboats show nobody.
@@ -439,8 +440,15 @@ town's defense and in the warship's chase; it has its own volume control.
 
 - **Style of every screen:** military field kit. Dark olive panels, stenciled headings, amber highlights, grease-pencil marks on maps,
   a few rivets and bits of tape. Readable first.
-- **Title:** a live scene of the helicopter on its pad at the field camp at dawn, rotor turning, guards about, the camera drifting
-  slowly. The name and Start over it. [assumed] Settings and Controls are here and on pause.
+- **Title:** your real base through the game's own camera, a little closer in, by daylight. The camera stands still; the rotor, guards
+  and trees move. The name and Start are over the sand on the left. A close-up at dawn was tried first and looked cheap. [assumed]
+  Settings and Controls are here and on pause.
+- **Windows:** weapons and upgrades are a window over the dimmed game on larger screens, framed like a cockpit instrument panel: dark
+  metal, screws, small engraved labels. On phones a slimmer frame runs round the edge of the screen. Settings is to get the same. The
+  operations map stays full screen.
+- **Difficulty** is named on the campaign map and in the zone's description, with one to four pips. `Zone.guns` sets how hard guns hit:
+  -0.35 in the canyon, 2.4 in the delta. Measured without upgrades on 24 maps each (the coast 12), average restarts: coast 0.5, canyon
+  1.0, oil fields 2.4, delta 3.6.
 - **Campaign map** after Start: a satellite photo of the country with a glowing outline round each zone. Tap one for its picture,
   difficulty, last target and your progress, then Deploy. Map number, random map and saved maps sit behind "Other maps".
   [assumed] Zone 5 shows as not open yet; free flight sits under "Other maps" too.
@@ -481,7 +489,7 @@ town's defense and in the warship's chase; it has its own volume control.
 - **Special jobs:** blow out a burning well by dropping a big charge from the winch right on the flame; lift workers off a burning
   platform before it collapses; steal a fuel tanker truck and carry it home without letting it get hit; fly to a spy and back
   without a searchlight catching you.
-- [assumed] `Zone.hard` is 3; guns get 1.6 of it, as in the delta.
+- [assumed] `Zone.hard` is 3; guns get 1.6 of it.
 - One patrol helicopter, on the maintainer's word: two were too much together with the hunters. While Viper is out no hunter comes, and
   the patrol goes home for the duel.
 - Armed boats circle the platforms: a gunboat and a longboat at the one that burns, one gunboat at the others. The workers have three

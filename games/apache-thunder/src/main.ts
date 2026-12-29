@@ -87,7 +87,7 @@ function tick(dt: number): void {
     return;
   }
   // Nothing to be seen behind a full screen
-  if (!playing && !test && ['world', 'bay', 'settings', 'title'].includes(page)) return;
+  if (!playing && !test && ['world', 'settings', 'title'].includes(page)) return;
   if (playing) {
     bank = Math.min(bank + dt * slow, 0.1);
     slow = Math.min(1, slow + dt * 0.7);
@@ -260,6 +260,7 @@ function shop(to: Bay): void {
   which = to;
   $('tabWeapons').ariaSelected = String(to === 'weapons');
   $('tabUpgrades').ariaSelected = String(to === 'upgrades');
+  document.querySelector<HTMLElement>('#bay .panel')!.dataset.plate = to === 'weapons' ? 'Stores and pylons' : 'Workshop';
   turn('bay');
   $('hangar').scrollTop = 0;
   hangar($('hangar'), $('purse'), which, sim, save, refitted);
@@ -352,7 +353,7 @@ async function backdrop(): Promise<void> {
     s.peace = true;
     await put(s);
     if (sim !== s) return;
-    view.stage(true);
+    view.staged = true;
     $('title').classList.add('live');
   } catch (e) {
     // The name stands on its own

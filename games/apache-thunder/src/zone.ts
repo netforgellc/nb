@@ -110,6 +110,8 @@ export interface Zone {
   objectives: Objective[];
   /** How much harder than the coast, which is 0. */
   hard?: number;
+  /** How much harder guns hit here, if not by `hard`. Below 0 they hit softer. */
+  guns?: number;
   /** The proof's mission, with its own goals. */
   mission: boolean;
   /** What the checks found wrong. Empty for a good map. */
