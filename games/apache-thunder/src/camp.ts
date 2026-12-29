@@ -1,8 +1,8 @@
-// Your own base while you are away or parked: guards on their rounds and in the sandbag nests, and a launcher that sees off enemy
-// helicopters. None of it can be hurt, and none of it hurts anybody: it only drives them away.
+// Your own base while you are away or parked: guards in the sandbag nests, two on a stroll, the rest at work or off duty, and a
+// launcher that sees off enemy helicopters. None of it can be hurt, and none of it hurts anybody: it only drives them away.
 import { flies, type Foe, type Sim } from './sim';
-import { CAMP, turned } from './sites';
-import { flat, towards, type Point, type Spot } from './util';
+import { CAMP, turned, type Pose } from './sites';
+import { flat, rng, towards, type Point, type Spot } from './util';
 
 /** An enemy helicopter closer to home than this gets a missile. */
 const REACH = 240;
@@ -12,10 +12,16 @@ const SCARED = 28;
 
 export interface Guard extends Point {
   yaw: number;
+  pose: Pose;
   moving: number;
-  /** The corners of its round, or none for those in the nests. */
-  beat: Spot[];
+  /** Meters walked, for the legs. */
+  walked: number;
+  /** The path of a stroll, or none for those who stay put. */
+  path: Spot[];
+  /** The next corner of it, and which way along it he goes. */
   leg: number;
+  way: 1 | -1;
+  /** Seconds until he walks on, or shoots again. */
   wait: number;
   face: number;
 }
@@ -25,21 +31,19 @@ export class Camp {
   /** The launcher: where it stands and points. */
   readonly aa: Point & { yaw: number; aim: number; wait: number };
 
+  private r: () => number;
+
   constructor(private sim: Sim, site: { x: number; z: number; yaw: number }) {
     const { land } = sim;
     const up = (p: Spot): Point => ({ ...p, y: land.floor(p.x, p.z) });
-    for (const [x, z, yaw] of CAMP.nests) {
+    this.r = rng(sim.zone.seed ^ 0xca3);
+    const man = (x: number, z: number, yaw: number, pose: Pose, path: Spot[] = []) => {
       const face = site.yaw + yaw;
-      this.guards.push({ ...up(turned(site, x, z)), yaw: face, face, moving: 0, beat: [], leg: 0, wait: this.guards.length * 0.4 });
-    }
-    for (const beat of CAMP.beats) {
-      const l = beat.map(([x, z]) => turned(site, x, z));
-      // Two on the long round, across from each other
-      for (let k = 0; k < (l.length > 2 ? 2 : 1); k++) {
-        const leg = (k * l.length) >> 1;
-        this.guards.push({ ...up(l[leg]), yaw: 0, face: 0, moving: 0, beat: l, leg: (leg + 1) % l.length, wait: 0 });
-      }
-    }
+      this.guards.push({ ...up(turned(site, x, z)), yaw: face, face, pose, moving: 0, walked: 0, path, leg: 1, way: 1, wait: this.guards.length * 0.4 });
+    };
+    for (const [x, z, yaw] of CAMP.nests) man(x, z, yaw, 'nest');
+    for (const l of CAMP.strolls) man(l[0][0], l[0][1], 0, 'walk', l.map(([x, z]) => turned(site, x, z)));
+    for (const [x, z, yaw, pose] of CAMP.posts) man(x, z, yaw, pose);
     const p = turned(site, CAMP.aa[0], CAMP.aa[1]);
     this.aa = { ...up(p), yaw: site.yaw, aim: site.yaw, wait: 0 };
   }
@@ -74,6 +78,8 @@ export class Camp {
   private guard(g: Guard, near: Foe[], dt: number): void {
     const { sim } = this;
     g.moving = 0;
+    // Busy with something else, and only seen up close
+    if (g.pose !== 'nest' && g.pose !== 'walk') return;
     g.wait -= dt;
     const f = near.filter((q) => flat(q, g) < RIFLE).sort((a, b) => flat(a, g) - flat(b, g))[0];
     if (f) {
@@ -89,23 +95,28 @@ export class Camp {
       sim.events.push({ k: 'fire', ...o, yaw: want, what: 'mg', mine: false });
       return;
     }
-    if (!g.beat.length) {
+    if (g.pose === 'nest' || g.wait > 0) {
       // Looks about
-      g.yaw = towards(g.yaw, g.face + Math.sin(sim.t * 0.35 + g.x) * 0.7, 0.8 * dt);
+      g.yaw = towards(g.yaw, g.face + Math.sin(sim.t * 0.35 + g.x) * (g.pose === 'nest' ? 0.7 : 1.1), 0.9 * dt);
       return;
     }
-    if (g.wait > 0) return;
-    const to = g.beat[g.leg];
-    const d = flat(to, g);
-    if (d < 0.6) {
-      g.leg = (g.leg + 1) % g.beat.length;
-      g.wait = 1.5;
+    const to = g.path[g.leg];
+    if (flat(to, g) < 1.6) {
+      if (!g.path[g.leg + g.way]) g.way = g.way === 1 ? -1 : 1;
+      g.leg += g.way;
+      g.face = g.yaw;
+      // Often straight on, now and then a good long look
+      if (this.r() < 0.5) g.wait = 2.5 + this.r() * 6;
       return;
     }
-    g.yaw = towards(g.yaw, Math.atan2(to.x - g.x, to.z - g.z), 4 * dt);
-    g.x += ((to.x - g.x) / d) * 1.5 * dt;
-    g.z += ((to.z - g.z) / d) * 1.5 * dt;
+    // He goes where he faces, and drifts from side to side: nobody walks along a ruler
+    const want = Math.atan2(to.x - g.x, to.z - g.z);
+    g.yaw = towards(g.yaw, want + Math.sin(sim.t * 0.5 + g.leg * 2 + g.face) * 0.3, 1.7 * dt);
+    const v = (1.15 + Math.sin(sim.t * 0.21 + g.face) * 0.2) * Math.max(0.25, Math.cos(g.yaw - want));
+    g.x += Math.sin(g.yaw) * v * dt;
+    g.z += Math.cos(g.yaw) * v * dt;
     g.y = sim.land.floor(g.x, g.z);
-    g.moving = 0.5;
+    g.moving = v;
+    g.walked += v * dt;
   }
 }

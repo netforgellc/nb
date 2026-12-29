@@ -456,6 +456,6 @@ for (const id of ['soft', 'rate', 'vol', 'music', 'quiet']) $(id).oninput = () =
 options();
 zones();
 void enter(query.get('seed') || saved.seed || anySeed()).then(() => {
-  if (test) Object.assign(window, { game: { get sim() { return sim; }, get took() { return took; }, get save() { return save; }, view, input, tick, go, react, sound, enter } });
+  if (test) Object.assign(window, { game: { get sim() { return sim; }, get took() { return took; }, get save() { return save; }, get chart() { return chart; }, view, input, tick, go, react, sound, enter } });
   else requestAnimationFrame(frame);
 });

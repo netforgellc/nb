@@ -9,6 +9,7 @@ import { Works } from './works';
 import { fittings, WINGS } from './booth';
 import { LAMP } from './lights';
 import { flies, type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim, SPECS } from './sim';
+import type { Guard } from './camp';
 import type { Ship } from './ship';
 import { clamp, ease, flat, mix, type Point } from './util';
 
@@ -22,6 +23,7 @@ interface Body {
   top?: THREE.Object3D;
   tip?: THREE.Object3D;
   legs?: THREE.Object3D[];
+  arms?: THREE.Object3D[];
   load?: THREE.Object3D[];
   spin?: THREE.Object3D[];
   /** Turret and barrels of each gun on a gunboat. */
@@ -264,12 +266,12 @@ export class View {
     this.look.set(me.x, me.y, me.z);
     this.ground?.update(me.x, me.z - 25, true);
   }
-  private person(name: 'trooper' | 'aircrew' | 'guard'): Body {
+  private person(name: 'trooper' | 'aircrew' | 'guard' | 'camp_man', leg = `${name}_leg`): Body {
     const root = new THREE.Group();
     const top = model(name);
     top.position.y = 0.9;
     const legs = [-0.1, 0.1].map((x) => {
-      const l = model(`${name}_leg`);
+      const l = model(leg);
       l.position.set(x, 0.9, 0);
       return l;
     });
@@ -778,7 +780,7 @@ export class View {
     }
     const here = flat(home, me) < 210;
     if (!this.camp && here) {
-      this.camp = { men: camp.guards.map(() => this.person('guard')), aa: model('aa_top') };
+      this.camp = { men: camp.guards.map((g) => (g.pose === 'nest' ? this.person('guard') : this.hand(g))), aa: model('aa_top') };
       this.scene.add(this.camp.aa, ...this.camp.men.map((b) => b.root));
     }
     if (!this.camp) return;
@@ -791,8 +793,82 @@ export class View {
       if (!here) return;
       b.root.position.set(g.x, g.y, g.z);
       b.root.rotation.y = g.yaw;
-      b.legs!.forEach((l, k) => (l.rotation.x = g.moving ? Math.sin(this.time.value * 6 + i + k * Math.PI) * 0.5 : 0));
+      if (b.arms) this.busy(b, g, this.time.value + i * 7.3);
     });
+  }
+  /** A man of your own base, with arms that move. */
+  private hand(g: Guard): Body {
+    const b = this.person('camp_man', 'guard_leg');
+    b.arms = [-1, 1].map((s) => {
+      const both = g.pose === 'work' || g.pose === 'load';
+      const a = model(both || (s === 1 && g.pose !== 'walk') ? 'camp_arm_bent' : 'camp_arm');
+      a.position.set(s * 0.215, 1.37, -0.02);
+      if (s < 0) a.scale.x = -1;
+      b.top!.add(a);
+      return a;
+    });
+    return b;
+  }
+  private busy(b: Body, g: Guard, t: number): void {
+    const [l, r] = b.arms!;
+    const [body] = b.top!.children;
+    const legs = b.legs!;
+    const ease3 = (k: number) => k * k * (3 - 2 * k);
+    // Weight from one foot to the other
+    const sway = Math.sin(t * 0.55) * 0.035;
+    body.rotation.set(0, 0, 0);
+    if (g.moving) {
+      // One full stride is 1.7 m, so that the feet don't slide
+      const s = Math.sin((g.walked / 1.7) * 6.283);
+      const k = Math.min(1, g.moving);
+      legs[0].rotation.x = s * 0.46 * k;
+      legs[1].rotation.x = -s * 0.46 * k;
+      l.rotation.x = -s * 0.38 * k;
+      r.rotation.x = s * 0.38 * k;
+      body.rotation.set(0.05, s * 0.09, 0);
+      b.top!.position.y = -Math.abs(s) * 0.05;
+      this.shoulders(l, r, body);
+      return;
+    }
+    b.top!.position.y = 0;
+    legs[0].rotation.set(0, 0, 0.06);
+    legs[1].rotation.set(0, 0, -0.06);
+    l.rotation.set(Math.sin(t * 0.9) * 0.05, 0, -0.1);
+    r.rotation.set(Math.sin(t * 0.9 + 1) * 0.05, 0, 0.1);
+    body.rotation.z = sway;
+    if (g.pose === 'talk') {
+      // Bursts of talk with a hand to help
+      const on = ease3(clamp(Math.sin(t * 0.7) * 2 + 0.4));
+      r.rotation.x = 0.5 - on * (0.75 + Math.sin(t * 5.1) * 0.28);
+      r.rotation.z = 0.1 + on * Math.sin(t * 3.3) * 0.22;
+      body.rotation.y = Math.sin(t * 0.8) * 0.13;
+      body.rotation.x = on * Math.sin(t * 2.6) * 0.03;
+    } else if (g.pose === 'smoke') {
+      // A drag every seven seconds
+      const c = (t % 7) / 7;
+      const up = ease3(clamp(Math.min(c / 0.12, (0.34 - c) / 0.12)));
+      r.rotation.set(0.5 - up * 1.15, 0, 0.1 - up * 0.55);
+      body.rotation.x = -up * 0.05;
+      body.rotation.y = Math.sin(t * 0.4) * 0.2;
+    } else if (g.pose === 'work') {
+      body.rotation.x = 0.5 + Math.sin(t * 0.6) * 0.06;
+      l.rotation.x = -0.1 + Math.sin(t * 2.1) * 0.16;
+      r.rotation.x = -0.25 + Math.sin(t * 5.3) * 0.3 * clamp(Math.sin(t * 0.8) * 3 + 1);
+    } else {
+      // Bends down, lifts, sets it up
+      const k = ease3(0.5 + 0.5 * Math.sin(t * 0.9));
+      body.rotation.x = k * 0.85;
+      l.rotation.x = r.rotation.x = -0.35 + k * 0.3;
+    }
+    this.shoulders(l, r, body);
+  }
+  /** They go where the body goes. */
+  private shoulders(l: THREE.Object3D, r: THREE.Object3D, body: THREE.Object3D): void {
+    for (const [a, s] of [[l, -1], [r, 1]] as const) {
+      const p = new THREE.Vector3(s * 0.215, 0.47, -0.02).applyEuler(body.rotation);
+      a.position.set(p.x, p.y + 0.9, p.z);
+      a.rotation.x += body.rotation.x;
+    }
   }
 
   private stand(b: Body, m: Airman, t: number): void {

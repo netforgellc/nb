@@ -231,6 +231,8 @@ export type Happening =
   | { k: 'ouch'; harm: number; x: number; z: number }
   | { k: 'say'; words: string; keep: number; now: boolean; who?: string }
   | { k: 'cut'; title: string; words: string }
+  /** The base commander, line by line. */
+  | { k: 'orders'; lines: string[] }
   | { k: 'railcut'; x: number; z: number }
   | { k: 'slide'; x: number; y: number; z: number; to: Spot }
   | { k: 'bump'; x: number; y: number; z: number }
@@ -1646,7 +1648,7 @@ export class Sim {
     const ready = this.greet ? 8 : 1.5;
     if (this.greet && this.t > 1.2 && CREW[this.pal]) this.say(CREW[this.pal], 5);
     if (this.jobs) {
-      if (this.t > ready && this.jobs.done === 0) this.once('start', 5);
+      if (this.t > ready && this.jobs.done === 0 && !this.jobs.current) this.once('start', 5);
       return;
     }
     if (!this.zone.mission) {

@@ -1347,12 +1347,12 @@ for k in range(10):
     block(m, 0.26, 0.18, 2.3, (math.cos(a) * d, r.uniform(0.05, 0.4), math.sin(a) * d), CHAR if k % 2 else WOOD, (r.uniform(-0.5, 0.5), a, r.uniform(-0.4, 0.4)), 0.02)
 
 # ---------- people: legs swing, so they are their own part ----------
-def trooper(m, coat, hat, gun=True):  # hips at y = 0
+def trooper(m, coat, hat, gun=True, arms=True):  # hips at y = 0
     hull(m, [(0.13, 0.2, 0.0, 0.52, 0.08), (-0.16, 0.22, -0.02, 0.56, 0.08)], coat)
     block(m, 0.36, 0.38, 0.14, (0, 0.32, -0.22), OLIVE2)
     m.ball(0.12, (0, 0.72, 0.02), 0x8A6446, n=8, sy=1.15)
     m.ball(0.155, (0, 0.78, 0.0), hat, n=10, sy=0.8)
-    for s in (-1, 1):
+    for s in (-1, 1) if arms else ():
         m.pipe([(s * 0.25, 0.48, -0.02), (s * 0.28, 0.22, 0.12), (s * 0.06, 0.24, 0.38)], 0.065, coat, n=6)
     if gun:
         m.pipe([(0.08, 0.26, 0.1), (0.02, 0.32, 0.95)], 0.035, DARK, n=5)
@@ -2291,6 +2291,17 @@ trooper(m, 0x5F6B47, 0x4A5538)
 m = Model("guard_leg", 0.3, 0.3)
 m.pipe([(0, 0.02, 0), (0, -0.42, 0.03), (0, -0.8, 0)], 0.09, 0x4A5038, n=6, ends=0.07)
 block(m, 0.13, 0.1, 0.28, (0, -0.85, 0.05), DARK, edge=0.02)
+
+m = Model("camp_man", 0.4, 0.4)  # off duty: no arms, those are parts of their own. Rifle on his back
+trooper(m, 0x5F6B47, 0x4A5538, False, False)
+m.pipe([(-0.22, 0.02, -0.33), (0.2, 0.62, -0.31)], 0.032, DARK, n=5)
+m.pipe([(-0.2, 0.05, -0.3), (0.2, 0.5, 0.17)], 0.018, OLIVE2, n=4)
+m = Model("camp_arm", 0.3, 0.3)  # hangs from the shoulder, a little bent
+m.pipe([(0, 0, 0), (0.02, -0.29, -0.02), (0, -0.55, 0.1)], 0.062, 0x5F6B47, n=6)
+m.ball(0.06, (0, -0.58, 0.12), 0x8A6446, n=6)
+m = Model("camp_arm_bent", 0.3, 0.3)  # forearm up in front
+m.pipe([(0, 0, 0), (0.03, -0.29, 0.0), (-0.04, -0.14, 0.27)], 0.062, 0x5F6B47, n=6)
+m.ball(0.06, (-0.05, -0.12, 0.3), 0x8A6446, n=6)
 
 # ---------- shadows, export ----------
 total = 0

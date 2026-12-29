@@ -30,19 +30,27 @@ describe('your base', () => {
     expect(h.sees).toBe(false);
     expect(h.away || flat(h, s.home) > 240).toBe(true);
   });
-  it('has guards who walk their rounds and shoot without harm', () => {
+  it('has men in the nests, two on a stroll, the rest at their posts, and guns that harm nobody', () => {
     const s = start();
     const g = s.camp!.guards;
-    expect(g.length).toBe(8);
+    expect(['nest', 'walk'].map((p) => g.filter((q) => q.pose === p).length)).toEqual([4, 2]);
     const from = g.map((q) => ({ x: q.x, z: q.z }));
-    run(s, 20);
-    expect(g.filter((q, i) => flat(q, from[i]) > 5).length).toBeGreaterThan(2);
-    expect(g.filter((q) => !q.beat.length).every((q, i) => flat(q, from[i]) < 0.1)).toBe(true);
+    const strolls = g.filter((q) => q.pose === 'walk');
+    const seen = strolls.map(() => new Set<string>());
+    run(s, 240, () => {
+      strolls.forEach((q, i) => {
+        seen[i].add(`${Math.round(q.x / 4)} ${Math.round(q.z / 4)}`);
+        // Off the pad, and not through tents and trucks
+        if (Math.max(Math.abs(q.x - s.home.x), Math.abs(q.z - s.home.z)) < 7 || s.land.top(q.x, q.z) > s.land.floor(q.x, q.z) + 0.3) throw new Error(`walks into something at ${q.x - s.home.x} ${q.z - s.home.z}`);
+      });
+    });
+    for (const l of seen) expect(l.size).toBeGreaterThan(8);
+    g.forEach((q, i) => q.pose !== 'walk' && expect(flat(q, from[i])).toBeLessThan(0.1));
     const t = s.foe('pickup', s.home.x + 60, s.home.z);
     run(s, 4);
     expect(s.shots.some((q) => q.show) || s.events.some((e) => e.k === 'fire')).toBe(true);
     expect(t.hp).toBe(new Sim(zone).foes.find((f) => f.kind === 'pickup')!.hp);
-  });
+  }, 30000);
 });
 
 describe('boats at sea', () => {

@@ -31,16 +31,21 @@ function walls(w: number, d: number, back = false): Piece[] {
 }
 const ring = (kind: Kind, x: number, z: number, n: number, r: number): Layout['units'] => Array.from({ length: n }, (_, i) => [kind, x + Math.sin(i * 2.4 + 1) * r * (0.5 + (i % 3) * 0.25), z + Math.cos(i * 2.4 + 1) * r * (0.5 + (i % 3) * 0.25), i * 2]);
 
-/** Who stands where at your base, on the layout's own map: nests with the way they face, rounds, and the launcher. */
+/** What a man at your base is busy with. */
+export type Pose = 'nest' | 'walk' | 'talk' | 'smoke' | 'work' | 'load';
+/** Who stands where at your base, on the layout's own map: nests with the way they face, everybody else, and the launcher. */
 export const CAMP = {
   nests: [[-32, 20, -0.9], [33, -6, 1.57], [-4, -29, Math.PI], [9, 28, 0]],
-  beats: [[[-13.5, -13.5], [13.5, -13.5], [13.5, 13.5], [-13.5, 13.5]], [[-20, 19], [20, 19]], [[20.5, -13], [20.5, 14]]],
+  // Two men stroll there and back along these, on open ground between the pad and the tents
+  strolls: [[[-14, -12], [-17.5, -3], [-16, 8], [-9, 15.5], [3, 17], [13, 15.5]], [[17.5, 4], [15.5, -8], [9, -16], [0, -14.5], [-8, -13]]],
+  // Off duty or at work: where, which way he faces, and what he does
+  posts: [[-6.4, -17.8, 1.2, 'talk'], [-4.6, -17, -1.95, 'smoke'], [-9.2, 24.8, -1.7, 'work'], [-10.6, 21, -0.6, 'talk'], [25.6, 4.4, 1.5, 'load'], [25.6, 7.4, 1.7, 'work']] as [number, number, number, Pose][],
   aa: [29, 21],
 };
 export const LAYOUTS: Record<Exclude<SiteKind, 'town' | 'checkpoint' | 'crash' | 'landmark' | 'platform'>, Layout[]> = {
   home: [
     {
-      // A field camp. The pad is in the middle, and the rounds in CAMP go past everything here
+      // A field camp. The pad is in the middle, and the paths in CAMP go past everything here
       w: 36, d: 30, units: [],
       props: [
         ['big_tent', -11, -24], ['big_tent', 28, -22, -Q], ['tent', 5, -24, 0.1], ['tent', 12, -24, -0.1], ['tent', 19, -24, 0.1], ['antenna', -1, -23], ['generator', -20, -22, 0.2],

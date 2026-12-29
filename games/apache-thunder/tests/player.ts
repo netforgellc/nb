@@ -77,6 +77,8 @@ function through(sim: Sim, mem: Mem, to: Spot): Spot {
 export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Command {
   const { me } = sim;
   const m = sim.jobs!;
+  // Nobody picks the next job for you
+  if (!m.current) m.track(m.suggest()?.id ?? '');
   const j = m.current;
   const { home } = sim;
   const slung = sim.cargo.some((q) => q.state === 'slung');
