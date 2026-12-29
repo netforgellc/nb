@@ -3,7 +3,7 @@ import { Owner } from '../src/owner';
 import { HIGH_Y, LADDER, TOWER } from '../src/room';
 import { add, clean, earned, TARGET } from '../src/stars';
 import { Shards } from '../src/shards';
-import { GAP, IDLE, multiplier, Sim, STEP, type Input } from '../src/sim';
+import { BIG_HITS, GAP, IDLE, LOW, multiplier, Sim, STEP, type Input } from '../src/sim';
 import { CLUMSY, play, SHARP } from './bot';
 
 const run = (s: Sim, seconds: number, input: Input = IDLE) => { for (let t = 0; t < seconds; t += STEP) s.step(input); };
@@ -308,7 +308,7 @@ describe('juggling', () => {
     s.step({ ...IDLE, toss: true });
     let n = 0, last = false;
     for (let k = 0; k < 1500 && n < hits; k++) {
-      const up = s.pieces.find((q) => q.back), near = !!up && Math.hypot(up.x - s.bull.x, up.z - s.bull.z) < 1.4 && up.y < 1.9 && up.vy < 0;
+      const up = s.pieces.find((q) => q.back), near = !!up && Math.hypot(up.x - s.bull.x, up.z - s.bull.z) < 1.3 && up.y < LOW - 0.2 && up.vy < 0;
       const d = up ? Math.hypot(up.land.x - s.bull.x, up.land.z - s.bull.z) : 0;
       s.step({ ...IDLE, x: up && d > 0.4 ? (up.land.x - s.bull.x) / d : 0, z: up && d > 0.4 ? (up.land.z - s.bull.z) / d : 0, toss: near && !last });
       last = near;
@@ -321,6 +321,24 @@ describe('juggling', () => {
     for (let k = 1; k <= 10; k++) if (juggle(k, 5).n >= 5) good++;
     expect(good).toBeGreaterThan(6);
   });
+  it('works with tables and stands, which burst on the last hit', () => {
+    let most = 0, burst = 0;
+    for (let k = 1; k <= 12; k++) {
+      const s = new Sim(k), i = k % 2 ? 0 : 7, t = s.tables[i]!;
+      place(s, t.x, t.z + t.r + 0.8, -Math.PI / 2);
+      s.step({ ...IDLE, toss: true });
+      let last = false;
+      for (let n = 0; n < 1500 && !t.down; n++) {
+        const d = Math.hypot(t.land.x - s.bull.x, t.land.z - s.bull.z), near = t.back && t.y < LOW - 0.2 && t.vy < 0 && Math.hypot(t.x - s.bull.x, t.z - s.bull.z) < 1.4;
+        s.step({ ...IDLE, x: t.back && d > 0.3 ? (t.land.x - s.bull.x) / d : 0, z: t.back && d > 0.3 ? (t.land.z - s.bull.z) / d : 0, toss: near && !last });
+        last = near;
+      }
+      most = Math.max(most, s.juggle);
+      if (t.down && s.juggle > 1) burst++;
+    }
+    expect(most).toBeGreaterThanOrEqual(3);
+    expect(burst).toBeGreaterThan(5);
+  });
   it('is over when it touches the floor', () => {
     const { s } = juggle(1, 2);
     s.sneezed = true;
@@ -330,7 +348,7 @@ describe('juggling', () => {
   it('a press a moment too early still hits', () => {
     const s = new Sim(1), p = s.pieces.find((q) => q.kind === 'stool')!;
     place(s, -4, 3.2, 0);
-    Object.assign(p, { state: 'loose', back: true, x: -4, z: 3.2, y: 3.3, vx: 0, vz: 0, vy: -4 });
+    Object.assign(p, { state: 'loose', back: true, x: -4, z: 3.2, y: 2.5, vx: 0, vz: 0, vy: -4 });
     run(s, 0.3, { ...IDLE, toss: true });
     expect(s.juggle).toBe(1);
   });
@@ -342,7 +360,7 @@ describe('tables', () => {
       const s = new Sim(k), t = s.tables[0]!, rnd = () => ((k * 7919 + s.time * 1e4) % 97) / 97;
       s.shelves.forEach((q) => (q.down = true));
       let hits = 0;
-      while (!t.down && hits < 9) {
+      while (!t.down && hits < 12) {
         const a = rnd() * 6.283;
         (s as unknown as { overturn: (i: number, x: number, z: number) => void }).overturn(0, Math.cos(a) * 8, Math.sin(a) * 8);
         hits++;
@@ -353,7 +371,7 @@ describe('tables', () => {
         expect(Math.hypot(t.x - TOWER.x, t.z - TOWER.z)).toBeGreaterThan(TOWER.r);
         expect(Math.abs(t.x)).toBeLessThan(8);
       }
-      expect(hits).toBe(3);
+      expect(hits).toBe(BIG_HITS);
       expect(s.counts.table!.n).toBeGreaterThanOrEqual(1);
     }
   });

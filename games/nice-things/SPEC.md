@@ -4,7 +4,7 @@ This is why we can't have them. A dainty, well-meaning bull takes a stroll throu
 china shop, and at the end somebody gets the bill.
 
 **Status:** the front shop has its rules (build step 2) and its look (step 3): bull, owner, china, furniture, tower and
-wreckage. Juggling and tougher tables came from playing it. Next: more variety in the china, then sound.
+wreckage. Juggling and tougher tables came from playing it. Next: sound.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.
@@ -52,16 +52,19 @@ size, weight and speed.
 
 ## Juggling
 
-- **A flung stool comes back.** Once it has hit three things, a wall or the floor after a hit, it bounces up in a high arc and
-  comes down near him. A ring on the floor shows where, and turns yellow when it can be hit.
+- **Whatever survives a hit comes back:** stools, stands and tables. Once it has hit a few things, a wall or a shelf, it
+  bounces up in a high arc and comes down near him. A kick ploughs through more before it turns back. A ring on the floor shows where, and turns yellow when it can be hit.
 - **Hit it again before it lands** with a toss or a kick. A press slightly too early still counts. It flies faster and
   breaks more around it each time, and every hit keeps the combo alive.
+- Each return is quicker and lands further off, but always within walking distance. A simulated average player manages
+  3 hits in a typical try and about 9 in a good one; at first it was 12 and 51, which was too easy.
 - With nothing left to aim at, it goes straight up again. Several stools can be juggled at once.
 - Touching the floor ends it. The bill shows the best juggle.
 
 ## Tables
 
-- A big table takes three hits, a small stand two. Every hit but the last sends it flipping through the room, breaking
+- A big table takes six hits, a small stand four. Juggling uses them up, and the last hit of a juggled one bursts it and
+  breaks what stands around it. Every hit but the last sends it flipping through the room, breaking
   what it touches and pushing shelves over. The last one breaks it.
 - A toss sends it high, a kick or a charge flat and far.
 
@@ -296,7 +299,8 @@ Each step ends with something to play on a computer and an iPhone.
 
 ## Later
 
-- More kinds of china, with larger and more elaborate pieces. Four are in: platter, tureen, giant teapot, urn.
+- More kinds of china, with larger and more elaborate pieces. In so far: cup, plate, bowl,
+  teapot, vase, jug, swan, piggy bank, cake stand, platter, tureen, giant teapot, urn, bust of the owner, poodle, floor vase.
 - A toddler in a museum, with a dinosaur skeleton, and a cat in a kitchen, with a wedding cake.
 
 ## Not in the first release

@@ -1,5 +1,5 @@
 // The rules of the test room. Nothing in here draws anything.
-import { BOARDS, COUNTERS, GRAND, HALF_D, HALF_W, HIGHS, HIGH_Y, KINDS, LADDER, SHELF_D, SHELF_H, SHELF_L, SHELVES, START, STOOLS, STUFF, TABLES, TABLE_H, TIERS, TOWER, type Kind } from './room';
+import { BOARDS, COUNTERS, GRAND, HALF_D, HALF_W, HIGHS, HIGH_Y, KINDS, LADDER, ON_FLOOR, SHELF_D, SHELF_H, SHELF_L, SHELVES, START, STOOLS, STUFF, TABLES, TABLE_H, TIERS, TOWER, type Kind } from './room';
 
 export const STEP = 1 / 60;
 export const GAP = 2;
@@ -13,6 +13,11 @@ const WALK = 3.1;
 /** China breaks when it hits something faster than this. */
 const BREAK_V = 2;
 const REACH = 1.9;
+/** Hits that a table and a small stand take. The last one breaks it. */
+export const BIG_HITS = 6;
+export const SMALL_HITS = 4;
+/** Things juggled can be hit when they are this low and on their way down. */
+export const LOW = 1.95;
 
 export interface Input {
   /** Direction to walk, length up to 1. */
@@ -50,6 +55,8 @@ export interface Piece {
   /** Flung by him, and how many things it has hit on this flight. */
   flung: boolean;
   struck: number;
+  /** How many things it goes through before it bounces back. */
+  force: number;
   /** On its way back to him, high enough to be hit again. How often that has happened in a row, and where it comes down. */
   back: boolean;
   jug: number;
@@ -67,7 +74,10 @@ export interface Table {
   rest: number;
   /** Shelves pushed on this flight. */
   hit: number;
+  /** The same as for pieces. */
+  flung: boolean; struck: number; back: boolean; jug: number; land: { x: number; z: number };
 }
+type Flyer = Pick<Table, 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'spin' | 'flung' | 'back' | 'jug' | 'land'>;
 export interface Shelf { x: number; z: number; free: boolean; /** Lean in radians, to +x or -x. */ lean: number; v: number; down: boolean; rubbed: number }
 export type Event =
   | { type: 'break'; kind: Kind; tint: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; bits: number }
@@ -87,7 +97,7 @@ export class Sim {
   time = 0;
   pieces: Piece[] = [];
   shelves: Shelf[] = SHELVES.map((s) => ({ ...s, lean: 0, v: 0, down: false, rubbed: 0 }));
-  tables: Table[] = TABLES.map((t) => ({ ...t, y: 0, vx: 0, vy: 0, vz: 0, turn: 0, spin: 0, axis: 0, hits: t.r > 0.5 ? 3 : 2, air: false, down: false, rest: 0, hit: 0 }));
+  tables: Table[] = TABLES.map((t) => ({ ...t, y: 0, vx: 0, vy: 0, vz: 0, turn: 0, spin: 0, axis: 0, hits: t.r > 0.5 ? BIG_HITS : SMALL_HITS, air: false, down: false, rest: 0, hit: 0, flung: false, struck: 0, back: false, jug: 0, land: { x: t.x, z: t.z } }));
   /** The longest juggle of this go. */
   juggle = 0;
   tower = { lean: 0, v: 0, dx: 1, dz: 0, hits: 0, rest: 0, state: 'stand' as 'stand' | 'fall' | 'down' };
@@ -135,14 +145,14 @@ export class Sim {
 
   // ---------- setting out the shop ----------
   private put(kind: Kind, x: number, y: number, z: number, on: Piece['on'], slip = 0.13 + this.rnd() * 0.4, size = 1): void {
-    const p: Piece = { kind, tint: Math.floor(this.rnd() * 6), state: 'still', x, y, z, vx: 0, vy: 0, vz: 0, turn: 0, spin: 0, axis: 0, home: { x, y, z }, on, tower: on === 'tower', slip, thrown: false, hit: 0, size, flung: false, struck: 0, back: false, jug: 0, land: { x, z } };
+    const p: Piece = { kind, tint: Math.floor(this.rnd() * 9), state: 'still', x, y, z, vx: 0, vy: 0, vz: 0, turn: 0, spin: 0, axis: 0, home: { x, y, z }, on, tower: on === 'tower', slip, thrown: false, hit: 0, size, flung: false, struck: 0, force: 3, back: false, jug: 0, land: { x, z } };
     this.pieces.push(p);
     this.enter(p);
   }
 
   private any(): Kind {
     const r = this.rnd();
-    return r < 0.32 ? 'cup' : r < 0.6 ? 'plate' : r < 0.78 ? 'bowl' : r < 0.92 ? 'teapot' : 'vase';
+    return r < 0.25 ? 'cup' : r < 0.46 ? 'plate' : r < 0.6 ? 'bowl' : r < 0.72 ? 'teapot' : r < 0.8 ? 'vase' : r < 0.89 ? 'jug' : r < 0.95 ? 'piggy' : 'swan';
   }
 
   private fill(): void {
@@ -154,16 +164,16 @@ export class Sim {
           const at = ((k + 0.5) / n - 0.5) * (len - 0.1);
           const deep = k % 2 ? 0.09 : -0.09, kind = this.any();
           // Vases are too tall for the top board.
-          this.put(kind === 'vase' && y === BOARDS.at(-1) ? 'teapot' : kind, s.free ? s.x + deep : s.x + at, y, s.free ? s.z + at : s.z + deep, i);
+          this.put(kind === 'vase' && y === BOARDS.at(-1) ? 'teapot' : kind, s.free ? s.x + deep : s.x + at, y, s.free ? s.z + at : s.z + deep, i, undefined, 0.9 + this.rnd() * 0.18);
         }
     });
     for (const h of HIGHS)
-      for (let u = 0.2; u < h.len; u += 0.37) this.put(this.rnd() < 0.5 ? 'vase' : 'teapot', h.alongX ? h.x - h.len / 2 + u : h.x, h.y, h.alongX ? h.z : h.z - h.len / 2 + u, null);
+      for (let u = 0.2; u < h.len; u += 0.37) this.put((['vase', 'teapot', 'jug', 'swan'] as const)[Math.floor(this.rnd() * 4)]!, h.alongX ? h.x - h.len / 2 + u : h.x, h.y, h.alongX ? h.z : h.z - h.len / 2 + u, null);
     this.tables.forEach((t, i) => {
       const big = t.r > 0.5, [outer, all] = big ? [11, 16] : [5, 6];
       for (let k = 0; k < all; k++) {
         const a = (k / (k < outer ? outer : Math.max(1, all - outer - 1))) * 6.283, r = k < outer ? t.r - (big ? 0.16 : 0.08) : k < all - 1 ? t.r * 0.5 : 0;
-        this.put(k === all - 1 ? (big ? (i % 2 ? 'tureen' : 'bigpot') : i % 2 ? 'urn' : 'vase') : k % 2 ? 'cup' : big ? 'plate' : 'bowl', t.x + Math.cos(a) * r, TABLE_H, t.z + Math.sin(a) * r, `t${i}`);
+        this.put(k === all - 1 ? (big ? (['bigpot', 'cakestand', 'tureen'] as const)[i % 3]! : (['urn', 'bust', 'cakestand'] as const)[i % 3]!) : k % 2 ? 'cup' : big ? 'plate' : 'bowl', t.x + Math.cos(a) * r, TABLE_H, t.z + Math.sin(a) * r, `t${i}`);
       }
     });
     for (const [n, r, kind, y, size] of TIERS) {
@@ -171,6 +181,7 @@ export class Sim {
       const slip = 1.2 - y * 0.08;
       for (let k = 0; k < n; k++) this.put(kind, TOWER.x + Math.cos((k / n) * 6.283 + y) * r, y, TOWER.z + Math.sin((k / n) * 6.283 + y) * r, 'tower', slip + this.rnd() * 0.12, size);
     }
+    for (const [kind, x, z] of ON_FLOOR) this.put(kind, x, 0, z, null);
     for (const [x, z] of STOOLS) this.put('stool', x!, 0, z!, null);
   }
 
@@ -242,13 +253,13 @@ export class Sim {
   }
 
   /** A hit on a table: off goes the china, and the table flips away. The last hit breaks it. */
-  private overturn(i: number, vx: number, vz: number, lift = 4.2): void {
+  private overturn(i: number, vx: number, vz: number, lift = 4.2, own = false): void {
     const t = this.tables[i]!;
     if (t.down || t.rest > 0) return;
     for (const p of this.pieces) if (p.on === `t${i}`) this.loosen(p, vx * (0.4 + this.rnd() * 0.5), 2 + this.rnd() * 3, vz * (0.4 + this.rnd() * 0.5));
     if (--t.hits <= 0) return this.splinter(t, vx, vz);
     const v = Math.hypot(vx, vz) || 1, k = Math.min(8.5, Math.max(4, v)) / v;
-    Object.assign(t, { air: true, rest: 0.3, hit: 0, vx: vx * k * 0.75, vz: vz * k * 0.75, vy: lift + this.rnd(), axis: Math.atan2(vx, -vz), spin: 6.5 + this.rnd() * 3 });
+    Object.assign(t, { air: true, rest: 0.3, hit: 0, flung: own, struck: 0, back: false, jug: 0, vx: vx * k * 0.75, vz: vz * k * 0.75, vy: lift + this.rnd(), axis: Math.atan2(vx, -vz), spin: 6.5 + this.rnd() * 3 });
     if (this.combo) this.gap = GAP;
     this.events.push({ type: 'flip', x: t.x, z: t.z, power: t.r });
   }
@@ -274,25 +285,36 @@ export class Sim {
       t.y += t.vy * this.dt;
       t.z += t.vz * this.dt;
       t.turn += t.spin * this.dt;
-      for (const p of this.near(t.x, t.z, t.r + 0.15)) {
+      if (t.back) {
+        if (t.y > 0) continue;
+        // Missed: it lands like any other.
+        t.back = false;
+        t.jug = 0;
+      }
+      for (const p of this.near(t.x, t.z, t.r + 0.15 + Math.min(0.5, t.jug * 0.08))) {
         if (p.kind === 'stool' || p.y > t.y + 0.45 + t.r || p.y + STUFF[p.kind].h * p.size < t.y - 0.05) continue;
         if (p.on === 'tower') this.strike(t.vx, t.vz, 0.6);
         else this.smash(p, t.vx * 0.5, 1.5, t.vz * 0.5);
+        t.struck++;
       }
       if (t.y < SHELF_H)
         this.shelves.forEach((s, i) => {
           const hw = s.free ? SHELF_D / 2 : this.half(i), hd = s.free ? SHELF_L / 2 : SHELF_D / 2;
           if (s.down || t.hit & (1 << i) || Math.hypot(t.x - clamp(t.x, s.x - hw, s.x + hw), t.z - clamp(t.z, s.z - hd, s.z + hd)) > t.r * 0.8) return;
           t.hit |= 1 << i;
+          t.struck += 3;
           if (s.free) this.shove(s, (Math.sign(t.vx) || 1) * 2);
           this.jolt(i, t.x, t.z, 1.2, t.vx, t.vz);
           if (s.free) { t.vx *= 0.7; t.vz *= 0.7; } else t.vz = Math.abs(t.vz) * 0.4;
         });
       const [lx, lz] = [HALF_W - t.r, HALF_D - t.r];
+      const wall = Math.abs(t.x) > lx || Math.abs(t.z) > lz;
       if (Math.abs(t.x) > lx) { t.x = Math.sign(t.x) * lx; t.vx *= -0.5; }
       if (Math.abs(t.z) > lz) { t.z = Math.sign(t.z) * lz; t.vz *= -0.5; }
+      if (t.flung && (wall || t.struck > 5 || (t.y <= 0 && t.struck))) { t.y = Math.max(0, t.y); this.comeBack(t); continue; }
       if (t.y > 0) continue;
       t.y = 0;
+      t.flung = false;
       if (t.vy < -2.5) { t.vy *= -0.32; t.vx *= 0.6; t.vz *= 0.6; t.spin *= 0.55; continue; }
       t.air = false;
       t.vx = t.vy = t.vz = t.spin = 0;
@@ -503,7 +525,7 @@ export class Sim {
     this.tables.forEach((t, i) => {
       const d = Math.hypot(b.x - t.x, b.z - t.z), gap = BULL_R + t.r - d;
       if (t.down || t.y > 1.2 || gap <= 0) return;
-      if (fast && v > 4) this.overturn(i, b.vx, b.vz);
+      if (fast && v > 4) this.overturn(i, b.vx, b.vz, undefined, true);
       else if (!t.air) this.moveOut({ x: (b.x - t.x) / (d || 1), z: (b.z - t.z) / (d || 1), by: gap });
     });
     for (const c of COUNTERS) {
@@ -558,29 +580,40 @@ export class Sim {
   /** Hit what is in the air around him, whichever way he faces. Says whether there was anything. */
   private volley(kick: boolean): boolean {
     const b = this.bull, a = kick ? b.a + Math.PI : b.a, ux = Math.cos(a), uz = Math.sin(a);
-    const up = this.pieces.filter((p) => p.state === 'loose' && p.back && p.y < 2.7 && p.vy < 3 && Math.hypot(p.x - b.x, p.z - b.z) < 1.75);
+    const near = (o: Flyer, r: number) => o.back && o.y < LOW && o.vy < 0 && Math.hypot(o.x - b.x, o.z - b.z) < 1.6 + r;
+    const up: (Piece | Table)[] = [...this.pieces.filter((p) => p.state === 'loose' && near(p, 0)), ...this.tables.filter((t) => !t.down && near(t, t.r * 0.5))];
     if (!up.length) return false;
     const goals = this.goals(b.x, b.z, ux, uz, kick);
-    up.forEach((p, k) => {
-      const jug = p.jug + 1;
+    up.forEach((o, k) => {
+      const jug = o.jug + 1;
       this.combo++;
       this.gap = GAP;
       this.best = Math.max(this.best, this.combo);
       this.juggle = Math.max(this.juggle, jug);
-      this.events.push({ type: 'juggle', x: p.x, z: p.z, power: jug });
-      const g = goals[k] ?? this.anywhere(p);
+      this.events.push({ type: 'juggle', x: o.x, z: o.z, power: jug });
+      const table = 'hits' in o ? o : null;
+      if (table && --table.hits <= 0) return this.burst(table, ux * 6, uz * 6);
+      const g = goals[k] ?? this.anywhere(o);
+      o.jug = jug;
       // Nothing left to aim at: straight up again.
-      if (!g) { p.jug = jug; this.comeBack(p); return; }
-      const far = Math.hypot(g.x - p.x, g.z - p.z), t = Math.max(0.14, far / (11 + Math.min(6, jug)));
-      this.loosen(p, (g.x - p.x) / t, (g.y + 0.1 - p.y) / t + (G * t) / 2, (g.z - p.z) / t, true);
-      p.flung = true;
-      p.jug = jug;
+      if (!g) return this.comeBack(o);
+      const far = Math.hypot(g.x - o.x, g.z - o.z), t = Math.max(0.14, far / (11 + Math.min(6, jug))), y = Math.max(0.2, o.y);
+      const [vx, vy, vz] = [(g.x - o.x) / t, (g.y + 0.1 - y) / t + (G * t) / 2, (g.z - o.z) / t];
+      if (table) Object.assign(table, { y, vx, vy, vz, air: true, rest: 0.3, hit: 0, struck: 0, back: false, axis: Math.atan2(vx, -vz), spin: 8 + this.rnd() * 3 });
+      else { this.loosen(o as Piece, vx, vy, vz, true); (o as Piece).force = kick ? 7 : 3; }
+      o.flung = true;
     });
     return true;
   }
 
+  /** The last hit of a juggled table: it goes to pieces, and so does what stands around it. */
+  private burst(t: Table, vx: number, vz: number): void {
+    this.splinter(t, vx, vz);
+    for (const p of this.near(t.x, t.z, 1.5 + t.r)) if (p.kind !== 'stool' && p.on !== 'tower') this.smash(p, (p.x - t.x) * 3, 3, (p.z - t.z) * 3);
+  }
+
   /** The nearest whole china in any direction, for a hit with nothing in front of it. */
-  private anywhere(from: Piece): Piece | null {
+  private anywhere(from: Flyer): Piece | null {
     let best: Piece | null = null, least = 9;
     for (const p of this.pieces) {
       if (p.state !== 'still' || p.kind === 'stool' || (p.on === 'tower' && !this.ready)) continue;
@@ -590,14 +623,20 @@ export class Sim {
     return best;
   }
 
-  /** It bounces off what it hit and comes down near him, in time for the next hit. The longer the juggle, the quicker. */
-  private comeBack(p: Piece): void {
-    const b = this.bull, t = 1.4 - 0.06 * Math.min(7, p.jug), a = this.rnd() * 6.283, off = 0.3 + this.rnd() * 0.8;
+  /**
+   * It bounces off what it hit and comes down somewhere around him, so he has to go and meet it. The longer the juggle, the
+   * quicker it is and the further off it lands, but never further than he can walk.
+   */
+  private comeBack(o: Flyer): void {
+    const b = this.bull, n = Math.min(8, o.jug), t = 1.38 - 0.06 * n, a = this.rnd() * 6.283, off = Math.min(0.3 + n * 0.22 + this.rnd() * 0.5, 0.8 + (t - 0.25) * WALK * 0.8);
+    // From the nearer side when he stands at a wall.
     let x = b.x + Math.cos(a) * off, z = b.z + Math.sin(a) * off;
-    const d = Math.hypot(x - p.x, z - p.z), k = Math.min(1, 9 / (d || 1));
-    x = clamp(p.x + (x - p.x) * k, 0.5 - HALF_W, HALF_W - 0.5);
-    z = clamp(p.z + (z - p.z) * k, 0.5 - HALF_D, HALF_D - 0.5);
-    Object.assign(p, { back: true, flung: false, thrown: false, land: { x, z }, vx: (x - p.x) / t, vz: (z - p.z) / t, vy: (0.2 - p.y) / t + (G * t) / 2, spin: 8 });
+    if (Math.abs(x) > HALF_W - 0.7) x = b.x - Math.cos(a) * off;
+    if (Math.abs(z) > HALF_D - 0.7) z = b.z - Math.sin(a) * off;
+    const d = Math.hypot(x - o.x, z - o.z), k = Math.min(1, 10 / (d || 1));
+    x = clamp(o.x + (x - o.x) * k, 0.7 - HALF_W, HALF_W - 0.7);
+    z = clamp(o.z + (z - o.z) * k, 0.7 - HALF_D, HALF_D - 0.7);
+    Object.assign(o, { back: true, flung: false, thrown: false, land: { x, z }, vx: (x - o.x) / t, vz: (z - o.z) / t, vy: (0.1 - o.y) / t + (G * t) / 2, spin: 8 });
   }
 
   // ---------- kicking and throwing ----------
@@ -609,7 +648,7 @@ export class Sim {
     if (!load.length && this.rubbleAt(b.x + ux, b.z + uz) + this.rubbleAt(b.x, b.z) >= 3) {
       // Nothing whole in reach, but plenty of wreckage: a bundle of that will do.
       this.events.push({ type: 'clump', x: b.x + ux, z: b.z + uz, power: 1 });
-      const p: Piece = { kind: 'stool', tint: -1, state: 'loose', x: b.x + ux, y: 0.3, z: b.z + uz, vx: 0, vy: 0, vz: 0, turn: 0, spin: 9, axis: 0, home: { x: 0, y: 0, z: 0 }, on: null, tower: false, slip: 1, thrown: true, hit: 0, size: 1, flung: true, struck: 0, back: false, jug: 0, land: { x: 0, z: 0 } };
+      const p: Piece = { kind: 'stool', tint: -1, state: 'loose', x: b.x + ux, y: 0.3, z: b.z + uz, vx: 0, vy: 0, vz: 0, turn: 0, spin: 9, axis: 0, home: { x: 0, y: 0, z: 0 }, on: null, tower: false, slip: 1, thrown: true, hit: 0, size: 1, flung: true, struck: 0, force: 3, back: false, jug: 0, land: { x: 0, z: 0 } };
       this.pieces.push(p);
       load.push(p);
     }
@@ -625,6 +664,7 @@ export class Sim {
       }
       this.loosen(p, vx, vy, vz, true);
       p.flung = true;
+      p.force = kick ? 7 : 3;
       p.jug = 0;
     });
     this.shelves.forEach((s, i) => {
@@ -632,7 +672,7 @@ export class Sim {
       if (s.free && Math.abs(ux) > 0.5) this.shove(s, Math.sign(ux) * (kick ? 2.2 : 1));
       else if (kick) this.jolt(i, b.x + ux, b.z + uz, 1.2, ux * 4, uz * 4);
     });
-    this.tables.forEach((t, i) => { if (!t.down && inFront(t.x, t.z, t.r * 0.45)) this.overturn(i, ux * (kick ? 8 : 4.5), uz * (kick ? 8 : 4.5), kick ? 3.4 : 6.2); });
+    this.tables.forEach((t, i) => { if (!t.down && inFront(t.x, t.z, t.r * 0.45)) this.overturn(i, ux * (kick ? 8 : 4.5), uz * (kick ? 8 : 4.5), kick ? 3.4 : 6.2, true); });
     if (kick && inFront(this.ladder.x, LADDER.z, 0)) this.roll();
     if (inFront(TOWER.x, TOWER.z, 0.2)) this.strike(ux, uz, 0.6);
   }
@@ -756,10 +796,11 @@ export class Sim {
         else if (q.kind === 'stool') continue;
         else this.smash(q, p.vx * 0.5, 1.5, p.vz * 0.5);
         if (!tough) return this.smash(p, p.vx * 0.3, 1, p.vz * 0.3);
-        p.vx *= 0.93; p.vy *= 0.93; p.vz *= 0.93;
+        const drag = p.force > 3 ? 0.97 : 0.93;
+        p.vx *= drag; p.vy *= drag; p.vz *= drag;
         p.struck++;
       }
-      if (tough && p.tint >= 0 && p.flung && p.struck > 2) return this.comeBack(p);
+      if (tough && p.tint >= 0 && p.flung && p.struck >= p.force) return this.comeBack(p);
     }
     if (p.thrown && tough && !p.back)
       this.shelves.forEach((s, i) => {

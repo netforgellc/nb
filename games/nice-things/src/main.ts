@@ -138,7 +138,7 @@ function hints(dt: number): void {
   if (hint === 0) say(touch ? 'Hold Charge, turn with the circle, let go' : 'Hold the left button or Space, aim, let go');
   else if (hint === 1) say(touch ? 'Toss: throw what is in front up to the high shelves' : 'Left click or Q: toss what is in front up high');
   else if (hint === 2) say(touch ? 'Kick: things behind you fly across the room' : 'Right click or E: kick what is behind you across the room');
-  else if (hint === 3 && sim.pieces.some((p) => p.back)) say(touch ? 'It comes back! Stand in the ring and toss or kick it again' : 'It comes back! Stand in the ring and click again');
+  else if (hint === 3 && (sim.pieces.some((p) => p.back) || sim.tables.some((t) => t.back))) say(touch ? 'It comes back! Stand in the ring and toss or kick it again' : 'It comes back! Stand in the ring and click again');
   else if (sim.ready) say(stuck > 6 ? 'The tower is ready when you are' : '');
   else if (stuck > 9 && !sim.idle) say('Toss or kick stools, china or wreckage at what is left');
   else say('');

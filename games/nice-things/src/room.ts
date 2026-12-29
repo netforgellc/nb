@@ -47,9 +47,11 @@ export const SHELVES: ShelfSpot[] = [
   ...[5.2, 6.8].map((x) => ({ x, z: -5.2, free: false, caged: true })),
 ];
 
-export const KINDS = ['cup', 'plate', 'bowl', 'teapot', 'vase', 'platter', 'tureen', 'bigpot', 'urn', 'stool'] as const;
+export const KINDS = ['cup', 'plate', 'bowl', 'teapot', 'vase', 'jug', 'swan', 'piggy', 'cakestand', 'platter', 'tureen', 'bigpot', 'urn', 'bust', 'poodle', 'floorvase', 'stool'] as const;
 /** The big showpieces. */
-export const GRAND: ReadonlySet<Kind> = new Set<Kind>(['platter', 'tureen', 'bigpot', 'urn']);
+export const GRAND: ReadonlySet<Kind> = new Set<Kind>(['platter', 'tureen', 'bigpot', 'urn', 'bust', 'poodle', 'floorvase']);
+/** Too big for any shelf: they stand on the floor. */
+export const ON_FLOOR: [kind: Kind, x: number, z: number][] = [['poodle', 4.3, -1.8], ['poodle', 7.5, -1.8], ['floorvase', -7.45, -4.1], ['floorvase', 7.45, 3.2], ['floorvase', -4.5, 4.95]];
 export type Kind = (typeof KINDS)[number];
 /** Price in dollars, radius, height, and how many shards it makes. */
 export const STUFF: Record<Kind, { price: number; r: number; h: number; bits: number }> = {
@@ -58,6 +60,13 @@ export const STUFF: Record<Kind, { price: number; r: number; h: number; bits: nu
   bowl: { price: 9, r: 0.14, h: 0.16, bits: 4 },
   teapot: { price: 25, r: 0.17, h: 0.3, bits: 6 },
   vase: { price: 40, r: 0.14, h: 0.42, bits: 7 },
+  jug: { price: 18, r: 0.13, h: 0.34, bits: 5 },
+  swan: { price: 75, r: 0.16, h: 0.33, bits: 6 },
+  piggy: { price: 30, r: 0.16, h: 0.25, bits: 6 },
+  cakestand: { price: 90, r: 0.3, h: 0.45, bits: 8 },
+  bust: { price: 400, r: 0.24, h: 0.62, bits: 12 },
+  poodle: { price: 500, r: 0.34, h: 1.15, bits: 18 },
+  floorvase: { price: 350, r: 0.32, h: 1.45, bits: 18 },
   platter: { price: 60, r: 0.42, h: 0.07, bits: 10 },
   tureen: { price: 180, r: 0.42, h: 0.6, bits: 14 },
   bigpot: { price: 250, r: 0.4, h: 0.62, bits: 14 },

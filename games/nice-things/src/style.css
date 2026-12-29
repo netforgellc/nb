@@ -37,7 +37,7 @@ dt { font-weight: 800; } dd { margin: 0; }
 #card nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 #test, #leave, #home { background: #ead9c4; }
 @media (max-width: 480px) { #money { font-size: 21px; top: 12px; } #until i { width: 90px; } }
-#got { position: absolute; top: 88px; left: 12px; font-size: 20px; line-height: 1; letter-spacing: 2px; }
+#got { position: absolute; top: 86px; left: 10px; padding: 3px 5px 4px 7px; border-radius: 8px; background: #3a2233cc; font-size: 20px; line-height: 1; letter-spacing: 2px; }
 .star { color: #fffb; } .star.on { color: #ffd34d; }
 #face { position: absolute; top: 120px; left: 12px; width: 84px; height: 84px; border-radius: 10px; box-shadow: 0 0 0 4px #fff3dc, 0 3px 8px 3px #0007; }
 #goals { list-style: none; margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: #f3e2c8; text-align: left; font-size: 16px; }

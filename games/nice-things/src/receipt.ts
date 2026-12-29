@@ -1,7 +1,7 @@
 // What the bill says. The lines, apart from the page that prints them.
 import type { Sim } from './sim';
 
-const NAMES: Record<string, string> = { cup: 'Teacups', plate: 'Plates', bowl: 'Bowls', teapot: 'Teapots', vase: 'Vases', table: 'Tables', shelf: 'Shelves', platter: 'Platters', tureen: 'Tureens', bigpot: 'Giant teapots', urn: 'Urns' };
+const NAMES: Record<string, string> = { cup: 'Teacups', plate: 'Plates', bowl: 'Bowls', teapot: 'Teapots', vase: 'Vases', table: 'Tables', shelf: 'Shelves', platter: 'Platters', tureen: 'Tureens', bigpot: 'Giant teapots', urn: 'Urns', jug: 'Jugs', swan: 'Swans', piggy: 'Piggy banks', cakestand: 'Cake stands', bust: 'Busts of the owner', poodle: 'Porcelain poodles', floorvase: 'Floor vases' };
 const NOTES: Record<string, string[]> = {
   cup: ['One was only looked at.', 'The saucers are heartbroken.'],
   plate: ['Dinner is cancelled.', 'It was a set. Was.'],
@@ -13,6 +13,13 @@ const NOTES: Record<string, string[]> = {
   tureen: ['Whoever ordered it can stop waiting.', 'The lid survived. No, it did not.'],
   bigpot: ['Tea for thirty, now for none.', 'There was only one like it. Several times.'],
   urn: ['It was empty. We hope.', 'Older than the shop.'],
+  jug: ['The milk is on its own now.', 'Handles sold separately.'],
+  swan: ['They used to mate for life.', 'Not a feather left in place.'],
+  piggy: ['They were saving for a rainy day.', 'Contents: one button.'],
+  cakestand: ['The cakes were porcelain too.', 'Let them eat crumbs.'],
+  bust: ['A speaking likeness. It said crash.', 'He sat eleven weeks for it.'],
+  poodle: ['Very good dogs. Were.', 'Best in show, until today.'],
+  floorvase: ['Umbrellas will have to go elsewhere.', 'Somebody was hiding in one. Kidding.'],
   shelf: ['They leaned on each other.', 'Some assembly required.'],
 };
 export const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');

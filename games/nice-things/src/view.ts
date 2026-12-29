@@ -7,9 +7,11 @@ import type { Owner } from './owner';
 import { HALF_D, HALF_W, KINDS, LADDER, SHELF_D, TABLE_H, TOWER, WINDOW, type Kind } from './room';
 import { Shards } from './shards';
 import { buildShop } from './shop';
-import type { Event, Sim } from './sim';
+import { LOW, type Event, type Sim } from './sim';
 
-const TINTS = [0x2f6fd6, 0x2f6fd6, 0xff86a4, 0x58c9a2, 0xffc736, 0xe64a3e].map((c) => new THREE.Color(c));
+const TINTS = [0x2f6fd6, 0x2f6fd6, 0xff86a4, 0x58c9a2, 0xffc736, 0xe64a3e, 0x8f5fd0, 0x1f3f8f, 0xff9a4d].map((c) => new THREE.Color(c));
+/** Animals and people look into the room, more or less. */
+const FACING: ReadonlySet<Kind> = new Set<Kind>(['bust', 'poodle', 'swan', 'piggy']);
 const UP = new THREE.Vector3(0, 1, 0);
 /** Metres of room across the screen when it lies or stands, least distance, and how much the camera moves with him in depth. */
 const PLAY = { pitch: 0.6, wide: 13.6, tall: 8, back: 20.5, deep: 0.35 };
@@ -268,14 +270,15 @@ export class View {
 
   /** A ring where a juggled stool comes down. It closes as the stool gets near. */
   private drawMarks(): void {
-    const up = this.sim.pieces.filter((p) => p.back);
+    const up = [...this.sim.pieces.filter((p) => p.back).map((o) => ({ o, r: 1 })), ...this.sim.tables.filter((t) => t.back && !t.down).map((o) => ({ o, r: 0.9 + o.r }))];
     this.marks.forEach((m, i) => {
-      const p = up[i];
-      m.visible = !!p;
-      if (!p) return;
+      const at = up[i];
+      m.visible = !!at;
+      if (!at) return;
+      const p = at.o;
       m.position.set(p.land.x, 0.05, p.land.z);
-      m.scale.setScalar(0.75 + Math.max(0, p.y) * 0.42);
-      (m.material as THREE.MeshBasicMaterial).color.set(p.y < 1.9 && p.vy < 0 ? 0xffe14d : 0x7df0ff);
+      m.scale.setScalar(at.r * (0.75 + Math.max(0, p.y) * 0.42));
+      (m.material as THREE.MeshBasicMaterial).color.set(p.y < LOW && p.vy < 0 ? 0xffe14d : 0x7df0ff);
     });
   }
 
@@ -286,7 +289,7 @@ export class View {
       const mesh = this.kinds.get(p.kind)!, k = (n[p.kind] = (n[p.kind] ?? -1) + 1);
       if (k >= mesh.instanceMatrix.count) continue;
       // Each piece is turned a little differently on its shelf.
-      this.q.setFromAxisAngle(UP, p.kind === 'plate' ? 0 : Math.sin(p.slip * 90) * 1.2);
+      this.q.setFromAxisAngle(UP, p.kind === 'plate' ? 0 : FACING.has(p.kind) ? -0.9 + Math.sin(p.slip * 90) * 0.5 : Math.sin(p.slip * 90) * 1.2);
       if (p.turn) this.q.premultiply(this.q2.setFromAxisAngle(this.v.set(Math.cos(p.axis), 0, Math.sin(p.axis)), p.turn));
       else if (typeof p.on === 'number') this.q.premultiply(this.q2.setFromAxisAngle(this.v.set(0, 0, 1), -sim.shelves[p.on]!.lean));
       else if (p.on === 'tower' && sim.tower.lean) this.q.premultiply(this.q2.setFromAxisAngle(this.v.set(sim.tower.dz, 0, -sim.tower.dx), sim.bend(p.home.y)));
