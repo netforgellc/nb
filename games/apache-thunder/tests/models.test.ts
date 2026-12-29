@@ -10,7 +10,8 @@ function holes(root: THREE.Object3D): number {
   const t: Vector3[] = [];
   root.updateMatrixWorld(true);
   root.traverse((m) => {
-    if (!(m instanceof THREE.Mesh)) return;
+    // Cards of leaves are drawn from both sides
+    if (!(m instanceof THREE.Mesh) || (m.material as THREE.Material).side === THREE.DoubleSide) return;
     const g = m.geometry as THREE.BufferGeometry;
     for (let k = 0; k < g.index!.count; k++) t.push(new Vector3().fromBufferAttribute(g.attributes.position, g.index!.getX(k)).applyMatrix4(m.matrixWorld));
   });

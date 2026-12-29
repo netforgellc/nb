@@ -19,6 +19,7 @@ come are in [`SPEC.md`](SPEC.md). The earlier 2D game is in the git history.
   zones into the satellite photo
 - `src/title.webp` is a still of the title scene, on screen until the live one is ready. After changing the base, photograph the title
   with `?test` at 2250 by 900 with `view.lens = 0.16`; `tests/title.test.ts` notices when the base has changed
+- `tools/leaves.py` draws `public/leaves.webp`, the leaves on the cards that make up the canopy of the big trees
 - The stencil font is Saira Stencil One, under the SIL Open Font License (`public/fonts/OFL.txt`)
 - `src/ship.ts`, `src/train.ts` and `src/dam.ts` are the last targets; `src/boats.ts` is everything that sails in the delta; `tools/portrait.py` renders the co-pilot and the commander
 - `npm run hunters`: how often hunters are beaten, with the gear of three stages

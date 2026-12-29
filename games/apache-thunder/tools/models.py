@@ -52,6 +52,7 @@ class Model:
     def __init__(self, name, shade=0.75, reach=1.0, ground=False):
         self.name, self.shade, self.reach, self.ground = name, shade, reach, ground
         self.v, self.f, self.c, self.uv, self.m, self.s = [], [], [], [], [], []
+        self.n = {}  # corners that say themselves which way they face
         self.at = Matrix()
         Model.all[name] = self
 
@@ -202,6 +203,19 @@ class Model:
         bm.free()
         self.add(verts, faces, vary(col, 0.05), "plain", False, None, at, rot, True)
 
+    def card(self, at, face, size, spin, cell, cols, normals):
+        """A flat card with one of the four sprigs in leaves.webp on it."""
+        face = Vector(face).normalized()
+        u = face.cross(Vector((0.31, 0.52, 0.8))).normalized()
+        w = face.cross(u)
+        u, w = u * math.cos(spin) + w * math.sin(spin), w * math.cos(spin) - u * math.sin(spin)
+        first = len(self.v)
+        corners = [Vector(at) + (u * a + w * b) * size / 2 for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        x, y = (cell % 2) / 2, (cell // 2) / 2
+        self.add(corners, [[0, 1, 2, 3]], [cols(q) for q in corners], "leaf", False, [[(x + a / 2, y + b / 2) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]])
+        for i, q in enumerate(corners):
+            self.n[first + i] = normals(q)
+
     # ---------- into Blender ----------
     def tree(self):
         return BVHTree.FromPolygons(self.v, self.f)
@@ -220,7 +234,7 @@ class Model:
             a = i * 2.39996
             s = math.sqrt(1 - z * z)
             dirs.append(Vector((math.cos(a) * s, math.sin(a) * s, z)))
-        glow = {i for f, m in zip(self.f, self.m) if m == "glow" for i in f}
+        glow = {i for f, m in zip(self.f, self.m) if m in ("glow", "leaf") for i in f}
         for i, p in enumerate(self.v):
             if i in glow or n[i].length < 1e-9:
                 continue
@@ -267,6 +281,9 @@ class Model:
             ca.data[i].color = (*c, 1)
         me.color_attributes.active_color = ca
         me.color_attributes.render_color_index = 0
+        if self.n:
+            up = [self.n.get(i, (0, 0, 0)) for i in range(len(self.v))]
+            me.normals_split_custom_set_from_vertices([(x, -z, y) for x, y, z in up])
         ob = bpy.data.objects.new(self.name, me)
         bpy.context.scene.collection.objects.link(ob)
         return ob
@@ -280,15 +297,15 @@ def mixc(a, b, k):
 
 
 MATS = {}
-for name in ("plain", "metal", "glass", "glow"):
+for name in ("plain", "metal", "glass", "glow", "leaf"):
     MATS[name] = bpy.data.materials.new(name)
     MATS[name].use_nodes = True
     nt = MATS[name].node_tree
     at_ = nt.nodes.new("ShaderNodeVertexColor")
     at_.layer_name = "Color"
     nt.links.new(at_.outputs[0], nt.nodes["Principled BSDF"].inputs["Base Color"])
-    nt.nodes["Principled BSDF"].inputs["Roughness"].default_value = {"plain": 0.75, "metal": 0.4, "glass": 0.12, "glow": 1}[name]
-    nt.nodes["Principled BSDF"].inputs["Metallic"].default_value = {"plain": 0, "metal": 0.7, "glass": 0.3, "glow": 0}[name]
+    nt.nodes["Principled BSDF"].inputs["Roughness"].default_value = {"plain": 0.75, "metal": 0.4, "glass": 0.12, "glow": 1, "leaf": 0.9}[name]
+    nt.nodes["Principled BSDF"].inputs["Metallic"].default_value = {"plain": 0, "metal": 0.7, "glass": 0.3, "glow": 0, "leaf": 0}[name]
 
 OLIVE, OLIVE2, TAN, TAN2 = 0x6B7050, 0x555B40, 0xA58A5E, 0x8A7048
 DARK, STEEL, GLASS, RUBBER = 0x24262A, 0x70757A, 0x1C2C34, 0x1E1D1C
@@ -1704,26 +1721,46 @@ for x in (-2.2, -1.5):
 
 m = Model("tree_0", 0.45, 2.2, ground=True)
 m2 = Model("tree_1", 0.45, 2.2, ground=True)
-for m, seed, tall, wide in ((m, 4, 7.5, 3.4), (m2, 9, 10.5, 4.1)):
+BARK = 0x5F5040
+for m, seed, tall, wide, n in ((m, 4, 7.5, 3.4, 13), (m2, 9, 10.5, 4.1, 17)):
     q = random.Random(seed)
-    m.pipe([(0, -0.3, 0), (0.2, tall * 0.4, 0.1), (-0.1, tall * 0.8, -0.1)], 0.42, 0x5B4A38, n=7, ends=0.2)
-    for k in range(4):
-        a = k * 1.57 + q.random()
-        m.pipe([(0.1, tall * 0.5, 0), (math.cos(a) * wide * 0.5, tall * 0.72, math.sin(a) * wide * 0.5)], 0.16, 0x5B4A38, n=5, ends=0.07)
-    # Many small clumps with a ragged edge of single leaves
-    clumps = []
-    for k in range(15):
-        a, d = k * 2.4, wide * math.sqrt(k / 15) * 0.86
-        c = (math.cos(a) * d, tall * (1.0 - 0.24 * (d / wide) ** 2) + q.uniform(-0.4, 0.4), math.sin(a) * d)
-        clumps.append((c, wide * q.uniform(0.27, 0.38)))
-        m.rock(clumps[-1][1], seed + k, c, 0.72, (0x3A5222, 0x48632A, 0x334A1F)[k % 3], 1, 0.7)
-    for k in range(230):
-        c, big = clumps[k % 15]
-        d = Vector((q.gauss(0, 1), q.uniform(-0.25, 1.0), q.gauss(0, 1))).normalized()
-        p = Vector(c) + Vector((d.x, d.y * 0.75, d.z)) * big * q.uniform(0.9, 1.2)
-        u = d.cross(Vector((q.gauss(0, 1), q.gauss(0, 1), q.gauss(0, 1)))).normalized() * q.uniform(0.3, 0.5)
-        w = (d * 0.35 + u.cross(d)).normalized() * q.uniform(0.35, 0.6)
-        m.add([tuple(p - u), tuple(p - w), tuple(p + u), tuple(p + w)], [[0, 1, 2, 3], [3, 2, 1, 0]], [x * q.uniform(0.75, 1.35) for x in lin((0x587634, 0x6B853A, 0x4A6A2C)[k % 3])], "plain")
+    # Round clusters of leaves, highest in the middle, uneven at the rim
+    puffs = []
+    for k in range(n):
+        a, d = k * 2.4 + q.uniform(-0.25, 0.25), wide * math.sqrt((k + 0.2) / n) * q.uniform(0.72, 0.9)
+        size = wide * q.uniform(0.33, 0.42) * (1 - 0.18 * d / wide)
+        puffs.append((Vector((math.cos(a) * d, tall * (0.97 - 0.3 * (d / wide) ** 2) + q.uniform(-0.45, 0.35), math.sin(a) * d)), size))
+    fork = Vector((0.15, tall * 0.42, 0.08))
+    m.pipe([(0, -0.3, 0), (0.02, 0.25, 0), (0.08, tall * 0.2, 0.04), fork, (0.02, tall * 0.62, -0.05), (-0.1, tall * 0.84, -0.1)], 0.4, BARK, n=8, ends=0.12)
+    for k in range(5):  # roots
+        a = k * 1.26 + 0.4
+        m.pipe([(math.cos(a) * 0.18, 0.55, math.sin(a) * 0.18), (math.cos(a) * 0.42, 0.14, math.sin(a) * 0.42), (math.cos(a) * 0.85, -0.12, math.sin(a) * 0.85)], 0.17, BARK, n=5, ends=0.07)
+    for k in range(n - 7, n):  # a limb into each of the outer clusters
+        c = puffs[k][0]
+        start = Vector((0.1, tall * (0.4 + 0.05 * (k % 4)), 0.03))
+        m.pipe([start, start.lerp(c, 0.45) + Vector((0, -0.25, 0)), c - Vector((0, puffs[k][1] * 0.3, 0))], 0.17, BARK, n=5, ends=0.05)
+    heart = Vector((0, tall * 0.72, 0))
+    for k, (c, size) in enumerate(puffs):
+        tint = mixc(lin(0x4F6B2B), lin(0x6B7F35), q.random())
+
+        def shade(p):
+            """Dark inside and below, light on top."""
+            out = min(1, (p - c).length / size)
+            h = (p.y - c.y) / size
+            v = (0.5 + 0.5 * out) * (0.86 + 0.24 * max(-1.4, min(1, h)))
+            return [x * v * 1.25 for x in tint]
+
+        def faces(p):
+            return tuple(((p - c) / size * 0.75 + (p - heart).normalized() * 0.5 + Vector((0, 0.35, 0))).normalized())
+
+        cards = 15
+        for i in range(cards):
+            y = 1 - 1.62 * (i + 0.5) / cards  # few underneath, where nobody looks
+            a = i * 2.39996 + k
+            s = math.sqrt(max(0, 1 - y * y))
+            d = Vector((math.cos(a) * s, y * 0.82, math.sin(a) * s))
+            face = d + Vector((q.gauss(0, 0.33), q.gauss(0, 0.33), q.gauss(0, 0.33)))
+            m.card(c + d * size * q.uniform(0.6, 0.85), face, size * q.uniform(1.15, 1.45), q.random() * TAU, q.randrange(4), shade, faces)
 m = Model("reeds", 0.3, 0.8, ground=True)
 q = random.Random(12)
 for k in range(46):
@@ -2440,6 +2477,8 @@ def pack(path):
             if doc["materials"][p["material"]]["name"] == "wood":
                 uv = read(a["TEXCOORD_0"])
                 new["TEXCOORD_0"] = write(np.round((uv - np.floor(uv.min(0))) / 32 * 65535).astype("<u2"), 5123, "VEC2", True, 34962)
+            if doc["materials"][p["material"]]["name"] == "leaf":
+                new["TEXCOORD_0"] = write(np.round(np.clip(read(a["TEXCOORD_0"]), 0, 1) * 65535).astype("<u2"), 5123, "VEC2", True, 34962)
             idx = read(p["indices"]).ravel()
             p["indices"] = write(idx.astype("<u2" if len(xyz) < 65536 else "<u4"), 5123 if len(xyz) < 65536 else 5125, "SCALAR", False, 34963)
             p["attributes"] = new
