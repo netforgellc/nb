@@ -1,6 +1,8 @@
 # Voxel space: mining test
 
-**Status:** design agreed, nothing built. Voxel Space is a working title.
+**Status:** step 1 (the proof) is built and waiting to be played on a computer and an iPhone. Voxel Space is a working title.
+
+Run it with `npm run dev`. `npm test` checks the rules and `npm run measure` lets scripted miners dig.
 
 This covers one small test map for the mining loop only. The wider idea (flying between planets,
 trading, pirates, bases) stays in [`IDEAS.md`](../../IDEAS.md) until mining is fun by itself.
@@ -44,6 +46,7 @@ sink into the crater and haul the ore up with a tractor beam.
 - Rock around a vein is stained in its ore's color, stronger towards the vein.
 - Shallow veins stain the surface. Deeper ones show only on crater walls [assumed].
 - Some deep veins lie under shallow ones, so a finished crater can lead to another [assumed].
+- Every deep vein lies inside the stain of the one above it.
 - Ore colors stay away from orange and also differ in brightness and pattern, so the clues work for
   color-blind players [assumed].
 
@@ -57,7 +60,11 @@ sink into the crater and haul the ore up with a tractor beam.
 - Falling rock never shatters ore, so dropping an overhang to expose a vein is the expert move
   [assumed].
 - Loose rubble shrinks away after a few seconds, so craters stay clear [assumed].
-- The zone that shatters ordinary ore is left scorched black, which teaches its size [assumed].
+- Each blast flashes a white-hot core exactly as large as the zone that shatters ore, inside a wider
+  fireball [assumed]. Shattered ore also leaves pale shards in the rock. (A black scorch was planned,
+  but that zone is always blown away, and soot on the crater walls would hide the stains.)
+- Rock may stick out 4 blocks before it breaks off [assumed]. Hills are about 20 blocks high with steep
+  sides, so there is something to undercut.
 - A ship too close is thrown, tumbles and rights itself. No damage and no lost cargo.
 
 ## Ore
@@ -68,7 +75,7 @@ glowing, or shatters into small bits worth about a third [assumed].
 | Ore [names, colors and numbers assumed] | Stain | Comes loose at | Too close |
 |---|---|---|---|
 | **Ironheart**, tough | Pale steel blue | 2.5: needs charges close or grouped | Shatters at 40, so it is hard to ruin |
-| **Glasswing**, brittle | Bright mint | 1: comes loose with the rock | Shatters at 3, about 3.5 blocks from one charge |
+| **Glasswing**, brittle | Bright mint | 0.75, or once 60% of it is uncovered | Shatters at 3, about 3.5 blocks from one charge |
 | **Stormseed**, volatile | Violet | 1 | At 4 it explodes like two extra charges and is lost |
 
 Stormseed can set off its neighbors, or be used on purpose as a free charge.
@@ -129,6 +136,19 @@ Each step is played on a computer and an iPhone before the next one starts.
 - Scripted players: following the stain finds a vein far sooner than random digging, and careful
   blasting brings out far more whole ore per vein than carpet bombing.
 - Over 200 seeds, every stain leads to a vein and every vein can be reached.
+
+## Measured in step 1
+
+Scripted miners on 40 maps with 60 charges each (`npm run measure`). They dig without flying.
+
+| Miner | Charges to first ore | Whole | Shattered |
+|---|---|---|---|
+| Digs anywhere | 13 | 3.2 | 0.2 |
+| Four charges at a time on the stain | 4 | 14.8 | 10.8 |
+| One charge at a time on the strongest stain | 1 | 34.8 | 21.7 |
+| The same, but keeps its distance from ore it can see | 1 | 48.3 | 7.8 |
+
+These show that the choices matter, not that they are fun.
 
 ## Main risks
 
