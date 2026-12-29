@@ -45,6 +45,11 @@ async function share({ title, text, url, files = [] } = {}) {
 window.nbApp = { games: GAMES_IN_APP, vibrate, share, link: (url) => forSharing(url, location.origin, SITE_URL) };
 Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true });
 
+// The app already fills the screen. On iPhones the browser's own full screen would also crash it, because it moves
+// the app's only view to another window. The console and its games skip it when it is missing.
+for (const name of ['requestFullscreen', 'webkitRequestFullscreen', 'webkitRequestFullScreen'])
+  Object.defineProperty(Element.prototype, name, { value: undefined, configurable: true });
+
 // Saves. The phone may clear a web page's storage when space runs low, so keep a copy where it won't.
 const KEY = 'saves';
 const keep = async () => Preferences.set({ key: KEY, value: snapshot(localStorage) });

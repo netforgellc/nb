@@ -17,6 +17,7 @@ export async function smoke({ keep, Preferences, KEY }) {
   };
   const nb = await until(() => window.__nb, 20000);
   check(nb, 'console started');
+  check(!document.documentElement.requestFullscreen, "the browser's own full screen is off (it crashes iPhones)");
   if (nb) {
     for (const [i, slug] of window.nbApp.games.entries()) {
       const errors = [];
