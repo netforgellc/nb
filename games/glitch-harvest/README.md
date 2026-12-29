@@ -1,7 +1,10 @@
 # Glitch Harvest
 
-An emoji runner. **Only the built files survive**, in [`prebuilt/`](prebuilt); the original
-source code was lost. The game is minified JavaScript, so it can't be meaningfully edited.
+Drive a robot across a circuit board, haul a line of fruit to the open hopper before the clock runs out, and throw some of
+it at the bugs. The board glitches, and things from other cartridges drop by.
 
-Please **don't edit anything in `prebuilt/`.** If the original source turns up, it goes in this
-folder with a `package.json`, and the site build will start building it like the other games.
+- `npm install`, then `npm run dev`: play it with live reload.
+- `npm test`: the rules. `npm run balance`: how long scripted players last.
+- [`SPEC.md`](SPEC.md) explains the design and where everything is.
+
+The source of the first version, an emoji runner, was lost. This is a new game under the old name.

@@ -8,7 +8,7 @@
 //   start, pause    key for the START button (used when the game has no menu button on screen)
 //   help            what the console's buttons do, shown under the handheld
 //   out             release date. The cartridge wears a NEW sticker for a month. The games the site
-//                   opened with have none.
+//                   opened with have none, unless they were rebuilt since.
 //   dusty           needs a good blow before it works
 //   fill            takes over the whole window; the game sends the message 'nb:exit' to leave
 /** Does this cartridge still wear its NEW sticker? */
@@ -19,6 +19,48 @@ export const isNew = (game, now = Date.now()) => {
 
 // Newest first.
 export const GAMES = [
+  {
+    slug: 'glitch-harvest',
+    out: '2026-12-28',
+    no: 'NB-005',
+    name: ['Glitch', 'Harvest'],
+    tag: 'Haul the fruit. Mind the bugs.',
+    bg: '#07281b',
+    glow: '#b4ff39',
+    shell: '#3f8f5a',
+    desk: '#a9d85a',
+    handheld: '#23806a',
+    fill: true,
+    keys: { a: 'Space' },
+    pause: 'Escape',
+    help: [
+      ['Drive', 'D-pad'],
+      ['Throw', 'A'],
+      ['Pause', 'Start'],
+    ],
+  },
+  {
+    slug: 'apache-thunder',
+    out: '2026-12-27',
+    no: 'NB-004',
+    name: ['Apache', 'Thunder'],
+    tag: 'Break their network, bring our people home, sink the warship.',
+    bg: '#16201f',
+    glow: '#e0b872',
+    shell: '#5d6547',
+    desk: '#6fb3b0',
+    handheld: '#6a6f45',
+    fill: true,
+    keys: { a: 'Space', b: 'KeyE', l: 'KeyQ', r: 'KeyF' },
+    pause: 'Escape',
+    help: [
+      ['Fly', 'D-pad'],
+      ['Gun', 'A'],
+      ['Rockets', 'B'],
+      ['Missiles', 'L'],
+      ['Flares', 'R'],
+    ],
+  },
   {
     slug: 'yeti-or-not',
     out: '2026-12-26',
@@ -114,44 +156,6 @@ export const GAMES = [
       ['Boost', 'A'],
       ['Sound', 'B'],
       ['Pause', 'Start'],
-    ],
-  },
-  {
-    slug: 'apache-thunder',
-    no: 'NB-004',
-    name: ['Apache', 'Thunder'],
-    tag: 'Fly out, flatten their base, fly home rich.',
-    bg: '#16201f',
-    glow: '#e0b872',
-    shell: '#5d6547',
-    desk: '#6fb3b0',
-    handheld: '#6a6f45',
-    keys: { a: 'Space', b: 'KeyE', l: 'KeyQ', r: 'Tab' },
-    start: 'Enter',
-    help: [
-      ['Fly', 'D-pad'],
-      ['Chain gun', 'A'],
-      ['Rockets', 'B'],
-      ['Missiles', 'L'],
-    ],
-  },
-  {
-    slug: 'glitch-harvest',
-    no: 'NB-005',
-    name: ['Glitch', 'Harvest'],
-    tag: 'Grab the fruit, dodge the skulls, buy back the clock.',
-    bg: '#070d16',
-    glow: '#b4ff39',
-    shell: '#3f8f5a',
-    desk: '#a9d85a',
-    handheld: '#23806a',
-    keys: { a: 'ShiftLeft', b: 'KeyP' },
-    pause: 'KeyP',
-    dusty: true,
-    help: [
-      ['Steer', 'D-pad'],
-      ['Boost', 'A'],
-      ['Pause', 'B'],
     ],
   },
 ];

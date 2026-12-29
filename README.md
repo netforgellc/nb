@@ -9,12 +9,12 @@ games and send them back as pull requests.
 | Game | Folder | What it's made with | Can you edit it? |
 |---|---|---|---|
 | Hot Diggity Dog | [`games/hot-diggity-dog`](games/hot-diggity-dog) | TypeScript + PixiJS + Vite | ✅ yes, has tests |
-| Apache Thunder | [`games/apache-thunder`](games/apache-thunder) | TypeScript + PixiJS + Vite | ✅ yes |
+| Apache Thunder | [`games/apache-thunder`](games/apache-thunder) | TypeScript + Three.js + Vite | ✅ yes, has tests |
 | Scorched Earth | [`games/scorched-earth`](games/scorched-earth) | Plain JavaScript, no build step | ✅ yes, easiest to start with |
 | Neon Drift | [`games/neon-drift`](games/neon-drift) | One big plain JavaScript file | ✅ yes |
 | Skyburst | [`games/skyburst`](games/skyburst) | TypeScript + Three.js + Vite | ✅ yes, has tests |
 | Yeti or Not | [`games/yeti-or-not`](games/yeti-or-not) | TypeScript + Three.js + Vite | ✅ yes, has tests |
-| Glitch Harvest | [`games/glitch-harvest`](games/glitch-harvest) | Only the built files survive | ❌ not yet (see its README) |
+| Glitch Harvest | [`games/glitch-harvest`](games/glitch-harvest) | TypeScript + Three.js + Vite | ✅ yes, has tests |
 
 The home page (a console you plug the games into) lives in [`site/`](site).
 
@@ -39,7 +39,7 @@ Rebuilding the whole site every time is slow, so while you're changing a game, r
 | Game | Commands | Then open |
 |---|---|---|
 | Hot Diggity Dog | `cd games/hot-diggity-dog` → `npm install` → `npm run dev` | the URL it prints |
-| Apache Thunder | `cd games/apache-thunder` → `npm install` → `npm run dev` | http://localhost:5173/apache-thunder/ |
+| Apache Thunder | `cd games/apache-thunder` → `npm install` → `npm run dev` | http://localhost:5176/apache-thunder/ |
 | Scorched Earth / Neon Drift | `npm start` from the top folder | http://localhost:8080/scorched-earth/ (or `/neon-drift/`) |
 
 `npm run dev` reloads the page every time you save a file.

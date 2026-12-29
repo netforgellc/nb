@@ -1,28 +1,32 @@
 {
   "name": "apache-thunder",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
-  "description": "Top-down helicopter combat game",
+  "description": "Helicopter campaign in 3D",
   "engines": {
-    "node": "^20.19.0 || >=22.12.0"
+    "node": ">=22.12.0"
   },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "maps": "esbuild tools/maps.ts --bundle --platform=node --outfile=node_modules/.cache/maps.cjs --log-level=error && node node_modules/.cache/maps.cjs",
+    "roads": "esbuild tools/roads.ts --bundle --platform=node --outfile=node_modules/.cache/roads.cjs --log-level=error && node node_modules/.cache/roads.cjs",
+    "campaigns": "esbuild tools/campaigns.ts --bundle --platform=node --outfile=node_modules/.cache/campaigns.cjs --log-level=error && node node_modules/.cache/campaigns.cjs",
+    "hunters": "esbuild tools/hunters.ts --bundle --platform=node --outfile=node_modules/.cache/hunters.cjs --log-level=error && node node_modules/.cache/hunters.cjs",
+    "ships": "esbuild tools/ships.ts --bundle --platform=node --outfile=node_modules/.cache/ships.cjs --log-level=error && node node_modules/.cache/ships.cjs",
+    "flights": "esbuild tests/report.ts --bundle --platform=node --outfile=node_modules/.cache/flights.cjs --log-level=error && node node_modules/.cache/flights.cjs"
   },
   "dependencies": {
-    "howler": "^2.2.4",
-    "pixi.js": "^8.6.6",
-    "simplex-noise": "^4.0.3"
+    "three": "^0.188.0"
   },
   "devDependencies": {
-    "@types/howler": "^2.2.12",
-    "@types/node": "^26.3.0",
-    "typescript": "^5.7.2",
-    "vite": "^6.4.6"
+    "@types/three": "^0.188.0",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^5.1.2"
   },
   "allowScripts": {
     "esbuild@0.25.12": true

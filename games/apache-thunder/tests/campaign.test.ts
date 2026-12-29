@@ -1,0 +1,82 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { again, buy, fresh, hangar, none, open, readAll, write, type Save } from '../src/campaign';
+
+const KEY = 'apache-thunder.campaigns';
+let kept: Map<string, string>;
+let store: { getItem: (k: string) => string | null; setItem: (k: string, v: string) => void };
+beforeEach(() => {
+  kept = new Map();
+  store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) };
+});
+/** As the first release saved it. */
+const old = (seed: string, more: Partial<Save>) => {
+  const { zone: _, ...s } = { ...fresh(seed), ...more };
+  return s;
+};
+
+describe('one hangar for everything', () => {
+  it('takes money and upgrades to every zone and map', () => {
+    const s = open(store, 'coast', '7');
+    s.cash = 2500;
+    expect(buy(s, 'gun')).toBe(true);
+    write(store, s);
+    for (const t of [open(store, 'canyon', '7'), open(store, 'coast', '8')]) {
+      expect(t.cash).toBe(1500);
+      expect(t.ups.gun).toBe(1);
+      expect(t.jobs).toEqual([]);
+    }
+  });
+  it('keeps the same map number apart in different zones', () => {
+    write(store, { ...open(store, 'coast', '7'), kills: 5 });
+    write(store, { ...open(store, 'canyon', '7'), kills: 9 });
+    expect(open(store, 'coast', '7').kills).toBe(5);
+    expect(open(store, 'canyon', '7').kills).toBe(9);
+  });
+  it('takes back only what was earned in the zone you lost', () => {
+    write(store, { ...open(store, 'coast', '1'), cash: 1000 });
+    write(store, { ...open(store, 'canyon', '1'), cash: 1700 });
+    const lost = again(open(store, 'coast', '1'));
+    expect(lost.cash).toBe(700);
+    write(store, lost);
+    expect(again(open(store, 'canyon', '1')).cash).toBe(0);
+    expect(again(open(store, 'canyon', '1')).zone).toBe('canyon');
+  });
+  it('never takes upgrades, or money already spent', () => {
+    const s = { ...open(store, 'coast', '1'), cash: 1200 };
+    buy(s, 'armor');
+    write(store, s);
+    const lost = again(open(store, 'coast', '1'));
+    expect(lost.ups.armor).toBe(1);
+    expect(lost.cash).toBeGreaterThanOrEqual(0);
+    expect(lost.cash).toBeLessThanOrEqual(200);
+  });
+});
+
+describe('saved games from the first release', () => {
+  const two = () => [old('3', { cash: 800, cash0: 300, ups: { ...none(), gun: 2 }, kills: 4 }), old('5', { cash: 200, ups: { ...none(), gun: 1, armor: 3 } })];
+  it('carry on, with the best upgrades and all the money', () => {
+    kept.set(KEY, JSON.stringify(two()));
+    const s = open(store, 'coast', '3');
+    expect(s.kills).toBe(4);
+    expect(s.cash).toBe(1000);
+    expect(s.ups).toEqual({ ...none(), gun: 2, armor: 3 });
+    expect(again(s).cash).toBe(500);
+  });
+  it('are only added up once', () => {
+    kept.set(KEY, JSON.stringify(two()));
+    for (let i = 0; i < 3; i++) for (const seed of ['3', '5']) write(store, open(store, 'coast', seed));
+    expect(hangar(store).cash).toBe(1000);
+    // Even if the hangar itself is lost
+    kept.set('apache-thunder.hangar', '{broken');
+    expect(hangar(store).cash).toBe(1000);
+  });
+});
+
+it('survives nonsense in storage', () => {
+  for (const bad of ['', '{', 'null', '[null, 3, {}]', '{"a":1}']) {
+    kept.set(KEY, bad);
+    kept.set('apache-thunder.hangar', bad);
+    expect(readAll(store)).toEqual([]);
+    expect(open(store, 'canyon', '1').cash).toBe(0);
+  }
+});

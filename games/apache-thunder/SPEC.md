@@ -1,314 +1,443 @@
-# Apache Thunder — Game Specification
+# Apache Thunder: design
 
-A web-based, modern **top-down helicopter combat game** in the tradition of
-*Desert Strike: Return to the Gulf* and *Cleared Hot*. The player pilots an
-attack helicopter across a single, large, procedurally generated map, earning
-money by destroying enemy forces and completing ad-hoc missions discovered in
-the landscape, then flying back to base to spend that money on upgrades.
+**Status:** three of five war zones are built: the desert coast with the warship, the canyon with the armored train, and the
+river delta with the dam. The maintainer played and approved every step.
 
----
+**Look:** [`docs/style-A.jpg`](docs/style-A.jpg), a Blender concept render, not a screenshot. Its pink fire is a render flaw;
+fire should be orange with a near-white core.
 
-## 1. Design Pillars
+Items marked **[assumed]** were filled in by the writer and have not been discussed. All numbers are starting points to
+tune by playing, not facts.
 
-1. **Momentum-driven flight.** The helicopter has weight and inertia. Movement
-   is about managing drift, not pixel-perfect steering. It should *feel* like a
-   heavy machine, never like a twin-stick spaceship.
-2. **Explore-and-earn open map.** One seamless, seeded world. No level select.
-   The player chooses where to go; danger and reward scale with distance from
-   base.
-3. **Risk vs. logistics.** Fuel, ammo, and armor are finite. Every sortie is a
-   loop: leave base loaded, cause maximum destruction, return before you run
-   dry. Death or ditching costs progress.
-4. **Meaningful upgrades.** Money is the single currency. Upgrades are chunky
-   and felt immediately (more rockets, tougher armor, longer range).
-5. **Readable at a glance.** Top-down 3/4 orthographic view, high-contrast
-   silhouettes, clear friend/foe/objective color language.
+## 1. Pitch
 
----
+A tilted-camera 3D helicopter campaign in the spirit of *Desert Strike*. Five war zones, each generated from a seed as a
+believable place. Pick objectives in any order, break the enemy's network piece by piece, winch people out under fire,
+then take on a huge final target. Played straight-faced like an 80s action movie, with a co-pilot who has seen it all.
 
-## 2. Platform & Tech Stack
+**Design rules**
 
-| Concern            | Choice                                                        |
-| ------------------ | ------------------------------------------------------------- |
-| Target             | Desktop & tablet web browsers (Chrome, Edge, Firefox, Safari) |
-| Language           | TypeScript (strict)                                           |
-| Bundler / dev      | Vite                                                          |
-| Renderer           | PixiJS v8 (WebGL, batched sprites)                            |
-| Audio              | Howler.js                                                     |
-| Procedural noise   | `simplex-noise`                                               |
-| RNG                | Seedable PRNG (`mulberry32` / `alea`) for reproducible worlds |
-| State/persistence  | `localStorage` (save slot: cash, upgrades, seed, discovered)  |
-| Physics            | Custom lightweight arcade integrator (no heavy physics lib)   |
-| Assets             | PNG sprites/tiles with alpha; JSON sprite atlases where noted  |
+1. **Every objective changes the map.** Destroying something always makes something else easier, and you can see it.
+2. **The land is a weapon.** Hills block sight, for them and for you.
+3. **Leaving base is a decision.** What you carry decides what you can do on this trip.
+4. **You can always tell what is shooting at you, and why you died.**
+5. **No mission can get stuck.** Every one ends in success or failure, and can be dropped.
 
-**Rendering model:** A single scrolling world layered as:
-`terrain tiles → decals/roads → ground shadows → structures/props →
-units (sorted by y) → projectiles → effects (explosions/smoke) → HUD`.
-The camera follows the helicopter with a soft lead in the direction of travel.
+## 2. What is wrong today
 
-**Coordinate system:** World units == pixels at 1.0 zoom. World is a bounded
-square (see §5). Y increases downward. Structures and units are drawn with a
-slight 3/4 top-down bias (tops visible, short front faces) for readability;
-terrain tiles are flat orthographic.
+Measured on the current code: 200 generated maps, plus scripted play in a browser.
 
----
+| Problem | Evidence | Fix |
+|---|---|---|
+| Maps are noise blobs in a square | Terrain is separate noise fields drawn as 128-unit tiles with hard square edges | New generator, section 6 |
+| Roads go nowhere | Joined on their own grid; only 41% of land sites are within about 3 tiles of a road | Roads are built between places |
+| Bridges are not over water | 91% of "bridge" sites had no water at the span | Bridges exist only where a road crosses a river |
+| Convoys and escorts drive through anything | Straight-line travel: 76% of convoy routes and 48% of escort routes cross water | Vehicles follow the road network |
+| A strike mission can lock up the game | Destroy the target from beyond the accept distance: the mission then starts, can never finish and blocks all others | Missions check the world's state, not one event |
+| A rescue can lock up the game | Lose all the prisoners on the way home: it never fails and blocks all others | Explicit failure, and missions can be dropped |
+| Rescue makes you blow up the prison | The prison itself counts as a guard, so prisoners board only once it is destroyed | Break the gate, then winch |
+| Nothing leads you to a mission | A bearing is calculated but never shown, the map key does nothing, and offers appear only at close range | Campaign map and an edge arrow |
+| No goal and no cost for dying | No ending; dying reloads the page, keeps the cash and restores every target | Campaign, limited helicopters, saved zone |
+| It is silent | Sound is wired up but no sound files exist | Section 12 |
+| Consoles and phones are an afterthought | No aiming on the D-pad, no layout for phones, pause panel not centered | Section 11 |
+| Most upgrades are invisible | 21 upgrades, mostly small percentages | 8 upgrades you can see |
 
-## 3. Core Gameplay Loop
+**Worth keeping:** drifting flight, separate aiming, smoke that thickens with damage, the tumbling crash, chain-reacting
+fuel, watchtower alarms, flares, and the fixed-step loop and seeded random numbers.
 
-```
-Spawn at BASE (fully fueled/armed)
-        │
-        ▼
-Fly out into the map ──► engage enemies / discover mission markers
-        │                        │
-        │                        ▼
-        │                 complete objective ──► earn cash + reputation
-        ▼                        │
-manage fuel / ammo / armor ◄─────┘
-        │
-        ▼
-Return to BASE landing pad ──► auto refuel/rearm/repair (free, over time)
-        │                       + open UPGRADE SHOP (spend cash)
-        ▼
-Repeat, pushing deeper into more dangerous territory
-```
+## 3. The loop
 
-A run ends (soft) when the player lands at base; it ends (hard) when the
-helicopter is destroyed or runs out of fuel away from base.
+1. **Campaign map:** see the zone, what is known, and what each target feeds.
+2. **Loadout:** fill four wing slots.
+3. **Sortie:** 4 to 7 minutes **[assumed]**. Fly out, do one or two things, get hurt, run low.
+4. **Base:** land to refuel, repair, unload people and cargo, and buy upgrades.
+5. After the main objectives, the **final target** opens. Beat it to reach the next zone.
 
----
+A zone takes about 25 to 35 minutes: 5 or 6 main objectives plus optional side jobs. The final target opens after 4 main
+objectives **[assumed]**; doing them all makes the finale easier.
 
-## 4. The Helicopter (Player)
+**Helicopters.** Three per zone **[assumed]**. Losing one costs its cargo and passengers; destroyed targets stay
+destroyed. A finished side rescue of a downed pilot earns one back, up to three **[assumed]**. Losing the last restarts the zone on
+the same map: you keep your upgrades and lose the cash you earned there.
 
-### 4.1 Flight model
-- **Top-down, always-visible rotor.** The airframe rotates to face its heading.
-- **Thrust & drift:** Directional input applies acceleration; the craft carries
-  velocity and decelerates via drag. Turning re-vectors thrust, so hard reversals
-  produce visible drift.
-- **Facing vs. movement:** With mouse aiming enabled, the nose tracks the cursor
-  independently of movement direction (strafing), Cleared-Hot style. With
-  keyboard-only, nose follows movement.
-- **Altitude is abstracted:** The heli always flies at a fixed cruise height over
-  ground; it casts a drop-shadow offset below it. It cannot land except on the
-  base pad and designated helipads. (No manual altitude control in v1.)
+**Saving.** The zone saves on every landing and every finished objective, so closing the browser is safe.
 
-### 4.2 Vitals (consumable resources)
-| Resource | Behavior |
-| -------- | -------- |
-| **Armor (HP)** | Depletes from enemy fire/collisions. At 0 → destroyed. |
-| **Fuel** | Drains continuously with time (faster under heavy thrust). Hits 0 → forced descent → destroyed if away from a pad. |
-| **Chain gun ammo** | Large pool, cheap. Regenerates slowly? No — refill at base/ammo pickups. |
-| **Rockets (Hydra)** | Medium pool, area damage. |
-| **Missiles (Hellfire)** | Small pool, heavy single-target, lock-on. |
+## 4. Flying and fighting
 
-### 4.3 Weapons
-1. **Chain gun** — rapid, low damage, hitscan-ish fast tracer rounds, slight
-   spread. Primary trigger.
-2. **Hydra rockets** — dumb-fire salvo, splash damage, arcs slightly. Secondary.
-3. **Hellfire missiles** — lock onto the nearest/targeted enemy, high damage,
-   limited count. Tertiary.
+- **Movement:** any direction, with weight and drift. The nose follows the mouse or right thumb. Light aim assist bends
+  shots a few degrees towards a target near the crosshair.
+- **Height is automatic.** The helicopter rises over hills and buildings early enough that it never hits them by surprise.
+  Shadow and dust show its height.
+- **Line of sight is real.** Hills and large buildings block sight and shots. Enemies that lose you search where they last
+  saw you, then return to their posts.
+- **Camera:** fixed direction, about 50° down, never rotates. It leads in the direction of travel and pulls back with speed
+  and in big fights. A see-through outline shows the helicopter behind a cliff **[assumed]**.
+- **Fuel** stays as a gentle limit, a warning at 25%, and enough for about 8 minutes **[assumed]**. Fuel crates can be winched up.
+- **Damage:** smoke, then sparks and a stutter. At zero you get about 2 seconds of tumbling, with no control.
 
-Weapon stats (rate, damage, capacity, range) are all upgrade targets (§7).
+**Winch.** Hover slowly over a person or crate and the cable drops by itself; the winch button drops or releases a
+slung load. About 1.5 seconds per person **[assumed]**. Moving off or taking a heavy hit pauses it. Slung cargo swings,
+slows you and can be knocked loose, but it lands and can be picked up again.
 
-### 4.4 Controls
-| Action | Keyboard/Mouse | Gamepad (nice-to-have) |
-| ------ | -------------- | ---------------------- |
-| Move | `WASD` / Arrows | Left stick |
-| Aim | Mouse cursor | Right stick |
-| Chain gun | Left click / `Space` | RT |
-| Rockets | Right click / `E` | LT |
-| Missiles | `Q` / Middle click | RB |
-| Cycle target | `Tab` | LB |
-| Map/pause | `M` / `Esc` | Start |
+**Marking enemies.** The grounded look hides vehicles, so readability is designed in:
 
----
+- A thin marker appears only on whatever is aiming at you or is under the crosshair.
+- Moving vehicles raise dust; glass and metal glint; muzzle flashes are large; shadows are strong.
+- The ground is kept lighter and less saturated than anything that can shoot.
+- Enemy shots are red-orange, yours pale yellow. Every missile launch has a smoke trail and a warning tone.
+- Test: in still pictures of each zone, someone new should find every threat on screen within 2 seconds.
 
-## 5. The World (Procedural Map)
+### Weapons and slots
 
-- **Single bounded open map**, e.g. **8192 × 8192** world units, generated from a
-  numeric **seed** (persisted; player can start a new seed for a fresh world).
-- **Chunked generation:** world divided into e.g. 32×32 tile chunks streamed in
-  around the camera; deterministic from `(seed, chunkX, chunkY)`.
-- **Biomes** via layered simplex noise (elevation + moisture):
-  - **Desert sand** (dominant), **cracked hardpan**, **rocky highlands**,
-    **dry riverbed**, **oasis/scrub (green)**, **water (rivers/coast)**,
-    **paved/road**.
-- **Border:** map edges ring into impassable **water/ocean** or a mountain wall
-  so the player cannot leave; a soft "return to combat area" nudge near edges.
-- **Points of Interest (POIs)** placed by Poisson-disc sampling with density and
-  threat scaling by distance from base:
-  - Enemy **outposts, bases, SAM rings, convoys, patrol routes, bunkers,
-    fuel depots, radar stations, bridges, villages (neutral), POW camps.**
-- **Roads** connect major POIs (path-carved onto the tile map); convoys travel
-  along them.
-- **Fog of discovery:** the minimap only reveals POIs the player has scouted
-  (persisted per seed).
+The gun is always fitted. Four wing slots take any mix:
 
-### 5.1 Base (home)
-The player's spawn. Contains the **landing pad** (auto refuel/rearm/repair while
-grounded), the **upgrade shop** trigger, and defensive friendly turrets. Cannot
-be destroyed. Always marked on the minimap.
+| Slot item | Good for | Per slot [assumed] |
+|---|---|---|
+| Rockets | Groups, buildings, soft vehicles; area damage | 19 |
+| Guided missiles | Tanks, bunkers, ships; needs a short lock | 4 |
+| Air-to-air missiles | Helicopters and drones | 4 |
+| Extra fuel | Long trips; slower, and burns if hit | +50% |
+| Rescue cabin | 4 extra passengers beside the 2 you can always carry | +4 |
 
----
+The loadout screen shows the helicopter with the parts hanging on it, and warns if the chosen objective cannot be done
+with this load.
 
-## 6. Enemies & Structures
+### Upgrades: 8, with 3 levels each
 
-### 6.1 Mobile units
-| Unit | Behavior | Threat |
-| ---- | -------- | ------ |
-| **Infantry** | Wander/patrol, small-arms fire, cheap kills | Low |
-| **Technical/Jeep** | Fast, mounted MG, chases player | Low–Med |
-| **APC** | Armored transport, drops infantry | Med |
-| **Tank** | Slow, heavy cannon, high armor | High |
-| **Mobile SAM (TEL)** | Fires guided AA missiles at the heli | High |
-| **Patrol boat** | Water-only, MG + rockets | Med |
-| **Enemy helicopter** | Aerial dogfight, mirrors player mobility | High |
+| Upgrade | Levels, each one visible |
+|---|---|
+| Armor | Side plates; belly armor stops rifle fire; survives one fatal hit per sortie |
+| Engines | Faster; quicker to stop and turn; short boost |
+| Gun | Faster; armor-piercing; explosive rounds |
+| Rockets | Pairs become fours; wider blast; cluster rockets |
+| Missiles | Faster lock; two targets; attack from above, over hills |
+| Countermeasures | Flares; more flares; automatic flare on the first missile |
+| Winch | Faster; lifts vehicles; armored cable that hits don't interrupt |
+| Sensors | Longer radar; shows sight ranges; shows threats behind hills |
 
-### 6.2 Structures (static)
-| Structure | Role |
-| --------- | ---- |
-| **Enemy HQ / base** | Objective hub, spawns units, high value |
-| **AA turret** | Fixed anti-air gun, area denial |
-| **SAM site** | Fixed guided-missile launcher |
-| **Bunker** | Armored, houses infantry, mission target |
-| **Radar tower** | Increases enemy accuracy in radius; disabling helps |
-| **Fuel depot** | Explosive chain reaction, big cash on destruction |
-| **Barracks** | Spawns infantry until destroyed |
-| **Warehouse** | Loot: cash/ammo crates when destroyed |
-| **Watchtower** | Spotter, sounds alarms |
-| **Bridge** | Destructible; cutting it stops convoys (mission) |
-| **POW camp / hut** | Rescue objective (see §8) |
-| **Village (neutral)** | Non-combatants; damaging civilians penalizes reputation |
+Cash comes from objectives first, then side jobs, then kills. Harming civilians costs cash **[assumed]**; reputation is
+dropped as a separate number **[assumed]**. Prices should allow about 12 of the 24 levels by the finale **[assumed]**.
 
-### 6.3 AI (arcade, lightweight)
-- **States:** idle/patrol → alerted (in sensor range) → engaging → fleeing/dead.
-- **Steering:** simple seek/flee + separation; ground units path along roads or
-  straight-line with obstacle avoidance; AA/SAM lead the target.
-- **Alarm propagation:** watchtowers/radar widen alert radius for nearby units.
+## 5. The enemy network
 
----
+Each zone has working parts joined by visible links: power lines, roads, pipes and radio masts.
 
-## 7. Economy & Upgrades
+| Destroy | What happens | How you see it |
+|---|---|---|
+| Radar | SAM sites it feeds fire blind and only at close range | Dishes stop turning, sight rings shrink |
+| Fuel depot | Tanks and trucks stop within a few minutes | Vehicles stranded on the roads |
+| Power station | Base lights, searchlights and electric gates go off | The base goes dark |
+| Bridge | Convoys turn back or take a longer road | Traffic reroutes on the map |
+| Radio mast | Bases stop calling for help | Alarms stay local |
+| Barracks | No more infantry from that base | No new patrols |
 
-### 7.1 Earning money
-- **Kills:** each destroyed unit/structure grants cash by type (tank > jeep).
-- **Missions:** ad-hoc objectives grant a lump sum + bonus for speed/no-damage.
-- **Loot crates:** dropped by warehouses, convoys, and some structures.
-- **Reputation** (secondary stat): rescuing POWs / sparing civilians raises it;
-  higher rep unlocks better shop tiers and discounts. Harming civilians lowers it.
+**The enemy reacts but never undoes your work.** As main objectives fall, an alert level rises from 1 to 4: more patrols,
+rerouted convoys, stronger escorts, then hunter helicopters. A hunt is announced, can be outrun or hidden from, and never
+starts within a minute of leaving base **[assumed]**.
 
-### 7.2 Spending (Upgrade Shop @ base)
-Purchased between sorties. Each upgrade has tiers with rising cost.
+**The hunter arc, agreed after step 3.** Hunters start out as something you run from and end as something you can beat.
+Do not weaken them to make the early game easier; give the player tools instead:
 
-| Category | Upgrades |
-| -------- | -------- |
-| **Airframe** | Max armor, armor regen rate, collision resistance |
-| **Engine** | Top speed, acceleration, fuel capacity, fuel efficiency |
-| **Chain gun** | Fire rate, damage, ammo capacity, reduced spread |
-| **Rockets** | Salvo size, splash radius, capacity, reload |
-| **Missiles** | Lock speed, damage, capacity, dual-lock |
-| **Systems** | Radar range (minimap reveal), missile-warning receiver, flares (SAM countermeasure), cargo (loot value +%) |
+1. **At first:** hide behind land, outrun them, or knock out the command posts that send them. A straight fight with the
+   starting gun and rockets should be possible but costly.
+2. **With the right load:** air-to-air missiles make it a fair fight, at the price of a wing slot.
+3. **With upgrades:** gun, countermeasures and sensors turn the tables. Late zones may send pairs, so that the threat
+   does not vanish **[assumed]**.
 
-Persisted in the save. Upgrades apply immediately on next undock.
+Check in step 4 with the scripted pilot: the share of hunter fights won should climb clearly across these three stages.
 
----
+## 6. Making the maps
 
-## 8. Missions (ad-hoc, found in the world)
+One campaign seed makes all five zones. A new campaign means new maps; the seed is shown and can be typed in or shared as
+a link. A zone is about 2.4 km square **[assumed]**, roughly a minute to cross.
 
-Missions are discovered by flying near their POI (a marker appears). Accept
-implicitly by entering the trigger radius. Types:
+**Order of work.** Each step uses the results of the one before.
 
-1. **Destroy target** — level a specific structure (fuel depot, HQ, radar).
-2. **Assassination** — destroy a specific marked vehicle before it escapes.
-3. **Rescue POWs** — destroy the camp's guards, land on the adjacent pad, board
-   POWs, fly them back to base (fragile cargo — taking hits can lose them).
-4. **Convoy interdiction** — destroy N vehicles of a convoy before they reach
-   their destination.
-5. **Escort** — protect a friendly vehicle traveling a road to safety.
-6. **Recon/Photograph** — hover within range of a target for T seconds under fire.
-7. **Sabotage bridge** — drop the bridge to sever a supply line.
-8. **Timed defense** — hold a captured point against waves for T seconds.
+1. **Shape of the land** from the zone's recipe: ridges, plateaus, coast or valley, as a height grid. Broad shapes come first,
+   detail last.
+2. **Water:** rivers run downhill from source to sea or map edge, widen as they go and cut their own valleys.
+3. **Towns** on flat ground near water, crossings and the coast.
+4. **Roads** joining towns by the cheapest route, avoiding steep ground and preferring existing roads. Crossing a river
+   makes a bridge, placed square across it.
+5. **Bases and sites** where they make sense: radar on high ground, checkpoints at bridges, depots on roads, SAMs covering
+   what they protect. Each is built from hand-designed layouts with walls, gates, yards and a road entrance.
+6. **The network:** links between sites, then the objectives, chosen to be spread out and of different types.
+7. **Approaches:** every defended site needs at least one route hidden by land.
+8. **Detail:** fields, palms, wrecks, fences, power lines, rocks at the feet of cliffs.
 
-Each mission shows: title, objective count/progress, timer (if any), reward.
-Failure states: target escaped, escortee destroyed, timer expired, POWs lost.
+The player's base sits at an edge, and the final target lies far from it. The map edge is sea, cliffs or a sandstorm that
+turns you back, never an invisible wall.
 
----
+**Checks on every map.** A map that fails is rebuilt with the next number derived from the seed:
 
-## 9. HUD & UI
+- Every town and base is joined by road; every bridge crosses water; no road is too steep.
+- Every convoy and escort has a complete route.
+- Every objective can be reached and finished on one tank of fuel from base.
+- At least 5 main objectives of at least 4 types, none overlapping.
+- Every defended site has a hidden approach.
 
-- **Vitals bars:** armor, fuel (top-left cluster with icons).
-- **Weapon readout:** current ammo for chain gun / rockets / missiles with icons.
-- **Cash & reputation** counters.
-- **Minimap/radar** (corner): player blip + heading, base marker, discovered
-  POIs, active mission marker, enemy blips within radar range.
-- **Missile-warning indicator** (directional) when a SAM lock is active.
-- **Objective tracker** panel (current mission title + progress).
-- **Crosshair** at the aim point.
-- **Screens:** Title/menu, Upgrade Shop, Pause, Game Over/Debrief (payout summary).
+An automated test runs these on 500 seeds per zone, prints the failure rate and saves a sheet of map pictures to look at.
+**Target:** under 3 seconds to build a zone on a phone, in a background worker.
 
-Color language: **friendly = blue/green**, **enemy = red**, **objective = gold**,
-**neutral/civilian = white**.
+## 7. Missions
 
----
+Main objectives are listed at the start of a zone and can be done in any order. Side jobs appear by radio or when found.
 
-## 10. Audio (out of art scope, listed for completeness)
-Rotor loop, chain gun, rocket whoosh, missile launch/lock tone, explosions
-(small/large), metal hits, SAM warning, cash pickup, mission accept/complete,
-ambient desert wind, UI clicks, engine start/land. Handled by Howler.js.
+| Type | Examples | What makes it interesting | Ends in failure when |
+|---|---|---|---|
+| **Destroy** | Radar, fuel depot, SAM battery, bridge | Changes the network; several ways in | Never; it stays open |
+| **Rescue** | POWs, downed pilot, rooftop hostages | Break the gate, hold off guards, hover on the winch, fly home gently | Everyone is lost |
+| **Hunt** | Convoy, commander's car, missile truck | Real roads: cut the bridge ahead, ambush at a pass | They reach their exit |
+| **Protect** | Friendly column, town, stranded crew | Read where the next wave comes from; clear the route first | What you protect is destroyed |
+| **Capture** | Radar part, crate, stolen vehicle | Swinging load, slow flight, chased home | The cargo is destroyed |
 
----
+Rules for all of them:
 
-## 11. Project Structure (proposed)
+- State comes from the world. If the target is already gone when the mission starts, it counts as done.
+- Several can be open at once; one is tracked, and any can be dropped.
+- A failed main objective is replaced by another way to reach the same effect, so a zone can always be finished.
+- Each has a 2 or 3 stage shape with a turn in it. Example: the prison is empty, the POWs are on a truck, stop it without
+  destroying it.
+- An arrow at the screen edge and a line on the map always show the tracked objective.
 
-```
-apache-thunder/
-├─ index.html
-├─ SPEC.md
-├─ ART_REQUEST.md
-├─ src/
-│  ├─ main.ts               # bootstrap, Pixi app, game loop
-│  ├─ core/                 # loop, input, camera, RNG, save, assets loader
-│  ├─ world/                # gen (noise, biomes, POIs, roads), chunks, tiles
-│  ├─ entities/             # helicopter, enemies, structures, projectiles
-│  ├─ systems/              # physics, combat, AI, economy, missions, spawner
-│  ├─ ui/                   # hud, minimap, shop, menus
-│  └─ data/                 # tuning tables (weapons, units, upgrades, prices)
-├─ public/
-│  └─ assets/
-│     ├─ sprites/           # units, helicopter, props
-│     ├─ tiles/             # terrain tileset(s)
-│     ├─ structures/        # buildings
-│     ├─ effects/           # explosions, muzzle, smoke, projectiles
-│     ├─ pickups/           # fuel/ammo/armor/cash/POW
-│     └─ ui/                # hud, icons, panels, title, crosshair
-└─ package.json
-```
+## 8. The five zones
 
-Asset paths referenced in `ART_REQUEST.md` are all under `public/assets/`.
+| | Zone | Land | New here | Final target |
+|---|---|---|---|---|
+| 1 | **Desert coast** | Dunes, beach, wadi, fishing town, coast road | Basics, winch, radar and SAMs | **Warship:** strip its guns and radar, then sink it before it leaves |
+| 2 | **Canyon badlands** | Mesas, slot canyons, a railway | Hiding behind land, capture jobs | **Armored train:** runs a loop; cut track, kill it car by car |
+| 3 | **River delta** | Channels, villages, rice fields, many bridges | Boats, civilians, protecting towns | **Dam and gunboats:** clear the lake, then breach the dam gates without flooding the town |
+| 4 | **Oil fields at night** | Flares, pipelines, tanks, thick smoke | Searchlights, power cuts, enemy helicopters | **Burning refinery and an ace pilot:** a duel through smoke and exploding tanks |
+| 5 | **Snowy mountain fortress** | Peaks, passes, frozen lake, tunnels | Snowstorms, everything combined | **Missile silo:** break in through three rings and stop the launch |
 
----
+The final targets are built by hand and placed by the generator. Each has at least three stages, clear weak points and a
+checkpoint **[assumed]**. The clock in a finale is always shown.
 
-## 12. Milestones
+**Later:** difficulty levels, daily seed, a skirmish mode.
 
-1. **M0 – Skeleton:** Pixi app, game loop, camera, placeholder heli that flies
-   with momentum, drop-shadow.
-2. **M1 – World:** seeded terrain gen, chunk streaming, biomes, roads, borders.
-3. **M2 – Combat:** chain gun/rockets/missiles, projectiles, first enemy (jeep,
-   tank), damage/death, explosions.
-4. **M3 – Economy loop:** base pad refuel/rearm/repair, cash on kill, upgrade
-   shop, persistence.
-5. **M4 – Content:** full enemy roster, structures, AI states, alarm propagation.
-6. **M5 – Missions:** POI markers, all mission types, debrief screen.
-7. **M6 – Polish:** minimap, warnings, audio, title/menu, balance pass, mobile
-   input.
+## 9. Story and tone
 
----
+An 80s action movie played straight: big explosions, a synth score, title cards for each zone. The co-pilot talks in short
+subtitles with a portrait and radio crackle; no recorded speech.
 
-## 13. Definition of Done (v1)
-- One seeded open map is fully explorable with streamed chunks and no leaks.
-- Player can fly, fight with all three weapons, take/deal damage, and die.
-- Cash is earned from kills, loot, and missions; spent on working upgrades that
-  persist across sessions.
-- Base refuel/rearm/repair loop works; at least 4 mission types are completable.
-- HUD, minimap, and upgrade shop are functional and readable.
-- All shipped art is loaded from `public/assets/` per `ART_REQUEST.md`.
+- Lines are short, dry and useful. About half carry information ("Radar's down. They're throwing rocks now.").
+- No line repeats within a sortie, and none covers the action. Priority: danger, objective, joke.
+- Fictional country and enemy, no real flags, nations or conflicts **[assumed]**. No blood; soldiers dive away or
+  tumble, and crews bail out of vehicles **[assumed]**. The arcade is family-friendly.
+- All lines are in `src/lines.ts`, several for each event. In danger the order comes first and the remark second. None is
+  used twice before its set is through, and pure remarks run out. About once a minute of quiet flight brings an idle remark.
+
+## 10. Look
+
+Grounded and dusty: real proportions, worn paint, warm low sun, haze in the distance. Each zone has its own light: hard
+noon, orange canyon evening, humid green morning, black night with fire, blue snow light.
+
+- **Models** are built in Blender by script, as in the other 3D games here. Roughly 45 needed **[assumed]**: helicopter with
+  its fitted parts, 12 vehicles, 5 finale sets, about 25 buildings and props.
+- **Damage states:** whole, burning, wreck. Large buildings collapse in pieces.
+- **Ground** blends sand, rock, grass and snow by slope and height, with road and track marks painted in. No tiles.
+- **Effects:** layered fire, rolling smoke, dust from the rotor, water spray, scorch marks that stay.
+- **Comfort settings:** screen shake, flashes and brightness **[assumed]**.
+
+## 11. Controls
+
+| Action | Computer | Phone, held sideways | Arcade buttons |
+|---|---|---|---|
+| Fly | WASD or arrows | Left thumb circle | D-pad |
+| Aim | Mouse | Right thumb | Strong automatic aim |
+| Gun | Left click or Space | Fires while aiming | A |
+| Rockets | Right click or E | Tap the button, then the right thumb fires them | B |
+| Missiles | Q | Button | L |
+| Winch / release | F | Button | R |
+| Flares | C | Button | Automatic |
+| Map | M or Tab | Tap the small map | From pause |
+| Pause | Esc | Button | START |
+
+**Two thumbs, never three.** On a phone, flying and aiming take both thumbs, so nothing that is needed in a fight may be a
+button to hold. Weapon buttons change what the aiming thumb fires. Flares and dropping a load are single taps.
+
+- The game takes over the **full window**, like Skyburst, with its own way out.
+- Held upright, a phone asks to be turned.
+- Every menu works with the D-pad and A alone.
+- On-screen: health, fuel, ammo by slot, small map, tracked objective, co-pilot. Nothing else.
+
+## 12. Sound
+
+Rotor that follows speed and strain, gun, rockets, missiles, layered explosions with distance, warning tones, winch motor,
+wind, radio crackle, and synth music that builds with danger. Free recordings with clear licenses, or sounds made in code;
+sources listed in the repo. Missile warnings must be clear with the sound off as well.
+
+**Sound pass, agreed after step 1:** many of the sounds made in code are not good enough. Replace them in step 5 with free
+recordings, gun, explosions and rotor first, and let the maintainer pick between samples by ear.
+
+## 13. Technical approach
+
+- **Three.js, TypeScript and Vite**, the versions Skyburst already uses. PixiJS and Howler are dropped. A new dependency for this
+  game, so say so in the pull request.
+- **Rules separate from drawing.** The simulation runs without a screen, at a fixed step, from a seed. That allows thousands
+  of automated test flights.
+- **Reused:** seeded random numbers, game loop, and the ideas in flight, alarms and AI. World generation, missions, drawing,
+  menus and art are rewritten.
+- **Terrain** is a height grid in chunks, with less detail far away. The same grid answers height and line of sight.
+- **Vehicles** move on the road graph; off-road units use a coarse grid.
+- **Many objects** are drawn as instances. Shadows only near the camera.
+- **Old saves** are not carried over, because the game is entirely different. The new save uses a new key and leaves the
+  old one alone.
+- **Targets to measure on real devices:** 60 fps on the maintainer's iPhone, never under 45 in the worst fight; download under
+  12 MB, first zone playable after 5 MB.
+
+## 14. Build order
+
+Each step is playable, checked on a computer and an iPhone, and waits for a "go".
+
+| Step | What you can play | Done when |
+|---|---|---|
+| **1. Proof** | One hand-made piece of desert, about 600 m, near-final look: flying, gun and rockets, hills that hide you, one base with tank, SAM and radar, one winch rescue | Flying is fun with nothing to shoot; threats are easy to spot; the iPhone holds its frame rate |
+| **2. Map maker** | Fly freely over generated desert coasts; type any seed | 500 seeds pass every check, and the picture sheet looks like places |
+| **3. Enemy network** | Vehicles on roads, sight, alarms, linked targets, alert levels | Killing the radar visibly changes how you attack |
+| **4. Missions and base** | All five mission types, campaign map, loadout, upgrades, lives, saving | Scripted players finish or fail every mission; none gets stuck |
+| **5. Zone 1 complete** | Desert coast with warship, sound, music and co-pilot | It takes 25 to 35 minutes and you want to play zone 2 |
+| **6. Zones 2 and 3** | Badlands with train, delta with dam | As above |
+| **7. Zones 4 and 5** | Night oil fields, snow fortress, ending | A full campaign plays start to finish |
+| **8. Finish** | Balance, comfort settings, arcade entry, label art, README | `npm run check` passes; both arcade consoles tested |
+
+**Left out of the step 1 proof on purpose:** fuel, loadout, guided missiles, flares, upgrades, saving, the campaign map, the
+co-pilot's portrait, music, and recorded sound. Sounds are made in code for now.
+
+**Step 2 as built:** maps come from `src/coast.ts` in the order of section 6 and are checked by `src/check.ts`. Differences
+from section 6: all water lies at one level, so rivers cut gorges through the high country instead of falling; hilltop
+posts have a track only to the foot of their hill; every base has a rock table or two placed for cover when the land alone
+does not hide you. Maps have places, buildings and guards, but no moving traffic, missions or enemy network yet. The five
+objectives are chosen and checked, but not shown. The same seed should give the same map on every device; that has only been
+tested on one kind of browser.
+
+**Step 3 as built** (`src/network.ts`): about 19 vehicles drive the roads: convoys, fuel trucks, patrols and civilian cars.
+Differences from section 5:
+
+- Power: the first zone is in daylight, so instead of going dark, big guns are cranked by hand (slower and wilder) and
+  missile locks take nearly twice as long. In a scripted test this cut damage near a base by about 40%. Darkness comes with
+  the night zone.
+- Command posts, added: hunter helicopters only come while one of the two still stands.
+- Alert levels go up after 1, 3 and 5 of the network's parts are out, bridges and SAM sites included.
+- Destroyed patrols are not replaced. New ones only come with a new alert level, from barracks that still stand.
+- Hitting civilians is counted and scolded; it will cost cash in step 4.
+- Aim assist never picks civilian cars.
+
+The generator also builds high bridges over gorges now, so some seeds give a different map than in step 2.
+
+**Step 4 as built** (`src/missions.ts`, `src/campaign.ts`, `src/hangar.ts`): all five mission types, two side jobs, loadout,
+eight upgrades with three levels each, money, fuel, three helicopters and saving. Differences and choices:
+
+- Until the warship is built (step 5), the last target of the coast is the naval port.
+- A failed main job is replaced by another target, so a zone can always be finished.
+- The commander's convoy leaves when you take off with that job chosen. Attacks on the town start when you arrive.
+- The game saves on every landing once everybody is out and no job's clock is running. One campaign per map, twelve kept.
+  A new map starts with no upgrades.
+- Hunters carry two flares, so air-to-air missiles make a fair fight and not a sure win.
+- Guns on the ground hit 1.6 times as hard as in step 1 (gun trucks, which come in fours, 1.25 times) and get quicker and more exact with each alert level. Hunters were
+  not changed.
+- On the arcade's buttons flares drop by themselves; everywhere else that takes the third countermeasure level.
+
+**Balance is judged with two scripted players** (`npm run campaigns`, `npm run hunters`), a sharp and a clumsy one. Their
+crosshair trails behind moving targets, set so that the first hunter fight is as hard as the first real player found it.
+Without that they won every fight and said nothing about people.
+
+**Step 5, the warship as built** (`src/ship.ts`): it lies at the naval port from the start with its guns covered, and wakes
+when four main jobs are done.
+
+- Three stages: strip two rapid guns, the deck gun, the launcher and the radar; hit both engine stacks while it runs along
+  the coast; hit the open missile hatches while it fires salvos.
+- If it reaches open sea, your own navy turns it back and half the pay is gone. So the clock matters, but the zone can always
+  be finished.
+- Shooting its radar half blinds its launcher, as on land. Codes taken from the radio mast make the hatches a third weaker.
+- What was shot off it stays off after a crash and in the saved game. Nothing is saved while it runs.
+- `npm run ships -- 60 1` checks its way out to sea on many maps.
+- The co-pilot is a Southerner with a light written drawl. His callsign comes from a pool (`CREW` in `src/lines.ts`, real
+  pilot callsigns), a new one for every campaign and every new try; saved games keep theirs. All share one portrait.
+
+**Step 5, sound as built** (`src/sound.ts`, `public/sounds/CREDITS.md`): 17 CC0 recordings, each picked by ear by the
+maintainer from three or four. Only the missile warning, pings and the empty click are still made in code. Hits on your
+helicopter change pitch every time. Your gun is one running loop of single rounds, because separate sounds stumbled; missile
+warnings bypass the compressor and push the rest down. Music is calm in the air and changes to its driving part while anyone fights you, during a
+town's defense and in the warship's chase; it has its own volume control.
+
+**After release 1: shells, swinging loads, and everything breaks** (agreed with the maintainer)
+
+- **Shells:** every round from your gun throws out a case that falls, bounces and lies there for about 20 seconds, then fades.
+  Each sounds as it first hits the ground, with a recording the maintainer picked by ear.
+- **Loads:** a carried crate is a pendulum. It tugs clearly in hard turns and stops, and flying smoothly calms it. It bumps off
+  things without damage to either. The winch upgrade doesn't change the swing.
+- **Everything built can be leveled**, and so can trees and bushes. Rocks, cliffs and your own base can't. Toughness goes by size: the
+  gun shreds fences, crates, tents and trees; walls and houses take a long burst or a few rockets; big buildings more.
+- Enemy fire destroys things too. Wrecking a house in a town costs money, unless the enemy did it. Enemy property pays a little.
+- Big explosions do damage all around, also to you if you are low and close. Barrels, fuel and ammunition set each other off.
+- What is leveled stays leveled for the campaign, after a crash and after a reload.
+- As built: rounds fired at an enemy pass low walls and only damage them, so cover works as it did before. With nobody to shoot
+  at, the thumb's aim finds enemy walls and crates, never houses. The scripted campaigns take as long as they did before.
+
+**Step 6, agreed with the maintainer before building**
+
+- **The canyon is built, played and released first.** The river delta follows in the same way, after its own round of questions.
+- **Every zone is open from the start.** There is one hangar for everything: money and upgrades follow you to every zone and every
+  new map. This replaces "one campaign per map, a new map starts with no upgrades" (step 4) and "beat it to reach the next
+  zone" (section 3).
+- **Difficulty is fixed per zone:** the coast is easiest and each later zone is harder. The map says so, and the player chooses.
+- **Losing the last helicopter** restarts the zone and costs what was earned there since it began, never upgrades.
+- **Heights in the canyon:** you can fly over the mesas, but up there radar and missiles see you from far away. Down in the
+  canyons you are hidden.
+- **The armored train** circles the map on its railway from the start, too tough to kill, and you learn to dodge it.
+- **Its finale:** blow up track or a bridge ahead to stop it, then wreck it car by car while a crew repairs the line. If they
+  finish, it rolls again.
+- **Special jobs:** steal a secret weapon crate from a narrow slot canyon and swing it home between the walls; rescue a crew
+  from a cliff ledge in view of the guns; ambush a convoy in a pass by bringing the rocks down on it.
+- **After the maintainer's first flights** (flying high cost nothing, a bit too easy, bare plateaus, unclear that the track is
+  the target):
+  - A **launcher off the map**, always somewhere north, that nobody can reach. In the open on the plateau it locks on in 6
+    seconds, and its missile takes about 6 more. Flares and dodging don't beat it. A canyon or a tall rock does.
+  - About 190 clusters of **tall rocks** on the plateau, and one beside each radar and the mast, as cover.
+  - The **track to break** is lit ahead of the train, with a label.
+- **As built, difficulty:** `Zone.hard` is 0 on the coast and 1 in the canyon. There the enemy starts at alert level 2, guns hit
+  30% harder and spread 20% less, and up to seven gun posts watch the loop. Measured on maps 1 to 6 with upgrades: a scripted
+  player who stays low and hides averages 3 crashes and always wins. One who ignores the launcher averages 9 and gives up on 2 of 6.
+
+**Zone 3, the river delta, agreed with the maintainer before building**
+
+- **The dam finale:** sink the gunboats on the lake, shut the flood gate that protects the town, then rocket the dam gates. The
+  flood races down the valley and wipes out the enemy's main base.
+- **It stays flooded:** low fields and roads are under water, wrecks float about, and you fly home over it.
+- **The delta's own danger is three things, each in its own part of the map:** gunboats that hunt along the channels and call each
+  other over (sinking them, or dropping a bridge into a channel, makes that area safer); guns hidden in reeds and under palms that
+  show themselves only when they fire; armed boats mixed in with fishing boats, so you look before you shoot.
+- **Weather:** morning mist over the water that burns off to sun as jobs get done.
+- **Special jobs:** lift a small patrol boat off the water and swing it home; escort a hospital boat down the channels past the
+  gunboats.
+- Breaching the dam with the town's flood gate still open is possible, floods the town and costs a heavy fine. The co-pilot warns
+  first. The zone can still be finished. (Agreed)
+- The dam has smaller overflow chutes beside the main gates, with water running down them. (Asked for after seeing the first dam)
+- [assumed] Villages and the home base stand on ground above the flood. Only fields, low roads and the enemy's main base go under.
+- [assumed] `Zone.hard` is 2, but guns only get 1.6 of it, and guns that shoot from the reeds hit 40% softer. Mist shortens how far
+  enemies see by up to a quarter.
+- [assumed] Flooding the town costs $1,500. The hospital boat pays $1,200, the patrol boat $1,500.
+- [assumed] About 9 in 10 clumps of reeds are only reeds. Fishermen stand up in their boats; armed longboats show nobody.
+- Measured without upgrades on maps 1 to 8: a scripted player always wins, in 9 to 13 minutes with 1.25 crashes on average. It skips the
+  special jobs.
+
+**Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
+stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.
+
+Zone 1 was released alone after step 5, in place of the earlier 2D game. The other zones follow as updates.
+
+**Automated testing.** A scripted pilot with human-like reaction delay plays each zone over many seeds. It reports time per
+zone, deaths by cause, stuck missions, money earned and unused weapons.
+
+## 15. Biggest risks
+
+1. **Readability in the grounded look.** Tackled first, in the proof.
+2. **Generated maps that are correct but dull.** Hand-designed bases, zone recipes and looking at picture sheets, not only
+   passing checks.
+3. **Amount of work.** Five zones with five finales is large. Each zone stands alone, so the campaign could ship shorter.
+4. **Phone speed** with terrain, shadows and smoke together. Measured from step 1.
+
+## 16. Not included
+
+Multiplayer, manual height control, several playable helicopters, recorded voices, upright phone play, online leaderboard.

@@ -1,0 +1,711 @@
+// Everything written or drawn over the picture.
+import { SPECS, type Sim } from './sim';
+import type { View } from './view';
+import { NEED, type Job } from './missions';
+import { LEVELS, type Network, type Role } from './network';
+import { clamp, flat, type Point, type Spot } from './util';
+import type { Site, SiteKind } from './zone';
+
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+const RED = '#ff5a36';
+const TEAL = '#8fe3dc';
+const GOLD = '#ffd062';
+/** The small map shows this many meters. */
+const MAP = 700;
+const JOBS: Record<Job['kind'], string> = { destroy: 'Destroy', rescue: 'Rescue', hunt: 'Hunt', protect: 'Protect', capture: 'Capture', escort: 'Escort', final: 'Last target' };
+const PARTS: Record<Role, string> = { radar: '#cfa4ff', fuel: '#ff9a3a', power: '#ffe04a', mast: '#9fc0ff', command: RED, barracks: '#ff9a7a', bridge: '#d9cdb4', sam: '#ff5f9a' };
+const COLORS: Record<SiteKind, string> = { home: TEAL, town: '#fff', crash: TEAL, landmark: '#d9cdb4', checkpoint: '#ffb27a', base: RED, port: RED, prison: '#ff9a7a', depot: '#ff9a3a', power: '#ffe04a', sam: '#ff5f9a', radar: '#cfa4ff', mast: '#9fc0ff' };
+
+export class Hud {
+  private pen: CanvasRenderingContext2D;
+  private small: CanvasRenderingContext2D;
+  private news: { title: string; words: string }[] = [];
+  private fresh = 0;
+  private queue: { words: string; keep: number; old: number }[] = [];
+  private left = 0;
+  private sting = 0;
+  private from = { x: 0, z: 0 };
+  private shown = '';
+
+  /** `onair` is called whenever the co-pilot starts to talk. */
+  constructor(private view: View, private onair: () => void) {
+    this.pen = $<HTMLCanvasElement>('over').getContext('2d')!;
+    this.small = $<HTMLCanvasElement>('map').getContext('2d')!;
+  }
+  private base!: HTMLCanvasElement;
+  reset(base = this.base): void {
+    this.base = base;
+    this.shown = '';
+    this.queue = [];
+    this.news = [];
+    this.fresh = 0;
+    $('news').hidden = true;
+    this.left = this.sting = this.paid = 0;
+    $('cash').lastElementChild!.textContent = '';
+    $('say').textContent = '';
+    $('radio').hidden = true;
+  }
+  /** Urgent lines cut in. The others wait a moment, and are dropped when they are no longer news. */
+  say(words: string, keep: number, now: boolean): void {
+    if (now) [this.queue, this.left] = [[], 0];
+    if ($('say').textContent !== words) this.queue.push({ words, keep, old: 0 });
+  }
+  /** What something you destroyed has done to them. */
+  cut(title: string, words: string): void {
+    this.news.push({ title, words });
+  }
+  private paid = 0;
+  private sum = 0;
+  /** Money in or out. Small sums add up to one line. */
+  cash(n: number, why: string): void {
+    if (this.paid <= 0) this.sum = 0;
+    this.sum += n;
+    this.paid = 2.6;
+    $('cash').lastElementChild!.textContent = `${this.sum < 0 ? '\u2212' : '+'}$${Math.abs(this.sum)}${why && Math.abs(n) >= 300 ? ` ${why}` : ''}`;
+    $('cash').classList.toggle('minus', this.sum < 0);
+  }
+  ouch(harm: number, x: number, z: number): void {
+    this.sting = Math.min(1, this.sting + 0.18 + harm * 0.02);
+    this.from = { x, z };
+  }
+
+  draw(sim: Sim, dt: number, touch: boolean, mouse: { x: number; y: number; on: boolean }): void {
+    const me = sim.me;
+    this.left -= dt;
+    this.queue.forEach((q) => (q.old += dt));
+    this.queue = this.queue.filter((q) => q.old < 4);
+    if (this.left <= 0) {
+      const next = this.queue.shift();
+      $('say').textContent = next?.words ?? '';
+      $('radio').hidden = !next;
+      if (next) {
+        this.left = next.keep;
+        this.onair();
+      }
+    }
+    this.fresh -= dt;
+    if (this.fresh <= 0) {
+      const n = this.news.shift();
+      $('news').hidden = !n;
+      if (n) {
+        this.fresh = 5;
+        $('news').innerHTML = '<b></b><span></span>';
+        $('news').firstElementChild!.textContent = n.title;
+        $('news').lastElementChild!.textContent = n.words;
+      }
+    }
+    if (this.paid > 0 && (this.paid -= dt) <= 0) $('cash').lastElementChild!.textContent = '';
+    this.sting = Math.max(0, this.sting - dt * 1.7);
+    $('sting').style.opacity = String(this.sting * 0.75);
+    $('storm').style.opacity = String(me.storm * 0.8);
+    $('hp').style.width = `${me.hp}%`;
+    $('hp').className = me.hp < 35 ? 'low' : '';
+    const { jobs, gear } = sim;
+    const j = jobs?.current;
+    const tank = me.fuel === Infinity ? 0 : me.fuel / gear.fuel;
+    $('fuel').parentElement!.hidden = me.fuel === Infinity;
+    $('fuel').style.width = `${tank * 100}%`;
+    $('fuel').className = tank < 0.25 ? 'low' : '';
+    const slung = sim.cargo.some((c) => c.state === 'slung');
+    const text = [Math.floor(me.missiles), Math.floor(me.air), Math.floor(me.flares), jobs?.cash, j && jobs!.note(j), jobs?.tracked, jobs?.done, slung, me.state === 'parked', Math.floor(me.gun), Math.floor(me.rockets), me.lives, sim.goals.radar, sim.goals.command, sim.goals.crew, sim.crew.filter((a) => a.state === 'aboard').length, sim.zone.mission ? '' : where(sim), sim.net?.level, sim.peace].join();
+    if (text !== this.shown) {
+      this.shown = text;
+      $('gun').textContent = String(Math.floor(me.gun));
+      $('rockets').textContent = String(Math.floor(me.rockets));
+      $('gun').parentElement!.classList.toggle('low', me.gun < 90);
+      $('rockets').parentElement!.classList.toggle('low', me.rockets < 6);
+      const count = (id: string, n: number, most: number) => {
+        $(id).textContent = String(Math.floor(n));
+        $(id).parentElement!.hidden = !most;
+        $(id).parentElement!.classList.toggle('low', n < 1);
+      };
+      $('rockets').parentElement!.hidden = !gear.rockets;
+      count('missiles', me.missiles, gear.missiles);
+      count('air', me.air, gear.air);
+      count('flares', me.flares, gear.flares);
+      $('missile').hidden = !gear.missiles && !gear.air;
+      $('rocket').hidden = !gear.rockets;
+      $('flare').hidden = !gear.flares;
+      $('drop').hidden = !slung;
+      $('refit').hidden = !jobs || me.state !== 'parked';
+      $('cash').hidden = !jobs;
+      if (jobs) $('cash').firstElementChild!.textContent = `$${jobs.cash}`;
+      $('lives').textContent = sim.zone.mission || jobs ? '\u25C6'.repeat(Math.max(0, me.lives)) : '';
+      $('alert').hidden = !sim.net || sim.peace;
+      if (sim.net) $('alert').innerHTML = `Alert <i>${[1, 2, 3, 4].map((l) => `<u class="${l <= sim.net!.level ? 'on' : ''}"></u>`).join('')}</i> ${LEVELS[sim.net.level]}`;
+      const g = sim.goals;
+      const row = (state: string, words: string, extra = false) => `<li class="${state}${extra ? ' extra' : ''}">${words}</li>`;
+      const got = sim.crew.filter((a) => a.state === 'aboard').length;
+      const home = sim.crew.filter((a) => a.state === 'home').length;
+      if (jobs) {
+        const l = [j ? `<li><b>${j.name}</b></li><li class="extra">${jobs.note(j)}</li>` : ''];
+        if (!jobs.get('final')) l.push(`<li class="extra">${jobs.done} of ${NEED} done before the last target</li>`);
+        if (got && j?.kind !== 'rescue') l.push(`<li class="extra">${got} aboard</li>`);
+        $('goals').innerHTML = l.join('');
+      } else $('goals').innerHTML = !sim.zone.mission ? row('', where(sim)) + (got ? row('', `${got} aboard. Take them home`) : '') :
+        row(g.command, 'Destroy the command post') +
+        row(g.crew, g.crew === 'lost' ? 'The airmen were lost' : got ? `Fly them home (${got} aboard)` : `Winch up the airmen${home ? ` (${home}/2 home)` : ''}`) +
+        row(g.radar, g.radar === 'done' ? 'Radar down: missiles half blind' : 'Destroy the radar to blind the missiles', true);
+    }
+    this.overlay(sim, touch, mouse);
+    this.map(sim);
+  }
+
+  private overlay(sim: Sim, touch: boolean, mouse: { x: number; y: number; on: boolean }): void {
+    const p = this.pen;
+    const [w, h] = [innerWidth, innerHeight];
+    const dpr = Math.min(devicePixelRatio, 2);
+    if (p.canvas.width !== Math.round(w * dpr) || p.canvas.height !== Math.round(h * dpr)) [p.canvas.width, p.canvas.height] = [Math.round(w * dpr), Math.round(h * dpr)];
+    p.setTransform(dpr, 0, 0, dpr, 0, 0);
+    p.clearRect(0, 0, w, h);
+    const me = sim.me;
+    if (me.state === 'gone' || sim.over) return;
+    const k = clamp(Math.min(w, h) / 700, 0.75, 1.2);
+    // A thin marker, only on what is aiming at you or under your crosshair
+    for (const f of sim.foes) {
+      if (!f.alive || f.hidden) continue;
+      const danger = (SPECS[f.kind].range > 0 || (f.kind === 'hatch' && f.lock > 0)) && (f.sees || f.kind === 'hatch') && f.kind !== 'bridge' && (f.kind !== 'trooper' || flat(f, me) < 60);
+      const mine = f === sim.target;
+      if (!danger && !mine) continue;
+      const s = this.view.toScreen({ x: f.x, y: f.y + SPECS[f.kind].tall * 0.5, z: f.z });
+      if (!s.on) {
+        if (f.kind === 'sam' || f.kind === 'tank' || f.kind === 'flak' || f.kind === 'gunboat' || f.kind === 'hind') this.arrow(f, RED, f.kind === 'hind' ? k * 1.4 : k);
+        continue;
+      }
+      this.corners(s.x, s.y, (f.kind === 'trooper' ? 11 : 12 + SPECS[f.kind].r * 4.2) * k, mine ? GOLD : RED, mine ? 1 : 0.35 + f.sure * 0.55, k);
+      if (f.hurt < 2.5) {
+        const wide = 38 * k;
+        p.fillStyle = 'rgba(20,14,8,.65)';
+        p.fillRect(s.x - wide / 2 - 1, s.y - 34 * k, wide + 2, 5);
+        p.fillStyle = GOLD;
+        p.fillRect(s.x - wide / 2, s.y - 34 * k + 1, (wide * f.hp) / (f.full ?? SPECS[f.kind].hp), 3);
+      }
+      if ((f.kind === 'sam' || f.kind === 'hatch') && f.lock > 0) {
+        p.strokeStyle = RED;
+        p.lineWidth = 3;
+        p.beginPath();
+        p.arc(s.x, s.y, 36 * k, -Math.PI / 2, -Math.PI / 2 + f.lock * 6.283);
+        p.stroke();
+      }
+    }
+    for (const m of sim.shots) {
+      if (m.kind !== 'sam') continue;
+      const s = this.view.toScreen(m);
+      p.strokeStyle = p.fillStyle = RED;
+      p.font = `700 ${Math.round(13 * k)}px system-ui, sans-serif`;
+      p.textAlign = 'center';
+      if (s.on) {
+        this.diamond(s.x, s.y, 15 * k);
+        p.fillText('MISSILE', s.x, s.y - 21 * k);
+      } else this.arrow(m, RED, k * 1.5);
+    }
+    // The launcher off the map: a ring that closes round you, and where it looks from
+    const { far } = sim;
+    if (far.lock > 0.04) {
+      const s = this.view.toScreen(me);
+      const from = { x: me.x + Math.sin(far.way) * 400, z: me.z + Math.cos(far.way) * 400 };
+      const color = far.seen ? RED : TEAL;
+      p.lineWidth = 4;
+      p.strokeStyle = 'rgba(20,14,8,.4)';
+      p.beginPath();
+      p.arc(s.x, s.y, 74 * k, 0, 7);
+      p.stroke();
+      p.strokeStyle = color;
+      p.beginPath();
+      p.arc(s.x, s.y, 74 * k, -Math.PI / 2, -Math.PI / 2 + far.lock * 6.283);
+      p.stroke();
+      this.label(far.seen ? 'LONG-RANGE LOCK' : 'HIDDEN', s.x, s.y - 86 * k, color, k);
+      if (far.seen) {
+        this.label('Get low, or behind a rock', s.x, s.y + 98 * k, '#fff6e0', k);
+        this.arrow(from, RED, k * 1.2);
+      }
+    }
+    // The track to break, running towards the train
+    const lit = sim.train?.lit ?? [];
+    if (lit.length) {
+      const l = lit.map((q) => this.view.toScreen({ ...q, y: q.y + 0.4 }));
+      for (const [wide, color] of [[11, 'rgba(20,14,8,.45)'], [6, GOLD]] as const) {
+        p.strokeStyle = color;
+        p.lineWidth = wide * k;
+        p.setLineDash([16 * k, 11 * k]);
+        p.lineDashOffset = sim.t * 40;
+        p.beginPath();
+        l.forEach((s, i) => i && s.on && l[i - 1].on && (p.moveTo(l[i - 1].x, l[i - 1].y), p.lineTo(s.x, s.y)));
+        p.stroke();
+      }
+      p.setLineDash([]);
+      p.lineDashOffset = 0;
+      // Clear of the news at the top and the radio at the bottom
+      const seen = l.filter((s) => s.on && s.y > h * 0.32 && s.y < h * 0.72);
+      const mid = seen[seen.length >> 1];
+      if (mid) this.label('BREAK THE TRACK', mid.x, mid.y - 20 * k, GOLD, k * 1.1);
+    }
+    // A missile lock closing in
+    if (me.on && me.hold > 0) {
+      const s = this.view.toScreen({ x: me.on.x, y: me.on.y + 1.5, z: me.on.z });
+      if (s.on) {
+        const r = (52 - me.hold * 24) * k;
+        p.strokeStyle = GOLD;
+        p.lineWidth = 3;
+        this.diamond(s.x, s.y, r);
+      }
+    }
+    // Good sensors see through hills
+    if (sim.gear.ups.sensors > 2) for (const f of sim.foes) {
+      if (!f.alive || f.hidden || !SPECS[f.kind].range || f.sees || flat(f, me) > 170) continue;
+      const s = this.view.toScreen({ x: f.x, y: f.y + 1, z: f.z });
+      if (s.on) this.corners(s.x, s.y, 9 * k, '#9fc0ff', 0.6, k);
+    }
+    const goal = this.goal(sim);
+    if (goal) {
+      const s = this.view.toScreen(goal);
+      if (!s.on) this.arrow(goal, GOLD, k * 1.15, `${Math.round(flat(goal, me) / 10) * 10} m`);
+    }
+    // The town's flood gate, while it still has to be shut
+    const brake = sim.dam?.brake;
+    if (brake) {
+      const s = this.view.toScreen({ ...brake, y: 19 });
+      if (s.on) this.label('FLOOD GATE OPEN', s.x, s.y - 14 * k, GOLD, k * 1.05);
+    }
+    const pull = sim.dam?.pull ?? 0;
+    // The winch: a ring that fills
+    const man = sim.crew.find((a) => a.state === 'lift' || a.state === 'run');
+    const seen = sim.crew.find((a) => a.state === 'wait' && flat(a, me) < 60) ?? sim.cargo.find((c) => c.state === 'ground' && flat(c, me) < 60);
+    const hook = sim.cargo.find((c) => c.state === 'hook');
+    const full = man ? (man.state === 'lift' ? 0.35 + (man.t / (sim.gear.ups.winch ? 1 : 1.6)) * 0.65 : me.cable * 0.35) : hook ? me.cable * 0.4 + (hook.t / (sim.gear.ups.winch ? 0.6 : 1.1)) * 0.6 : brake ? pull : 0;
+    if (man || hook || (brake && pull > 0)) {
+      const s = this.view.toScreen(me);
+      p.lineWidth = 5;
+      p.strokeStyle = 'rgba(20,14,8,.45)';
+      p.beginPath();
+      p.arc(s.x, s.y, 62 * k, 0, 7);
+      p.stroke();
+      p.strokeStyle = TEAL;
+      p.beginPath();
+      p.arc(s.x, s.y, 62 * k, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, full));
+      p.stroke();
+    } else if (seen) {
+      const s = this.view.toScreen({ ...seen, y: seen.y + 1.5 });
+      if (s.on) {
+        p.strokeStyle = TEAL;
+        p.lineWidth = 2;
+        p.setLineDash([6, 5]);
+        p.beginPath();
+        p.arc(s.x, s.y, 30 * k, 0, 7);
+        p.stroke();
+        p.setLineDash([]);
+      }
+    }
+    // Crosshair: at the mouse, or where the guns point
+    const c = mouse.on && !touch ? mouse : this.view.toScreen(sim.aimAt);
+    if (mouse.on || !sim.target) {
+      p.strokeStyle = sim.target ? GOLD : 'rgba(255,246,224,.9)';
+      p.lineWidth = 2;
+      p.beginPath();
+      p.arc(c.x, c.y, 9 * k, 0, 7);
+      for (let i = 0; i < 4; i++) {
+        const [x, y] = [Math.cos(i * 1.5708), Math.sin(i * 1.5708)];
+        p.moveTo(c.x + x * 13 * k, c.y + y * 13 * k);
+        p.lineTo(c.x + x * 20 * k, c.y + y * 20 * k);
+      }
+      p.stroke();
+    }
+    if (this.sting > 0.05) {
+      const s = this.view.toScreen(me);
+      const a = Math.atan2(this.from.z - me.z, this.from.x - me.x);
+      p.strokeStyle = `rgba(255,70,40,${this.sting})`;
+      p.lineWidth = 6;
+      p.beginPath();
+      p.arc(s.x, s.y, 88 * k, a - 0.35, a + 0.35);
+      p.stroke();
+    }
+  }
+  /** Where the arrow at the edge points: the next thing to do. */
+  private goal(sim: Sim): Point | null {
+    const at = (s: { x: number; z: number }) => ({ x: s.x, z: s.z, y: sim.land.floor(s.x, s.z) + 3 });
+    const me = sim.me;
+    if (sim.jobs) {
+      if (me.fuel < flat(me, sim.home) / 26 + 40 || me.hp < 30) return at(sim.home);
+      const j = sim.jobs.current;
+      return j ? sim.jobs.aim(j) : null;
+    }
+    if (sim.crew.some((a) => a.state === 'aboard') || me.hp < 30 || me.rockets < 1) return at(sim.home);
+    if (!sim.zone.mission) return null;
+    const [crash, radar, command] = [sim.zone.sites.find((s) => s.kind === 'crash')!, sim.zone.sites.find((s) => s.kind === 'radar')!, sim.foes.find((f) => f.kind === 'command')!];
+    const open = [sim.goals.command === 'open' && command, sim.goals.crew === 'open' && crash, sim.goals.radar === 'open' && radar].filter((q) => !!q);
+    open.sort((a, b) => flat(a, me) - flat(b, me));
+    return open[0] ? at(open[0]) : null;
+  }
+  private corners(x: number, y: number, r: number, color: string, a: number, k: number): void {
+    const p = this.pen;
+    p.globalAlpha = a;
+    p.strokeStyle = color;
+    p.lineWidth = 2;
+    const l = Math.min(9 * k, r * 0.55);
+    p.beginPath();
+    for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      p.moveTo(x + i * r, y + j * (r - l));
+      p.lineTo(x + i * r, y + j * r);
+      p.lineTo(x + i * (r - l), y + j * r);
+    }
+    p.stroke();
+    p.globalAlpha = 1;
+  }
+  private label(words: string, x: number, y: number, color: string, k: number): void {
+    const p = this.pen;
+    p.font = `700 ${Math.round(14 * Math.max(0.95, k))}px system-ui, sans-serif`;
+    p.textAlign = 'center';
+    p.lineWidth = 4;
+    p.lineJoin = 'round';
+    p.strokeStyle = 'rgba(20,14,8,.75)';
+    p.strokeText(words, x, y);
+    p.fillStyle = color;
+    p.fillText(words, x, y);
+  }
+  private diamond(x: number, y: number, r: number): void {
+    const p = this.pen;
+    p.lineWidth = 2.5;
+    p.beginPath();
+    p.moveTo(x, y - r);
+    p.lineTo(x + r, y);
+    p.lineTo(x, y + r);
+    p.lineTo(x - r, y);
+    p.closePath();
+    p.stroke();
+  }
+  private arrow(to: { x: number; z: number }, color: string, k: number, words = ''): void {
+    const p = this.pen;
+    const a = Math.atan2((to.z - this.view.camera.position.z + 70) * 0.8, to.x - this.view.camera.position.x);
+    const [w, h] = [innerWidth, innerHeight];
+    const [rx, ry] = [w / 2 - 46, h / 2 - 46];
+    const t = Math.min(rx / Math.max(0.001, Math.abs(Math.cos(a))), ry / Math.max(0.001, Math.abs(Math.sin(a))), Math.max(rx, ry) * 0.8);
+    const [x, y] = [w / 2 + Math.cos(a) * t, h / 2 + Math.sin(a) * t];
+    p.save();
+    p.translate(x, y);
+    p.rotate(a);
+    p.fillStyle = color;
+    p.strokeStyle = 'rgba(20,14,8,.6)';
+    p.lineWidth = 2;
+    p.beginPath();
+    p.moveTo(14 * k, 0);
+    p.lineTo(-8 * k, 10 * k);
+    p.lineTo(-3 * k, 0);
+    p.lineTo(-8 * k, -10 * k);
+    p.closePath();
+    p.stroke();
+    p.fill();
+    p.restore();
+    if (!words) return;
+    p.font = `600 ${Math.round(12 * Math.max(1, k))}px system-ui, sans-serif`;
+    p.textAlign = 'center';
+    p.fillStyle = 'rgba(20,14,8,.7)';
+    const [tx, ty] = [x - Math.cos(a) * 30 * k, y - Math.sin(a) * 24 * k + 4];
+    p.fillText(words, tx + 1, ty + 1);
+    p.fillStyle = color;
+    p.fillText(words, tx, ty);
+  }
+
+  private map(sim: Sim): void {
+    const p = this.small;
+    const S = p.canvas.width;
+    const { base } = this;
+    const [me, half] = [sim.me, sim.land.half];
+    const k = base.width / (half * 2);
+    // Beyond the edge: more sea, or more sand
+    p.fillStyle = sim.land.height(me.x * 1.4, me.z * 1.4) < 0 ? '#1e4a5e' : '#8d7350';
+    p.fillRect(0, 0, S, S);
+    p.drawImage(base, (me.x - MAP / 2 + half) * k, (me.z - MAP / 2 + half) * k, MAP * k, MAP * k, 0, 0, S, S);
+    const at = (s: Spot): [number, number] => [((s.x - me.x) / MAP + 0.5) * S, ((s.z - me.z) / MAP + 0.5) * S];
+    const dot = (s: { x: number; z: number }, r: number, color: string) => {
+      const [x, y] = at(s);
+      p.fillStyle = 'rgba(15,10,6,.75)';
+      p.beginPath();
+      p.arc(x, y, r + 1.6, 0, 7);
+      p.fill();
+      p.fillStyle = color;
+      p.beginPath();
+      p.arc(x, y, r, 0, 7);
+      p.fill();
+    };
+    for (const sam of sim.foes) {
+      if (sam.kind !== 'sam' || !sam.alive || sam.asleep || flat(sam, me) > MAP) continue;
+      const [x, y] = at(sam);
+      p.strokeStyle = 'rgba(255,80,45,.85)';
+      p.lineWidth = 2;
+      p.setLineDash([5, 5]);
+      p.beginPath();
+      p.arc(x, y, (sim.reach(sam) / MAP) * S, 0, 7);
+      p.stroke();
+      p.setLineDash([]);
+    }
+    for (const s of sim.zone.slides ?? []) {
+      if (!sim.land.things.near({ x: s.x, y: sim.land.height(s.x, s.z) + 1, z: s.z }, 1).some((q) => q.t.name === 'boulders')) continue;
+      const [x, y] = at(s);
+      p.fillStyle = '#ffd062';
+      p.beginPath();
+      p.moveTo(x, y - 5);
+      p.lineTo(x + 5, y + 4);
+      p.lineTo(x - 5, y + 4);
+      p.fill();
+    }
+    if (sim.train?.lit.length) {
+      p.strokeStyle = GOLD;
+      p.lineWidth = 4;
+      p.beginPath();
+      sim.train.lit.forEach((q) => p.lineTo(...at(q)));
+      p.stroke();
+    }
+    const boat = sim.boats?.hospital;
+    if (boat && (boat.state === 'wait' || boat.state === 'sail')) dot(boat, 4, '#fff');
+    if (sim.dam?.brake) dot(sim.dam.brake, 4.5, GOLD);
+    if (sim.train) {
+      p.fillStyle = sim.train.stage ? RED : '#c8b8a0';
+      sim.train.cars.forEach((c, i) => {
+        const [x, y] = at(c);
+        p.fillRect(x - (i ? 2 : 3.5), y - (i ? 2 : 3.5), i ? 4 : 7, i ? 4 : 7);
+      });
+    }
+    if (sim.ship) {
+      const [x, y] = at(sim.ship);
+      p.save();
+      p.translate(x, y);
+      p.rotate(Math.PI - sim.ship.yaw);
+      p.fillStyle = sim.ship.stage ? RED : '#8a9296';
+      p.strokeStyle = 'rgba(15,10,6,.75)';
+      p.lineWidth = 2;
+      const l = (44 / MAP) * S;
+      p.beginPath();
+      p.moveTo(0, -l);
+      p.lineTo(4, -l * 0.5);
+      p.lineTo(4, l);
+      p.lineTo(-4, l);
+      p.lineTo(-4, -l * 0.5);
+      p.closePath();
+      p.stroke();
+      p.fill();
+      p.restore();
+    }
+    for (const f of sim.foes) if (f.alive && !f.asleep && !f.hidden && SPECS[f.kind].range && (f.mode !== 'calm' || flat(f, me) < (sim.gear.ups.sensors ? 260 : 120))) {
+      if (sim.gear.ups.sensors > 1 && f.kind !== 'trooper' && f.kind !== 'sam') {
+        const [x, y] = at(f);
+        p.fillStyle = 'rgba(255,80,45,.13)';
+        p.beginPath();
+        p.arc(x, y, (SPECS[f.kind].range / MAP) * S, 0, 7);
+        p.fill();
+      }
+      dot(f, f.kind === 'trooper' ? 1.6 : 3.4, RED);
+    }
+    for (const c of sim.cargo) if (c.state === 'ground' && flat(c, me) < (sim.gear.ups.sensors ? 300 : 160)) dot(c, 3, TEAL);
+    for (const j of sim.jobs?.jobs ?? []) {
+      if (j.state !== 'open') continue;
+      const [x, y] = at(j.spot);
+      const own = j.id === sim.jobs!.tracked;
+      p.strokeStyle = GOLD;
+      p.lineWidth = own ? 4 : 2;
+      p.beginPath();
+      p.arc(clamp(x, 9, S - 9), clamp(y, 9, S - 9), own ? 12 : 8, 0, 7);
+      p.stroke();
+    }
+    if (sim.net) for (const f of sim.net.traffic) if (f.alive && f.trip && flat(f, me) < MAP) dot(f, 2.2, f.trip.job === 'civil' ? '#fff' : f.trip.fuel <= 0 ? '#8a7a68' : '#ffb04a');
+    for (const f of sim.foes) if (f.kind === 'hind' && f.alive) dot(f, 6, RED);
+    const out = (i: number) => !!sim.net && sim.net.parts.some((q) => q.site === i) && sim.net.parts.every((q) => q.site !== i || q.down);
+    sim.zone.sites.forEach((s, i) => {
+      if (s.kind !== 'landmark' && flat(s, me) < MAP) dot(s, s.kind === 'home' ? 6 : 4.5, out(i) ? '#6b5a48' : COLORS[s.kind]);
+    });
+    const [x, y] = at(sim.me);
+    p.save();
+    p.translate(x, y);
+    p.rotate(Math.PI - sim.me.yaw);
+    p.fillStyle = '#fff';
+    p.strokeStyle = '#1a120b';
+    p.lineWidth = 2;
+    p.beginPath();
+    p.moveTo(0, -11);
+    p.lineTo(7, 8);
+    p.lineTo(0, 4);
+    p.lineTo(-7, 8);
+    p.closePath();
+    p.stroke();
+    p.fill();
+    p.restore();
+  }
+}
+
+/** Where you are, in words. */
+function where(sim: Sim): string {
+  const me = sim.me;
+  const s = [...sim.zone.sites].sort((a, b) => flat(a, me) - Math.max(a.w, a.d) - flat(b, me) + Math.max(b.w, b.d))[0];
+  const d = flat(s, me);
+  if (d < Math.max(s.w, s.d) + 20) return s.name;
+  const [x, z] = [me.x - s.x, me.z - s.z];
+  const way = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round((Math.atan2(x, -z) / 6.2832 + 1) * 8) % 8];
+  return `${Math.round(d / 50) * 50} m ${way} of ${s.name}`;
+}
+
+/** The whole map with its names, for the start and pause card. */
+export function bigMap(c: HTMLCanvasElement, base: HTMLCanvasElement, sim: Sim): void {
+  const css = c.clientWidth || 320;
+  const S = (c.width = c.height = Math.round(css * Math.min(devicePixelRatio, 2)));
+  const u = S / css;
+  const p = c.getContext('2d')!;
+  p.drawImage(base, 0, 0, S, S);
+  const half = sim.land.half;
+  const at = (v: number) => ((v + half) / (half * 2)) * S;
+  p.font = `600 ${Math.round(11 * u)}px system-ui, sans-serif`;
+  p.lineWidth = 3 * u;
+  p.lineJoin = 'round';
+  // Names that would run into each other are left out, the most useful ones first
+  const rank: SiteKind[] = ['home', 'town', 'base', 'port', 'radar', 'depot', 'power', 'prison', 'mast', 'sam', 'crash', 'landmark', 'checkpoint'];
+  const used: [number, number, number][] = [];
+  const list = [...sim.zone.sites].sort((a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind));
+  const mark = (s: Site) => {
+    const [x, y] = [at(s.x), at(s.z)];
+    p.fillStyle = COLORS[s.kind];
+    p.strokeStyle = 'rgba(20,13,6,.8)';
+    p.beginPath();
+    p.arc(x, y, (s.kind === 'checkpoint' || s.kind === 'landmark' ? 2.5 : 4) * u, 0, 7);
+    p.stroke();
+    p.fill();
+  };
+  if (sim.net) links(p, at, u, sim, sim.net);
+  list.forEach(mark);
+  for (const s of list) {
+    const w = p.measureText(s.name).width;
+    const [x0, y] = [at(s.x), at(s.z)];
+    const right = x0 + 8 * u + w < S;
+    const x = right ? x0 + 7 * u : x0 - 7 * u - w;
+    if (used.some(([a, b, l]) => Math.abs(b - y) < 13 * u && x < a + l + 4 * u && a < x + w + 4 * u)) continue;
+    used.push([x, y, w]);
+    p.fillStyle = COLORS[s.kind];
+    p.strokeText(s.name, x, y + 4 * u);
+    p.fillText(s.name, x, y + 4 * u);
+  }
+  if (sim.jobs) {
+    sim.jobs.jobs.forEach((j) => {
+      if (j.state !== 'open') return;
+      const own = j.id === sim.jobs!.tracked;
+      p.strokeStyle = 'rgba(20,13,6,.8)';
+      p.lineWidth = (own ? 7 : 5) * u;
+      const [x, y, r] = [at(j.spot.x), at(j.spot.z), (own ? 13 : 9) * u];
+      p.beginPath();
+      p.arc(x, y, r, 0, 7);
+      p.stroke();
+      p.strokeStyle = j.main ? GOLD : TEAL;
+      p.lineWidth = (own ? 4 : 2) * u;
+      p.stroke();
+    });
+  }
+  // What is out of action gets a cross
+  p.strokeStyle = '#fff';
+  p.lineWidth = 2 * u;
+  for (const q of sim.net?.parts ?? []) {
+    if (!q.down) continue;
+    const [x, y, r] = [at(q.x), at(q.z), 5 * u];
+    p.beginPath();
+    p.moveTo(x - r, y - r);
+    p.lineTo(x + r, y + r);
+    p.moveTo(x + r, y - r);
+    p.lineTo(x - r, y + r);
+    p.stroke();
+  }
+  const me = sim.me;
+  p.save();
+  p.translate(at(me.x), at(me.z));
+  p.rotate(Math.PI - me.yaw);
+  p.scale(u, u);
+  p.fillStyle = '#fff';
+  p.strokeStyle = '#1a120b';
+  p.lineWidth = 2;
+  p.beginPath();
+  p.moveTo(0, -10);
+  p.lineTo(7, 8);
+  p.lineTo(0, 4);
+  p.lineTo(-7, 8);
+  p.closePath();
+  p.stroke();
+  p.fill();
+  p.restore();
+}
+
+/** Radars to the missiles they guide, how far those reach, and who is on the roads. */
+function links(p: CanvasRenderingContext2D, at: (v: number) => number, u: number, sim: Sim, net: Network): void {
+  const m = at(1) - at(0);
+  for (const f of sim.foes) {
+    if (f.kind !== 'sam' || !f.alive || f.asleep) continue;
+    const blind = sim.blind(f);
+    p.fillStyle = blind ? 'rgba(255,95,154,.10)' : 'rgba(255,70,60,.20)';
+    p.strokeStyle = 'rgba(255,90,70,.75)';
+    p.lineWidth = 1.2 * u;
+    p.beginPath();
+    p.arc(at(f.x), at(f.z), sim.reach(f) * m, 0, 7);
+    p.fill();
+    p.stroke();
+    const g = net.guides.get(f.id);
+    if (!g || g.down) continue;
+    p.strokeStyle = PARTS.radar;
+    p.lineWidth = 1.6 * u;
+    p.setLineDash([5 * u, 4 * u]);
+    p.beginPath();
+    p.moveTo(at(g.x), at(g.z));
+    p.lineTo(at(f.x), at(f.z));
+    p.stroke();
+    p.setLineDash([]);
+  }
+  p.lineWidth = 1.5 * u;
+  p.strokeStyle = 'rgba(20,13,6,.8)';
+  for (const f of net.traffic) {
+    if (!f.alive || !f.trip) continue;
+    p.fillStyle = f.trip.job === 'civil' ? '#fff' : f.trip.fuel <= 0 ? '#8a7a68' : '#ffb04a';
+    p.beginPath();
+    p.arc(at(f.x), at(f.z), 1.9 * u, 0, 7);
+    p.stroke();
+    p.fill();
+  }
+  p.lineWidth = 3 * u;
+}
+
+/** The enemy's parts and what each one does, for the pause card. */
+export function partList(el: HTMLElement, sim: Sim): void {
+  el.replaceChildren();
+  if (!sim.net) return;
+  const order: Role[] = ['radar', 'power', 'fuel', 'mast', 'barracks', 'command', 'sam', 'bridge'];
+  for (const q of [...sim.net.parts].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))) {
+    const li = document.createElement('li');
+    li.className = q.down ? 'down' : '';
+    const [dot, name, does] = [document.createElement('i'), document.createElement('b'), document.createElement('span')];
+    dot.style.background = PARTS[q.role];
+    name.textContent = q.name;
+    does.textContent = q.down ? 'Out of action' : q.does;
+    li.append(dot, name, does);
+    el.append(li);
+  }
+}
+
+/** What there is to do. Tapping one makes the arrow point there. */
+export function jobList(el: HTMLElement, sim: Sim, changed: () => void): void {
+  el.replaceChildren();
+  const m = sim.jobs;
+  if (!m) return;
+  const order = (j: Job) => (j.state !== 'open' ? 9 : j.kind === 'final' ? 0 : j.main ? 1 : 2);
+  for (const j of [...m.jobs].sort((a, b) => order(a) - order(b))) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `${j.state}${j.id === m.tracked ? ' own' : ''}`;
+    b.disabled = j.state !== 'open';
+    if (j.id === m.tracked) b.ariaCurrent = 'true';
+    const [kind, name, note, pay] = ['i', 'b', 'span', 'em'].map((t) => document.createElement(t));
+    kind.textContent = j.main ? JOBS[j.kind] : 'Side job';
+    name.textContent = j.name;
+    note.textContent = j.state === 'open' ? (j.on || j.freed || j.id === m.tracked ? `${m.note(j)}. ${j.why}` : j.why) : m.note(j);
+    pay.textContent = j.state === 'open' ? `$${j.pay}` : '';
+    b.append(kind, name, note, pay);
+    b.onclick = () => {
+      m.track(j.id);
+      changed();
+      (el.querySelector('.own') as HTMLElement | null)?.focus({ preventScroll: true });
+    };
+    li.append(b);
+    el.append(li);
+  }
+}

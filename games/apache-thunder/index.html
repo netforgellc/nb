@@ -2,30 +2,114 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <!-- Empty data URI: suppresses the favicon 404 without shipping a file. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <link rel="icon" href="data:," />
     <title>Apache Thunder</title>
-    <style>
-      html,
-      body {
-        margin: 0;
-        padding: 0;
-        height: 100%;
-        overflow: hidden;
-        background: #0d0f0e;
-      }
-      #app {
-        width: 100vw;
-        height: 100vh;
-      }
-      #app canvas {
-        display: block;
-      }
-    </style>
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div id="app"></div>
+    <div id="view"></div>
+    <div id="storm"></div>
+    <div id="sting"></div>
+    <canvas id="over"></canvas>
+    <div id="pad"></div>
+    <div id="hud" hidden>
+      <div id="state">
+        <div class="bar"><i id="hp"></i></div>
+        <div class="bar thin" hidden><i id="fuel"></i></div>
+        <div class="load"><span>Gun <b id="gun"></b></span><span>Rockets <b id="rockets"></b></span><span>Guided <b id="missiles"></b></span><span>Air <b id="air"></b></span><span>Flares <b id="flares"></b></span></div>
+        <div class="load"><span id="lives" title="Helicopters left"></span><span id="cash" hidden><b></b> <em></em></span></div>
+        <div id="alert" hidden></div>
+      </div>
+      <div id="right">
+        <button id="menu" aria-label="Pause">II</button>
+        <canvas id="map" width="300" height="300"></canvas>
+        <ul id="goals"></ul>
+      </div>
+      <div id="radio" hidden>
+        <img src="/portrait.webp" alt="" width="64" height="64" />
+        <div><b id="pal"></b><p id="say" aria-live="polite"></p></div>
+      </div>
+      <div id="news" role="status" hidden></div>
+      <button id="refit" type="button" hidden>Refit</button>
+      <output id="fps" hidden></output>
+      <div id="sticks">
+        <div id="fly"><i></i></div>
+        <div id="aim"><i>Gun</i></div>
+        <div id="rocket">Rockets</div>
+        <div id="missile" hidden>Missile</div>
+        <div id="flare" hidden>Flare</div>
+        <div id="drop" hidden>Drop</div>
+      </div>
+    </div>
+    <div id="card">
+      <div class="paper">
+        <div id="chart">
+          <canvas id="big" width="400" height="400" aria-label="Map. Pick a place to start flying there."></canvas>
+          <p id="wait" role="status">Making the map</p>
+        </div>
+        <div id="side">
+        <h1>Apache Thunder</h1>
+        <p id="tag"></p>
+        <div id="zones" role="radiogroup" aria-label="War zone"></div>
+        <form id="seeds">
+          <label for="seed">Map</label>
+          <input id="seed" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" enterkeyhint="go" />
+          <button type="submit">Make</button>
+          <button type="button" id="dice">Random</button>
+        </form>
+        <label id="old" hidden>Saved <select id="saves"></select></label>
+        <div id="result" hidden></div>
+        <div id="how">
+          <p id="job"></p>
+          <div id="tabs" role="tablist">
+            <button type="button" role="tab" id="tabJobs" aria-controls="jobs">Jobs</button>
+            <button type="button" role="tab" id="tabHangar" aria-controls="hangar">Refit</button>
+            <button type="button" role="tab" id="tabParts" aria-controls="parts">Network</button>
+            <button type="button" role="tab" id="tabKeys" aria-controls="keys">Controls</button>
+          </div>
+          <ul id="jobs" role="tabpanel"></ul>
+          <div id="hangar" role="tabpanel" hidden></div>
+          <ul id="parts" role="tabpanel" hidden></ul>
+          <div id="keys" role="tabpanel">
+          <dl class="keys">
+            <dt>Fly</dt><dd>W A S D or arrows</dd>
+            <dt>Aim</dt><dd>Mouse</dd>
+            <dt>Gun</dt><dd>Left button or Space</dd>
+            <dt>Rockets</dt><dd>Right button or E</dd>
+            <dt>Missiles</dt><dd>Hold Q until it locks</dd>
+            <dt>Flares</dt><dd>F</dd>
+            <dt>Winch</dt><dd>Hover over people or crates</dd>
+            <dt>Drop load</dt><dd>G</dd>
+            <dt>Boost</dt><dd>Shift, once you own it</dd>
+            <dt>Refit</dt><dd>Land at base, then R</dd>
+            <dt>Map</dt><dd>M</dd>
+          </dl>
+          <dl class="thumbs">
+            <dt>Left side</dt><dd>Fly</dd>
+            <dt>Right side</dt><dd>Aim and fire</dd>
+            <dt>Rockets</dt><dd>Tap: the right thumb now fires them. Tap again for the gun</dd>
+            <dt>Missile</dt><dd>Tap, then aim until it locks</dd>
+            <dt>Boost</dt><dd>Tap left twice, once you own it</dd>
+            <dt>Winch</dt><dd>Let go over people or crates</dd>
+            <dt>Refit</dt><dd>Let go over your pad</dd>
+            <dt>Map</dt><dd>Tap the small map</dd>
+          </dl>
+          </div>
+        </div>
+        <button id="go" disabled>Loading</button>
+        <button id="again" hidden>Start again from base</button>
+        <button id="exit" type="button" hidden>Back to the console</button>
+        <label><input type="checkbox" id="free" /> Free flight, no missions</label>
+        <label><input type="checkbox" id="quiet" /> Enemies leave me alone</label>
+        <label><input type="checkbox" id="soft" /> Less screen shake and flashing</label>
+        <label><input type="checkbox" id="rate" /> Show frame rate</label>
+        <label class="vol">Sound <input type="range" id="vol" min="0" max="1" step="0.05" value="0.8" /></label>
+        <label class="vol">Music <input type="range" id="music" min="0" max="1" step="0.05" value="0.5" /></label>
+        </div>
+      </div>
+    </div>
+    <div id="rotate"><p>Turn your phone sideways</p></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

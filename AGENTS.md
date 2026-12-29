@@ -14,7 +14,10 @@ repo. Favor small, understandable changes and explain what you did in plain lang
 - `games/<name>/`: one folder per game, served at `/<name>/` on the site.
   - `hot-diggity-dog/`: TypeScript, PixiJS 8, Vite. Has unit tests (Vitest), ESLint and Prettier.
     Read `SPEC.md` (design) and `PLAN.md` (architecture and decisions) before larger changes.
-  - `apache-thunder/`: TypeScript, PixiJS 8, Howler, Vite. Read its `README.md` and `SPEC.md`.
+  - `apache-thunder/`: TypeScript, Three.js, Vite. A helicopter campaign; read `SPEC.md` first. `src/sim.ts` (rules),
+    `src/coast.ts` (maps), `src/network.ts` (the enemy), `src/missions.ts`, `src/scenery.ts` (what breaks) and `src/ship.ts` decide what happens and are
+    unit tested. `src/view.ts` and `src/fx.ts` only draw it. Raise `RULES` in `src/campaign.ts` if a change would break
+    saved games. Runs full window (`fill`).
   - `scorched-earth/`: plain JavaScript in `js/`, loaded with `<script>` tags. No build, no modules.
     See `README.md` and `HANDOFF.md`.
   - `neon-drift/`: a single plain-JavaScript file, `game.js`. No build.
@@ -27,8 +30,10 @@ repo. Favor small, understandable changes and explain what you did in plain lang
     `src/sim.ts` (rules and tuning), `src/mountain.ts` (the slope) and `src/crowd.ts` (other people) decide what
     happens and are unit tested. `src/view.ts`, `src/ragdoll.ts` and `src/endings.ts` only draw it. Raise `WORLD` in
     `src/mountain.ts` if a change makes old challenge links unfair. Runs full window (`fill`).
-  - `glitch-harvest/prebuilt/`: built output only; the source is lost. **Do not edit these files.**
-    If a change is requested here, explain that the game can't be changed yet.
+  - `glitch-harvest/`: TypeScript, Three.js, Vite. Haul fruit across a glitching circuit board; read `SPEC.md` first.
+    `src/sim.ts` (rules and tuning), `src/board.ts`, `src/glitch.ts`, `src/visitors.ts`, `src/chips.ts` (upgrades) and
+    `src/unlocks.ts` decide what happens and are unit tested. `src/view.ts` and what it uses only draw it. Raise
+    `RULES_NO` in `src/sim.ts` if a change makes old challenge links unfair. Runs full window (`fill`).
 - `scripts/build-site.mjs`: builds every game into `dist/`. `scripts/serve.mjs` serves it.
 
 ## Commands
