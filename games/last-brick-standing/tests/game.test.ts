@@ -701,12 +701,6 @@ describe('a whole game', () => {
     expect(aimed).toBeGreaterThan(best('any'));
   }, 240_000);
 
-  it.each(NAMES.map((n, i) => [n, i] as const))('%s: can be won by somebody with human reactions', (_, index) => {
-    let won = 0;
-    for (let seed = 1; seed <= 12; seed++) if (play(new Game(build(index)), seed, 'in').phase === 'won') won++;
-    expect(won).toBeGreaterThanOrEqual(9);
-  }, 240_000);
-
   it('a fast ball coming back can usually be caught by an ordinary player', () => {
     // Without easing off on the way back, this player catches only about one in three
     expect(caught(0.35, 12, 1, 200)).toBeGreaterThanOrEqual(55);

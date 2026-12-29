@@ -7,7 +7,7 @@ add an idea.
 |---|---|---|
 | [Build it, then watch it go](#build-it-then-watch-it-go) | Build something, set it off, see what happens, change it, try again | Rough |
 | [Voxel space](#voxel-space) | Fly a retro voxel galaxy, mine planets, build bases, and get your cargo past pirates | Needs fleshing out |
-| [Last Brick Standing](#last-brick-standing) | A brick breaker where the ball gets in behind the wall and runs wild | Being made |
+| [Last Brick Standing](#last-brick-standing) | A brick breaker where the ball gets in behind the wall and runs wild | Released |
 | [Bull in a china shop](#bull-in-a-china-shop) | Charge around a place where everything can be broken, and enjoy breaking it | Rough |
 
 **Status:** *Rough* (a feeling or a theme) → *Needs fleshing out* (we know roughly what it is) →

@@ -1,3 +1,4 @@
+import './trouble';
 import { BAT, BAT_Y, Game, STEP } from './game';
 import { EACH, floorOf, placeOf } from './tower';
 import { build, GOALS, NAMES, PAR, PLACE, TRIAL } from './level';
@@ -12,6 +13,7 @@ import { BALLS, BATS, TAILS } from './gear';
 import { isNew, isOpen, keyOf, need, nextUp as nextThing, read, starsFor, THINGS, total, Watch, type Earned, type Thing } from './unlocks';
 import { Building, ENDLESS, labelOf } from './building';
 import { demo, title } from './title';
+import { roam } from './roam';
 import { Workshop } from './workshop';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -30,7 +32,7 @@ const newTower = () => {
   const seed = +(ask.get('seed') ?? 0) || 1 + Math.floor(Math.random() * 1e6);
   return new Game(floorOf(seed, 1), (n) => floorOf(seed, n));
 };
-let wall = Math.max(0, Math.min(NAMES.length - 1, Math.floor(+(ask.get('wall') ?? 1)) - 1)) || 0;
+let wall = Math.max(0, Math.min((ask.has('test') ? NAMES.length : TRIAL) - 1, Math.floor(+(ask.get('wall') ?? 1)) - 1)) || 0;
 let game = new Game(build(wall));
 let nextUp = false;
 /** Relaxed speed. */
@@ -42,7 +44,7 @@ let paused = false,
   last = 0,
   owed = 0;
 /** Settings are remembered. A browser that forbids it just forgets them. */
-const SAVE = 'last-brick-standing';
+const SAVE = 'last-brick-standing' + (ask.has('test') ? '-test' : ''); // checks never touch a player's own save
 const saved: { sound?: number; music?: number; steady?: boolean; clear?: boolean; calm?: boolean; last?: string; tower?: { walls: number; score: number; streak: number }; earned?: unknown } = (() => {
   try {
     return JSON.parse(localStorage.getItem(SAVE) ?? '{}') ?? {};
@@ -52,15 +54,12 @@ const saved: { sound?: number; music?: number; steady?: boolean; clear?: boolean
 })();
 const earned: Earned = read(saved.earned);
 earned.walls = Math.max(earned.walls, saved.tower?.walls ?? 0);
-/** For looking at everything. Nothing of it is written down. */
-const everything = ask.has('all');
-const has = (t: Thing) => everything || isOpen(earned, t);
+const has = (t: Thing) => isOpen(earned, t);
 const nameOf = (t: Thing) => (t.kind === 'bat' ? BATS[t.id].name : t.kind === 'ball' ? BALLS[t.id].name : TAILS[t.id]().name);
 let watch = new Watch(earned, null);
 /** What was already open when this go began. */
 let before = new Set<Thing>();
 const keep = () => {
-  if (everything) return;
   try {
     localStorage.setItem(SAVE, JSON.stringify({ ...saved, earned, sound: sound.volume, music: sound.music, steady: view.steady, clear: view.clear, calm }));
   } catch {
@@ -173,7 +172,7 @@ function open(card: 'pause' | 'end' | 'settings' | null) {
   }
   if (home) $('start').hidden = card === 'settings';
   $('settings').hidden = card === 'end';
-  $('ways').hidden = $('home').hidden = card === 'settings';
+  $('ways').hidden = $('exits').hidden = card === 'settings';
   $('again').hidden = card !== 'pause';
   const fresh = THINGS.filter((t) => has(t) && !before.has(t)),
     next = nextThing(earned);
@@ -257,7 +256,7 @@ const FREE = { shop: { top: 50, low: 78 }, map: { top: 48, low: 108 } };
 /** On a phone held sideways the words stand beside the building. */
 const flat = () => innerHeight <= 460;
 function novelties() {
-  const n = everything ? 0 : THINGS.filter((t) => isNew(earned, t)).length;
+  const n = THINGS.filter((t) => isNew(earned, t)).length;
   $('shop').textContent = $('shop2').textContent = n ? `Workshop (${n} new)` : 'Workshop';
 }
 function goIn(room: 'shop' | 'map') {
@@ -283,7 +282,7 @@ function enter() {
     $('things').append(b);
   });
   arrange();
-  const novel = shop.slots.find((s) => !everything && isNew(earned, s.thing));
+  const novel = shop.slots.find((s) => isNew(earned, s.thing));
   tell(novel?.thing ?? THINGS.find((t) => t.kind === 'bat' && t.id === earned.wear.bat)!);
   $('back').focus({ preventScroll: true });
 }
@@ -362,7 +361,7 @@ function arrange() {
       q = shop!.spot(s, innerWidth, innerHeight),
       open = has(s.thing);
     Object.assign(b.style, { left: `${q.x}px`, top: `${q.y}px`, width: `${q.w}px`, height: `${q.h}px` });
-    b.className = !everything && isNew(earned, s.thing) ? 'new' : '';
+    b.className = isNew(earned, s.thing) ? 'new' : '';
     b.setAttribute('aria-label', open ? nameOf(s.thing) : `Locked: ${need(earned, s.thing).text}`);
     b.setAttribute('aria-pressed', String(earned.wear[s.thing.kind] === s.thing.id));
   });
@@ -432,8 +431,9 @@ $('pause').onclick = () => {
   skip();
   open('pause');
 };
-$('leave').hidden = parent === window;
-$('leave').onclick = () => parent.postMessage('nb:exit', location.origin);
+$('leave').hidden = $('quit').hidden = parent === window;
+$('quit').setAttribute('aria-label', 'Back to the console');
+$('leave').onclick = $('quit').onclick = () => parent.postMessage('nb:exit', location.origin);
 const WORLDS = { glasshouse: 'The Glasshouse', mill: 'The Timber Mill', castle: 'The Castle', cavern: 'The Ice Cavern', foundry: 'The Foundry' };
 const fps = $<HTMLInputElement>('fpsbox');
 fps.onchange = () => ($('fps').hidden = !fps.checked);
@@ -528,7 +528,11 @@ const LEFT = ['ArrowLeft', 'KeyA'],
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   sound.wake();
-  if (inside) return e.code === 'Escape' && !e.repeat ? out() : undefined;
+  if (inside) {
+    if (e.code === 'Escape') return e.repeat ? undefined : out();
+    if (roam(e, $('room'))) e.preventDefault();
+    return;
+  }
   if (replay.on) return e.repeat ? undefined : skip();
   if (e.code === 'Escape' || e.code === 'KeyP') {
     if (e.repeat) return;
@@ -536,7 +540,11 @@ addEventListener('keydown', (e) => {
     else if (playing()) open('pause');
     return;
   }
-  if (!playing()) return;
+  if (!playing()) {
+    // A key still held down from the game doesn't count
+    if (!e.repeat && !replay.on && roam(e, $($('card').hidden ? 'start' : 'card'))) e.preventDefault();
+    return;
+  }
   if ([...LEFT, ...RIGHT, 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   held.add(e.code);
   if (e.code === 'Space' && !e.repeat) {

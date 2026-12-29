@@ -1,5 +1,6 @@
 // Real recordings, picked by ear and mixed by what happens. See public/CREDITS.md.
 import { HALF } from './fall';
+import { file } from './files';
 import type { Happened } from './game';
 import type { Place } from './level';
 import { Mood } from './mood';
@@ -119,7 +120,7 @@ export class Sound {
     if (this.ctx.state !== 'running') void this.ctx.resume();
   }
   private async load(f: string) {
-    return this.ctx!.decodeAudioData(await (await fetch(`${import.meta.env.BASE_URL}sounds/${f}.mp3`)).arrayBuffer());
+    return this.ctx!.decodeAudioData(await (await fetch(file(`sounds/${f}.mp3`))).arrayBuffer());
   }
   /** Another world has its own music and background. */
   go(place: Place) {

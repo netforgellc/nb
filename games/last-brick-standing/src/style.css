@@ -247,6 +247,9 @@ body {
 .slab button:focus-visible,
 #start button:focus-visible,
 #choose:focus-visible,
+.keys .slab :focus,
+.keys #start :focus,
+.keys #choose:focus,
 .slab input:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 2px;
@@ -322,7 +325,9 @@ body.home #hud {
   font: 800 11px/1.1 ui-sans-serif, system-ui, sans-serif;
 }
 #things button:focus-visible,
-#back:focus-visible {
+#back:focus-visible,
+.keys #things :focus,
+.keys #back:focus {
   outline: 3px solid #fff;
 }
 #tag {
@@ -489,4 +494,19 @@ body.home #hud {
   display: grid;
   place-items: center;
   background: #07070a;
+}
+#load:has(button) {
+  align-content: center;
+  gap: 16px;
+  padding: 20px;
+  text-align: center;
+}
+#load button {
+  min-height: 48px;
+  padding: 0 26px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--fire);
+  color: #2a1404;
+  font: 800 17px/1 ui-sans-serif, system-ui, sans-serif;
 }

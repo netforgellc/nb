@@ -3,11 +3,8 @@
 A brick breaker in the tradition of Breakout and Arkanoid. Get the ball in behind the wall, and it runs
 wild: faster, hotter and worth more with every block, until it finds its way back to you.
 
-**Status:** steps 1 to 3 are built and liked, and so are the first four worlds of step 4: the Glasshouse with the
-Great Dome, the Timber Mill with the Log Crane, the Castle with the Gatehouse, and the Ice Cavern with the Frozen
-Organ, each with its own sounds and music. The Foundry and the Blast Furnace are liked too,
-and now have their own sounds and music. Step 5, the endless tower, is liked. Of step 6, the
-workshop is liked, and the start screen, the levels and the settings are built and waiting to be tried.
+**Status:** everything in the build order is built and liked: 40 levels in five worlds, five bosses, the endless
+tower, the workshop, the start screen, the settings, and the cartridge.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
 came down. The maintainer found that less fun than the original games' best moment: a good bounce that
@@ -220,7 +217,6 @@ Looks only: they never make the game easier. 15 bats, 12 balls and 10 trails, li
   real thing to use it. Locked things are dark shapes that say what they take. No panels of buttons.
 - **Every bat has two glowing marks,** because they show the magnet and being stunned. A power-up takes the place of
   what the ball wears, so that it can always be seen.
-- `?all` in the address opens everything for looking at, and saves nothing. **Take it out before the launch.**
 
 ## The look
 
@@ -243,7 +239,6 @@ four blocks break at the end (a falling boss is always shown), and with "Less sh
 ## Sound
 
 - **Status:** the first set was judged bad. The second was picked by ear by the maintainer, group by group.
-  Wood borrows the stone sounds until the Timber Mill is built.
 - **Real recordings for each material,** with several versions, so that a big collapse doesn't sound
   like one sound repeated. Only free recordings we may use, listed in a credits file.
 - **Creaks and groans** warn you what is under strain. They matter for play, so they come through
@@ -280,7 +275,10 @@ With keys, the bat speeds up the longer you hold, so small corrections stay poss
   bottom, because it comes down from the top. Every room holds its real wall, small. A beaten one falls down on the next
   visit and leaves rubble and its stars. The endless tower rises out of the roof.
 - **All 40 levels and the endless tower are open from the start.** Stars open things in the workshop instead.
-- The pause card has Resume, Restart, Levels, Workshop, the settings and Start screen.
+- The pause card has Resume, Restart, Levels, Workshop, the settings, Start screen and, inside the arcade, a way
+  back to the console.
+- **Arrow keys move through every menu,** and Enter chooses. The arcade console's D-pad and B do the same.
+- If a file fails to load at the start, the game says so and offers to try again.
 
 ## Comfort and access
 
@@ -303,13 +301,15 @@ TypeScript, Three.js and Vite, like Skyburst and Yeti or Not. It runs full windo
 | Part | Job |
 |---|---|
 | `structure.ts` | Blocks, what rests on what, how much each carries, what falls when one goes |
-| `ball.ts` | Ball, bat, angles, curve |
 | `fall.ts` | Falling and tipping pieces, and what they hit |
-| `rules.ts` | Lives, score, stars, power-ups, winning |
-| `levels/` | The 40 levels as small text drawings that people can read and edit |
+| `game.ts` | Ball, bat, lives, score, power-ups, winning |
+| `level.ts` | The 40 levels as small text drawings that people can read and edit |
+| `boss.ts` | What the five bosses do |
 | `tower.ts` | Building the endless tower |
-| `view/` | Everything drawn: blocks, breaking, light, dust, camera |
-| `sound.ts` | Recordings and music layers |
+| `unlocks.ts` | Stars, feats, and what they open |
+| `view.ts` and what it uses | Everything drawn: blocks, breaking, light, dust, camera, and a file for each place and boss |
+| `building.ts`, `workshop.ts`, `title.ts` | The levels, the workshop, the start screen |
+| `sound.ts`, `mood.ts` | Recordings and music layers |
 
 - **The rules never touch the drawing,** so they can be tested without a screen.
 - **Standing structures are calculated, not simulated.** Stacks in a physics engine tremble and slump by
@@ -319,7 +319,15 @@ TypeScript, Three.js and Vite, like Skyburst and Yeti or Not. It runs full windo
   weighed up then.
 - Broken pieces are prepared in advance for each material and reused, not cut up during play.
 
+### Files
+
+Recordings and textures are in `assets/`, and get a new name in the build whenever they change (`src/files.ts`), so a
+returning player never gets old files with new code. `?test` in the address lets checks step the game by hand, and has
+a save of its own.
+
 ### Tests
+
+- The levels are played in one test file per world, side by side, because it takes minutes.
 
 - Every level stands still at the start. The scripted player's usual best streak in it is at least 25.
 - A scripted player with human reaction time clears every level, over 40 tries each. Its bat hits help
@@ -356,8 +364,7 @@ Each step ends with something to play on a computer and an iPhone.
 
 This is the arcade's eighth game, so the carry case appears on the desk when its cartridge is added.
 
-**Label idea:** a single brick standing in a pile of rubble, with the glowing ball heading straight for
-it. **[assumed]**
+**Label:** one brick still stands on a heap of rubble, and sees the glowing ball coming.
 
 ## Risks
 
