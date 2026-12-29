@@ -123,6 +123,11 @@ export const launcher = (seed: number): number => Math.PI + (rng(seed ^ 0x1f7)()
 export class Props {
   private lists = new Map<string, number[]>();
   private leans = new Map<string, number[]>();
+  /** Saved games know things by their number, which follows from the order of the names. These come first, as in the first release. */
+  hold(...names: string[]): this {
+    for (const n of names) if (!this.lists.has(n)) this.lists.set(n, []);
+    return this;
+  }
   /** Either all things of one name lean, or none. */
   put(name: string, x: number, y: number, z: number, yaw = 0, s = 1, lean?: [number, number, number]): void {
     let l = this.lists.get(name);
@@ -134,7 +139,7 @@ export class Props {
     return Object.fromEntries([...this.leans].map(([k, v]) => [k, new Float32Array(v)]));
   }
   done(): Record<string, Float32Array> {
-    return Object.fromEntries([...this.lists].map(([k, v]) => [k, new Float32Array(v)]));
+    return Object.fromEntries([...this.lists].filter(([, v]) => v.length).map(([k, v]) => [k, new Float32Array(v)]));
   }
 }
 

@@ -657,7 +657,7 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
   }
 
   // ---------- standing things ----------
-  const props = new Props();
+  const props = new Props().hold('tent', 'crates', 'sandbags', 'barrels', 'water_tower', 'pole');
   const blocks: Block[] = [];
   const units: Unit[] = [];
   const put = (name: string, x: number, y: number, z: number, yaw = 0, s = 1) => props.put(name, x, y, z, yaw, s);
