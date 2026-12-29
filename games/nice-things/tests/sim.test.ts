@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Owner } from '../src/owner';
-import { HIGH_Y, LADDER, TOWER } from '../src/room';
-import { add, clean, earned, TARGET } from '../src/stars';
+import { FRONT, HIGH_Y, TEA } from '../src/room';
+import { add, clean, earned, open } from '../src/stars';
 import { Shards } from '../src/shards';
 import { BIG_HITS, GAP, IDLE, LOW, multiplier, Sim, STEP, type Input } from '../src/sim';
 import { CLUMSY, play, SHARP } from './bot';
 
+const TOWER = FRONT.tower, LADDER = FRONT.ladder!;
 const run = (s: Sim, seconds: number, input: Input = IDLE) => { for (let t = 0; t < seconds; t += STEP) s.step(input); };
 const place = (s: Sim, x: number, z: number, a: number) => Object.assign(s.bull, { x, z, a, vx: 0, vz: 0, mode: 'walk' });
 const charge = (s: Sim, seconds = 1) => { run(s, seconds, { ...IDLE, charge: true }); run(s, 1.2); };
@@ -221,15 +222,20 @@ describe('slow motion', () => {
 });
 
 describe('stars', () => {
-  it('add up over several goes', () => {
+  it('add up over several goes, each room on its own', () => {
     let saved = clean(null);
-    saved = add(saved, { best: TARGET.combo, bill: 10, stool: false, secret: false });
-    saved = add(saved, { best: 5, bill: 99, stool: false, secret: true });
-    expect(saved).toEqual({ no: 2, stars: [true, false, true], combo: TARGET.combo, bill: 99 });
+    saved = add(saved, { room: FRONT, best: FRONT.combo, bill: 10, feat: false, secret: false });
+    saved = add(saved, { room: FRONT, best: 5, bill: 99, feat: false, secret: true });
+    saved = add(saved, { room: TEA, best: 5, bill: 7, feat: true, secret: false });
+    expect(saved).toEqual({ no: 3, front: { stars: [true, false, true], combo: FRONT.combo, bill: 99 }, tea: { stars: [false, true, false], combo: 5, bill: 7 } });
+    expect(clean(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
   });
-  it('the old bill star does not count for the challenge', () => {
-    expect(clean({ stars: [true, true, true] }).stars).toEqual([true, false, true]);
-    expect(clean({ no: 2, stars: [true, true, true] }).stars).toEqual([true, true, true]);
+  it('from before the tea room go to the front shop, and the old bill star does not count for the challenge', () => {
+    expect(clean({ stars: [true, true, true], bill: 5 }).front).toEqual({ stars: [true, false, true], combo: 0, bill: 5 });
+    expect(clean({ no: 2, stars: [true, true, true] }).front.stars).toEqual([true, true, true]);
+  });
+  it('one star in the front shop opens the tea room', () => {
+    expect([open(clean(null), 'front'), open(clean(null), 'tea'), open(clean({ no: 2, stars: [false, false, true] }), 'tea')]).toEqual([true, false, true]);
   });
   it('the challenge needs a stool from a distance, by toss or by kick', () => {
     for (const move of ['toss', 'kick'] as const) for (const far of [3, 5]) {
@@ -245,15 +251,15 @@ describe('stars', () => {
       Object.assign(p, { x: s.bull.x + 0.9, y: 0, z: TOWER.z }); run(s, 0.3);
       run(s, 0.1, { ...IDLE, [move]: true });
       run(s, 2);
-      expect([move, far, s.stool]).toEqual([move, far, true]);
+      expect([move, far, s.feat]).toEqual([move, far, true]);
     }
   });
   it('charging the tower is not the challenge', () => {
     const s = new Sim(1); s.ready = true; place(s, TOWER.x - 3, TOWER.z, 0); charge(s, 0.5); run(s, 4);
-    expect(s.stool).toBe(false);
+    expect(s.feat).toBe(false);
   });
   it('survive nonsense in storage', () => {
-    for (const x of [null, 7, 'x', [], { stars: 'yes', bill: -4 }, { stars: [1, 'true', {}], combo: NaN }]) expect(clean(x)).toEqual({ no: 2, stars: [false, false, false], combo: 0, bill: 0 });
+    for (const x of [null, 7, 'x', [], { stars: 'yes', bill: -4 }, { stars: [1, 'true', {}], combo: NaN }]) { const none = { stars: [false, false, false], combo: 0, bill: 0 }; expect(clean(x)).toEqual({ no: 3, front: none, tea: none }); }
   });
   it('a clumsy player gets at least one in most goes', () => {
     let some = 0;

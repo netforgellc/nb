@@ -2,16 +2,17 @@
 import * as THREE from 'three';
 import { Bull } from './bull';
 import { Man } from './man';
-import { chinaLook, chinaShape, reflections } from './models';
+import { Cloths } from './cloth';
+import { chinaLook, chinaShape, model, reflections } from './models';
 import type { Owner } from './owner';
-import { HALF_D, HALF_W, KINDS, LADDER, SHELF_D, TABLE_H, TOWER, WINDOW, type Kind } from './room';
+import { KINDS, SHELF_D, TABLE_H, TOUGH, type Kind, type Room } from './room';
 import { Shards } from './shards';
 import { buildShop } from './shop';
 import type { Event, Sim } from './sim';
 
 const TINTS = [0x2f6fd6, 0x2f6fd6, 0xff86a4, 0x58c9a2, 0xffc736, 0xe64a3e, 0x8f5fd0, 0x1f3f8f, 0xff9a4d].map((c) => new THREE.Color(c));
 /** Animals and people look into the room, more or less. */
-const FACING: ReadonlySet<Kind> = new Set<Kind>(['bust', 'poodle', 'swan', 'piggy']);
+const FACING: ReadonlySet<Kind> = new Set<Kind>(['bust', 'poodle', 'swan', 'piggy', 'samovar', 'flamingo']);
 const UP = new THREE.Vector3(0, 1, 0);
 /** Metres of room across the screen when it lies or stands, least distance, and how much the camera moves with him in depth. */
 const PLAY = { pitch: 0.6, wide: 13.6, tall: 8, back: 20.5, deep: 0.35 };
@@ -20,21 +21,28 @@ const MARKS = 16;
 
 export class View {
   readonly gl: THREE.WebGLRenderer;
-  readonly shards: Shards;
-  private scene = new THREE.Scene();
+  shards!: Shards;
+  private scene!: THREE.Scene;
+  private room!: Room;
+  private glints: THREE.Texture;
   private camera = new THREE.PerspectiveCamera(28, 1, 1, 80);
   private small = new THREE.PerspectiveCamera(24, 1, 0.5, 12);
   private kinds = new Map<Kind, THREE.InstancedMesh>();
-  private bits: THREE.InstancedMesh;
-  private wood: THREE.InstancedMesh;
+  private bits!: THREE.InstancedMesh;
+  private wood!: THREE.InstancedMesh;
   private planks: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3; axis: THREE.Vector3; spin: number }[] = [];
   private shelves: THREE.Group[] = [];
   private tables: THREE.Group[] = [];
-  private stand: THREE.Mesh;
-  private glow: THREE.Mesh;
-  private arrow: THREE.Mesh;
+  private stand!: THREE.Mesh;
+  private glow!: THREE.Mesh;
+  private arrow!: THREE.Mesh;
   private marks: THREE.Mesh[] = [];
-  private ladder: THREE.Group;
+  private ladder: THREE.Group | null = null;
+  private fan: THREE.Group | null = null;
+  /** How far the fan has turned, and how fast it goes. */
+  private turn = 0;
+  private whirl = 0.7;
+  private cloths!: Cloths;
   private ghost!: THREE.MeshBasicMaterial;
   private hero = new Bull();
   private owner = new Man();
@@ -57,48 +65,89 @@ export class View {
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = THREE.PCFShadowMap;
     host.append(this.gl.domElement);
+    this.glints = reflections(this.gl);
+    this.outline(this.hero.all);
+    this.build(sim);
+    addEventListener('resize', () => this.size());
+    this.size();
+    this.reset(sim);
+  }
+
+  /** Clears the last room out of the graphics card's memory. */
+  private clear(): void {
+    this.scene.remove(this.hero.all, this.owner.all);
+    this.scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      if (o instanceof THREE.InstancedMesh) o.dispose();
+      (o.geometry as THREE.BufferGeometry).dispose();
+      const { map } = o.material as THREE.MeshStandardMaterial;
+      map?.dispose();
+    });
+  }
+
+  /** Sets up the room of this go. */
+  private build(sim: Sim): void {
+    const { phone } = this, room = (this.room = sim.room);
+    if (this.scene) this.clear();
+    this.scene = new THREE.Scene();
+    this.kinds.clear();
+    this.shelves = [];
+    this.tables = [];
+    this.marks = [];
+    this.ladder = this.fan = null;
     this.scene.background = new THREE.Color(0x2a1f2b);
-    this.scene.environment = reflections(this.gl);
+    this.scene.environment = this.glints;
     this.scene.environmentIntensity = 0.6;
     this.scene.add(new THREE.HemisphereLight(0xfff4e6, 0x8a6a5a, 1.45));
     const sun = new THREE.DirectionalLight(0xfff0d8, 2.4);
     sun.position.set(-6, 13, 8);
     sun.castShadow = true;
-    sun.shadow.mapSize.setScalar(phone ? 1024 : 2048);
-    Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 9, bottom: -9, near: 2, far: 32 });
+    sun.shadow.mapSize.setScalar(phone ? (room.w > 9 ? 1536 : 1024) : room.w > 9 ? 3072 : 2048);
+    Object.assign(sun.shadow.camera, { left: -room.w - 3, right: room.w + 3, top: room.d + 3.5, bottom: -room.d - 3.5, near: 1, far: 34 });
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.03;
     this.scene.add(sun);
 
     // ---------- the shop ----------
-    const shop = buildShop(this.scene);
+    const shop = buildShop(this.scene, room);
     sim.shelves.forEach((s, i) => { const g = new THREE.Group(); g.add(shop.shelf(sim.half(i) * 2, s.free)); this.shelves.push(g); this.scene.add(g); });
-    for (const t of sim.tables) {
+    sim.tables.forEach((t, i) => {
       // Turned round its middle, so that it flips like a table.
-      const g = new THREE.Group(), inner = shop.table(t.r);
+      const g = new THREE.Group(), inner = shop.table(t.r, !!room.tables[i]!.cloth);
       inner.position.y = -TABLE_H / 2;
       g.add(inner);
       this.tables.push(g);
       this.scene.add(g);
+    });
+    this.cloths = new Cloths(sim);
+    this.scene.add(this.cloths.all);
+    const brass = () => new THREE.MeshStandardMaterial({ color: 0xe0a030, roughness: 0.25, metalness: 0.55, envMapIntensity: 1.6 });
+    if (room.ladder) {
+      const l = room.ladder;
+      this.ladder = model('ladder', this.scene);
+      this.ladder.rotation.x = -0.1;
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(l.x - l.to + 0.8, 0.05, 0.05), brass());
+      rail.position.set((l.x + l.to) / 2, 3.64, -room.d + 0.4);
+      this.scene.add(rail);
     }
-    this.ladder = shop.ladder();
-    this.ladder.rotation.x = -0.1;
-    this.scene.add(this.ladder);
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(LADDER.x - LADDER.to + 0.8, 0.05, 0.05), new THREE.MeshStandardMaterial({ color: 0xe0a030, roughness: 0.25, metalness: 0.55, envMapIntensity: 1.6 }));
-    rail.position.set((LADDER.x + LADDER.to) / 2, 3.64, -HALF_D + 0.4);
-    this.scene.add(rail);
+    if (room.fan) {
+      const f = room.fan, rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 6, 8), brass());
+      this.fan = model('fan', this.scene, f.x, f.y, f.z);
+      rod.position.set(f.x, f.y + 3.1, f.z);
+      this.scene.add(rod);
+    }
     this.window();
 
     // ---------- china, whole and broken ----------
     for (const k of KINDS) {
-      const mesh = new THREE.InstancedMesh(chinaShape(k), chinaLook(), k === 'stool' ? 60 : sim.pieces.filter((p) => p.kind === k).length + 150);
+      const mesh = new THREE.InstancedMesh(chinaShape(k), chinaLook(), TOUGH.has(k) ? 60 : sim.pieces.filter((p) => p.kind === k).length + 150);
       mesh.castShadow = true;
       mesh.receiveShadow = !phone;
       mesh.frustumCulled = false;
       this.kinds.set(k, mesh);
       this.scene.add(mesh);
     }
-    this.shards = new Shards(phone ? 2400 : 4000);
+    this.shards = new Shards(phone ? 2400 : 4000, room.w, room.d);
     const dull = chinaLook(), board = chinaLook();
     dull.roughness = 0.42;
     this.bits = new THREE.InstancedMesh(chinaShape('shard'), dull, this.shards.max);
@@ -108,12 +157,13 @@ export class View {
     this.wood.castShadow = true;
 
     this.stand = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.9, 0], [0.9, 0.08], [0.82, 0.12], [0.76, 0.2], [0.8, 0.28], [0.86, 0.3], [0.86, 0.36], [0, 0.36]].map(([x, y]) => new THREE.Vector2(x, y)), 40), new THREE.MeshStandardMaterial({ color: 0x6d2a4a, roughness: 0.35, envMapIntensity: 0.7 }));
-    this.stand.position.set(TOWER.x, 0, TOWER.z);
+    this.stand.scale.set(room.tower.r / 0.85, 1, room.tower.r / 0.85);
+    this.stand.position.set(room.tower.x, 0, room.tower.z);
     this.stand.castShadow = this.stand.receiveShadow = true;
     this.scene.add(this.stand);
     const flat = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity });
-    this.glow = new THREE.Mesh(new THREE.TorusGeometry(TOWER.r + 0.22, 0.07, 8, 40).rotateX(Math.PI / 2), flat(0xffd34d));
-    this.glow.position.set(TOWER.x, 0.06, TOWER.z);
+    this.glow = new THREE.Mesh(new THREE.TorusGeometry(room.tower.r + 0.22, 0.07, 8, 40).rotateX(Math.PI / 2), flat(0xffd34d));
+    this.glow.position.set(room.tower.x, 0.06, room.tower.z);
     this.arrow = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([[0, -0.16], [0.72, -0.16], [0.72, -0.38], [1, 0], [0.72, 0.38], [0.72, 0.16], [0, 0.16]].map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(-Math.PI / 2), flat(0xffd34d, 0.85));
     this.arrow.material = Object.assign(this.arrow.material as THREE.Material, { depthTest: false });
     this.arrow.renderOrder = 5;
@@ -132,18 +182,15 @@ export class View {
       this.marks.push(g);
       this.scene.add(g);
     }
-    this.outline(this.hero.all);
-    this.reset(sim);
-    addEventListener('resize', () => this.size());
-    this.size();
+    this.scene.add(this.hero.all);
   }
 
   /** The sky behind the glass, and the owner in front of it. */
   private window(): void {
-    const W = WINDOW;
+    const W = this.room.window;
     // The sky is only drawn where it is seen through the window, or it would stick out above the wall.
     const sky = new THREE.Mesh(new THREE.PlaneGeometry(W.w + 6, W.h + 7), new THREE.ShaderMaterial({
-      uniforms: { hole: { value: new THREE.Vector4(W.x, W.y, W.w / 2, W.h / 2) }, wall: { value: -HALF_D }, tint: { value: new THREE.Color(0xa9d8f0) } },
+      uniforms: { hole: { value: new THREE.Vector4(W.x, W.y, W.w / 2, W.h / 2) }, wall: { value: -this.room.d }, tint: { value: new THREE.Color(0xa9d8f0) } },
       vertexShader: 'varying vec3 at; void main() { vec4 p = modelMatrix * vec4(position, 1.0); at = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
       fragmentShader: `uniform vec4 hole; uniform float wall; uniform vec3 tint; varying vec3 at;
         void main() {
@@ -153,21 +200,21 @@ export class View {
           #include <colorspace_fragment>
         }`,
     }));
-    sky.position.set(W.x, W.y, -HALF_D - 2.2);
-    this.owner.all.position.set(W.x, W.y - 0.1, -HALF_D - 0.75);
+    sky.position.set(W.x, W.y, -this.room.d - 2.2);
+    this.owner.all.position.set(W.x, W.y - 0.1, -this.room.d - 0.75);
     this.scene.add(sky, this.owner.all);
   }
 
   drawMan(o: Owner, dt: number): void {
-    this.owner.draw(o, Math.max(-1, Math.min(1, (this.sim.bull.x - WINDOW.x) * 0.1)), WINDOW.y - 0.1, dt, this.calm);
+    this.owner.draw(o, Math.max(-1, Math.min(1, (this.sim.bull.x - this.room.window.x) * 0.1)), this.room.window.y - 0.1, dt, this.calm);
   }
 
   /** On an upright phone the window is often off the screen, so the owner also gets a small picture of his own. */
   inset(box: { x: number; y: number; size: number } | null): void {
     if (!box) return;
     const { gl, small } = this, y = innerHeight - box.y - box.size;
-    small.position.set(WINDOW.x, WINDOW.y + 0.1, -HALF_D + 3.4);
-    small.lookAt(WINDOW.x, WINDOW.y - 0.02, -HALF_D - 0.7);
+    small.position.set(this.room.window.x, this.room.window.y + 0.1, -this.room.d + 3.4);
+    small.lookAt(this.room.window.x, this.room.window.y - 0.02, -this.room.d - 0.7);
     gl.setScissorTest(true);
     gl.setScissor(box.x, y, box.size, box.size);
     gl.setViewport(box.x, y, box.size, box.size);
@@ -181,7 +228,7 @@ export class View {
 
   /** Is the window well inside the picture? */
   seesWindow(): boolean {
-    this.v.set(WINDOW.x, WINDOW.y, -HALF_D).project(this.camera);
+    this.v.set(this.room.window.x, this.room.window.y, -this.room.d).project(this.camera);
     return Math.abs(this.v.x) < 0.88 && Math.abs(this.v.y) < 0.95;
   }
 
@@ -196,17 +243,18 @@ export class View {
       g.renderOrder = 1;
       p.add(g);
     }
-    this.scene.add(bull);
   }
 
   reset(sim: Sim): void {
+    if (sim.room !== this.room) { this.sim = sim; this.build(sim); this.warm(); }
     this.sim = sim;
+    this.whirl = 0.7;
     this.shake = 0;
     this.shot = 'play';
     this.hero.reset();
     this.planks = [];
     this.wood.count = 0;
-    Object.assign(this.shards, new Shards(this.shards.max));
+    Object.assign(this.shards, new Shards(this.shards.max, this.room.w, this.room.d));
     this.bits.count = 0;
     // Straight to where it belongs, without gliding in.
     this.follow(99);
@@ -231,7 +279,7 @@ export class View {
       this.shake = Math.max(this.shake, 0.05);
     } else if (e.type === 'clump') for (let k = 0; k < (this.phone ? 5 : 8); k++) this.shards.add(e.x, 0.2, e.z, 0, e.power ? 0.5 : 1.5, 0, 0.12, k % 6, 2);
     else if (e.type === 'bump' || e.type === 'flip') this.shake = Math.max(this.shake, 0.04);
-    else if (e.type === 'fall') this.shake = 0.08;
+    else if (e.type === 'fall' || e.type === 'spin') this.shake = 0.08;
     else if (e.type === 'sneeze') { this.hero.blow(); this.shake = 0.06; }
   }
 
@@ -266,7 +314,14 @@ export class View {
     this.stand.visible = sim.tower.state !== 'down';
     this.glow.visible = sim.ready && sim.tower.state === 'stand';
     this.glow.scale.setScalar(this.calm ? 1 : 1 + Math.sin(sim.time * 5) * 0.05);
-    this.ladder.position.set(sim.ladder.x, 0, LADDER.z);
+    if (this.ladder) this.ladder.position.set(sim.ladder.x, 0, this.room.ladder!.z);
+    if (this.fan) {
+      // It idles, races when a cloth gets caught, and slows down again.
+      this.whirl += ((sim.fan.left > 0 ? 15 : this.calm ? 0 : 0.7) - this.whirl) * (1 - Math.exp(-2.5 * dt));
+      this.turn += this.whirl * dt;
+      this.fan.rotation.y = -this.turn;
+    }
+    this.cloths.draw(sim, this.turn, this.calm);
     this.drawMarks();
     this.drawMan(owner, real);
     // Only a help while playing. Up close, at the end, it looks odd.
@@ -299,7 +354,7 @@ export class View {
       const mesh = this.kinds.get(p.kind)!, k = (n[p.kind] = (n[p.kind] ?? -1) + 1);
       if (k >= mesh.instanceMatrix.count) continue;
       // Each piece is turned a little differently on its shelf.
-      this.q.setFromAxisAngle(UP, p.kind === 'plate' ? 0 : FACING.has(p.kind) ? -0.9 + Math.sin(p.slip * 90) * 0.5 : Math.sin(p.slip * 90) * 1.2);
+      this.q.setFromAxisAngle(UP, p.face !== undefined ? -p.face : p.kind === 'plate' ? 0 : FACING.has(p.kind) ? -0.9 + Math.sin(p.slip * 90) * 0.5 : Math.sin(p.slip * 90) * 1.2);
       if (p.turn) this.q.premultiply(this.q2.setFromAxisAngle(this.v.set(Math.cos(p.axis), 0, Math.sin(p.axis)), p.turn));
       else if (typeof p.on === 'number') this.q.premultiply(this.q2.setFromAxisAngle(this.v.set(0, 0, 1), -sim.shelves[p.on]!.lean));
       else if (p.on === 'tower' && sim.tower.lean) this.q.premultiply(this.q2.setFromAxisAngle(this.v.set(sim.tower.dz, 0, -sim.tower.dx), sim.bend(p.home.y)));
@@ -336,8 +391,8 @@ export class View {
       moved = true;
       k.v.y -= 9.8 * dt;
       k.p.addScaledVector(k.v, dt);
-      k.p.x = Math.max(-HALF_W + 0.3, Math.min(HALF_W - 0.3, k.p.x));
-      k.p.z = Math.max(-HALF_D + 0.3, Math.min(HALF_D - 0.3, k.p.z));
+      k.p.x = Math.max(-this.room.w + 0.3, Math.min(this.room.w - 0.3, k.p.x));
+      k.p.z = Math.max(-this.room.d + 0.3, Math.min(this.room.d - 0.3, k.p.z));
       k.q.premultiply(this.q2.setFromAxisAngle(k.axis, k.spin * dt));
       if (k.p.y < 0.05 && k.v.y < 0) {
         // Down it goes flat, with a slight tilt so that a heap looks like one.
@@ -366,10 +421,10 @@ export class View {
     const { camera, cam } = this, b = this.sim.bull, t = this.sim.tower, tall = innerWidth < innerHeight;
     const half = Math.tan((camera.fov * Math.PI) / 360), wide = (w: number) => w / (2 * half * camera.aspect);
     // The camera holds as much of the room as fits, and follows him for the rest.
-    const back = tall ? wide(PLAY.tall) : Math.max(wide(PLAY.wide), PLAY.back), room = Math.max(0, HALF_W + 0.4 - back * half * camera.aspect);
+    const back = tall ? wide(PLAY.tall) : Math.max(wide(PLAY.wide), PLAY.back), room = Math.max(0, this.room.w + 0.4 - back * half * camera.aspect);
     let to = { x: Math.max(-room, Math.min(room, b.x)), y: 1, z: b.z * (tall ? 0.55 : PLAY.deep) - 0.35, pitch: PLAY.pitch, back }, k = 5;
-    if (this.shot === 'tower') { to = { x: TOWER.x + t.dx * 0.9, y: 1.5, z: TOWER.z + t.dz * 0.5, pitch: 0.25, back: Math.max(wide(tall ? 6 : 9), 12) }; k = 2.6; }
-    else if (this.shot === 'window') { to = { x: WINDOW.x, y: WINDOW.y, z: -HALF_D, pitch: 0.12, back: Math.max(wide(3.6), 7) }; k = 4; }
+    if (this.shot === 'tower') { to = { x: this.room.tower.x + t.dx * 0.9, y: 1.5, z: this.room.tower.z + t.dz * 0.5, pitch: 0.25, back: Math.max(wide(tall ? 6 : 9), 12) }; k = 2.6; }
+    else if (this.shot === 'window') { to = { x: this.room.window.x, y: this.room.window.y, z: -this.room.d, pitch: 0.12, back: Math.max(wide(3.6), 7) }; k = 4; }
     else if (this.shot === 'bull') { to = { x: b.x, y: 1, z: b.z, pitch: 0.35, back: Math.max(wide(3.4), 6) }; }
     const m = 1 - Math.exp(-k * dt);
     for (const n of ['x', 'y', 'z', 'pitch', 'back'] as const) cam[n] += (to[n] - cam[n]) * m;

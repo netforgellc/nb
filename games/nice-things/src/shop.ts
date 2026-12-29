@@ -1,9 +1,14 @@
 // The shop around the action: floor, walls, window and furniture.
 import * as THREE from 'three';
 import { model } from './models';
-import { COUNTERS, HALF_D, HALF_W, HIGHS, WINDOW } from './room';
+import type { Room } from './room';
 
 const HIGH = 4.1;
+interface Theme { paper: [ground: string, stripe: string, sprig: string]; panel: number; pale: number; rug: [string, string, string]; tiles: boolean }
+const THEMES: Record<Room['id'], Theme> = {
+  front: { paper: ['#ecd6b2', '#e3c89d', '#d8b585'], panel: 0x4f8f86, pale: 0x67a89d, rug: ['#c99a55', '#6e2433', '#7d2b3a'], tiles: false },
+  tea: { paper: ['#efcfc0', '#e6bcae', '#d79c90'], panel: 0x5f4670, pale: 0x7a5e8c, rug: ['#d8a95c', '#23504d', '#2d625d'], tiles: true },
+};
 function drawn(w: number, h: number, paint: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const el = document.createElement('canvas');
   [el.width, el.height] = [w, h];
@@ -38,14 +43,29 @@ const boards = () => drawn(1024, 1024, (c) => {
     c.fillRect(0, k * h, 1024, 3);
   }
 });
-/** Soft damask on warm cream, 1 metre by 1. Quieter than the china in front of it. */
-const paper = () => drawn(256, 256, (c) => {
-  c.fillStyle = '#ecd6b2';
+/** Dark tiles laid corner to corner, 2 metres by 2. */
+const tiles = () => drawn(512, 512, (c) => {
+  const r = dice(5);
+  c.fillStyle = '#1b1019';
+  c.fillRect(0, 0, 512, 512);
+  c.translate(256, 256);
+  c.rotate(Math.PI / 4);
+  // Four across the diagonal of the picture, so that it goes on at its edges.
+  const s = 512 / Math.SQRT2 / 2, tint = [0, 0].map(() => [r(), r()]);
+  for (let i = -3; i < 3; i++) for (let j = -3; j < 3; j++) {
+    const odd = (i + j) & 1, l = (odd ? 25 : 16) + tint[i & 1]![j & 1]! * 2.5;
+    c.fillStyle = odd ? `hsl(338 24% ${l}%)` : `hsl(318 26% ${l}%)`;
+    c.fillRect(i * s + 2, j * s + 2, s - 4, s - 4);
+  }
+});
+/** Soft damask, 1 metre by 1. Quieter than the china in front of it. */
+const paper = ([ground, stripe, leaf]: Theme['paper']) => drawn(256, 256, (c) => {
+  c.fillStyle = ground;
   c.fillRect(0, 0, 256, 256);
-  c.fillStyle = '#e3c89d';
+  c.fillStyle = stripe;
   c.fillRect(0, 0, 128, 256);
   const sprig = (x: number, y: number, s: number) => {
-    c.save(); c.translate(x, y); c.scale(s, s); c.fillStyle = '#d8b585';
+    c.save(); c.translate(x, y); c.scale(s, s); c.fillStyle = leaf;
     for (const m of [-1, 1]) for (const [px, py, a, l] of [[7, 8, 0.6, 20], [9, -12, 0.95, 17], [5, -30, 0.5, 14]] as const) { c.beginPath(); c.ellipse(m * px * 1.5, py, 6, l, m * a, 0, 6.3); c.fill(); }
     c.beginPath(); c.ellipse(0, -38, 7, 14, 0, 0, 6.3); c.fill();
     c.fillRect(-1.5, -30, 3, 62);
@@ -54,7 +74,8 @@ const paper = () => drawn(256, 256, (c) => {
   sprig(64, 70, 1); sprig(192, 198, 1);
 });
 
-export function buildShop(scene: THREE.Scene): { shelf: (long: number, free: boolean) => THREE.Group; table: (r: number) => THREE.Group; ladder: () => THREE.Group } {
+export function buildShop(scene: THREE.Scene, room: Room): { shelf: (long: number, free: boolean) => THREE.Group; table: (r: number, bare: boolean) => THREE.Group } {
+  const theme = THEMES[room.id], { w: W, d: D } = room;
   const slab = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material) => {
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
     b.position.set(x, y, z);
@@ -64,19 +85,20 @@ export function buildShop(scene: THREE.Scene): { shelf: (long: number, free: boo
   };
   const plain = (color: number, roughness = 0.8) => new THREE.MeshStandardMaterial({ color, roughness, envMapIntensity: 0.4 });
   // ---------- floor and rug ----------
-  const wood = boards();
-  wood.repeat.set((HALF_W * 2) / 4, (HALF_D * 2) / 4);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(HALF_W * 2, HALF_D * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: wood, roughness: 0.55, envMapIntensity: 0.35 }));
+  const wood = theme.tiles ? tiles() : boards(), size = theme.tiles ? 2 : 4;
+  wood.repeat.set((W * 2) / size, (D * 2) / size);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, D * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: wood, roughness: 0.55, envMapIntensity: 0.35 }));
   floor.receiveShadow = true;
   scene.add(floor);
-  slab(HALF_W * 2 + 0.4, 0.3, HALF_D * 2 + 0.2, 0, -0.16, 0, plain(0x3a2014));
-  const rug = new THREE.Mesh(new THREE.CircleGeometry(2.1, 56).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.2, map: drawn(512, 512, (c) => {
+  slab(W * 2 + 0.4, 0.3, D * 2 + 0.2, 0, -0.16, 0, plain(0x3a2014));
+  const rug = new THREE.Mesh(new THREE.CircleGeometry(room.tower.r + 1.25, 56).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.2, map: drawn(512, 512, (c) => {
     const ring = (r: number, color: string) => { c.fillStyle = color; c.beginPath(); c.arc(256, 256, r, 0, 6.3); c.fill(); };
-    ring(256, '#c99a55'); ring(244, '#6e2433'); ring(200, '#c99a55'); ring(193, '#7d2b3a');
-    c.fillStyle = '#c99a55';
+    const [gold, rim, middle] = theme.rug;
+    ring(256, gold); ring(244, rim); ring(200, gold); ring(193, middle);
+    c.fillStyle = gold;
     for (let k = 0; k < 28; k++) { const a = (k / 28) * 6.2832; c.beginPath(); c.arc(256 + Math.cos(a) * 222, 256 + Math.sin(a) * 222, k % 2 ? 6 : 11, 0, 6.3); c.fill(); }
   }) }));
-  rug.position.set(0.4, 0.012, -1.2);
+  rug.position.set(room.tower.x, 0.012, room.tower.z);
   rug.receiveShadow = true;
   scene.add(rug);
 
@@ -91,23 +113,23 @@ export function buildShop(scene: THREE.Scene): { shelf: (long: number, free: boo
     m.receiveShadow = true;
     scene.add(m);
   };
-  const covering = new THREE.MeshStandardMaterial({ map: paper(), roughness: 0.9, envMapIntensity: 0.3 });
-  const { x, y, w, h } = WINDOW, back = -HALF_D, left = x - w / 2, right = x + w / 2, low = y - h / 2, top = y + h / 2;
+  const covering = new THREE.MeshStandardMaterial({ map: paper(theme.paper), roughness: 0.9, envMapIntensity: 0.3 });
+  const { x, y, w, h } = room.window, back = -D, left = x - w / 2, right = x + w / 2, low = y - h / 2, top = y + h / 2;
   const part = (x0: number, x1: number, y0: number, y1: number) => wall(x1 - x0, y1 - y0, (x0 + x1) / 2, (y0 + y1) / 2, back);
-  part(-HALF_W, left, 0, HIGH); part(right, HALF_W, 0, HIGH); part(left, right, 0, low); part(left, right, top, HIGH);
-  wall(HALF_D * 2, 3.7, -HALF_W, 1.85, 0, Math.PI / 2);
-  const cream = plain(0xf7ead2, 0.6), green = plain(0x4f8f86, 0.7), pale = plain(0x67a89d, 0.7);
-  slab(HALF_W * 2 + 0.4, 0.14, 0.34, 0, HIGH + 0.04, back - 0.1, cream);
-  slab(0.34, 0.14, HALF_D * 2 + 0.2, -HALF_W - 0.1, 3.74, 0, cream);
+  part(-W, left, 0, HIGH); part(right, W, 0, HIGH); part(left, right, 0, low); part(left, right, top, HIGH);
+  wall(D * 2, 3.7, -W, 1.85, 0, Math.PI / 2);
+  const cream = plain(0xf7ead2, 0.6), green = plain(theme.panel, 0.7), pale = plain(theme.pale, 0.7);
+  slab(W * 2 + 0.4, 0.14, 0.34, 0, HIGH + 0.04, back - 0.1, cream);
+  slab(0.34, 0.14, D * 2 + 0.2, -W - 0.1, 3.74, 0, cream);
   // panelling, a rail on top and a skirting board below
-  slab(HALF_W * 2, 0.95, 0.04, 0, 0.475, back + 0.02, green);
-  slab(0.04, 0.95, HALF_D * 2, -HALF_W + 0.02, 0.475, 0, green);
-  for (let k = 0; k < 16; k++) slab(0.78, 0.6, 0.03, k + 0.5 - HALF_W, 0.52, back + 0.045, pale);
-  for (let k = 0; k < 11; k++) slab(0.03, 0.6, 0.78, -HALF_W + 0.045, 0.52, k + 0.5 - HALF_D, pale);
-  for (const [yy, t] of [[0.98, 0.08], [0.07, 0.14]] as const) { slab(HALF_W * 2, t, 0.09, 0, yy, back + 0.045, cream); slab(0.09, t, HALF_D * 2, -HALF_W + 0.045, yy, 0, cream); }
+  slab(W * 2, 0.95, 0.04, 0, 0.475, back + 0.02, green);
+  slab(0.04, 0.95, D * 2, -W + 0.02, 0.475, 0, green);
+  for (let k = 0; k < W * 2; k++) slab(0.78, 0.6, 0.03, k + 0.5 - W, 0.52, back + 0.045, pale);
+  for (let k = 0; k < D * 2; k++) slab(0.03, 0.6, 0.78, -W + 0.045, 0.52, k + 0.5 - D, pale);
+  for (const [yy, t] of [[0.98, 0.08], [0.07, 0.14]] as const) { slab(W * 2, t, 0.09, 0, yy, back + 0.045, cream); slab(0.09, t, D * 2, -W + 0.045, yy, 0, cream); }
   // the side nobody looks through stays low
-  slab(0.2, 0.9, HALF_D * 2 + 0.2, HALF_W + 0.1, 0.45, 0, green);
-  slab(0.32, 0.09, HALF_D * 2 + 0.2, HALF_W + 0.1, 0.94, 0, cream);
+  slab(0.2, 0.9, D * 2 + 0.2, W + 0.1, 0.45, 0, green);
+  slab(0.32, 0.09, D * 2 + 0.2, W + 0.1, 0.94, 0, cream);
 
   // ---------- the window ----------
   for (const yy of [low, top]) slab(w + 0.34, 0.13, yy === low ? 0.36 : 0.24, x, yy, back + 0.02, cream);
@@ -124,20 +146,21 @@ export function buildShop(scene: THREE.Scene): { shelf: (long: number, free: boo
 
   // ---------- high shelves, counter ----------
   const board = plain(0x9a6238, 0.7);
-  for (const s of HIGHS) {
+  for (const s of room.highs) {
     slab(s.alongX ? s.len : 0.44, 0.06, s.alongX ? 0.44 : s.len, s.x, s.y - 0.035, s.z, board);
     for (let u = 0.5; u < s.len; u += 1.55) {
-      const b = model('bracket', scene, s.alongX ? s.x - s.len / 2 + u : -HALF_W + 0.03, s.y - 0.06, s.alongX ? back + 0.03 : s.z - s.len / 2 + u);
+      const b = model('bracket', scene, s.alongX ? s.x - s.len / 2 + u : -W + 0.03, s.y - 0.06, s.alongX ? back + 0.03 : s.z - s.len / 2 + u);
       if (!s.alongX) b.rotation.y = Math.PI / 2;
     }
   }
-  for (const c of COUNTERS) {
+  for (const c of room.counters) {
     const long = c.hw > c.hd, m = model('counter', scene, c.x, 0, c.z), n = Math.max(c.hw, c.hd) * 2;
     m.scale.set(n, 1, (Math.min(c.hw, c.hd) * 2) / 0.6);
     if (!long) m.rotation.y = -Math.PI / 2;
     slab(c.hw * 2 + 0.12, 0.1, c.hd * 2 + 0.12, c.x, c.h - 0.05, c.z, new THREE.MeshStandardMaterial({ color: 0xf3e6d6, roughness: 0.18, envMapIntensity: 0.9 }));
   }
-  model('till', scene, 7.1, 1, -2.72);
+  const front = room.counters[0]!;
+  model('till', scene, front.x + front.hw - 0.9, 1, front.z - 0.02);
 
   const shapes = new Map<string, THREE.Group>();
   /** Several of the same share their shapes. */
@@ -149,7 +172,6 @@ export function buildShop(scene: THREE.Scene): { shelf: (long: number, free: boo
       if (!free) g.rotation.y = -Math.PI / 2;
       return g;
     },
-    table: (r) => { const g = copy(r > 0.5 ? 'table' : 'stand'); if (r > 0.5) g.scale.set(r / 0.95, 1, r / 0.95); return g; },
-    ladder: () => copy('ladder'),
+    table: (r, bare) => { const g = copy(r > 0.5 ? (bare ? 'teatable' : 'table') : 'stand'); if (r > 0.5) g.scale.set(r / 0.95, 1, r / 0.95); return g; },
   };
 }

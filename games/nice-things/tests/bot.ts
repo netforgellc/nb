@@ -1,5 +1,5 @@
 // Scripted players, for measuring the rules. They see what a person sees, and take time to decide.
-import { HALF_D, HALF_W, HIGH_Y, TOWER } from '../src/room';
+import { HIGH_Y, TOUGH } from '../src/room';
 import { IDLE, Sim, STEP, type Input, type Piece } from '../src/sim';
 
 export interface Style {
@@ -43,12 +43,12 @@ function think(sim: Sim, style: Style, rnd: () => number): { do: 'charge' | 'kic
   const b = sim.bull;
   const to = (p: { x: number; z: number }) => Math.atan2(p.z - b.z, p.x - b.x);
   const far = (p: { x: number; z: number }) => Math.hypot(p.x - b.x, p.z - b.z);
-  const left = sim.pieces.filter((p) => p.state === 'still' && p.kind !== 'stool' && !p.tower);
-  const caged = (p: Piece) => p.x > 3.8 && p.z < -2.4, high = (p: Piece) => p.home.y >= HIGH_Y;
+  const left = sim.pieces.filter((p) => p.state === 'still' && !TOUGH.has(p.kind) && !p.tower);
+  const caged = (p: Piece) => sim.room.counters[1]!.x - 0.2 < p.x && p.z < sim.room.counters[0]!.z + 0.3, high = (p: Piece) => p.home.y >= HIGH_Y;
   const low = left.filter((p) => !caged(p) && !high(p));
   if (sim.ready && (low.length < 12 || sim.combo > 60)) {
-    if (style.charge) return { do: 'charge', a: to(TOWER), t: 0.9 };
-    return far(TOWER) > 2 ? { do: 'walk', a: to(TOWER), t: 0.2 } : { do: style.kick ? 'kick' : 'toss', a: to(TOWER), t: 0.3 };
+    if (style.charge) return { do: 'charge', a: to(sim.room.tower), t: 0.9 };
+    return far(sim.room.tower) > 2 ? { do: 'walk', a: to(sim.room.tower), t: 0.2 } : { do: style.kick ? 'kick' : 'toss', a: to(sim.room.tower), t: 0.3 };
   }
   // Is there something to throw, and something only a throw reaches?
   const up = left.filter(high), away = left.filter(caged);
@@ -74,6 +74,6 @@ function think(sim: Sim, style: Style, rnd: () => number): { do: 'charge' | 'kic
   if (top > 1.5) return { do: 'charge', a, t: Math.min(0.9, 0.15 + len * 0.1) };
   const p = best(low.length ? low : left);
   if (!p) return { do: 'walk', a: rnd() * 6.28, t: 0.6 };
-  if (caged(p) || high(p)) return { do: 'walk', a: Math.atan2((rnd() - 0.5) * 2 * HALF_D - b.z, (rnd() - 0.5) * 2 * HALF_W - b.x), t: 0.7 };
+  if (caged(p) || high(p)) return { do: 'walk', a: Math.atan2((rnd() - 0.5) * 2 * sim.room.d - b.z, (rnd() - 0.5) * 2 * sim.room.w - b.x), t: 0.7 };
   return rnd() < 0.7 ? { do: 'charge', a: to(p), t: Math.min(0.9, 0.1 + far(p) * 0.1) } : { do: 'walk', a: to(p) + (rnd() - 0.5) * 2, t: 0.6 };
 }

@@ -1,6 +1,6 @@
 // Everything you hear. All of it is recorded, see assets/sounds/CREDITS.md. Nothing here changes the rules.
 import { Music, type Mood } from './music';
-import { STUFF, TOWER } from './room';
+import { STUFF } from './room';
 import type { Event, Sim } from './sim';
 
 const FILES = import.meta.glob<string>('../assets/sounds/*.mp3', { query: '?url', import: 'default', eager: true });
@@ -30,11 +30,11 @@ const SCALE = [0, 2, 4, 7, 9, 12];
 interface How { loud?: number; pitch?: number; pan?: number; wait?: number }
 
 /** What a moment in the room sounds like. */
-export function soundsOf(e: Event, falling: boolean): [Clip, How?][] {
+export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }): [Clip, How?][] {
   if (e.type === 'break') return [[STUFF[e.kind].bits >= 8 ? 'big_break' : 'small_break']];
   if (e.type === 'wood') {
     // The foot of the tower has its own crash.
-    if (falling && Math.hypot(e.x - TOWER.x, e.z - TOWER.z) < 0.01) return [];
+    if (falling && Math.hypot(e.x - foot.x, e.z - foot.z) < 0.01) return [];
     return [['shelf_crash', e.w < 1 ? { loud: 0.65, pitch: 1.25 } : {}]];
   }
   switch (e.type) {
@@ -42,6 +42,10 @@ export function soundsOf(e: Event, falling: boolean): [Clip, How?][] {
     case 'knock': return [['table_hit', { loud: 0.6, pitch: 1.2 }]];
     case 'toss': case 'kick': return [['toss_kick', { pitch: e.type === 'kick' ? 0.9 : 1.05 }]];
     case 'juggle': return [['juggle', { pitch: 2 ** (SCALE[Math.min(SCALE.length, e.power) - 1]! / 12) }], ['toss_kick', { loud: 0.5 }]];
+    // Cloth, a dragged table and the fan make do with the swish and the knock of wood.
+    case 'cloth': return e.power ? [['toss_kick', { pitch: 0.75 }], ['table_hit']] : [['toss_kick', { pitch: 0.75 }]];
+    case 'drag': return [['table_hit', { loud: Math.min(0.5, 0.15 + e.power * 0.04), pitch: 0.8 }]];
+    case 'spin': case 'whirl': return [['toss_kick', { loud: 0.7 + e.power * 0.5, pitch: 0.55 + e.power * 0.3 }]];
     case 'bump': return [['bump']];
     case 'charge': return [['charge']];
     case 'wobble': return [['tower_wobble', { loud: Math.min(1.2, 0.7 + e.power * 0.1) }]];
@@ -130,7 +134,7 @@ export class Sound {
 
   hear(e: Event, sim: Sim): void {
     const falling = sim.tower.state !== 'stand', pan = (e.x - sim.bull.x) / 11;
-    for (const [clip, how] of soundsOf(e, falling)) {
+    for (const [clip, how] of soundsOf(e, falling, sim.room.tower)) {
       const gain = this.play(clip, { ...how, pan });
       if (clip === 'charge' && gain) this.gallop = gain;
       if (clip === 'drum_roll') this.roll = sim.time;
@@ -156,7 +160,7 @@ export class Sound {
     // The hooves stop when he does.
     if (this.gallop && b.mode !== 'run' && b.mode !== 'skid') { this.gallop.gain.setTargetAtTime(0, c.currentTime, 0.04); this.gallop = null; }
     // The drum rolls again when he comes back to the tower, but not all the time.
-    if (sim.ready && sim.tower.state === 'stand' && (mood === 'polite' || mood === 'frantic') && sim.time - this.roll > 8 && Math.hypot(b.x - TOWER.x, b.z - TOWER.z) < 2.6) { this.roll = sim.time; this.play('drum_roll', { loud: 0.7 }); }
+    if (sim.ready && sim.tower.state === 'stand' && (mood === 'polite' || mood === 'frantic') && sim.time - this.roll > 8 && Math.hypot(b.x - sim.room.tower.x, b.z - sim.room.tower.z) < 2.6) { this.roll = sim.time; this.play('drum_roll', { loud: 0.7 }); }
   }
   get tune(): string | null { return this.music?.tune ?? null; }
 }

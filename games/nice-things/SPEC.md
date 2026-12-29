@@ -3,8 +3,8 @@
 This is why we can't have them. A dainty, well-meaning bull takes a stroll through a very expensive
 china shop, and at the end somebody gets the bill.
 
-**Status:** the front shop has its rules (build step 2) and its look (step 3): bull, owner, china, furniture, tower and
-wreckage. Juggling and tougher tables came from playing it. Sound and music are in (step 4). Next: play it with sound, then the tea room.
+**Status:** the front shop is finished with its look, sound and music. The tea room can be played (step 5). Next: tune it from
+playing, then the warehouse.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.
@@ -31,7 +31,8 @@ starting points to tune by playing, and speeds are targets to measure, not facts
 7. The owner faints in the window. The bill prints, line by line, and the stars are stamped on it.
 
 About a minute in the front shop, once you know it, set by how much is in the room and never by a clock. The first plan was 2
-to 3 minutes; later rooms can be larger.
+to 3 minutes; later rooms are larger, because
+the front shop felt small: the tea room has about twice the floor (24 by 14 metres) and takes a scripted player 1 to 2 minutes.
 
 ## Moves
 
@@ -68,6 +69,17 @@ size, weight and speed.
   breaks what stands around it. Every hit but the last sends it flipping through the room, breaking
   what it touches and pushing shelves over. The last one breaks it.
 - A toss sends it high, a kick or a charge flat and far.
+
+## Tablecloths (tea room)
+
+- **Charge a table with a cloth** and the cloth catches on his tail. The china flies off, and the table comes along like a ball
+  on a rope for 6 seconds. It whips round behind him, and breaks what it meets, even at a walk.
+- **A kick or a toss lets it go.** So does the end of the 6 seconds. A table with some speed flies on, and can be juggled.
+- One at a time. Any other table he hits meanwhile just flips.
+- **Toss a table near the ceiling fan towards it,** and its cloth gets caught. The fan races for 5.5 seconds and hurls the china
+  around it across the room. This is the room's secret, and the owner covers his eyes near it.
+- **Challenge:** pull a table into the tower when it is ready.
+- Chairs work like stools. New china: cup with saucer, tea caddy, samovar, porcelain cake, flamingo.
 
 ## Combo and bill
 
@@ -115,11 +127,12 @@ One building, four rooms. One star in a room opens the next, so nobody gets stuc
 Three per level, 12 in all. They can be earned in separate goes. **[assumed]**
 
 1. **Combo:** reach the room's target.
-2. **Challenge:** one funny task for each room. Front shop: bring the tower down with a flying stool.
+2. **Challenge:** one funny task for each room. Front shop: bring the tower down with a flying stool. Tea room:
+   pull a table into it.
 3. **Secret:** find it and set it off.
 
 You get no star just for finishing, so the first combo target must be within reach of a first-timer.
-Targets are set from a scripted player and then checked by hand. Front shop: combo of 200.
+Targets are set from a scripted player and then checked by hand. Front shop: combo of 200. Tea room: 250.
 
 The second star used to be a bill target. Scripted players never got it without the combo star, so it was dropped.
 
@@ -139,6 +152,7 @@ The second star used to be a bill target. Scripted players never got it without 
 
 The start screen and the level choice are one place: a small street in front of the building.
 
+- Until the street is built, the rooms are two buttons on the start card.
 - The bull trots along it, and you walk him through a door. Closed rooms have a "Closed" sign that says one
   star is needed.
 - Each door shows its stars and best bill on a small slate. **[assumed]**
@@ -250,7 +264,8 @@ TypeScript, Three.js and Vite, like the arcade's other 3D games. Full window (`f
 - **Broken pieces are prepared in advance** and reused, not cut up during play. Shards stop moving once they
   settle and are then drawn as one heap.
 - **Physics: simple rules of our own.** The proof needs no physics package. `src/sim.ts` holds the rules,
-  `src/shards.ts` the wreckage, which changes nothing in the rules, and `src/view.ts` only draws.
+  `src/room.ts` what stands
+  in each room, `src/shards.ts` the wreckage, which changes nothing in the rules, and `src/view.ts` only draws.
   `npm run measure` plays 40 scripted goes for each kind of player.
 
 ### Tests
@@ -266,7 +281,7 @@ TypeScript, Three.js and Vite, like the arcade's other 3D games. Full window (`f
 | | Computer | iPhone |
 |---|---|---|
 | Frame rate, tower falling | 60 | 60, never under 50 |
-| Breakable pieces in a room | 650 | 650 |
+| Breakable pieces in a room | 800 | 800 |
 | Pieces moving at once | 500 | 500 |
 | Shards lying about | 4,000 | 2,400 |
 
@@ -303,7 +318,8 @@ Each step ends with something to play on a computer and an iPhone.
 ## Later
 
 - More kinds of china, with larger and more elaborate pieces. In so far: cup, plate, bowl,
-  teapot, vase, jug, swan, piggy bank, cake stand, platter, tureen, giant teapot, urn, bust of the owner, poodle, floor vase.
+  teapot, vase, jug, swan, piggy bank, cake stand, platter, tureen, giant teapot, urn, bust of the owner, poodle, floor vase,
+  cup with saucer, tea caddy, samovar, porcelain cake, flamingo.
 - A toddler in a museum, with a dinosaur skeleton, and a cat in a kitchen, with a wedding cake.
 
 ## Not in the first release

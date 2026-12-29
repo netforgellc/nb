@@ -2,11 +2,11 @@ import { Controls } from './input';
 import { Owner } from './owner';
 import { loadModels } from './models';
 import { lines, money } from './receipt';
-import { STUFF, type Kind } from './room';
+import { ROOMS, STUFF, type Kind, type Room } from './room';
 import { GAP, IDLE, multiplier, READY_AT, Sim, STEP } from './sim';
 import { frantic, type Mood } from './music';
 import { Sound } from './sound';
-import { add, clean, earned, NAMES, type Saved } from './stars';
+import { add, clean, earned, names, open, type Saved } from './stars';
 import './style.css';
 import { View } from './view';
 
@@ -29,7 +29,10 @@ try {
 const sound = new Sound(levels.effects, levels.tunes);
 let racing = false, woken = false, streak = 0;
 
-let sim = new Sim(1);
+const asked = new URLSearchParams(location.search).get('room');
+/** The room chosen on the start card. The address can name one, for testing. */
+let room: Room = asked === 'tea' ? ROOMS.tea : ROOMS.front;
+let sim = new Sim(1, room);
 let owner = new Owner();
 await loadModels();
 const view = new View($('view'), sim, phone);
@@ -43,7 +46,7 @@ const rate = { frames: 0, since: 0, now: 0, low: 0, skip: 0 };
 
 // ---------- one go ----------
 function begin(test = false): void {
-  sim = new Sim(1 + Math.floor(Math.random() * 1e6));
+  sim = new Sim(1 + Math.floor(Math.random() * 1e6), room);
   owner = new Owner();
   view.reset(sim);
   sound.fresh();
@@ -54,7 +57,8 @@ function begin(test = false): void {
   spare = freeze = news = stuck = lastBroken = after = 0;
   slow = 1;
   told = [false, false, false];
-  hint = test ? 9 : saved.bill ? 3 : 0;
+  // The three moves are explained in the front shop. Later rooms only name what is new.
+  hint = test ? 9 : room.id === 'tea' ? (saved.tea.bill ? 9 : 5) : saved.front.bill ? 3 : 0;
   Object.assign(rate, { frames: 0, since: 0, low: 0, skip: 2 });
   show('play');
   say('');
@@ -74,17 +78,34 @@ function show(next: typeof state): void {
   if ($('card').hidden) return;
   $('title').textContent = next === 'pause' ? 'Paused' : 'Nice Things';
   $('info').textContent = next === 'start' ? 'Wreck the place. When the ring under the tower glows, bring it down.' : '';
-  $('goals').replaceChildren(...NAMES.map((name, i) => {
-    const li = document.createElement('li'), star = document.createElement('span');
-    star.className = 'star' + (saved.stars[i] ? ' on' : '');
-    star.textContent = '★';
-    li.append(star, name + (i === 2 && !saved.stars[2] ? ': watch the owner' : ''));
-    return li;
-  }));
+  goals();
   $('go').textContent = next === 'pause' ? 'Resume' : 'Start';
   $('leave').hidden = next !== 'pause';
   $('test').hidden = next === 'pause';
   $('go').focus({ preventScroll: true });
+}
+
+/** The doors to choose from, and what there is to do behind this one. */
+function goals(): void {
+  $('rooms').hidden = state === 'pause';
+  $('rooms').replaceChildren(...Object.values(ROOMS).map((r) => {
+    const b = document.createElement('button'), row = document.createElement('span'), shut = !open(saved, r.id) && asked !== r.id;
+    b.textContent = r.name;
+    b.disabled = shut;
+    b.setAttribute('aria-pressed', String(r === room));
+    if (shut) row.textContent = 'Needs 1 star';
+    else stars(row, saved[r.id].stars);
+    b.append(row);
+    b.onclick = () => { if (r !== room) { room = r; fresh(); } };
+    return b;
+  }));
+  $('goals').replaceChildren(...names(room).map((name, i) => {
+    const li = document.createElement('li'), star = document.createElement('span'), have = saved[room.id].stars[i];
+    star.className = 'star' + (have ? ' on' : '');
+    star.textContent = '★';
+    li.append(star, name + (i === 2 && !have ? ': watch the owner' : ''));
+    return li;
+  }));
 }
 
 function stars(el: HTMLElement, on: boolean[]): void {
@@ -106,8 +127,8 @@ function bill(left: boolean): void {
   }
   $('rows').replaceChildren(...rows);
   $('sum').textContent = money(sim.bill);
-  const counts = !left && !stress, now = earned(sim), had = saved.stars;
-  const marks = NAMES.map((name, i) => {
+  const counts = !left && !stress, now = earned(sim), was = saved[room.id], had = was.stars, shut = !open(saved, 'tea');
+  const marks = names(room).map((name, i) => {
     const d = document.createElement('div'), b = document.createElement('b');
     b.textContent = '★';
     b.className = had[i] ? 'had' : '';
@@ -118,9 +139,9 @@ function bill(left: boolean): void {
   $('stamps').hidden = stress;
   const t = Math.round(sim.time), facts = [`Best combo ${sim.best}`, ...(sim.juggle > 1 ? [`Best juggle ${sim.juggle}`] : []), `Time ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, `Lowest frame rate ${rate.low || rate.now || '?'}`];
   if (left) facts.push('Left early: no stars');
-  else if (counts && saved.bill) facts.push(sim.bill > saved.bill ? 'Your biggest bill yet' : `Your biggest: ${money(saved.bill)}`);
+  else if (counts && was.bill) facts.push(sim.bill > was.bill ? 'Your biggest bill yet' : `Your biggest: ${money(was.bill)}`);
+  if (counts) { saved = add(saved, sim); if (shut && open(saved, 'tea')) facts.push('The tea room is open now'); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* full or forbidden: play on */ } }
   $('facts').textContent = facts.join(' · ');
-  if (counts) { saved = add(saved, sim); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* full or forbidden: play on */ } }
 
   // A line at a time, then the total, then the stamps. A tap or a key shows the rest at once.
   const steps: { el: HTMLElement; wait: number; then?: () => unknown }[] = [...rows.map((el) => ({ el, wait: 150, then: () => sound.play('tick', { loud: el.className ? 0.6 : 1 }) })), { el: $('sum'), wait: 450, then: () => sound.play('ching') }, ...marks.map((m) => ({ el: m.d, wait: m.fresh ? 420 : 120, then: () => { if (m.fresh) { m.b.className = 'new'; sound.play('stamp', { wait: 0.2 }); } } })), { el: $('facts'), wait: 0 }];
@@ -153,6 +174,8 @@ function hints(dt: number): void {
   else if (hint === 1) say(touch ? 'Toss: throw what is in front up to the high shelves' : 'Left click or Q: toss what is in front up high');
   else if (hint === 2) say(touch ? 'Kick: things behind you fly across the room' : 'Right click or E: kick what is behind you across the room');
   else if (hint === 3 && (sim.pieces.some((p) => p.back) || sim.tables.some((t) => t.back))) say(touch ? 'It comes back! Get under it and toss or kick it again' : 'It comes back! Get under it and click again');
+  else if (hint === 5) say('Charge a table with a cloth on it');
+  else if (hint === 6 && sim.tow) say('It came along! Swing the table into things. A kick lets it fly');
   else if (sim.ready) say(stuck > 6 ? 'The tower is ready when you are' : '');
   else if (stuck > 9 && !sim.idle) say('Toss or kick stools, china or wreckage at what is left');
   else say('');
@@ -178,8 +201,9 @@ function events(): void {
     if (e.type === 'charge' && hint === 0) hint = 1;
     else if (e.type === 'toss' && hint === 1) hint = 2;
     else if (e.type === 'kick' && hint === 2) hint = 3;
+    else if (e.type === 'cloth' && hint === 5) hint = 6;
     else if (e.type === 'juggle') pop(e.power);
-    else if (e.type === 'ready' && !stress) { say(saved.stars[1] ? 'The tower is ready!' : 'The tower is ready! Now, where is a stool?'); news = 3; }
+    else if (e.type === 'ready' && !stress) { say(saved[room.id].stars[1] ? 'The tower is ready!' : `The tower is ready! Now, where is a ${room.id === 'tea' ? 'tablecloth' : 'stool'}?`); news = 3; }
     else if (e.type === 'fall' && !stress) { document.body.classList.remove('playing'); if (!view.calm) view.shot = 'tower'; }
     else if (e.type === 'done') finish();
     // A split second of stillness on a big hit.
@@ -192,7 +216,7 @@ function events(): void {
     told[i] = true;
     stars($('got'), told);
     if (i === 2) sound.play('secret');
-    if (sim.tower.state === 'stand') { say(`★ ${i === 2 ? 'You found the secret!' : NAMES[i]}`); news = 2.5; }
+    if (sim.tower.state === 'stand') { say(`★ ${i === 2 ? 'You found the secret!' : names(room)[i]}`); news = 2.5; }
   });
 }
 
@@ -289,15 +313,16 @@ $('go').onclick = () => (state === 'pause' ? show('play') : begin());
 $('test').onclick = () => begin(true);
 $('leave').onclick = () => show('done');
 $('again').onclick = () => begin(stress);
-$('home').onclick = () => {
-  // Back to a whole shop.
-  sim = new Sim(1);
+/** Back to a whole room, and the start card. */
+function fresh(): void {
+  sim = new Sim(1, room);
   owner = new Owner();
   view.reset(sim);
   stars($('got'), [false, false, false]);
   hud();
   show('start');
-};
+}
+$('home').onclick = () => fresh();
 $('bill').addEventListener('pointerdown', () => hurry());
 $('pause').onclick = () => { if (state === 'play') show('pause'); };
 // The end can be skipped once it has begun.

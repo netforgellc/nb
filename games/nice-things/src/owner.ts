@@ -1,5 +1,4 @@
 // How the owner takes it. He is outside, behind the window, and nothing here changes the rules.
-import { LADDER } from './room';
 import type { Event, Sim } from './sim';
 
 /** calm: polishing the glass. gasp, hair: both hands in it. pray: for the tower. peek: worried. eyes: covered. faint: gone. */
@@ -14,12 +13,13 @@ export class Owner {
   /** 0 to 1: how close the bull is to the secret nobody should find. */
   static dread(sim: Sim): number {
     if (sim.secret) return 0;
-    return Math.max(0, Math.min(1, 1 - (Math.hypot(sim.bull.x - sim.ladder.x, sim.bull.z - LADDER.z) - 1.3) / 3.4));
+    const { ladder, fan } = sim.room, at = ladder ? { x: sim.ladder.x, z: ladder.z } : fan!;
+    return Math.max(0, Math.min(1, 1 - (Math.hypot(sim.bull.x - at.x, sim.bull.z - at.z) - 1.3) / 3.4));
   }
 
   hear(e: Event, sim: Sim): void {
     if (e.type === 'wobble' || e.type === 'ready') this.feel('pray', 2.2);
-    else if (e.type === 'ladder') this.feel('hair', 3);
+    else if (e.type === 'ladder' || e.type === 'spin') this.feel('hair', 3);
     else if (e.type === 'break' && this.mood !== 'pray' && !(this.mood === 'hair' && this.left > 0 && sim.combo <= 40)) this.feel(sim.combo > 40 ? 'hair' : 'gasp', 1.3);
   }
   private feel(m: Mood, seconds: number): void {

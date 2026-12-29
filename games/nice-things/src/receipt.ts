@@ -1,7 +1,7 @@
 // What the bill says. The lines, apart from the page that prints them.
 import type { Sim } from './sim';
 
-const NAMES: Record<string, string> = { cup: 'Teacups', plate: 'Plates', bowl: 'Bowls', teapot: 'Teapots', vase: 'Vases', table: 'Tables', shelf: 'Shelves', platter: 'Platters', tureen: 'Tureens', bigpot: 'Giant teapots', urn: 'Urns', jug: 'Jugs', swan: 'Swans', piggy: 'Piggy banks', cakestand: 'Cake stands', bust: 'Busts of the owner', poodle: 'Porcelain poodles', floorvase: 'Floor vases' };
+const NAMES: Record<string, string> = { cup: 'Teacups', plate: 'Plates', bowl: 'Bowls', teapot: 'Teapots', vase: 'Vases', table: 'Tables', shelf: 'Shelves', platter: 'Platters', tureen: 'Tureens', bigpot: 'Giant teapots', urn: 'Urns', jug: 'Jugs', swan: 'Swans', piggy: 'Piggy banks', cakestand: 'Cake stands', bust: 'Busts of the owner', poodle: 'Porcelain poodles', floorvase: 'Floor vases', teaset: 'Cups with saucers', caddy: 'Tea caddies', samovar: 'Samovars', cake: 'Porcelain cakes', flamingo: 'Porcelain flamingos' };
 const NOTES: Record<string, string[]> = {
   cup: ['One was only looked at.', 'The saucers are heartbroken.'],
   plate: ['Dinner is cancelled.', 'It was a set. Was.'],
@@ -20,6 +20,11 @@ const NOTES: Record<string, string[]> = {
   bust: ['A speaking likeness. It said crash.', 'He sat eleven weeks for it.'],
   poodle: ['Very good dogs. Were.', 'Best in show, until today.'],
   floorvase: ['Umbrellas will have to go elsewhere.', 'Somebody was hiding in one. Kidding.'],
+  teaset: ['Milk in first, then the bull.', 'Pinkies were out at the time.'],
+  caddy: ['Now it is loose leaf.', 'Earl Grey is all over the place.'],
+  samovar: ['It had just come to the boil.', 'A gift from a grand duchess.'],
+  cake: ['Nobody had saved room for it.', 'Three layers. Then one.'],
+  flamingo: ['Neither had a leg to stand on.', 'They came as a pair. They left as gravel.'],
   shelf: ['They leaned on each other.', 'Some assembly required.'],
 };
 export const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
