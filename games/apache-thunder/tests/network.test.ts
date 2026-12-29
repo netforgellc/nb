@@ -145,6 +145,12 @@ describe('what leans on what', () => {
   }, 30000);
 });
 
+/** Out on a road, away from bases and from home, whose missiles would chase a hunter off. */
+const lonely = (s: Sim): Spot => {
+  const room = (p: Spot) => Math.min(...s.zone.sites.filter((q) => q.kind !== 'landmark').map((q) => flat(q, p) * (q.kind === 'home' ? 0.6 : 1)));
+  return s.net!.net.spots.reduce((a, p) => (room(p) > room(a) ? p : a));
+};
+
 describe('the alert', () => {
   it('rises as parts fall, never drops, and stays put in peace', () => {
     const s = new Sim(zone);
@@ -182,7 +188,7 @@ describe('the alert', () => {
   it('a hunter finds you in the open, and gives up when it loses you', () => {
     const s = new Sim(zone);
     for (const role of ['radar', 'power', 'sam', 'mast'] as const) knock(s, role);
-    let stay = hold(s, s.home, 30);
+    let stay = hold(s, lonely(s), 30);
     run(s, 125, stay);
     const f = s.foes.find((q) => q.kind === 'hind')!;
     expect(said(s, 'Hunter helicopter')).toBe(true);
@@ -196,7 +202,7 @@ describe('the alert', () => {
   it('a hunter that is shot down falls to the ground', () => {
     const s = new Sim(zone);
     for (const role of ['radar', 'power', 'sam', 'mast'] as const) knock(s, role);
-    run(s, 110, hold(s, s.home, 30));
+    run(s, 110, hold(s, lonely(s), 30));
     const f = s.foes.find((q) => q.kind === 'hind')!;
     s.strike(f, 1e6);
     run(s, 6);

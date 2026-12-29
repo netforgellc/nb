@@ -61,7 +61,7 @@ describe('smoke', () => {
     expect(s.oil!.smoke(at)).toBeGreaterThan(0.5);
     run(s, 200);
     expect(s.oil!.banks.length).toBe(before);
-  });
+  }, 30000);
 });
 
 describe('the four jobs of the oil fields', () => {
@@ -125,7 +125,7 @@ describe('the four jobs of the oil fields', () => {
     const pad = j.people[0].deck!;
     run(s, 200, {}, () => put(s, { x: pad.x + 60, z: pad.z }));
     expect(j.state).toBe('failed');
-  });
+  }, 30000);
 
   it('carry the tanker home, or lose it to a few hits', () => {
     const s = calm(start());

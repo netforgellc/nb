@@ -8,11 +8,11 @@ come are in [`SPEC.md`](SPEC.md). The earlier 2D game is in the git history.
 - `npm run flights`: a scripted pilot flies the mission many times and prints wins, deaths and what caused the damage
 - `npm run maps -- 100 1`: makes maps from seeds 1 to 100 and counts what fails. Add a folder to save the first 12, and draw
   them with `tools/sheet.py`
-- Add `?seed=anything` to the address for a certain map, `&zone=canyon` or `&zone=delta` for the other zones, or `?proof` for the step 1 mission
+- Add `?seed=anything` to the address for a certain map, `&zone=canyon`, `&zone=delta` or `&zone=oil` for the other zones, or `?proof` for the step 1 mission
 - `npm run roads -- 8 1`: watches traffic on maps 1 to 8 for ten minutes each and reports anything stuck or off the road
 - `npm run campaigns -- 6 1 clumsy`: a scripted player plays maps 1 to 6 from start to finish; leave out `clumsy` for a good one
 - `npm run ships -- 60 1`: checks the warship's way out to sea on maps 1 to 60
-- `ZONE=canyon` in front of `npm run maps` or `npm run campaigns` uses canyons instead of coasts, and `ZONE=delta` deltas. `OWN=1` starts the player with
+- `ZONE=canyon` in front of `npm run maps` or `npm run campaigns` uses canyons instead of coasts, `ZONE=delta` deltas and `ZONE=oil` oil fields. `OWN=1` starts the player with
   upgrades, and `HIGH=1` makes it ignore the launcher off the map
 - `src/ship.ts`, `src/train.ts` and `src/dam.ts` are the last targets; `src/boats.ts` is everything that sails in the delta; `tools/portrait.py` renders the co-pilot
 - `npm run hunters`: how often hunters are beaten, with the gear of three stages

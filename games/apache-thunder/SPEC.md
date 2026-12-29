@@ -422,6 +422,21 @@ town's defense and in the warship's chase; it has its own volume control.
 - Measured without upgrades on maps 1 to 8: a scripted player always wins, in 9 to 13 minutes with 1.25 crashes on average. It skips the
   special jobs.
 
+**Bases, roads and the sea in every zone, agreed with the maintainer after zone 4 was playable**
+
+- **Your base** is a rough field camp: tents, camouflage nets, sandbag nests, trucks, fuel and ammunition. Eight guards walk rounds or
+  man the nests. They shoot at enemies that come close, but it is only for show, and they can't be killed.
+- **Its missiles** scare off enemy helicopters within 240 m and never shoot one down. Viper leaves too, without a reward for you.
+- **Town attackers** appear on the road about 400 m out, away from you, with their own fuel. So there is always an attack, whatever
+  you have destroyed before.
+- **Traffic** is about twice what it was, military and civilian. [assumed] Gun trucks get less of a zone's extra strength in return.
+  Measured on maps 1 to 12 without upgrades, before and after all of this, average restarts: oil fields 2.3 and 2.7, canyon 3.8 and
+  4.2, delta 2.3 and 3.3. Single maps swing by several restarts either way, so only the delta may really be harder.
+- **At sea** on the coast and in the oil fields: two gunboats and three longboats wander about, with a few fishermen who mean no harm.
+- **Trees, bushes and reeds** lean away from a low helicopter, and move in a light breeze.
+- **The refit page** shows the helicopter. Tap a wing to pick from a list with pictures; upgrades are cards with three bars, what you
+  have, what comes next and the price.
+
 **Zone 4, the oil fields at night, agreed with the maintainer before building**
 
 - **Land:** desert that runs down to a shallow gulf. Oil fields and pipelines inland, a refinery and a tanker harbor on the shore, a
@@ -444,7 +459,8 @@ town's defense and in the warship's chase; it has its own volume control.
 - [assumed] `Zone.hard` is 3; guns get 1.6 of it, as in the delta.
 - One patrol helicopter, on the maintainer's word: two were too much together with the hunters. While Viper is out no hunter comes, and
   the patrol goes home for the duel.
-- Armed boats circle the platforms, three of them at the one that burns. The workers have three minutes from when you arrive.
+- Armed boats circle the platforms: a gunboat and a longboat at the one that burns, one gunboat at the others. The workers have three
+  minutes from when you arrive.
 - [assumed] Viper visits after the first, second and third main job, for $250 each time he is driven off. In the duel he has 1,100
   health, 940 with the stolen codes; a tank blown up within 25 m of him takes 170 and more. Landing for repairs doesn't heal him.
 - Measured on maps 1 to 5: without upgrades the scripted player wins in 14 to 26 minutes with 1 or 2 restarts, about like the delta

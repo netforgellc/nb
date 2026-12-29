@@ -112,7 +112,7 @@ export class Network {
     // Who belongs where
     for (const f of foes) {
       let best = 1e9;
-      if (f.sail || f.lap) continue;
+      if (f.sail || f.afloat) continue;
       zone.sites.forEach((s, i) => {
         const d = flat(s, f) - Math.max(s.w, s.d);
         if (d < best && d < 20 && s.kind !== 'landmark' && s.kind !== 'town') [best, f.site] = [d, i];
@@ -238,6 +238,26 @@ export class Network {
     });
     return l;
   }
+  /** Attackers on the road to a town, about 400 m out and out of your sight. They bring their own fuel. Null when no road leads there. */
+  raid(kinds: Kind[], town: number, not: Spot[]): { foes: Foe[]; from: Spot } | null {
+    const { me } = this.sim;
+    const to = this.near(this.net.spots[this.place[town]]);
+    const { far } = this.tree(to);
+    const { spots } = this.net;
+    const way = (p: Spot) => Math.atan2(p.x - spots[to].x, p.z - spots[to].z);
+    for (const [low, high, off] of [[350, 480, 190], [260, 700, 170], [120, 1500, 120], [40, 3000, 0]]) {
+      const l = spots.map((p, k) => ({ p, k })).filter(({ p, k }) => far[k] > low && far[k] < high && this.over[k] < 0 && flat(p, me) > off);
+      // From another side than the last ones, if there is another road
+      const fresh = not.length ? l.filter(({ p }) => not.every((o) => Math.abs(turn(way(o), way(p))) > 0.9)) : l;
+      const pool = fresh.length ? fresh : l;
+      if (!pool.length) continue;
+      const { p, k } = pool[(this.r() * pool.length) | 0];
+      const foes = this.column(kinds, 'raid', k, to);
+      for (const f of foes) f.trip!.fuel = Infinity;
+      if (foes.length) return { foes, from: { x: p.x, z: p.z } };
+    }
+    return null;
+  }
   /** Something was taken: the whole place looks for you, and trucks come. */
   chase(site: number): void {
     const w = this.watch[site];
@@ -266,10 +286,14 @@ export class Network {
     convoy([base, port], ['pickup', 'lorry', 'lorry', 'pickup'], 0.65);
     convoy([depot, prison ?? base, power], ['tanker'], 0.5);
     convoy([depot, base], ['lorry'], 0.4);
-    for (let i = 0; i < 3; i++) this.patrol(0.2 + i * 0.3);
+    // And as many again the other way round
+    convoy([depot, port, base], ['pickup', 'lorry', 'lorry', 'tanker'], 0.7);
+    convoy([power, base, prison], ['pickup', 'lorry', 'lorry'], 0.35);
+    convoy([prison ?? depot, depot, port], ['lorry', 'tanker'], 0.15);
+    for (let i = 0; i < 6; i++) this.patrol(0.1 + i * 0.15);
     if (zone.night) this.rounds();
     const towns = find('town');
-    if (towns.length > 1) for (let i = 0; i < 6; i++) this.send('car', 'civil', [towns[i % towns.length], towns[(i + 1 + (i >> 2)) % towns.length]].filter((v, k, l) => l.indexOf(v) === k), this.r(), 0);
+    if (towns.length > 1) for (let i = 0; i < 12; i++) this.send('car', 'civil', [towns[i % towns.length], towns[(i + 1 + (i >> 2)) % towns.length], ...(i > 5 ? [towns[(i + 2) % towns.length]] : [])].filter((v, k, l) => l.indexOf(v) === k), this.r(), 0);
   }
   /** A helicopter that flies from base to base by night, looking down with a searchlight. */
   private rounds(): void {
@@ -439,7 +463,7 @@ export class Network {
       cut(`${p.name} down`, mine.length ? `${list(mine)}: only dangerous up close now` : 'Hunters lose their eyes here', mine.length ? 'radar' : 'spareRadar');
     } else if (p.role === 'fuel') {
       this.fuel = false;
-      for (const v of this.traffic) if (v.alive && v.trip && v.trip.job !== 'civil') v.trip.fuel = 35 + this.r() * 100;
+      for (const v of this.traffic) if (v.alive && v.trip && v.trip.job !== 'civil' && v.trip.job !== 'raid') v.trip.fuel = 35 + this.r() * 100;
       cut('Fuel depot gone', 'Trucks and tanks run dry within minutes, and no more are sent', 'fuelOut');
     } else if (p.role === 'power') {
       this.power = this.has('power');

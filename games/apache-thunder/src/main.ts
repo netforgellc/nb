@@ -234,6 +234,8 @@ function tab(to: keyof typeof TABS): void {
     $(panel).hidden = panel !== to;
     $(id).ariaSelected = String(panel === to);
   }
+  // The refit page needs the whole card
+  document.querySelector('.paper')!.classList.toggle('bay', to === 'hangar');
 }
 /** Other maps with a campaign under way. */
 function saves(): void {

@@ -68,6 +68,8 @@ export const LINES = {
   radar: ['Radar\u2019s down. Their missiles just went half blind.', 'Radar\u2019s down. Now they couldn\u2019t find their own behind with both hands.', 'No more radar. They\u2019re blinder than a mole in a coal sack.'],
   spareRadar: ['Radar\u2019s down. Wasn\u2019t nobody usin\u2019 it, but still.'],
   fuelOut: ['That was all their fuel. Give it two minutes and watch the roads.', 'There goes the depot. Two minutes from now they\u2019re all walkin\u2019, bless their hearts.'],
+  shooed: ['Our boys just sent him a missile with love. Look at him run.', 'Base has got our back. That hunter\u2019s leavin\u2019 in a hurry.'],
+  refitHint: ['While we\u2019re parked: hit Refit. You can swap what hangs on each wing, and buy upgrades.'],
   // ---------- the oil fields ----------
   smoke: ['Can\u2019t see a thing in this smoke. Neither can they. Engines don\u2019t like it, so don\u2019t move in.', 'Thicker than Granny\u2019s gravy in here. They can\u2019t see us, but it\u2019s chokin\u2019 the engines.'],
   hot: ['Hot! Hot! Git off that flame!'],
@@ -91,6 +93,7 @@ export const LINES = {
   viper2: ['Still flying? I let you go once. That was manners, not mercy.'],
   viper3: ['You burn my fields, I burn you. This is what they pay me for.'],
   viperHurt: ['Lucky shot. Enjoy it. I am not finished with you.'],
+  viperShooed: ['Hiding behind your missiles? Come out here where it is only the two of us.'],
   viperBored: ['You fly like a farmer. Call me when you want a real fight.'],
   viperWon: ['Down he goes. Send me somebody who can fly.'],
   viperA: ['There goes the furnace. Do you know what that cost? I will take it out of your hide.'],

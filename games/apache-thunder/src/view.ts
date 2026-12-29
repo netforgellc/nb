@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { Effects } from './fx';
 import { Ground, loadPictures, lying, type Pictures } from './ground';
 import { Scenery, type Thing } from './scenery';
-import { loadModels, model } from './models';
+import { loadModels, model, wind } from './models';
 import { Night } from './night';
 import { Works } from './works';
+import { fittings, WINGS } from './booth';
 import { LAMP } from './lights';
 import { flies, type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim, SPECS } from './sim';
 import type { Ship } from './ship';
@@ -33,7 +34,6 @@ const WRECKS: Partial<Record<Kind, [string, number]>> = {
 };
 const LOADS: Record<Cargo['kind'], string> = { codes: 'crate_codes', cache: 'crate_cache', fuel: 'crate_fuel', ammo: 'crate_ammo', truck: 'lorry', skiff: 'skiff', charge: 'charge', tanker: 'tanker' };
 const SHIP = { gun: 'ship_gun', aa: 'ship_aa', sam: 'ship_sam', radar: 'ship_radar', stack: 'ship_stack', hatch: 'ship_hatch' };
-const WINGS = [-2.55, -1.55, 1.55, 2.55];
 const RUBBLE: Partial<Record<Kind, [number, number, number]>> = { radar: [0.85, 1.2, 1], command: [1.5, 1.5, 1.35], barracks: [1.25, 1, 0.85], power: [1.35, 1.3, 1.15], warehouse: [1.85, 1.1, 1.5], mast: [0.6, 0.8, 0.6], junk: [0.5, 0.6, 0.6], fisher: [0.4, 0.4, 0.4], light: [0.24, 0.5, 0.24] };
 
 export class View {
@@ -234,8 +234,7 @@ export class View {
       m.position.set(WINGS[slots.length > 2 ? i : i + 1], -0.25, 0.3);
       this.worn.add(m);
     });
-    const on = [ups.armor > 0 && 'up_armor_1', ups.armor > 1 && 'up_armor_2', ups.engines > 0 && 'up_engine', ups.flares > 0 && 'up_flares', ups.sensors > 0 && 'up_sensors'];
-    for (const n of on) if (n) this.worn.add(model(n));
+    for (const n of fittings(ups)) this.worn.add(model(n));
     this.worn.traverse((o) => (o.renderOrder = 6));
   }
 
@@ -265,7 +264,7 @@ export class View {
     this.look.set(me.x, me.y, me.z);
     this.ground?.update(me.x, me.z - 25, true);
   }
-  private person(name: 'trooper' | 'aircrew'): Body {
+  private person(name: 'trooper' | 'aircrew' | 'guard'): Body {
     const root = new THREE.Group();
     const top = model(name);
     top.position.y = 0.9;
@@ -652,6 +651,8 @@ export class View {
     }
     this.men.forEach((m, i) => this.stand(m, sim.crew[i], this.time.value + i));
 
+    this.garrison(sim);
+
     // ---------- everyone else ----------
     this.drop(land, dt);
     this.ground?.sync(land, sim.dam?.door);
@@ -704,6 +705,10 @@ export class View {
     this.look.lerp(goal, ease(2.6, dt));
     this.jolt *= Math.exp(-dt * 5);
     const j = this.jolt * (this.calm ? 0.12 : 1);
+    // The rotor blows hardest when it carries the helicopter low
+    const blow = me.state === 'flying' ? 1 : me.state === 'parked' ? 0.45 : 0;
+    wind.time.value = this.time.value;
+    wind.wash.value.set(at.x, at.y, at.z, mix(wind.wash.value.w, blow, ease(2, dt)));
     this.ground?.update(this.look.x + me.vx * 1.2, this.look.z - 25 + me.vz * 1.2);
     const cam = this.camera;
     cam.position.set(this.look.x + Math.sin(this.time.value * 71) * j, this.look.y + Math.sin(PITCH) * this.far + Math.sin(this.time.value * 83) * j, this.look.z + Math.cos(PITCH) * this.far);
@@ -761,6 +766,32 @@ export class View {
       const q = this.afloat[i];
       q.position.set(w.x + Math.sin(t * 0.2 + i) * 2, y - (w.name.includes('boat') ? 0.1 : 0.7) + Math.sin(t * 1.3 + i) * 0.12, w.z);
       q.rotation.set(Math.sin(t * 0.9 + i) * 0.08, w.yaw + t * 0.05, Math.sin(t * 0.7 + i * 2) * 0.1 + (w.name.includes('boat') ? 0 : 0.25), 'YXZ');
+    });
+  }
+
+  private camp: { men: Body[]; aa: THREE.Object3D } | null = null;
+  /** The guards at your base and their launcher. */
+  private garrison({ camp, home, me }: Sim): void {
+    if (!camp) {
+      if (this.camp) for (const o of [...this.camp.men.map((b) => b.root), this.camp.aa]) o.visible = false;
+      return;
+    }
+    const here = flat(home, me) < 210;
+    if (!this.camp && here) {
+      this.camp = { men: camp.guards.map(() => this.person('guard')), aa: model('aa_top') };
+      this.scene.add(this.camp.aa, ...this.camp.men.map((b) => b.root));
+    }
+    if (!this.camp) return;
+    this.camp.aa.visible = here;
+    this.camp.aa.position.set(camp.aa.x, camp.aa.y + 1.3, camp.aa.z);
+    this.camp.aa.rotation.y = camp.aa.aim;
+    camp.guards.forEach((g, i) => {
+      const b = this.camp!.men[i];
+      b.root.visible = here;
+      if (!here) return;
+      b.root.position.set(g.x, g.y, g.z);
+      b.root.rotation.y = g.yaw;
+      b.legs!.forEach((l, k) => (l.rotation.x = g.moving ? Math.sin(this.time.value * 6 + i + k * Math.PI) * 0.5 : 0));
     });
   }
 

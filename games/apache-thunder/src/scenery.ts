@@ -54,6 +54,10 @@ export const MAKES: Record<string, Make> = {
   barracks: make(130, 6.4, 3.1, 4, 'concrete', 'heap', { soft: 0.5, pay: 60 }),
   containers: make(200, 6.6, 2.5, 4.4, 'metal', 'heap', { soft: 0.5, mx: 3.6, mz: 1.3, pay: 40 }),
   fuel_tank: make(45, 3.3, 3.3, 4.7, 'metal', 'fuel_wreck', { bang: 2.6, pay: 20 }),
+  // Your own camp. It can't be broken, like everything at home
+  big_tent: make(60, 5.5, 3.1, 3.4, 'cloth', 'none'), camo_net: make(20, 5, 4, 3.5, 'cloth', 'none'), nest: make(120, 2.4, 2.4, 1.2, 'adobe', 'none'), hesco: make(200, 3, 0.6, 1.5, 'adobe', 'none'),
+  ammo_rack: make(40, 3.4, 1.3, 1.4, 'metal', 'none'), fuel_bladder: make(40, 4.9, 3, 1, 'cloth', 'none'), antenna: make(30, 0.5, 0.5, 11, 'metal', 'none', { light: true }), generator: make(50, 1.4, 0.8, 1.8, 'metal', 'none'),
+  windsock: make(10, 0.3, 0.3, 6, 'metal', 'none', { light: true }), jeep: make(40, 0.9, 1.9, 1.7, 'metal', 'none'), camp_truck: make(50, 1.3, 3.6, 3.1, 'metal', 'none'), aa_base: make(150, 2, 2, 1.3, 'metal', 'none'),
   // The oil fields
   ref_columns: make(700, 8.2, 4.8, 20, 'metal', 'ref_columns_wreck', { soft: 0.5, bang: 3, pay: 150 }), ref_furnace: make(600, 6.8, 4.4, 15, 'metal', 'ref_furnace_wreck', { soft: 0.5, bang: 2.6, pay: 120 }),
   ref_sphere: make(260, 4.5, 4.5, 10.4, 'metal', 'ref_sphere_wreck', { soft: 0.6, bang: 3.4, pay: 100 }), oil_tank: make(220, 8.1, 8.1, 9, 'metal', 'oil_tank_wreck', { soft: 0.6, bang: 3.6, pay: 100 }),

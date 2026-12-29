@@ -149,6 +149,10 @@ export class Viper {
     this.sim.taunt(line, 4.5);
   }
 
+  /** Your base has fired at him. */
+  shooed(): void {
+    if (this.out && !this.leaving) this.go('viperShooed');
+  }
   /** He has been hit. True when he lives through it. */
   struck(): boolean {
     const { f, sim } = this;

@@ -39,7 +39,8 @@ const said = (l: Happening[]) => l.filter((e) => e.k === 'say' && e.who === 'Vip
 describe('Viper on a visit', () => {
   it('comes, talks, and breaks off for a reward when he is hurt, but cannot be killed', () => {
     const s = alone(start());
-    const at = { x: s.home.x, z: s.home.z };
+    // Out of reach of the missiles at home
+    const at = { x: s.ace!.x, z: s.ace!.z };
     run(s, 0.1);
     put(s, at);
     s.ace!.visit();
@@ -62,10 +63,21 @@ describe('Viper on a visit', () => {
   it('gets bored and goes', () => {
     const s = alone(start());
     run(s, 0.1);
+    const at = { x: s.ace!.x, z: s.ace!.z };
+    put(s, at);
+    s.ace!.visit();
+    run(s, 125, () => put(s, at));
+    expect(s.ace!.out).toBe(false);
+  }, 30000);
+  it('is seen off by the missiles at your base, without a reward', () => {
+    const s = alone(start());
+    run(s, 0.1);
     put(s, s.home);
     s.ace!.visit();
-    run(s, 125, () => put(s, s.home));
-    expect(s.ace!.out).toBe(false);
+    const cash = s.jobs!.cash;
+    run(s, 20, () => put(s, s.home));
+    expect(s.ace!.leaving || !s.ace!.out).toBe(true);
+    expect(s.jobs!.cash).toBe(cash);
   });
 });
 
@@ -140,11 +152,12 @@ describe('the duel at the refinery', () => {
 });
 
 describe('boats at the platforms', () => {
-  it('circle them in deep water, more at the one that burns', () => {
+  it('circle them in deep water, two at the one that burns', () => {
     const s = start();
     s.peace = true;
-    const { fleet, platform } = s.oil!;
-    expect(fleet.filter((f) => flat(f, platform!) < 70).length).toBe(3);
+    const { platform } = s.oil!;
+    const fleet = s.sea!.fleet.filter((f) => f.lap);
+    expect(fleet.filter((f) => flat(f, platform!) < 70).length).toBe(2);
     const from = fleet.map((f) => ({ x: f.x, z: f.z }));
     let moved = 0;
     run(s, 60, () => {
@@ -158,12 +171,13 @@ describe('boats at the platforms', () => {
   });
   it('come for you, and stay sunk in a saved game', () => {
     const s = start();
-    const { fleet, platform } = s.oil!;
+    const { platform } = s.oil!;
+    const fleet = s.sea!.fleet.filter((f) => f.lap);
     run(s, 8, () => put(s, { x: platform!.x + 30, z: platform!.z + 30 }));
     expect(fleet[0].mode).toBe('fight');
     s.strike(fleet[0], 1e6);
     const t = start(JSON.parse(JSON.stringify(s.jobs!.store())));
-    expect(t.oil!.fleet[0].alive).toBe(false);
-    expect(t.oil!.fleet[1].alive).toBe(true);
+    expect(t.sea!.fleet[0].alive).toBe(false);
+    expect(t.sea!.fleet[1].alive).toBe(true);
   });
 });

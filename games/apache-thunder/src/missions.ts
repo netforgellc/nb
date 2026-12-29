@@ -373,19 +373,19 @@ export class Missions {
     }
     j.foes = j.foes.filter((f) => f.alive && !f.away && f.trip && !f.trip.stuck && f.trip.fuel > 0);
     if (j.wave < 3 && (sim.t > j.next || (j.wave > 0 && !j.foes.length && sim.t > j.next - 60))) {
-      const list = this.sources(j);
       const kinds = WAVES[j.wave++];
       j.next = sim.t + 80;
       // The last one comes from two sides if it can
-      const groups = j.wave === 3 && list.length > 1 ? [kinds.slice(0, 2), kinds.slice(2)] : [kinds];
+      const groups = j.wave === 3 ? [kinds.slice(0, 2), kinds.slice(2)] : [kinds];
       const came: string[] = [];
-      groups.forEach((g, i) => {
-        const from = list[(j.wave - 1 + i) % Math.max(1, list.length)];
-        const l = from ? this.convoy(g, 'raid', from, this.town(j)) : [];
-        const ok = l.filter((f) => f.trip && !f.trip.stuck && f.trip.fuel > 0);
-        j.foes.push(...ok);
-        if (ok.length) came.push(compass(from, j.spot));
-      });
+      const town = sim.zone.sites.indexOf(this.town(j));
+      for (const g of groups) {
+        const l = sim.net!.raid(g, town, this.roads);
+        if (!l) continue;
+        this.roads = [l.from, ...this.roads].slice(0, 1);
+        j.foes.push(...l.foes);
+        came.push(compass(l.from, j.spot));
+      }
       j.from = [...new Set(came)].join(' and ');
       if (came.length) sim.radio('group', 4.5, true, { n: j.wave, way: j.from });
       else if (j.wave === 3 && !j.foes.length) this.tell(j, 'noGroups', 5);
@@ -421,16 +421,8 @@ export class Missions {
   private town(j: Job): Site {
     return this.sim.zone.sites.filter((s) => s.kind === 'town').sort((a, b) => flat(a, j.spot) - flat(b, j.spot))[0];
   }
-  /** Where attackers can still come from: garrisons with barracks standing, not next to you or the town. */
-  private sources(j: Job): Site[] {
-    const net = this.sim.net!;
-    if (!net.fuel) return [];
-    const { sites } = this.sim.zone;
-    const l = [...new Set(net.parts.filter((p) => p.role === 'barracks' && !p.down).map((p) => sites[p.site]))];
-    const port = this.site('port');
-    if (port && net.has('command', sites.indexOf(port))) l.push(port);
-    return l.filter((s) => flat(s, j.spot) > 200 && flat(s, this.sim.me) > 190);
-  }
+  /** Where the last attackers came from. */
+  private roads: Spot[] = [];
   private shelling(j: Job, dt: number): void {
     const { sim } = this;
     for (const f of j.foes) {

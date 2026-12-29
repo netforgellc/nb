@@ -9,7 +9,7 @@ export const SOLID: Partial<Record<Kind, [number, number, number]>> = {
   radar: [3.6, 3.1, 6.5], command: [7.1, 4.6, 7.4], barracks: [6.1, 2.9, 3.6], fuel: [2.7, 2.7, 4.6], power: [6.6, 4.2, 5.4], mast: [1, 1, 20], warehouse: [9.1, 5.6, 5.6],
 };
 export const SCENERY: Record<string, [number, number, number]> = {
-  house_0: [4.1, 3.2, 3.5], house_1: [4.8, 3.6, 5.2], house_2: [6.1, 4.6, 3.3], house_3: [3.1, 2.8, 3.4], hut_0: [4.1, 3.1, 5.6], hut_1: [5.1, 4.2, 6.6], hut_2: [5.8, 4.2, 5.6], hut_3: [3, 2.7, 5.4], water_tower: [2.2, 2.2, 11], containers: [4.5, 2.4, 3.6], crane: [2.6, 2.6, 10], ref_columns: [6.8, 2.2, 18], ref_furnace: [5.8, 3.4, 13], ref_sphere: [4.4, 4.4, 10.4], oil_tank: [8, 8, 9.2], derrick: [3.2, 3.2, 12], platform: [13.5, 10, 9.6], lighthouse: [2.6, 2.6, 18], shipwreck: [4.6, 22, 7],
+  big_tent: [5.4, 2.9, 3.2], house_0: [4.1, 3.2, 3.5], house_1: [4.8, 3.6, 5.2], house_2: [6.1, 4.6, 3.3], house_3: [3.1, 2.8, 3.4], hut_0: [4.1, 3.1, 5.6], hut_1: [5.1, 4.2, 6.6], hut_2: [5.8, 4.2, 5.6], hut_3: [3, 2.7, 5.4], water_tower: [2.2, 2.2, 11], containers: [4.5, 2.4, 3.6], crane: [2.6, 2.6, 10], ref_columns: [6.8, 2.2, 18], ref_furnace: [5.8, 3.4, 13], ref_sphere: [4.4, 4.4, 10.4], oil_tank: [8, 8, 9.2], derrick: [3.2, 3.2, 12], platform: [13.5, 10, 9.6], lighthouse: [2.6, 2.6, 18], shipwreck: [4.6, 22, 7],
 };
 type Piece = [string, number, number, number?];
 export interface Layout {
@@ -31,9 +31,26 @@ function walls(w: number, d: number, back = false): Piece[] {
 }
 const ring = (kind: Kind, x: number, z: number, n: number, r: number): Layout['units'] => Array.from({ length: n }, (_, i) => [kind, x + Math.sin(i * 2.4 + 1) * r * (0.5 + (i % 3) * 0.25), z + Math.cos(i * 2.4 + 1) * r * (0.5 + (i % 3) * 0.25), i * 2]);
 
+/** Who stands where at your base, on the layout's own map: nests with the way they face, rounds, and the launcher. */
+export const CAMP = {
+  nests: [[-32, 20, -0.9], [33, -6, 1.57], [-4, -29, Math.PI], [9, 28, 0]],
+  beats: [[[-13.5, -13.5], [13.5, -13.5], [13.5, 13.5], [-13.5, 13.5]], [[-20, 19], [20, 19]], [[20.5, -13], [20.5, 14]]],
+  aa: [29, 21],
+};
 export const LAYOUTS: Record<Exclude<SiteKind, 'town' | 'checkpoint' | 'crash' | 'landmark' | 'platform'>, Layout[]> = {
   home: [
-    { w: 36, d: 30, units: [], props: [['tent', 19, -17, 0.5], ['tent', 27, -9, 0.7], ['tent', -22, -16, -0.4], ['barracks', -8, -22], ['crates', -16, 12, 0.4], ['crates', 18, 14, 1.2], ['crates', 22, 8, 2], ['sandbags', 0, -29, Math.PI], ['sandbags', -33, 6, -Q], ['sandbags', 31, 20, 0.9], ['barrels', -19, 6], ['barrels', 15, 19], ['lorry', -27, -3, 0.3], ['water_tower', 28, -22], ['pole', -30, 22]] },
+    {
+      // A field camp. The pad is in the middle, and the rounds in CAMP go past everything here
+      w: 36, d: 30, units: [],
+      props: [
+        ['big_tent', -11, -24], ['big_tent', 28, -22, -Q], ['tent', 5, -24, 0.1], ['tent', 12, -24, -0.1], ['tent', 19, -24, 0.1], ['antenna', -1, -23], ['generator', -20, -22, 0.2],
+        ['camo_net', -28, -11, Q], ['crates', -29, -13, 0.3], ['crates', -28, -8, 1.3], ['barrels', -26, -11, 0.4], ['camo_net', 28, 6, Q], ['ammo_rack', 28, 6, Q], ['fuel_bladder', -28, 5, Q], ['barrels', -23.5, 11, 1],
+        ['camp_truck', -14, 24, 1.4], ['camp_truck', -24, 26, 1.7], ['jeep', 17, 24, 0.5], ['jeep', 22, -7, 0.1], ['crates', -6, 24, 1], ['crates', 1, 25, 0.2], ['aa_base', 29, 21], ['windsock', 14, 21],
+        ['nest', -32, 20, -0.9], ['nest', 33, -6, Q], ['nest', -4, -29, Math.PI], ['nest', 9, 28], ['water_tower', -33, -25],
+        ...[-33, -27, 21, 27, 33].map((x): Piece => ['hesco', x, -30]), ...[-33, -27, 21, 27, 33].map((x): Piece => ['hesco', x, 30]),
+        ...[-27, -21, 27].map((z): Piece => ['hesco', -36, z, Q]), ...[-27, -21, -15, 15, 21, 27].map((z): Piece => ['hesco', 36, z, Q]),
+      ],
+    },
   ],
   base: [
     {

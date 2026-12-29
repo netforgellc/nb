@@ -11,6 +11,8 @@ import { Train } from './train';
 import { Lights } from './lights';
 import { Oil } from './oilwork';
 import { Viper } from './viper';
+import { Sea } from './sea';
+import { Camp } from './camp';
 import { Network, type Trip } from './network';
 import { clamp, ease, flat, mix, rng, towards, turn, type Point, type Spot } from './util';
 import type { Thing } from './scenery';
@@ -165,6 +167,10 @@ export interface Foe extends Point {
   hidden?: boolean;
   /** Boats at the platforms: what they circle. */
   lap?: Spot;
+  /** Sails the open sea. */
+  afloat?: boolean;
+  /** Helicopters: keeps away from your base until then. */
+  scared?: number;
   /** Boats: where they are going. */
   sail?: Sail;
   /** Behind closed armor: shots bounce off. */
@@ -188,6 +194,8 @@ export interface Shot extends Point {
   /** Guided: what it is after, and whether it dives from above. */
   to?: Foe;
   high?: boolean;
+  /** From your own base: looks real, hurts nobody. */
+  show?: boolean;
   /** Chasing a flare instead of you. */
   fooled?: boolean;
   /** From the launcher off the map. Flares don't fool it, only cover does. */
@@ -260,6 +268,10 @@ export class Sim {
   lights: Lights | null = null;
   /** Smoke and burning wells, in the oil fields. */
   oil: Oil | null = null;
+  /** Boats at sea, where there is one. */
+  sea: Sea | null = null;
+  /** The guards at your base. */
+  camp: Camp | null = null;
   /** The pilot who defends the refinery. */
   ace: Viper | null = null;
   /** Morning mist, from 1 down to 0. It lifts as jobs get done. */
@@ -308,8 +320,13 @@ export class Sim {
     // Before the network, which counts who is part of the map
     if (zone.canals) this.boats = new Boats(this, zone.canals);
     if (zone.night) this.lights = new Lights(this);
+    if (!zone.canals && !zone.rail && !zone.mission) this.sea = new Sea(this);
     if (zone.props.wellhead) this.oil = new Oil(this);
     if (!zone.mission) this.net = new Network(this);
+    // After the network: these are new in every flight
+    this.sea?.roam();
+    const base = zone.sites.find((s) => s.kind === 'home');
+    if (base && !zone.mission) this.camp = new Camp(this, base);
     if (zone.lake && zone.round && zone.floodgate) this.dam = new Dam(this, zone.lake, zone.round, zone.floodgate);
     const port = zone.sites.find((s) => s.kind === 'port');
     if (port && zone.anchorage && !zone.mission) this.ship = new Ship(this, port);
@@ -485,6 +502,8 @@ export class Sim {
     this.net?.step(dt);
     this.lights?.step(dt);
     this.oil?.step(dt);
+    this.sea?.step(dt);
+    this.camp?.step(dt);
     this.ship?.step(dt);
     this.train?.step(dt);
     this.boats?.step(dt);
@@ -612,6 +631,7 @@ export class Sim {
       me.state = 'parked';
       me.vy = 0;
       this.events.push({ k: 'landed' });
+      if (this.jobs) this.once('refitHint', 6);
     }
     // The nose follows the crosshair or the thumb. With buttons only, it follows the way you fly, or the target
     let face = me.yaw;
@@ -1093,6 +1113,8 @@ export class Sim {
         if (f.sure >= 1) for (const o of this.foes) if (o.alive && o.mode === 'calm' && flat(o, f) < 60) [o.mode, o.last, o.forget] = ['search', { ...f.last }, 9];
       }
     }
+    // Shot at from your base: it wants to get away
+    if ((f.scared ?? 0) > this.t) [f.sees, f.sure, f.forget] = [false, 0, 0];
     f.sure = clamp(f.sure + (f.sees ? dt / 0.6 : -dt / 1.6));
     f.forget -= dt;
     f.mode = f.sees && f.sure >= 1 ? 'fight' : f.forget > 0 ? 'search' : 'calm';
@@ -1219,7 +1241,8 @@ export class Sim {
     if (l) Object.assign(gun, { harm: gun.harm * (f.kind === 'pickup' || f.kind === 'junk' ? 1.25 : TOUGH), off: gun.off * (1.05 - l * 0.09), rest: gun.rest * (1.05 - l * 0.11) });
     const hard = this.jobs && !flies(f.kind) ? (this.zone.hard ?? 0) : 0;
     // The third zone is harder by its water and its alarms, more than by its guns
-    const up = Math.min(hard, 1.6);
+    // Gun trucks drive about in twice the numbers they used to, so each hits less hard
+    const up = f.kind === 'pickup' ? Math.min(hard, 1) * 0.5 : Math.min(hard, 1.6);
     if (up) Object.assign(gun, { harm: gun.harm * (1 + 0.3 * up), off: gun.off * (1 - 0.2 * up) });
     // By night they shoot at a noise, unless a searchlight has you
     const lit = this.lights?.lit ?? 0;
@@ -1273,6 +1296,13 @@ export class Sim {
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       s.z += s.vz * dt;
+      if (s.show) {
+        // Goes off behind its tail
+        const close = s.to && Math.hypot(s.x - s.to.x, s.y - s.to.y, s.z - s.to.z) < 13;
+        if (close) this.boom(s.x, s.y, s.z, 0.8, 'rocket');
+        if (close || s.y < this.land.top(s.x, s.z)) s.life = 0;
+        continue;
+      }
       const big = !['gun', 'mg'].includes(s.kind);
       if (this.scenery(s, was, big)) continue;
       if (!s.mine) {
@@ -1458,7 +1488,7 @@ export class Sim {
       return;
     }
     // Hunters carry two flares. Each saves them from one missile, so it takes a whole rack or two at once
-    if (s.kind === 'air' && flies(f.kind) && (f.flares ?? 2) > 0 && this.t > (f.flared ?? 0) && Math.hypot(f.x - s.x, f.z - s.z) < 48) {
+    if (s.kind === 'air' && !s.show && flies(f.kind) && (f.flares ?? 2) > 0 && this.t > (f.flared ?? 0) && Math.hypot(f.x - s.x, f.z - s.z) < 48) {
       [f.flares, f.flared] = [(f.flares ?? 2) - 1, this.t + 1];
       [s.to, s.life] = [undefined, Math.min(s.life, 1)];
       s.vy -= 26;

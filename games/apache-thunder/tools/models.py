@@ -2102,6 +2102,196 @@ burnt("ref_sphere_wreck", lambda m: burst(m, 3.9, 0.8, 4.4, 20, 5))
 burnt("oil_tank_wreck", lambda m: burst(m, 8.0, 1.2, 6.2, 30, 8))
 burnt("platform_wreck", platform_down)
 
+# ---------- your own camp ----------
+CAMO = [0x5E6340, 0x4A5034, 0x77704A, 0x3C4230]
+
+
+def netting(m, w, d, tall, seed):  # a camouflage net on poles, w by d, open below
+    r = random.Random(seed)
+    nx, nz = 12, 9
+    def y(i, j):
+        u, v = i / nx * 3, j / nz * 2
+        peak = abs(math.cos(u * math.pi)) * abs(math.cos(v * math.pi))
+        edge = min(i, nx - i, j, nz - j) == 0
+        return tall * (0.72 + 0.28 * peak) - (0.7 if edge else 0) + r.uniform(-0.08, 0.08)
+    P = [[(-w / 2 + w * i / nx + r.uniform(-0.12, 0.12), y(i, j), -d / 2 + d * j / nz + r.uniform(-0.12, 0.12)) for i in range(nx + 1)] for j in range(nz + 1)]
+    for j in range(nz):
+        for i in range(nx):
+            if r.random() < 0.05:
+                continue
+            q = [P[j][i], P[j + 1][i], P[j + 1][i + 1], P[j][i + 1]]
+            m.add(q + [(x, yy - 0.05, z) for x, yy, z in q], [[0, 1, 2, 3], [7, 6, 5, 4]], vary(CAMO[(i * 7 + j * 5 + r.randrange(3)) % 4], 0.12), "plain", False)
+    for k in range(70):  # rags
+        i, j = r.randrange(nx), r.randrange(nz)
+        x, yy, z = P[j][i]
+        block(m, r.uniform(0.3, 0.75), 0.05, r.uniform(0.2, 0.5), (x + r.uniform(0, w / nx), yy + 0.05, z + r.uniform(0, d / nz)), CAMO[k % 4], (r.uniform(-0.3, 0.3), r.uniform(0, 3), r.uniform(-0.3, 0.3)), 0.0)
+    for i in range(4):
+        for j in range(3):
+            x, z = (i / 3 - 0.5) * (w - 0.3), (j / 2 - 0.5) * (d - 0.3)
+            m.pipe([(x, 0, z), (x * 0.99, tall * 0.96 - (0.6 if i in (0, 3) or j in (0, 2) else 0), z * 0.99)], 0.05, WOOD, n=5)
+            if i in (0, 3) and j != 1:
+                m.pipe([(x * 0.99, tall * 0.7, z * 0.99), (x * 1.22, 0.02, z * 1.22)], 0.02, DARK, n=4)
+
+
+m = Model("camo_net", 0.6, 1.6)  # 10 x 8, 3.6 m high
+netting(m, 10, 8, 3.7, 4)
+
+m = Model("big_tent", 0.6, 1.6)  # 11 m along x, 6 m deep, door towards +z
+prof = [(-3.1, 0), (-2.9, 1.7), (-1.5, 2.9), (0, 3.4), (1.5, 2.9), (2.9, 1.7), (3.1, 0)]
+rows = 10
+for a, b in zip(prof, prof[1:]):
+    v = [(-5.5 + 11 * k / rows, y - 0.09 * math.sin(k / rows * math.pi * 5) ** 2, -z) for k in range(rows + 1) for z, y in (a, b)]
+    m.add(v, [[2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2] for k in range(rows)], vary(0x626A48, 0.05), "plain")
+for x in (-5.5, 5.5):
+    m.add([(x, y, -z) for z, y in prof], [list(range(7))[::-1]] if x > 0 else [list(range(7))], vary(0x545B3E, 0.04), "plain")
+for k in range(6):  # ribs show through
+    x = -5.5 + 11 * k / 5
+    m.pipe([(x, y + 0.03, z) for z, y in prof], 0.05, 0x4A5034, n=4)
+for x in (-3.4, 3.4):
+    block(m, 1.5, 0.7, 0.06, (x, 1.25, 3.03), CHAR, (-0.12, 0, 0), 0.02)
+    block(m, 1.7, 0.12, 0.35, (x, 1.72, 3.05), 0x545B3E, (0.3, 0, 0), 0.02)
+block(m, 1.9, 2.1, 0.1, (0, 1.05, 3.1), CHAR, (-0.05, 0, 0), 0.02)
+block(m, 2.5, 0.08, 1.7, (0, 2.3, 3.7), 0x626A48, (0.14, 0, 0), 0.02)
+for s in (-1, 1):
+    m.pipe([(s * 1.15, 0, 4.45), (s * 1.15, 2.15, 4.45)], 0.05, WOOD, n=5)
+    for x in (-5.4, 0, 5.4):
+        m.pipe([(x, 1.75, s * 2.95), (x, 0.02, s * 4.6)], 0.02, 0xC8BC9A, n=4)
+block(m, 1.1, 1.1, 0.08, (-5.56, 2.0, 0), WHITE, (0, P2, 0), 0.02)
+for w, h in ((0.8, 0.22), (0.22, 0.8)):
+    block(m, w, h, 0.1, (-5.6, 2.0, 0), RED, (0, P2, 0), 0.01)
+
+m = Model("nest", 0.6, 0.9)  # a round sandbag post with a machine gun, the gun towards +z; a man stands at 0, -0.5
+for k in range(4):
+    for i in range(17 - k % 2):
+        a = 0.5 + (i + 0.5 * (k % 2)) * (TAU - 1.0) / 16 + math.pi
+        m.ball(0.42, (math.sin(a) * 2.15, 0.17 + k * 0.29, math.cos(a) * 2.15), [0xB49C72, 0xA58D66, 0xBBA57E][(i + k) % 3], n=8, sy=0.42, sz=0.62, rot=(0, a, 0))
+for a in (0, 2.1, 4.2):
+    m.pipe([(0, 1.3, 1.35), (math.sin(a) * 0.55, 0.05, 1.35 + math.cos(a) * 0.55)], 0.035, DARK, n=5)
+block(m, 0.16, 0.2, 0.8, (0, 1.42, 1.3), DARK, edge=0.02)
+m.cyl(0.035, 0.045, 1.1, (0, 1.45, 1.7), (P2, 0, 0), DARK, "metal", 7)
+block(m, 0.3, 0.24, 0.2, (0.24, 1.36, 1.25), OLIVE, edge=0.02)
+block(m, 0.6, 0.35, 0.35, (-1.0, 0.18, 0.6), OLIVE, (0, 0.4, 0))
+block(m, 0.6, 0.35, 0.35, (1.1, 0.18, 0.1), OLIVE2, (0, -0.7, 0))
+
+m = Model("hesco", 0.6, 1.0)  # 6 m of wire boxes filled with sand, along x
+for k in range(5):
+    block(m, 1.17, 1.45, 1.15, (-2.4 + k * 1.2, 0.72, 0), [0xA8895C, 0x9C7E54, 0xB09064][k % 3], (0, 0, 0), 0.09, much=0.08)
+    m.ball(0.6, (-2.4 + k * 1.2, 1.4, 0), 0xB59668, n=8, sy=0.3)
+    for y in (0.35, 0.8, 1.25):
+        for z in (-0.6, 0.6):
+            block(m, 1.18, 0.03, 0.02, (-2.4 + k * 1.2, y, z), STEEL, edge=0.0)
+
+m = Model("ammo_rack", 0.55, 0.9)  # rockets and missiles on trestles, 5 m along x
+for x in (-1.9, 1.9):
+    for z in (-0.6, 0.6):
+        m.pipe([(x, 0, z), (x, 1.0, z)], 0.06, OLIVE, n=5)
+    block(m, 0.12, 0.12, 1.6, (x, 1.0, 0), OLIVE)
+block(m, 4.4, 0.08, 0.14, (0, 0.95, -0.55), OLIVE2)
+block(m, 4.4, 0.08, 0.14, (0, 0.95, 0.55), OLIVE2)
+for i, x in enumerate((-1.6, -1.1, -0.6)):
+    m.cyl(0.16, 0.16, 1.9, (x, 1.18, -0.95), (P2, 0, 0), WHITE, n=9)
+    m.lathe([(0.16, 0), (0.09, 0.25), (0.001, 0.34)], 9, (x, 1.18, 0.95), (P2, 0, 0), RED)
+for x in (0.2, 0.9, 1.6):
+    m.cyl(0.27, 0.27, 1.7, (x, 1.28, -0.85), (P2, 0, 0), OLIVE2, n=12)
+    m.cyl(0.24, 0.24, 0.03, (x, 1.28, 0.86), (P2, 0, 0), DARK, n=12)
+for x, z, c in ((-3.0, 0.2, OLIVE), (-3.0, 1.3, WOOD), (3.1, -0.4, OLIVE2), (3.2, 0.8, OLIVE)):
+    block(m, 1.1, 0.5, 0.7, (x, 0.25, z), c, (0, 0.2 * x, 0), 0.03)
+block(m, 1.0, 0.45, 0.65, (-3.0, 0.72, 0.3), WOOD, (0, 0.3, 0), 0.03)
+
+m = Model("fuel_bladder", 0.6, 1.2)  # two fuel cushions in a low bank, 9 x 6, with a pump
+for x in (-2.2, 2.2):
+    m.move(x, 0, 0)
+    hull(m, [(2.1, 1.5, 0.05, 0.3, 0.12), (1.7, 1.9, 0.05, 0.75, 0.3), (0, 1.95, 0.05, 0.95, 0.35), (-1.7, 1.9, 0.05, 0.75, 0.3), (-2.1, 1.5, 0.05, 0.3, 0.12)], 0x4B4A3A if x < 0 else 0x55533F)
+    m.move()
+for i in range(16):
+    for z in (-2.75, 2.75):
+        m.ball(0.42, (-4.5 + i * 0.6, 0.16, z), [0xB49C72, 0xA58D66][i % 2], n=7, sy=0.45, sz=0.7)
+for i in range(9):
+    for x in (-4.7, 4.7):
+        m.ball(0.42, (x, 0.16, -2.4 + i * 0.6), [0xB49C72, 0xBBA57E][i % 2], n=7, sy=0.45, sx=0.7)
+m.pipe([(0, 0.4, 1.4), (0, 0.3, 3.2), (1.2, 0.1, 3.8), (3.4, 0.08, 4.0)], 0.07, DARK, n=6)
+block(m, 1.0, 0.7, 0.6, (3.9, 0.45, 4.0), RED)
+m.cyl(0.2, 0.2, 0.5, (3.9, 0.8, 4.0), (0, 0, 0), STEEL, "metal", 9)
+
+m = Model("antenna", 0.5, 1.0)  # a radio post: a tall whip, a dish and a table with sets
+m.pipe([(0, 0, 0), (0, 11.5, 0)], 0.07, STEEL, "metal", 6)
+for y in (4, 7.5, 11):
+    for k in range(4):
+        m.pipe([(0, y, 0), (math.cos(k * P2 + 0.78) * 0.9, y - 0.1, math.sin(k * P2 + 0.78) * 0.9)], 0.025, STEEL, "metal", 4)
+for k in range(3):
+    a = k * TAU / 3 + 0.5
+    m.pipe([(0, 9.5, 0), (math.cos(a) * 4, 0.02, math.sin(a) * 4)], 0.018, DARK, n=4)
+m.lathe([(0.001, 0), (0.45, 0.08), (0.85, 0.3), (1.05, 0.55)], 16, (2.0, 1.7, 0.4), (0.9, 0.5, 0), 0xC9C4B2)
+m.pipe([(2.0, 0, 0.4), (2.0, 1.7, 0.4)], 0.07, OLIVE, n=6)
+block(m, 2.0, 0.08, 0.9, (-1.6, 0.85, 0.3), WOOD)
+for x in (-2.4, -0.8):
+    for z in (0, 0.6):
+        block(m, 0.07, 0.85, 0.07, (x, 0.42, z), WOOD, edge=0.0)
+for x, c in ((-2.2, OLIVE), (-1.6, OLIVE2), (-1.05, OLIVE)):
+    block(m, 0.45, 0.4, 0.45, (x, 1.09, 0.25), c)
+    block(m, 0.3, 0.12, 0.03, (x, 1.14, 0.49), 0x1C2A22, edge=0.0)
+
+m = Model("generator", 0.55, 0.9)  # on a trailer
+block(m, 2.6, 1.3, 1.4, (0, 1.15, 0), OLIVE, edge=0.06)
+block(m, 1.5, 0.8, 0.05, (0.3, 1.2, 0.71), DARK, edge=0.01)
+for k in range(6):
+    block(m, 1.5, 0.05, 0.05, (0.3, 0.88 + k * 0.13, 0.74), OLIVE2, edge=0.0)
+m.cyl(0.08, 0.08, 0.7, (-0.9, 1.8, 0.3), (0, 0, 0), RUST, "metal", 7)
+block(m, 2.9, 0.12, 1.2, (0, 0.46, 0), DARK)
+m.pipe([(1.4, 0.45, 0), (2.4, 0.4, 0)], 0.06, DARK, n=5)
+for z in (-0.75, 0.75):
+    m.cyl(0.4, 0.4, 0.2, (-0.1, 0.4, z - 0.1), (P2, 0, 0), CHAR, n=14)
+
+m = Model("windsock", 0.4, 0.7)  # blows towards +x
+m.pipe([(0, 0, 0), (0, 6, 0)], 0.06, WHITE, n=6)
+for k in range(5):
+    m.lathe([(0.36 - k * 0.05, 0), (0.31 - k * 0.05, 0.5)], 10, (0.15 + k * 0.5, 5.7 - k * k * 0.03, 0), (0, 0, -P2 - 0.05 * k), RED if k % 2 == 0 else WHITE)
+
+m = Model("jeep", 0.55, 0.8)  # open, nose towards +z
+block(m, 1.7, 0.55, 3.7, (0, 0.8, 0), OLIVE, edge=0.08)
+block(m, 1.6, 0.35, 1.1, (0, 1.15, 1.2), OLIVE, edge=0.08)
+block(m, 1.45, 0.5, 1.7, (0, 1.02, -0.5), CHAR, edge=0.03)
+block(m, 1.6, 0.6, 0.06, (0, 1.6, 0.6), GLASS, (0.25, 0, 0), 0.02, "glass")
+for x in (-0.4, 0.4):
+    block(m, 0.55, 0.2, 0.5, (x, 1.2, -0.1), 0x7A7352)
+    block(m, 0.55, 0.6, 0.14, (x, 1.5, -0.4), 0x7A7352, (-0.15, 0, 0))
+    m.cyl(0.13, 0.13, 0.05, (x * 1.4, 1.0, 1.85), (P2, 0, 0), WHITE, n=9)
+m.pipe([(0, 1.2, -1.2), (0, 2.1, -1.2)], 0.06, DARK, n=6)
+block(m, 0.16, 0.2, 0.7, (0, 2.2, -1.0), DARK, edge=0.02)
+m.cyl(0.03, 0.04, 1.1, (0, 2.24, -0.7), (P2, 0, 0), DARK, "metal", 6)
+m.pipe([(-0.7, 1.2, -1.75), (-0.7, 3.4, -1.9)], 0.015, DARK, n=4)
+for x in (-0.85, 0.85):
+    for z in (-1.15, 1.2):
+        m.cyl(0.42, 0.42, 0.28, (x - 0.14, 0.42, z), (0, 0, -P2), CHAR, n=14)
+        m.cyl(0.2, 0.2, 0.3, (x - 0.15, 0.42, z), (0, 0, -P2), OLIVE2, n=10)
+
+m = Model("camp_truck", 0.65, 1.0)
+lorry(m, 0x5C6442)
+
+m = Model("aa_base", 0.55, 0.9)  # the launcher at your base: a trailer on legs
+m.cyl(0.75, 0.6, 0.7, (0, 0.6, 0), (0, 0, 0), OLIVE2, n=14)
+block(m, 2.0, 0.25, 3.2, (0, 0.6, 0), OLIVE)
+for sx in (-1, 1):
+    for sz in (-1, 1):
+        m.pipe([(sx * 0.8, 0.65, sz * 1.2), (sx * 2.0, 0.55, sz * 2.0), (sx * 2.1, 0.05, sz * 2.1)], 0.09, OLIVE2, n=6)
+        m.cyl(0.32, 0.32, 0.08, (sx * 2.1, 0, sz * 2.1), (0, 0, 0), DARK, n=10)
+m = Model("aa_top", 0.5, 0.9)  # at (0, 1.3, 0), turns; the tubes look up towards +z
+block(m, 1.4, 0.25, 1.4, (0, 0.12, 0), OLIVE)
+for s in (-1, 1):
+    block(m, 0.18, 1.5, 0.8, (s * 0.75, 0.85, -0.1), OLIVE2)
+    for y in (0, 0.62):
+        c, sn = math.cos(0.6), math.sin(0.6)
+        x0, y0, z0 = s * 0.34, 1.35 + y * c, -0.1 - y * sn
+        block(m, 0.56, 0.52, 3.3, (x0, y0, z0), OLIVE, (-0.6, 0, 0), 0.04)
+        block(m, 0.42, 0.38, 0.04, (x0, y0 + sn * 1.66, z0 + c * 1.66), 0xD8D2C2, (-0.6, 0, 0), 0.01)
+block(m, 0.5, 0.5, 0.5, (0, 0.55, -0.9), DARK)
+
+m = Model("guard", 0.4, 0.4)
+trooper(m, 0x5F6B47, 0x4A5538)
+m = Model("guard_leg", 0.3, 0.3)
+m.pipe([(0, 0.02, 0), (0, -0.42, 0.03), (0, -0.8, 0)], 0.09, 0x4A5038, n=6, ends=0.07)
+block(m, 0.13, 0.1, 0.28, (0, -0.85, 0.05), DARK, edge=0.02)
+
 # ---------- shadows, export ----------
 total = 0
 for k, m in Model.all.items():
@@ -2114,6 +2304,7 @@ for k, ob in obs.items():
     print("MODEL %-14s %6d triangles" % (k, n))
 print("TOTAL %d" % total)
 bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "models.glb"), export_format="GLB", export_image_format="NONE", export_vertex_color="ACTIVE", export_yup=True, export_animations=False)
+
 
 
 def pack(path):
@@ -2223,6 +2414,8 @@ if PREVIEW:
     shoot("base", [("radar", -20, 0, 0), ("radar_dish", -20, 6.1, 0), ("command", -4, 0, 0), ("barracks", 14, 0, 0), ("fuel_tank", 26, 0, 0), ("fuel_wreck", 26, 0, 10), ("rubble", 12, 0, 12), ("tower", -12, 0, 13), ("tent", -3, 0, 14), ("crates", 4, 0, 14), ("barrels", 4, 0, 9), ("sandbags", -20, 0, 13), ("wall", -27, 0, 12), ("gate", 2, 0, 24), ("pole", -29, 0, 3)], (6, 38, 56), (0, 2, 5), 46)
     shoot("lamp", [("lamp_post", 0, 0, 0), ("lamp_post", 6, 0, 0), ("lorry", -6, 0, 0), ("trooper", 2, 0.9, 1), ("heli_bare", 12, 2, 0)], (6, 7, 19), (3, 3, 0), 60)
     shoot("pipes", [("pipe_mouth", -20, 1.25, 0), ("pipeline", -16, 1.25, 0), ("pipe_stand", -12, 1.25, 0), ("pipeline", -8, 1.25, 0), ("pipe_y_a", -4, 1.25, 0), ("pipeline", 0, 1.25, 0), ("pipe_stand", 4, 1.25, 0), ("pipe_span", 10, 6.45, -6), ("pipe_tower", 6, 0, -6), ("pipe_tower", 14, 0, -6), ("pipeline", 18, 6.45, -6), ("lorry", 10, 0, -6), ("pipe_y_b", 14, 1.25, 4)], (2, 15, 26), (-1, 2, -2), 56)
+    C = [("big_tent", -14, 0, -10), ("tent", -3, 0, -11), ("camo_net", 8, 0, -9), ("ammo_rack", 8, 0, -9), ("antenna", 17, 0, -11), ("generator", -20, 0, -2), ("fuel_bladder", -11, 0, 1), ("nest", 0, 0, 1), ("guard", 0, 0.9, 0.6), ("guard_leg", -0.1, 0.9, 0.6), ("guard_leg", 0.1, 0.9, 0.6), ("aa_base", 7, 0, 2), ("aa_top", 7, 1.3, 2), ("jeep", 13, 0, 1), ("camp_truck", 18, 0, 0), ("windsock", 23, 0, -6), ("hesco", -6, 0, 9), ("hesco", 0, 0, 9), ("hesco", 6, 0, 9), ("camo_net", 24, 0, 4)]
+    shoot("camp", C, (2, 22, 34), (1, 0, -3), 54)
     shoot("small", [("trooper", -4, 0.9, 0), ("trooper_leg", -4.1, 0.9, 0), ("trooper_leg", -3.9, 0.9, 0), ("aircrew", -2.5, 0.9, 0), ("aircrew_leg", -2.6, 0.9, 0), ("aircrew_leg", -2.4, 0.9, 0), ("rock_0", 0, 0, 0), ("rock_1", 3, 0, 0), ("rock_2", 6, 0, 0), ("rock_3", 9, 0, 0), ("bush_0", -6, 0, 0), ("bush_1", -8, 0, 0), ("palm_0", -8, 0, -6), ("palm_1", -1, 0, -6), ("palm_2", 5, 0, -6), ("downed", 14, 0, -4), ("hook", -5, 1, 2), ("rocket", -7, 1, 2)], (2, 11, 21), (2, 2, -2), 48)
     shoot("town", [("house_0", -22, 0, 0), ("house_1", -9, 0, 0), ("house_2", 5, 0, 0), ("house_3", 18, 0, 0), ("stall", -20, 0, 10), ("yard_wall", -13, 0, 10), ("water_tower", -6, 0, 12), ("car", 1, 0, 10), ("ruin", 20, 0, 22), ("barrier", 6, 0, 12)], (4, 26, 50), (0, 0, 6), 50)
     shoot("coast", [("warehouse", -24, 0, 0), ("containers", -10, 0, 2), ("crane", 4, 0, 0), ("mast", 16, 0, 0), ("power", 30, 0, 0), ("lighthouse", 44, 0, 0), ("shipwreck", -26, 0, 26), ("boat", -8, 0, 14), ("pier", 0, 1, 18), ("quay", 14, 0.5, 18)], (10, 38, 72), (8, 0, 6), 54)
