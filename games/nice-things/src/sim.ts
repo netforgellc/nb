@@ -1,9 +1,9 @@
 // The rules of the test room. Nothing in here draws anything.
-import { BOARDS, COUNTERS, HALF_D, HALF_W, HIGHS, HIGH_Y, KINDS, SHELF_D, SHELF_H, SHELF_L, SHELVES, START, STOOLS, STUFF, TABLES, TABLE_H, TABLE_R, TOWER, type Kind } from './room';
+import { BOARDS, COUNTERS, HALF_D, HALF_W, HIGHS, HIGH_Y, KINDS, SHELF_D, SHELF_H, SHELF_L, SHELVES, START, STOOLS, STUFF, TABLES, TABLE_H, TOWER, type Kind } from './room';
 
 export const STEP = 1 / 60;
 export const GAP = 2;
-export const READY_AT = 0.8;
+export const READY_AT = 0.85;
 const G = 9.8;
 const BULL_R = 0.55;
 const WALK = 3.1;
@@ -36,7 +36,7 @@ export interface Piece {
   /** Where it stood when the room was built. */
   home: { x: number; y: number; z: number };
   /** What it stands on: a shelf number, 't0' and so on for a table, 'tower', or null. */
-  on: number | 'tower' | 't0' | 't1' | null;
+  on: number | 'tower' | `t${number}` | null;
   /** Belongs to the tower, wherever it is now. */
   tower: boolean;
   /** The lean at which it slides off. */
@@ -111,20 +111,22 @@ export class Sim {
 
   private fill(): void {
     this.shelves.forEach((s, i) => {
-      const n = s.free ? 6 : 5;
-      const len = i > 9 ? 1.5 : SHELF_L;
+      const n = s.free ? 8 : SHELVES[i]!.caged ? 5 : 7;
+      const len = this.half(i) * 2;
       for (const y of BOARDS)
         for (let k = 0; k < n; k++) {
           const at = ((k + 0.5) / n - 0.5) * (len - 0.1);
-          this.put(this.any(), s.free ? s.x : s.x + at, y, s.free ? s.z + at : s.z, i);
+          const deep = k % 2 ? 0.09 : -0.09;
+          this.put(this.any(), s.free ? s.x + deep : s.x + at, y, s.free ? s.z + at : s.z + deep, i);
         }
     });
     for (const h of HIGHS)
-      for (let u = 0.25; u < h.len; u += 0.5) this.put(this.rnd() < 0.5 ? 'vase' : 'teapot', h.alongX ? h.x - h.len / 2 + u : h.x, h.y, h.alongX ? h.z : h.z - h.len / 2 + u, null);
+      for (let u = 0.2; u < h.len; u += 0.37) this.put(this.rnd() < 0.5 ? 'vase' : 'teapot', h.alongX ? h.x - h.len / 2 + u : h.x, h.y, h.alongX ? h.z : h.z - h.len / 2 + u, null);
     this.tables.forEach((t, i) => {
-      for (let k = 0; k < 13; k++) {
-        const a = k * 0.698, r = k < 9 ? 0.68 : k < 12 ? 0.32 : 0;
-        this.put(k === 12 ? 'teapot' : k % 2 ? 'cup' : 'plate', t.x + Math.cos(a) * r, TABLE_H, t.z + Math.sin(a) * r, i ? 't1' : 't0');
+      const big = t.r > 0.5, [outer, all] = big ? [11, 16] : [5, 6];
+      for (let k = 0; k < all; k++) {
+        const a = (k / (k < outer ? outer : Math.max(1, all - outer - 1))) * 6.283, r = k < outer ? t.r - (big ? 0.16 : 0.08) : k < all - 1 ? t.r * 0.42 : 0;
+        this.put(k === all - 1 ? (big ? 'teapot' : 'vase') : k % 2 ? 'cup' : big ? 'plate' : 'bowl', t.x + Math.cos(a) * r, TABLE_H, t.z + Math.sin(a) * r, `t${i}`);
       }
     });
     let y = TOWER.base;
@@ -180,7 +182,9 @@ export class Sim {
     if (p.state === 'still') this.leave(p);
     if (!p.tower) this.spoiled++;
     p.state = 'gone';
+    p.x = clamp(p.x, -HALF_W, HALF_W);
     p.y = Math.max(0, p.y);
+    p.z = clamp(p.z, -HALF_D, HALF_D);
     this.broken++;
     this.rubble[this.patch(p.x, p.z)]!++;
     this.count(p.kind, STUFF[p.kind].price);
@@ -206,8 +210,8 @@ export class Sim {
     if (t.down) return;
     t.down = true;
     for (const p of this.pieces) if (p.on === `t${i}`) this.loosen(p, vx * (0.4 + this.rnd() * 0.5), 2 + this.rnd() * 3, vz * (0.4 + this.rnd() * 0.5));
-    this.count('table', 120);
-    this.events.push({ type: 'wood', x: t.x, y: 0.7, z: t.z, w: 1.6, d: 1.6, vx: vx * 0.5, vz: vz * 0.5 });
+    this.count('table', t.r > 0.5 ? 120 : 45);
+    this.events.push({ type: 'wood', x: t.x, y: 0.7, z: t.z, w: t.r * 1.8, d: t.r * 1.8, vx: vx * 0.5, vz: vz * 0.5 });
   }
 
   /** Something hit the tower, moving along (dx, dz). */
@@ -340,7 +344,7 @@ export class Sim {
       this.moveOut(n);
     });
     this.tables.forEach((t, i) => {
-      const d = Math.hypot(b.x - t.x, b.z - t.z), gap = BULL_R + TABLE_R - d;
+      const d = Math.hypot(b.x - t.x, b.z - t.z), gap = BULL_R + t.r - d;
       if (t.down || gap <= 0) return;
       if (fast && v > 4) this.overturn(i, b.vx, b.vz);
       else this.moveOut({ x: (b.x - t.x) / (d || 1), z: (b.z - t.z) / (d || 1), by: gap });
@@ -363,7 +367,7 @@ export class Sim {
   }
 
   /** Half the length of a shelf along the back wall. */
-  half(i: number): number { return i > 9 ? 0.75 : SHELF_L / 2; }
+  half(i: number): number { return SHELVES[i]!.caged ? 0.75 : SHELF_L / 2; }
 
   /** How to get the bull out of a box, or null if he is not in it. */
   private outOf(x: number, z: number, hw: number, hd: number): { x: number; z: number; by: number } | null {
@@ -416,7 +420,7 @@ export class Sim {
       if (s.free && Math.abs(ux) > 0.5) this.shove(s, Math.sign(ux) * (kick ? 2.2 : 1));
       else if (kick) this.jolt(i, b.x + ux, b.z + uz, 1.2, ux * 4, uz * 4);
     });
-    this.tables.forEach((t, i) => { if (!t.down && inFront(t.x, t.z, 0.4)) this.overturn(i, ux * 6, uz * 6); });
+    this.tables.forEach((t, i) => { if (!t.down && inFront(t.x, t.z, t.r * 0.45)) this.overturn(i, ux * 6, uz * 6); });
     if (inFront(TOWER.x, TOWER.z, 0.2)) this.strike(ux, uz, 0.6);
   }
 
@@ -451,7 +455,7 @@ export class Sim {
       else this.jolt(i, x + dx * far, z + dz * far, 1.6, dx * 5, dz * 5);
     });
     this.tables.forEach((t, i) => {
-      const u = (t.x - x) * dx + (t.z - z) * dz - TABLE_R, side = Math.abs((t.x - x) * dz - (t.z - z) * dx) - TABLE_R;
+      const u = (t.x - x) * dx + (t.z - z) * dz - t.r, side = Math.abs((t.x - x) * dz - (t.z - z) * dx) - t.r;
       if (!t.down && u < far && u > -0.5 && side < wide && Math.max(0, u) * slope < TABLE_H) this.overturn(i, dx * 4, dz * 4);
     });
   }
@@ -580,7 +584,7 @@ export class Sim {
 
   /** For measuring the worst moment: everything comes down at once. */
   collapse(): void {
-    this.shelves.forEach((s, i) => { if (s.free) this.shove(s, i < 4 ? 3 : -3); else this.jolt(i, s.x, s.z, 9, 0, 3); });
+    this.shelves.forEach((s, i) => { if (s.free) this.shove(s, i < 5 ? 3 : -3); else this.jolt(i, s.x, s.z, 9, 0, 3); });
     this.tables.forEach((_, i) => this.overturn(i, 3, 2));
     for (const p of this.pieces) if (p.home.y >= HIGH_Y) this.loosen(p, 0, 1, 2);
     this.ready = true;

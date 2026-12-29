@@ -1,8 +1,8 @@
 import { Controls } from './input';
 import { STUFF, type Kind } from './room';
-import { GAP, IDLE, multiplier, Sim, STEP } from './sim';
+import { GAP, IDLE, multiplier, READY_AT, Sim, STEP } from './sim';
 import './style.css';
-import { View } from './view';
+import { View, VIEWS } from './view';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const money = (n: number) => '$' + n.toLocaleString('en-US');
@@ -103,7 +103,7 @@ function hud(): void {
     $('times').textContent = `prices x${multiplier(sim.combo)}`;
     c.style.setProperty('--k', String(sim.gap / GAP));
   }
-  const k = Math.min(1, sim.spoiled / (sim.stock * 0.8));
+  const k = Math.min(1, sim.spoiled / (sim.stock * READY_AT));
   $('until').style.setProperty('--k', String(k));
   $('until').classList.toggle('full', sim.ready);
 }
@@ -124,7 +124,7 @@ function advance(dt: number): void {
   if (state === 'play') {
     if (freeze > 0) freeze -= dt;
     else {
-      const input = stress ? IDLE : controls.read(sim.bull, (x, y) => view.ground(x, y));
+      const input = stress ? IDLE : controls.read(sim.bull, (x, y) => view.ground(x, y), (x, y) => view.turned(x, y));
       spare = Math.min(spare + dt, 0.1);
       let first = true;
       while (spare >= STEP && state === 'play') {
@@ -159,7 +159,17 @@ $('go').onclick = () => (state === 'pause' ? show('play') : begin());
 $('test').onclick = () => begin(true);
 $('leave').onclick = () => show('done');
 $('pause').onclick = () => { if (state === 'play') show('pause'); };
+const LOOK = 'nice-things-view';
+function look(n: number): void {
+  view.look(n);
+  localStorage.setItem(LOOK, String(view.angle));
+  $('look').textContent = 'View ' + 'ABCD'[view.angle];
+  if (state === 'play') { say(VIEWS[view.angle]!.name); news = 1.5; }
+}
+$('look').onclick = (e) => { look(view.angle + 1); (e.currentTarget as HTMLElement).blur(); };
+look(Number(localStorage.getItem(LOOK)) || 0);
 addEventListener('keydown', (e) => {
+  if (e.code === 'KeyC' && !e.repeat) return look(view.angle + 1);
   if (e.code !== 'Escape' && e.code !== 'KeyP') return;
   if (state === 'play') show('pause');
   else if (state === 'pause') show('play');
@@ -173,7 +183,7 @@ if (new URLSearchParams(location.search).has('test'))
     room: {
       get sim() { return sim; },
       get state() { return state; },
-      view, controls, begin,
+      view, controls, begin, look,
       hold: (on: boolean) => (paused = on),
       run: (seconds: number) => { for (let t = 0; t < seconds; t += STEP) { advance(STEP); view.shards.scatter(sim.bull.x, sim.bull.z, sim.bull.vx, sim.bull.vz, 0.6); view.shards.step(STEP); view.follow(STEP); } },
       draw: () => view.draw(STEP),

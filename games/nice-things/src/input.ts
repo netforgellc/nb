@@ -110,17 +110,18 @@ export class Controls {
   /** A new go starts by following the pointer again. */
   fresh(): void { this.clear(); this.follow = true; }
 
-  read(bull: { x: number; z: number }, ground: (x: number, y: number) => { x: number; z: number }): Input {
+  read(bull: { x: number; z: number }, ground: (x: number, y: number) => { x: number; z: number }, turned: (x: number, y: number) => { x: number; z: number }): Input {
     let [x, z] = [0, 0];
     for (const k of this.keys) { x += WAYS[k]?.[0] ?? 0; z += WAYS[k]?.[1] ?? 0; }
     const n = Math.hypot(x, z);
     if (n > 1) { x /= n; z /= n; }
     const far = Math.hypot(this.push.x, this.push.y);
+    if (n) ({ x, z } = turned(x, z));
     const m = this.mouse, touch = document.body.classList.contains('touch');
     let aim: Input['aim'];
     if (far > DEAD) {
       const k = Math.min(1, far / (REACH * 0.7)) / far;
-      [x, z] = [this.push.x * k, this.push.y * k];
+      ({ x, z } = turned(this.push.x * k, this.push.y * k));
     } else if (m.seen && !touch && (this.follow || m.left)) {
       const g = ground(m.x, m.y), dx = g.x - bull.x, dz = g.z - bull.z, d = Math.hypot(dx, dz);
       if (d > 0.2) aim = { x: dx / d, z: dz / d };

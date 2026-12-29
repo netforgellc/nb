@@ -42,7 +42,7 @@ describe('charging', () => {
     const s = new Sim(1);
     charge(s);
     run(s, 3);
-    expect(s.shelves.slice(0, 4).every((q) => q.down)).toBe(true);
+    expect(s.shelves.slice(0, 5).every((q) => q.down)).toBe(true);
     expect(s.best).toBeGreaterThan(60);
   });
   it('does not happen by walking: shelves only wobble', () => {
@@ -86,6 +86,7 @@ describe('kick and toss', () => {
   it('throws wreckage when nothing whole is in reach', () => {
     const s = new Sim(1);
     place(s, 1.5, 1, 0);
+    s.tables.forEach((t) => (t.down = true));
     s.rubble.fill(5);
     s.pieces.filter((p) => Math.hypot(p.x - 1.5, p.z - 1) < 2.6 && p.on !== 'tower').forEach((p) => { p.state = 'gone'; });
     (s as unknown as { grid: Map<number, unknown[]> }).grid.clear();

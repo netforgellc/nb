@@ -64,7 +64,7 @@ size, weight and speed.
 ## The tower
 
 - Every level has its own, built from that room's china, in the middle and visible from the start.
-- It is ready when about 80% of the room's pieces are broken. At 60%, a scripted player who only charged was ready
+- It is ready when about 85% of the room's pieces are broken. At 60%, a scripted player who only charged was ready
   within seconds. **[assumed]**
 - Some china stands where a charge can't reach: high shelves for the toss, a rack behind a counter for the kick.
   **[assumed]**
@@ -148,7 +148,9 @@ floor and shinier china.** `tools/style-study.py` makes those pictures again (lo
 - China breaks into curved shards, wood splinters, glass bursts into small bits, cloth drags and folds.
 - Shards lie where they fall, crunch underfoot and get kicked about. Broken pieces are duller than whole
   ones, so you can see what is left to break. **[assumed]**
-- **Camera:** above at an angle, showing most of the room. It follows gently and never turns, except for the
+- **Camera: being chosen.** The proof has four angles to switch between while playing. In all of them the bull shows
+  through whatever hides him.
+- The plan so far: above at an angle, showing most of the room. It follows gently and never turns, except for the
   tower's fall. On an upright phone it shows less of the room and follows more closely. **[assumed]**
 - A big hit freezes the picture for a split second. **[assumed]**
 
@@ -237,9 +239,9 @@ TypeScript, Three.js and Vite, like the arcade's other 3D games. Full window (`f
 | | Computer | iPhone |
 |---|---|---|
 | Frame rate, tower falling | 60 | 60, never under 50 |
-| Breakable pieces in a room | 400 | 400 |
-| Pieces moving at once | 400 | 150 |
-| Shards lying about | 3,000 | 1,200 |
+| Breakable pieces in a room | 650 | 650 |
+| Pieces moving at once | 500 | 500 |
+| Shards lying about | 4,000 | 2,400 |
 
 ## Build order
 

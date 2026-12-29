@@ -1,6 +1,6 @@
 // Draws the test room in simple shapes. It reads the rules and never changes them.
 import * as THREE from 'three';
-import { BOARDS, COUNTERS, HALF_D, HALF_W, HIGHS, KINDS, SHELF_D, SHELF_H, SHELF_L, TABLES, TABLE_H, TABLE_R, TOWER, type Kind } from './room';
+import { BOARDS, COUNTERS, HALF_D, HALF_W, HIGHS, KINDS, SHELF_D, SHELF_H, SHELF_L, TABLES, TABLE_H, TOWER, type Kind } from './room';
 import type { Event, Sim } from './sim';
 import { Shards } from './shards';
 
@@ -46,7 +46,19 @@ function china(base: number, rough: number): THREE.MeshStandardMaterial {
   return m;
 }
 
+/**
+ * Camera angles to compare. wide and tall: metres of room across the screen when it lies or stands, back: least distance,
+ * deep: how much it moves with him towards and away from the camera.
+ */
+export const VIEWS = [
+  { name: 'A: whole room', pitch: 0.87, yaw: 0, wide: 16.2, tall: 9, back: 25.5, deep: 0.12 },
+  { name: 'B: lower', pitch: 0.6, yaw: 0, wide: 15.5, tall: 9, back: 23, deep: 0.25 },
+  { name: 'C: close, follows him', pitch: 0.72, yaw: 0, wide: 10, tall: 7, back: 15, deep: 0.7 },
+  { name: 'D: from the corner', pitch: 0.72, yaw: 0.6, wide: 17, tall: 9.5, back: 27, deep: 0.3 },
+];
+
 export class View {
+  angle = 0;
   readonly gl: THREE.WebGLRenderer;
   readonly shards: Shards;
   private scene = new THREE.Scene();
@@ -99,7 +111,7 @@ export class View {
       this.kinds.set(k, mesh);
       this.scene.add(mesh);
     }
-    this.shards = new Shards(phone ? 1300 : 3000);
+    this.shards = new Shards(phone ? 2400 : 4000);
     // A bent four-sided chip.
     const chip = new THREE.BufferGeometry();
     chip.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0.1, -0.3, 0.2, 0, -0.8, 0.9, 0.18, 0.1, -0.2, 0.05, 0.8], 3));
@@ -107,7 +119,7 @@ export class View {
     chip.computeVertexNormals();
     this.bits = new THREE.InstancedMesh(chip, new THREE.MeshStandardMaterial({ roughness: 0.55, side: THREE.DoubleSide }), this.shards.max);
     this.bits.setColorAt(0, WHITE);
-    this.wood = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x9a6238, roughness: 0.75 }), 140);
+    this.wood = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x9a6238, roughness: 0.75 }), 220);
     for (const x of [this.bits, this.wood]) { x.count = 0; x.frustumCulled = false; x.receiveShadow = true; this.scene.add(x); }
     this.wood.castShadow = true;
 
@@ -153,9 +165,10 @@ export class View {
     });
     for (const t of TABLES) {
       const g = new THREE.Group();
-      this.block(new THREE.CylinderGeometry(TABLE_R, TABLE_R, 0.06, 28), 0xf2e6d8, 0, TABLE_H - 0.04, 0, g);
-      this.block(new THREE.CylinderGeometry(TABLE_R, TABLE_R + 0.06, 0.35, 28, 1, true), 0xe8707a, 0, TABLE_H - 0.22, 0, g);
-      this.block(new THREE.CylinderGeometry(0.09, 0.25, TABLE_H - 0.1, 10), 0x8a5830, 0, TABLE_H / 2 - 0.05, 0, g);
+      const big = t.r > 0.5;
+      this.block(new THREE.CylinderGeometry(t.r, t.r, 0.06, 28), big ? 0xf2e6d8 : 0xb9793f, 0, TABLE_H - 0.04, 0, g);
+      if (big) this.block(new THREE.CylinderGeometry(t.r, t.r + 0.06, 0.35, 28, 1, true), 0xe8707a, 0, TABLE_H - 0.22, 0, g);
+      this.block(new THREE.CylinderGeometry(big ? 0.09 : 0.06, 0.25, TABLE_H - 0.1, 10), 0x8a5830, 0, TABLE_H / 2 - 0.05, 0, g);
       g.position.set(t.x, 0, t.z);
       this.tables.push(g);
       this.scene.add(g);
@@ -192,6 +205,16 @@ export class View {
     tail.rotation.z = 0.8;
     ball(0.09, 1, 1, 1, dark, -0.9, 1.4, 0, this.bull);
     this.bull.add(this.head);
+    // His outline shows through whatever hides him. Drawn after the room and before the bull himself.
+    const ghost = new THREE.MeshBasicMaterial({ color: 0xffc27a, depthFunc: THREE.GreaterDepth, depthWrite: false });
+    const parts: THREE.Mesh[] = [];
+    this.bull.traverse((o) => { if (o instanceof THREE.Mesh) parts.push(o); });
+    for (const p of parts) {
+      p.renderOrder = 2;
+      const g = new THREE.Mesh(p.geometry, ghost);
+      g.renderOrder = 1;
+      p.add(g);
+    }
     this.scene.add(this.bull);
   }
 
@@ -218,7 +241,7 @@ export class View {
   take(e: Event): void {
     if (e.type === 'break') this.shards.burst(e, this.phone ? 0.65 : 1);
     else if (e.type === 'wood') {
-      for (let k = 0; k < 7 && this.planks.length < 140; k++) {
+      for (let k = 0; k < (e.w > 1 ? 7 : 3) && this.planks.length < 220; k++) {
         const r = () => Math.random() - 0.5;
         this.planks.push({ p: new THREE.Vector3(e.x + r() * e.w, Math.max(0.1, e.y), e.z + r() * e.d), v: new THREE.Vector3(e.vx + r() * 3, 1.5 + Math.random() * 2, e.vz + r() * 3), q: new THREE.Quaternion().setFromAxisAngle(UP, r() * 3), s: new THREE.Vector3(0.5 + Math.random() * 0.8, 0.05, 0.13), axis: new THREE.Vector3(r(), r(), r()).normalize(), spin: 6 * r() });
       }
@@ -343,20 +366,27 @@ export class View {
     this.arrow.scale.set(long, 1, 1 + b.wind * 0.5);
   }
 
+  /** From the screen's right and down to the floor's x and z, for sticks and keys. */
+  turned(x: number, y: number): { x: number; z: number } {
+    const a = VIEWS[this.angle]!.yaw;
+    return { x: x * Math.cos(a) + y * Math.sin(a), z: y * Math.cos(a) - x * Math.sin(a) };
+  }
+
+  look(n: number): void { this.angle = n % VIEWS.length; this.follow(99); }
+
   follow(dt: number): void {
-    const { camera } = this, b = this.sim.bull, tall = innerWidth < innerHeight;
+    const { camera } = this, b = this.sim.bull, tall = innerWidth < innerHeight, o = VIEWS[this.angle]!;
     // The camera holds the whole room where it fits, and follows closely where it doesn't.
-    const wide = tall ? 9 : 16.2, half = Math.tan((camera.fov * Math.PI) / 360);
-    const back = Math.max(wide / (2 * half * camera.aspect), tall ? 0 : 25.5);
-    const seen = back * half * camera.aspect, room = Math.max(0, HALF_W + 0.4 - seen);
-    const fx = Math.max(-room, Math.min(room, b.x)) + (tall ? 0 : b.x * 0.06), fz = tall ? b.z * 0.55 - 0.4 : b.z * 0.12 - 0.35;
+    const half = Math.tan((camera.fov * Math.PI) / 360), back = tall ? o.tall / (2 * half * camera.aspect) : Math.max(o.wide / (2 * half * camera.aspect), o.back);
+    const room = Math.max(0, HALF_W + 0.4 - back * half * camera.aspect), deep = tall ? 0.55 : o.deep;
+    const fx = Math.max(-room, Math.min(room, b.x)) + (tall ? 0 : b.x * 0.06), fz = b.z * deep - 0.35;
     const k = 1 - Math.exp(-5 * dt);
     this.focus.x += (fx - this.focus.x) * k;
     this.focus.z += (fz - this.focus.z) * k;
     this.shake *= Math.exp(-9 * dt);
-    const s = this.calm ? 0 : this.shake, pitch = 0.87;
-    camera.position.set(this.focus.x + Math.sin(this.sim.time * 71) * s, (tall ? 0.7 : 1) + Math.sin(pitch) * back + Math.sin(this.sim.time * 93) * s, this.focus.z + Math.cos(pitch) * back);
-    camera.rotation.set(-pitch, 0, 0);
+    const s = this.calm ? 0 : this.shake, flat = Math.cos(o.pitch) * back;
+    camera.position.set(this.focus.x + Math.sin(o.yaw) * flat + Math.sin(this.sim.time * 71) * s, 1 + Math.sin(o.pitch) * back + Math.sin(this.sim.time * 93) * s, this.focus.z + Math.cos(o.yaw) * flat);
+    camera.rotation.set(-o.pitch, o.yaw, 0, 'YXZ');
     camera.updateMatrixWorld();
   }
 }
