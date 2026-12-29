@@ -75,6 +75,7 @@ export class View {
   private pose = { lx: 0.5, ly: -0.8, lz: 0.1, rx: 0.5, ry: -0.8, rz: 0.1, lid: 0, mouth: 0.2, nod: 0, sink: 0 };
   private teacup!: THREE.Mesh;
   private sneeze = 0;
+  private ghost!: THREE.MeshBasicMaterial;
   /** What the camera is looking at: play, the falling tower, or the owner at the end. */
   shot: 'play' | 'tower' | 'window' = 'play';
   private cam = { x: 0, y: 1, z: 0, pitch: PLAY.pitch, back: PLAY.back };
@@ -327,7 +328,7 @@ export class View {
     this.head.add(this.teacup);
     this.bull.add(this.head);
     // His outline shows through whatever hides him. Drawn after the room and before the bull himself.
-    const ghost = new THREE.MeshBasicMaterial({ color: 0xffc27a, depthFunc: THREE.GreaterDepth, depthWrite: false });
+    const ghost = (this.ghost = new THREE.MeshBasicMaterial({ color: 0xffc27a, depthFunc: THREE.GreaterDepth, depthWrite: false }));
     const parts: THREE.Mesh[] = [];
     this.bull.traverse((o) => { if (o instanceof THREE.Mesh && o !== this.teacup) parts.push(o); });
     for (const p of parts) {
@@ -402,6 +403,8 @@ export class View {
     this.glow.scale.setScalar(this.calm ? 1 : 1 + Math.sin(sim.time * 5) * 0.05);
     this.ladder.position.set(sim.ladder.x, 0, LADDER.z);
     this.drawMan(owner, real);
+    // Only a help while playing. Up close, at the end, it looks odd.
+    this.ghost.visible = this.shot === 'play';
     this.drawBull(dt);
     this.follow(real);
     this.gl.render(this.scene, this.camera);
