@@ -1,0 +1,453 @@
+"""Builds the Nice Things models in Blender and exports them as one file.
+
+    blender -b --factory-startup --python models.py -- <output folder>
+
+Writes models.glb. Run it in a background Blender, never in an open session: it starts by emptying the scene.
+
+Blender's axes: z is up, characters face +x. Each part's origin is the joint it turns around.
+Colors are baked into the corners of each shape together with soft shadows, so no textures are needed.
+Materials are only names. src/models.ts decides how each looks. China is made of `china` (white), `paint` (the piece's own
+color) and `gold`. Model and pack() come from Glitch Harvest's tools/models.py.
+"""
+import json
+import math
+import os
+import random
+import struct
+import sys
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Euler, Matrix, Vector
+from mathutils.bvhtree import BVHTree
+
+OUT = sys.argv[sys.argv.index("--") + 1]
+os.makedirs(OUT, exist_ok=True)
+if not bpy.app.background:
+    raise SystemExit("Run this with blender -b. It empties the scene.")
+for ob in list(bpy.data.objects):
+    bpy.data.objects.remove(ob, do_unlink=True)
+TAU = math.tau
+MATS = ["toy", "gloss", "gold", "matt", "glow", "paint", "china"]
+for n in MATS:
+    bpy.data.materials.new(n)
+
+
+def lin(h):
+    v = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
+
+
+class Model:
+    """Collects shapes, then becomes one Blender object. Its origin is the joint it turns around."""
+
+    all = {}
+
+    def __init__(self, name, shade=0.6, reach=0.5):
+        self.name, self.shade, self.reach = name, shade, reach
+        self.v, self.f, self.c, self.m, self.s = [], [], [], [], []
+        Model.all[name] = self
+
+    def bm(self, bm, col, mat, at, rot, smooth=True, scale=(1, 1, 1), paint=None):
+        """Adds a bmesh. `paint` may give each corner its own color from its place in the shape."""
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        bm.verts.index_update()
+        t = Matrix.Translation(at) @ Euler([math.radians(a) for a in rot]).to_matrix().to_4x4() @ Matrix.Diagonal((*scale, 1))
+        n = len(self.v)
+        base = lin(col)
+        for v in bm.verts:
+            self.v.append(t @ v.co)
+            self.c.append(lin(paint(v.co)) if paint else base)
+        for f in bm.faces:
+            self.f.append([n + v.index for v in f.verts])
+            self.m.append(MATS.index(mat))
+            self.s.append(smooth)
+        bm.free()
+        return self
+
+    def box(self, size, at=(0, 0, 0), col="808080", mat="toy", rot=(0, 0, 0), edge=0.08, seg=3, taper=1.0):
+        """A block with rounded edges. `taper` narrows the top."""
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1)
+        for v in bm.verts:
+            k = taper if v.co.z > 0 else 1
+            v.co = Vector((v.co.x * size[0] * k, v.co.y * size[1] * k, v.co.z * size[2]))
+        e = min(edge, min(size) * 0.48)
+        if e > 0.004:
+            bmesh.ops.bevel(bm, geom=bm.edges[:], offset=e, segments=seg, profile=0.5, affect="EDGES")
+        return self.bm(bm, col, mat, at, rot)
+
+    def lathe(self, profile, at=(0, 0, 0), col="808080", mat="toy", rot=(0, 0, 0), n=20, scale=(1, 1, 1), paint=None, wave=None):
+        """Spins (radius, height) pairs round z. `wave(angle, height)` scales the radius."""
+        bm = bmesh.new()
+        rings = []
+        for r, z in profile:
+            if r < 1e-4:
+                rings.append([bm.verts.new((0, 0, z))])
+            else:
+                rings.append([bm.verts.new((math.cos(i / n * TAU) * r * (wave(i / n * TAU, z) if wave else 1), math.sin(i / n * TAU) * r * (wave(i / n * TAU, z) if wave else 1), z)) for i in range(n)])
+        for a, b in zip(rings, rings[1:]):
+            for i in range(n):
+                j = (i + 1) % n
+                q = [a[i % len(a)], a[j % len(a)], b[j % len(b)], b[i % len(b)]]
+                q = [v for k, v in enumerate(q) if v not in q[:k]]
+                if len(q) > 2:
+                    bm.faces.new(q)
+        return self.bm(bm, col, mat, at, rot, True, scale, paint)
+
+    def ball(self, r, at=(0, 0, 0), col="808080", mat="toy", scale=(1, 1, 1), rot=(0, 0, 0), n=16, paint=None):
+        m = max(4, n // 2)
+        return self.lathe([(math.sin(k / m * math.pi) * r, -math.cos(k / m * math.pi) * r) for k in range(m + 1)], at, col, mat, rot, n, scale, paint)
+
+    def tube(self, pts, r, col, mat="toy", n=8, end=None):
+        """A round bar along points, narrowing to `end`."""
+        pts = [Vector(p) for p in pts]
+        bm = bmesh.new()
+        side = (pts[1] - pts[0]).cross(Vector((0.31, 0.17, 0.9))).normalized()
+        rings = []
+        for k, p in enumerate(pts):
+            t = (pts[min(k + 1, len(pts) - 1)] - pts[max(k - 1, 0)]).normalized()
+            side = (side - t * side.dot(t)).normalized()
+            other = t.cross(side)
+            q = r + ((r if end is None else end) - r) * k / (len(pts) - 1)
+            rings.append([bm.verts.new(p + (side * math.cos(i / n * TAU) + other * math.sin(i / n * TAU)) * q) for i in range(n)])
+        for a, b in zip(rings, rings[1:]):
+            for i in range(n):
+                bm.faces.new([a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]])
+        bm.faces.new(rings[0])
+        bm.faces.new(rings[-1])
+        return self.bm(bm, col, mat, (0, 0, 0), (0, 0, 0))
+
+    def leaf(self, long, wide, at, rot, col, bend=0.3, mat="toy"):
+        """A pointed leaf along +x, curving down, with a little thickness."""
+        bm = bmesh.new()
+        rows = []
+        for k in range(6):
+            t = k / 5
+            w = wide * math.sin(math.pi * min(1, t * 0.92 + 0.08)) ** 0.8 if k < 5 else 0.004
+            z = -bend * t * t * long
+            rows.append([bm.verts.new((t * long, -w, z + 0.012)), bm.verts.new((t * long, 0, z + 0.035)), bm.verts.new((t * long, w, z + 0.012)), bm.verts.new((t * long, 0, z - 0.012))])
+        for a, b in zip(rows, rows[1:]):
+            for i in range(4):
+                bm.faces.new([a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]])
+        bm.faces.new(rows[0])
+        bm.faces.new(rows[-1])
+        return self.bm(bm, col, mat, at, rot)
+
+    def shadows(self):
+        """Darkens corners by how much of the space around each point is blocked."""
+        if not self.shade:
+            return
+        tree = BVHTree.FromPolygons(self.v, self.f)
+        n = [Vector() for _ in self.v]
+        for f in self.f:
+            a = (self.v[f[1]] - self.v[f[0]]).cross(self.v[f[-1]] - self.v[f[0]])
+            for i in f:
+                n[i] += a
+        dirs = []
+        for i in range(24):
+            z = math.sqrt((i + 0.5) / 24)
+            a = i * 2.39996
+            dirs.append(Vector((math.cos(a) * math.sqrt(1 - z * z), math.sin(a) * math.sqrt(1 - z * z), z)))
+        glow = {i for f, m in zip(self.f, self.m) if MATS[m] == "glow" for i in f}
+        for i, p in enumerate(self.v):
+            if i in glow or n[i].length < 1e-9:
+                continue
+            up = n[i].normalized()
+            q = up.to_track_quat("Z", "Y")
+            hit = 0
+            for d in dirs:
+                far = tree.ray_cast(p + up * 0.01, q @ d, self.reach)[3]
+                if far is not None:
+                    hit += 1 - far / self.reach
+            k = 1 - self.shade * min(1, hit / 24 * 1.5)
+            self.c[i] = [x * k for x in self.c[i]]
+
+    def make(self):
+        self.shadows()
+        me = bpy.data.meshes.new(self.name)
+        me.from_pydata(self.v, [], self.f)
+        used = sorted(set(self.m))
+        for u in used:
+            me.materials.append(bpy.data.materials[MATS[u]])
+        me.polygons.foreach_set("material_index", [used.index(m) for m in self.m])
+        me.polygons.foreach_set("use_smooth", self.s)
+        a = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+        a.data.foreach_set("color", [x for c in self.c for x in (*c, 1)])
+        me.color_attributes.active_color = a
+        ob = bpy.data.objects.new(self.name, me)
+        bpy.context.collection.objects.link(ob)
+        # Flat sides stay flat and only the rounded edges catch the light.
+        ob.modifiers.new("n", "WEIGHTED_NORMAL").weight = 60
+        return ob
+
+
+HIDE, HIDE2, BELLY, MUZZLE, MANE, HORN, HOOF, PINK = "dc9a5c", "c47f42", "f0c08a", "fbdcc4", "7a4022", "fff0cf", "3a2620", "f58f92"
+
+
+def mix(a, b, k):
+    k = max(0.0, min(1.0, k))
+    return "".join("%02x" % round(int(a[i:i + 2], 16) * (1 - k) + int(b[i:i + 2], 16) * k) for i in (0, 2, 4))
+
+
+def fuse(m, balls, col, mat="toy", voxel=0.028, smooth=10, faces=2600, paint=None):
+    """Balls (place, radius, scale) and limbs (from, to, radius, radius) grown together into one soft skin."""
+    bm = bmesh.new()
+    for b in balls:
+        if len(b) == 3:
+            at, r, sc = b
+            bmesh.ops.create_icosphere(bm, subdivisions=4, radius=r, matrix=Matrix.Translation(at) @ Matrix.Diagonal((*sc, 1)))
+        else:
+            p, q, r0, r1 = Vector(b[0]), Vector(b[1]), b[2], b[3]
+            for k in range(13):
+                t = k / 12
+                bmesh.ops.create_icosphere(bm, subdivisions=3, radius=r0 + (r1 - r0) * t, matrix=Matrix.Translation(p.lerp(q, t)))
+    me = bpy.data.meshes.new("fuse")
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("fuse", me)
+    bpy.context.collection.objects.link(ob)
+    r = ob.modifiers.new("r", "REMESH")
+    r.mode, r.voxel_size = "VOXEL", voxel
+    s = ob.modifiers.new("s", "SMOOTH")
+    s.factor, s.iterations = 0.5, smooth
+    d = ob.modifiers.new("d", "DECIMATE")
+    bpy.context.view_layer.update()
+    n = len(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.polygons)
+    d.ratio = 1.0
+    d.ratio = min(1.0, faces / max(1, n * 2))
+    bpy.context.view_layer.update()
+    out = bmesh.new()
+    out.from_mesh(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data)
+    bpy.data.objects.remove(ob, do_unlink=True)
+    return m.bm(out, col, mat, (0, 0, 0), (0, 0, 0), True, (1, 1, 1), paint)
+
+
+# ---------- the bull. Origin on the floor under his middle ----------
+m = Model("bull_body", 0.45, 0.5)
+fuse(m, [((-0.46, 0, 1.0), (0.4, 0, 1.03), 0.43, 0.43), ((-0.3, 0, 0.95), (0.3, 0, 0.95), 0.45, 0.45), ((0.3, 0, 1.12), (0.66, 0, 1.28), 0.38, 0.27), ((-0.1, 0, 1.18), (0.42, 0, 1.3), 0.3, 0.3),
+         ((0.36, 0.2, 0.86), (0.36, 0.23, 0.7), 0.22, 0.17), ((0.36, -0.2, 0.86), (0.36, -0.23, 0.7), 0.22, 0.17), ((-0.38, 0.2, 0.9), (-0.38, 0.23, 0.7), 0.26, 0.18), ((-0.38, -0.2, 0.9), (-0.38, -0.23, 0.7), 0.26, 0.18)],
+     HIDE, smooth=26, faces=3200, paint=lambda p: mix(HIDE, BELLY, (0.8 - p.z) * 3.2) if p.z < 0.85 else mix(HIDE, HIDE2, (p.z - 1.3) * 2.2))
+m = Model("bull_head", 0.4, 0.3)
+fuse(m, [((0.1, 0, 0.1), 0.35, (1, 1.02, 0.98)), ((0.2, 0.14, -0.05), 0.2, (1, 1, 1)), ((0.2, -0.14, -0.05), 0.2, (1, 1, 1)), ((0.0, 0, -0.02), 0.28, (1, 1, 1))], HIDE, faces=1800, paint=lambda p: mix(HIDE, HIDE2, (p.z - 0.28) * 4))
+m.ball(0.255, (0.4, 0, -0.1), MUZZLE, scale=(0.82, 1.14, 0.8), n=26)
+for q in (-1, 1):
+    m.ball(0.05, (0.585, q * 0.1, -0.03), "b5705c", scale=(0.5, 1, 0.75), rot=(q * 25, 0, 0), n=10)
+    m.ball(0.075, (0.37, q * 0.275, -0.005), PINK, scale=(0.5, 0.45, 0.6), rot=(0, 0, q * 40), n=12)
+    m.ball(0.122, (0.352, q * 0.155, 0.2), "ffffff", "gloss", scale=(0.62, 0.9, 1.12), rot=(0, 0, q * 14), n=20)
+    m.tube([(0.02, q * 0.23, 0.29), (0.03, q * 0.37, 0.36), (0.06, q * 0.48, 0.47), (0.1, q * 0.5, 0.6), (0.13, q * 0.46, 0.7)], 0.09, HORN, "gloss", 12, 0.018)
+    m.lathe([(0.0, 0), (0.095, 0), (0.108, 0.03), (0.095, 0.06), (0, 0.06)], (0.018, q * 0.225, 0.285), MANE, "toy", (-q * 62, 0, 0), 12)
+# a curl of hair between the horns
+for x, y, z, r in ((0.13, 0, 0.43, 0.11), (0.21, 0.07, 0.41, 0.085), (0.22, -0.06, 0.42, 0.09), (0.28, 0.01, 0.38, 0.075), (0.05, 0.08, 0.43, 0.09), (0.05, -0.08, 0.43, 0.09)):
+    m.ball(r, (x, y, z), MANE, scale=(1.1, 1, 0.8), n=12)
+m.tube([(0.615 + 0.02 * (1 - math.sin(a)), math.cos(a) * 0.085, -0.15 + math.sin(a) * 0.09) for a in (math.pi * 0.62 + i / 12 * math.pi * 1.76 for i in range(13))], 0.017, "ffc23a", "gold", 8)
+m = Model("bull_smile", 0, 0.1)
+m.tube([(0.5, -0.12, -0.2), (0.545, -0.06, -0.235), (0.56, 0, -0.245), (0.545, 0.06, -0.235), (0.5, 0.12, -0.2)], 0.013, "8a4a3a", "matt", 6)
+m = Model("bull_oh", 0, 0.1)
+m.ball(0.075, (0.525, 0, -0.235), "7a2a30", "matt", scale=(0.5, 0.85, 1), rot=(0, 25, 0), n=14)
+m = Model("bull_pupil", 0, 0.1)  # one eye, seen from +x. Its origin is the middle of the eye
+m.ball(0.064, (0.05, 0, 0), "20140f", "gloss", scale=(0.5, 0.95, 1.15), n=14)
+m.ball(0.021, (0.082, 0.02, 0.032), "ffffff", "glow", n=8)
+m = Model("bull_lid", 0, 0.1)  # the upper lid, closed. The game squashes it to open the eye
+m.lathe([(0.134, 0.0), (0.13, 0.035), (0.11, 0.08), (0.07, 0.115), (0, 0.134)], col=HIDE2, n=18)
+m = Model("bull_lash", 0, 0.1)
+for k in (-1, 0, 1):
+    m.tube([(0.088 - abs(k) * 0.015, k * 0.05, 0), (0.125 - abs(k) * 0.02, k * 0.075, -0.012), (0.145 - abs(k) * 0.02, k * 0.095, 0.012)], 0.009, "2a1812", "matt", 5, 0.003)
+m = Model("bull_brow", 0, 0.1)
+m.tube([(0.0, -0.075, -0.008), (0.012, 0, 0.016), (0.0, 0.075, -0.008)], 0.024, MANE, "toy", 7, 0.016)
+m = Model("bull_ear", 0.3, 0.2)  # points along +y
+m.ball(0.17, (0, 0.17, 0), HIDE, scale=(0.4, 1.15, 0.62), n=16)
+m.ball(0.12, (0.035, 0.17, -0.005), PINK, scale=(0.4, 1.15, 0.55), n=14)
+for name, r in (("front", 0.125), ("back", 0.145)):
+    m = Model("bull_thigh_" + name, 0.3, 0.2)
+    m.tube([(0, 0, 0.06), (0, 0, -0.08), (0, 0, -0.2), (0, 0, -0.32)], r + 0.02, HIDE, "toy", 14, 0.085)
+    m.ball(0.085, (0, 0, -0.32), HIDE, n=12)
+m = Model("bull_shin", 0.3, 0.2)
+m.tube([(0, 0, 0), (0, 0, -0.12), (0, 0, -0.24), (0, 0, -0.28)], 0.083, HIDE, "toy", 14, 0.07)
+m.lathe([(0, -0.27), (0.09, -0.27), (0.1, -0.245), (0.088, -0.215), (0, -0.215)], col=BELLY, n=14)
+m.lathe([(0, -0.42), (0.09, -0.42), (0.105, -0.405), (0.098, -0.33), (0.078, -0.265), (0, -0.265)], col=HOOF, mat="gloss", n=16)
+m = Model("bull_tail", 0.2, 0.2)
+m.tube([(0, 0, 0), (-0.13, 0, 0.09), (-0.22, 0, 0.24), (-0.25, 0, 0.42), (-0.33, 0, 0.56)], 0.042, HIDE, "toy", 9, 0.026)
+for x, z, r in ((-0.36, 0.6, 0.075), (-0.4, 0.68, 0.085), (-0.38, 0.77, 0.06)):
+    m.ball(r, (x, 0, z), MANE, scale=(0.9, 0.85, 1.1), n=12)
+
+# ---------- the owner, from the waist up. Same joints as before: shoulders at y 0.4, z -0.18, elbows 0.34 further ----------
+SKIN, SHIRT, VEST, HAIR = "f2c29e", "f6efe0", "3f7a5a", "7b5a48"
+m = Model("man_body", 0.45, 0.4)
+fuse(m, [((0, 0, -0.55), 0.4, (0.82, 1.02, 1.15)), ((0, 0.26, -0.24), 0.16, (1, 1, 1)), ((0, -0.26, -0.24), 0.16, (1, 1, 1)), ((0, 0, -0.95), 0.4, (0.85, 1.05, 1))], VEST, faces=1500)
+m.box((0.08, 0.26, 0.5), (0.3, 0, -0.4), SHIRT, edge=0.035, rot=(0, -10, 0))
+m.lathe([(0, 0), (0.14, 0), (0.165, 0.04), (0.14, 0.1), (0, 0.1)], (0.02, 0, -0.16), SHIRT, n=18)
+for q in (-1, 1):
+    m.ball(0.1, (0.285, q * 0.1, -0.13), "d23c3c", scale=(0.45, 1.05, 0.72), rot=(q * 12, 0, 0), n=12)
+    m.box((0.05, 0.03, 0.42), (0.318, q * 0.15, -0.42), "2f5f46", edge=0.012, rot=(q * 7, -10, 0))
+m.ball(0.05, (0.315, 0, -0.13), "b42f2f", n=10)
+for z in (-0.32, -0.46, -0.6):
+    m.ball(0.026, (0.33 + (-0.3 - z) * 0.13, 0, z), "ffc23a", "gold", scale=(0.5, 1, 1), n=10)
+m = Model("man_head", 0.35, 0.25)  # turns at the neck
+fuse(m, [((0, 0, 0.3), 0.285, (0.98, 0.96, 1.12)), ((0.03, 0.1, 0.17), 0.18, (1, 1, 0.9)), ((0.03, -0.1, 0.17), 0.18, (1, 1, 0.9))], SKIN, faces=1500, voxel=0.024)
+m.ball(0.075, (0.295, 0, 0.24), "e88f78", scale=(1, 0.95, 0.9), n=14)
+for q in (-1, 1):
+    m.ball(0.09, (0.215, q * 0.105, 0.35), "ffffff", "gloss", scale=(0.62, 0.9, 1.15), rot=(0, 0, q * 14), n=18)
+    m.ball(0.07, (0.215, q * 0.19, 0.2), "f29a88", scale=(0.4, 0.9, 0.7), rot=(0, 0, q * 40), n=12)
+    m.ball(0.065, (-0.01, q * 0.29, 0.28), SKIN, scale=(0.8, 0.5, 1.15), n=12)
+    # tufts over the ears, and a proud moustache
+    for x, y, z, r in ((-0.02, 0.265, 0.39, 0.075), (-0.09, 0.265, 0.33, 0.09), (-0.16, 0.22, 0.27, 0.09), (-0.07, 0.29, 0.42, 0.055)):
+        m.ball(r, (x, q * y, z), HAIR, n=10)
+    m.tube([(0.29, q * 0.005, 0.165), (0.3, q * 0.07, 0.16), (0.265, q * 0.15, 0.135), (0.225, q * 0.2, 0.16), (0.205, q * 0.215, 0.205)], 0.045, HAIR, "toy", 9, 0.012)
+for y in (-0.05, 0.0, 0.05):
+    m.tube([(-0.12, y, 0.59), (-0.02, y * 1.6, 0.66), (0.1, y * 2.2, 0.64)], 0.011, HAIR, "toy", 5, 0.004)
+m = Model("man_mouth", 0, 0.1)  # its origin is its middle
+m.ball(0.06, (0, 0, 0), "6e1f28", "matt", scale=(0.45, 1, 1), n=14)
+m.ball(0.036, (0.012, 0, -0.03), "e8707a", "matt", scale=(0.5, 1, 0.6), n=10)
+m = Model("man_pupil", 0, 0.1)
+m.ball(0.04, (0.045, 0, 0), "20140f", "gloss", scale=(0.5, 1, 1.15), n=12)
+m.ball(0.013, (0.066, 0.012, 0.02), "ffffff", "glow", n=6)
+m = Model("man_lid", 0, 0.1)
+m.lathe([(0.1, 0.0), (0.096, 0.03), (0.08, 0.06), (0.05, 0.087), (0, 0.1)], col="e0a884", n=16)
+m = Model("man_brow", 0, 0.1)
+m.tube([(0.0, -0.06, -0.008), (0.012, 0, 0.012), (0.0, 0.06, -0.008)], 0.022, HAIR, "toy", 7, 0.014)
+m = Model("man_arm", 0.3, 0.2)  # hangs down from the shoulder
+m.tube([(0, 0, 0.02), (0, 0, -0.12), (0, 0, -0.24), (0, 0, -0.34)], 0.105, SHIRT, "toy", 12, 0.085)
+m.ball(0.105, (0, 0, 0.02), SHIRT, n=12)
+m.ball(0.087, (0, 0, -0.34), SHIRT, n=12)
+m.lathe([(0.0, 0), (0.107, 0), (0.112, 0.018), (0.107, 0.036), (0, 0.036)], (0, 0, -0.2), "d23c3c", n=14)
+m = Model("man_fore", 0.3, 0.2)  # hangs down from the elbow, the palm faces +x
+m.tube([(0, 0, 0), (0, 0, -0.1), (0, 0, -0.2)], 0.085, SHIRT, "toy", 12, 0.075)
+m.lathe([(0, -0.235), (0.085, -0.235), (0.092, -0.22), (0.085, -0.19), (0, -0.19)], col="ffffff", n=14)
+m.tube([(0, 0, -0.2), (0, 0, -0.27)], 0.05, SKIN, "toy", 10, 0.055)
+m.ball(0.082, (0, 0, -0.32), SKIN, scale=(0.6, 1, 1), n=12)
+for k, y in enumerate((-0.058, -0.02, 0.02, 0.058)):
+    m.tube([(0, y, -0.36), (0.008, y * 1.25, -0.43), (0.02, y * 1.3, -0.47 + abs(y) * 0.5)], 0.024, SKIN, "toy", 7, 0.021)
+    m.ball(0.0215, (0.02, y * 1.3, -0.47 + abs(y) * 0.5), SKIN, n=7)
+m.tube([(0, 0.06, -0.3), (0.02, 0.105, -0.33), (0.03, 0.12, -0.37)], 0.026, SKIN, "toy", 7, 0.02)
+
+# ---------- china. White, with the piece's own color and a gold rim. Kept light: there are hundreds of each ----------
+WHITE, N = "ffffff", 18
+
+
+def china(m, rows, n=N, wave=None):
+    """(radius, height, material of the band that ends here), from the middle of the foot, over the rim and down to the
+    middle inside. One closed shape, so that inside and outside are told apart correctly."""
+    first = len(m.m)
+    m.lathe([(r, z) for r, z, _ in rows], col=WHITE, mat="china", n=n, wave=wave)
+    k = first
+    for (r0, _, _), (r1, _, mat) in zip(rows, rows[1:]):
+        for _ in range(n):
+            m.m[k] = MATS.index(mat)
+            k += 1
+    assert k == len(m.m), (k, len(m.m))
+
+
+def flower(m, at, rot, r):
+    for i in range(5):
+        a = i / 5 * TAU
+        v = Euler([math.radians(x) for x in rot]).to_matrix() @ Vector((math.cos(a) * r * 0.62, math.sin(a) * r * 0.62, 0))
+        m.ball(r * 0.42, tuple(Vector(at) + v), WHITE, "paint", scale=(1, 1, 0.3), rot=rot, n=6)
+    m.ball(r * 0.34, at, WHITE, "gold", scale=(1, 1, 0.55), rot=rot, n=6)
+
+
+C, B, G = "china", "paint", "gold"
+m = Model("cup", 0.35, 0.15)
+china(m, [(0, 0, C), (0.052, 0, C), (0.056, 0.012, G), (0.05, 0.022, C), (0.088, 0.05, C), (0.108, 0.09, C), (0.113, 0.13, B), (0.124, 0.172, B), (0.128, 0.182, G), (0.118, 0.18, G), (0.1, 0.1, C), (0.06, 0.04, C), (0, 0.032, C)])
+m.tube([(0.108, 0, 0.145), (0.155, 0, 0.158), (0.18, 0, 0.12), (0.155, 0, 0.075), (0.1, 0, 0.066)], 0.014, WHITE, "china", 6)
+m = Model("bowl", 0.35, 0.15)
+china(m, [(0, 0, C), (0.066, 0, C), (0.07, 0.016, B), (0.064, 0.026, C), (0.12, 0.062, C), (0.148, 0.1, B), (0.156, 0.12, B), (0.166, 0.158, C), (0.17, 0.166, G), (0.158, 0.163, G), (0.138, 0.1, C), (0.09, 0.05, C), (0, 0.038, C)])
+m = Model("plate", 0.25, 0.1)
+bm_rows = [(0, 0, C), (0.07, 0, C), (0.076, 0.008, C), (0.125, 0.022, C), (0.172, 0.04, C), (0.177, 0.046, G), (0.17, 0.049, G), (0.128, 0.032, B), (0.12, 0.028, G), (0.08, 0.014, C), (0, 0.013, C)]
+china(m, bm_rows, 24, lambda a, z: 1 + (0.022 * math.cos(a * 8) if z > 0.03 else 0))
+flower(m, (0, 0, 0.017), (0, 0, 0), 0.052)
+# it stands on its edge, leaning back a little: turn everything round
+t = Matrix.Translation((0, 0, 0.17)) @ Euler((math.radians(74), 0, 0)).to_matrix().to_4x4()
+m.v = [t @ v for v in m.v]
+m = Model("teapot", 0.35, 0.18)
+china(m, [(0, 0, C), (0.085, 0, C), (0.09, 0.014, G), (0.082, 0.024, C), (0.135, 0.06, C), (0.166, 0.105, C), (0.172, 0.14, B), (0.166, 0.172, B), (0.135, 0.212, C), (0.09, 0.236, C), (0.094, 0.244, G), (0.088, 0.252, B), (0.06, 0.272, B), (0.022, 0.284, C), (0.018, 0.292, C), (0.03, 0.306, G), (0.024, 0.325, G), (0, 0.331, G)])
+m.tube([(-0.14, 0, 0.19), (-0.21, 0, 0.215), (-0.25, 0, 0.17), (-0.235, 0, 0.11), (-0.155, 0, 0.08)], 0.017, WHITE, "china", 7)
+m.tube([(0.14, 0, 0.09), (0.2, 0, 0.12), (0.235, 0, 0.18), (0.275, 0, 0.225)], 0.036, WHITE, "china", 9, 0.017)
+m.ball(0.02, (0.275, 0, 0.226), WHITE, "gold", scale=(1, 1, 0.5), rot=(0, 40, 0), n=8)
+m = Model("vase", 0.35, 0.18)
+china(m, [(0, 0, C), (0.07, 0, C), (0.076, 0.014, G), (0.066, 0.026, C), (0.105, 0.08, B), (0.128, 0.13, C), (0.136, 0.19, C), (0.128, 0.235, C), (0.12, 0.25, G), (0.092, 0.29, B), (0.056, 0.33, B), (0.05, 0.37, C), (0.064, 0.41, C), (0.094, 0.432, C), (0.098, 0.438, G), (0.088, 0.44, G), (0.05, 0.4, C), (0, 0.36, C)])
+for q in (-1, 1):
+    flower(m, (0, q * 0.137, 0.185), (-q * 90, 0, 0), 0.05)
+m = Model("stool", 0.45, 0.25)
+m.lathe([(0, 0.335), (0.185, 0.335), (0.2, 0.35), (0.2, 0.37), (0, 0.37)], col="8a5a34", mat="matt", n=22)
+m.lathe([(0, 0.36), (0.19, 0.36), (0.205, 0.385), (0.19, 0.42), (0.12, 0.438), (0, 0.442)], col="c8404a", mat="toy", n=22)
+for i in range(3):
+    a = i / 3 * TAU
+    c, s = math.cos(a), math.sin(a)
+    m.tube([(c * 0.12, s * 0.12, 0.34), (c * 0.15, s * 0.15, 0.17), (c * 0.175, s * 0.175, 0.0)], 0.03, "8a5a34", "matt", 8, 0.022)
+    m.ball(0.026, (c * 0.175, s * 0.175, 0.02), "ffc23a", "gold", n=8)
+
+# ---------- shadows, export ----------
+total = 0
+obs = {k: m.make() for k, m in Model.all.items()}
+for k, ob in obs.items():
+    ob.data.calc_loop_triangles()
+    n = len(ob.data.loop_triangles)
+    total += n
+    print("MODEL %-14s %6d triangles" % (k, n))
+print("TOTAL %d" % total)
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "models.glb"), export_format="GLB", export_image_format="NONE", export_vertex_color="ACTIVE", export_yup=True, export_animations=False, export_apply=True)
+
+
+def pack(path):
+    """Store corners as small whole numbers (KHR_mesh_quantization) instead of floats. About a third of the size."""
+    raw = open(path, "rb").read()
+    n = struct.unpack_from("<I", raw, 12)[0]
+    doc, blob = json.loads(raw[20:20 + n]), raw[28 + n:]
+    parts, views, accs = [], [], []
+    size = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+    kind = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
+
+    def read(i):
+        a = doc["accessors"][i]
+        v = doc["bufferViews"][a["bufferView"]]
+        k = size[a["type"]]
+        d = np.frombuffer(blob, kind[a["componentType"]], a["count"] * k, v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, k)
+        return d / np.iinfo(d.dtype).max if a.get("normalized") else d
+
+    def write(d, code, shape, norm, target, **more):
+        b = d.tobytes()
+        views.append({"buffer": 0, "byteOffset": sum(map(len, parts)), "byteLength": len(b), "target": target})
+        if target == 34962:
+            views[-1]["byteStride"] = d.shape[1] * d.itemsize
+        parts.append(b + bytes(-len(b) % 4))
+        accs.append({"bufferView": len(views) - 1, "componentType": code, "count": len(d), "type": shape, **({"normalized": True} if norm else {}), **more})
+        return len(accs) - 1
+
+    def wide(d, dtype):
+        return np.hstack([d, np.zeros((len(d), 1))]).astype(dtype)
+
+    for node in doc["nodes"]:
+        prims = doc["meshes"][node["mesh"]]["primitives"]
+        pos = [read(p["attributes"]["POSITION"]) for p in prims]
+        low, high = np.min([p.min(0) for p in pos], 0), np.max([p.max(0) for p in pos], 0)
+        mid, half = (low + high) / 2, float(max((high - low) / 2)) or 1.0
+        node["translation"], node["scale"] = [float(x) for x in mid], [half] * 3
+        for p, xyz in zip(prims, pos):
+            a = p["attributes"]
+            q = np.round((xyz - mid) / half * 32767)
+            new = {"POSITION": write(wide(q, "<i2"), 5122, "VEC3", True, 34962, min=q.min(0).tolist(), max=q.max(0).tolist())}
+            new["NORMAL"] = write(wide(np.round(read(a["NORMAL"]) * 127), "i1"), 5120, "VEC3", True, 34962)
+            col = [k for k in a if k.startswith("COLOR")][0]
+            # Square root keeps dark colors apart. The game squares them again.
+            c = np.round(np.sqrt(np.clip(read(a[col])[:, :3], 0, 1)) * 255)
+            new["COLOR_0"] = write(wide(c, "u1"), 5121, "VEC4", True, 34962)
+            idx = read(p["indices"]).ravel()
+            p["indices"] = write(idx.astype("<u2" if len(xyz) < 65536 else "<u4"), 5123 if len(xyz) < 65536 else 5125, "SCALAR", False, 34963)
+            p["attributes"] = new
+    body = b"".join(parts)
+    doc["accessors"], doc["bufferViews"], doc["buffers"] = accs, views, [{"byteLength": len(body)}]
+    doc["materials"] = [{"name": m["name"], "doubleSided": m["name"] == "leaf"} for m in doc["materials"]]
+    for k in ("images", "textures", "samplers"):
+        doc.pop(k, None)
+    doc["extensionsUsed"] = doc["extensionsRequired"] = ["KHR_mesh_quantization"]
+    head = json.dumps(doc, separators=(",", ":")).encode()
+    head += b" " * (-len(head) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<III", 0x46546C67, 2, 28 + len(head) + len(body)) + struct.pack("<II", len(head), 0x4E4F534A) + head + struct.pack("<II", len(body), 0x004E4942) + body)
+    print("PACKED %d KB" % (os.path.getsize(path) // 1024))
+
+
+pack(os.path.join(OUT, "models.glb"))
+print("DONE")

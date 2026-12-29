@@ -131,8 +131,9 @@ export class Sim {
       for (const y of BOARDS)
         for (let k = 0; k < n; k++) {
           const at = ((k + 0.5) / n - 0.5) * (len - 0.1);
-          const deep = k % 2 ? 0.09 : -0.09;
-          this.put(this.any(), s.free ? s.x + deep : s.x + at, y, s.free ? s.z + at : s.z + deep, i);
+          const deep = k % 2 ? 0.09 : -0.09, kind = this.any();
+          // Vases are too tall for the top board.
+          this.put(kind === 'vase' && y === BOARDS.at(-1) ? 'teapot' : kind, s.free ? s.x + deep : s.x + at, y, s.free ? s.z + at : s.z + deep, i);
         }
     });
     for (const h of HIGHS)

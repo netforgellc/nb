@@ -1,5 +1,6 @@
 import { Controls } from './input';
 import { Owner } from './owner';
+import { loadModels } from './models';
 import { lines, money } from './receipt';
 import { STUFF, type Kind } from './room';
 import { GAP, IDLE, multiplier, READY_AT, Sim, STEP } from './sim';
@@ -19,7 +20,10 @@ try { saved = clean(JSON.parse(localStorage.getItem(KEY) ?? 'null')); } catch { 
 
 let sim = new Sim(1);
 let owner = new Owner();
-const view = new View($('view'), sim, phone);
+/** ?look=new: the finished bull, owner and china, while they wait for approval. */
+const art = new URLSearchParams(location.search).get('look') === 'new';
+if (art) await loadModels();
+const view = new View($('view'), sim, phone, art);
 const controls = new Controls($('view'), $('stick'), { charge: $('charge'), kick: $('kick'), toss: $('toss') });
 /** finale: the tower is down and the owner is on screen. */
 let state: 'start' | 'play' | 'pause' | 'finale' | 'done' = 'start';

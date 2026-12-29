@@ -1,0 +1,148 @@
+// The bull: legs, head and face. He is dainty, and has no idea.
+import * as THREE from 'three';
+import { chinaLook, chinaShape, model } from './models';
+import { ADMIRE, SNEEZE, type Sim } from './sim';
+
+const HIP = 0.74, KNEE = 0.32;
+interface Eye { all: THREE.Group; lid: THREE.Group; pupil: THREE.Group; brow: THREE.Group; side: number }
+/** lid: 0 open, 1 shut. brow: height, tilt: worried above 0, stern below. oh: mouth open. */
+interface Face { lid: number; brow: number; tilt: number; oh: boolean }
+
+export class Bull {
+  readonly all = new THREE.Group();
+  readonly cup: THREE.Mesh;
+  private body = new THREE.Group();
+  private head = new THREE.Group();
+  private ears: THREE.Group[] = [];
+  private tail: THREE.Group;
+  private legs: { thigh: THREE.Group; shin: THREE.Group; front: boolean; side: number }[] = [];
+  private eyes: Eye[] = [];
+  private smile: THREE.Group;
+  private oh: THREE.Group;
+  private stride = 0;
+  private sneeze = 0;
+  /** Seconds since he last ran: he looks round, mildly surprised. */
+  private since = 9;
+  private clock = 0;
+  private now = { head: 0, turn: 0, tip: 0, lid: 0.4, brow: 0, tilt: 0, ear: 0, tail: 0 };
+
+  constructor() {
+    this.all.add(this.body);
+    model('bull_body', this.body);
+    this.head.position.set(0.68, 1.34, 0);
+    this.body.add(this.head);
+    model('bull_head', this.head);
+    this.smile = model('bull_smile', this.head);
+    this.oh = model('bull_oh', this.head);
+    this.tail = model('bull_tail', this.body, -0.76, 1.12, 0);
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Group();
+      ear.position.set(-0.02, 0.17, side * 0.3);
+      // The model points away from him on one side; the other is the same one turned round.
+      model('bull_ear', ear).rotation.y = side < 0 ? 0 : Math.PI;
+      this.head.add(ear);
+      this.ears.push(ear);
+      const eye = new THREE.Group(), lids = new THREE.Group(), lid = new THREE.Group();
+      eye.position.set(0.352, 0.2, side * 0.155);
+      eye.rotation.y = -side * 0.24;
+      lids.scale.set(0.82, 1.08, 0.88);
+      model('bull_lid', lid);
+      model('bull_lash', lid);
+      lids.add(lid);
+      eye.add(lids);
+      const pupil = model('bull_pupil', eye), brow = model('bull_brow', eye, 0.02, 0.19, 0);
+      this.head.add(eye);
+      this.eyes.push({ all: eye, lid, pupil, brow, side });
+      for (const front of [true, false]) {
+        const thigh = new THREE.Group(), shin = new THREE.Group();
+        thigh.position.set(front ? 0.36 : -0.38, HIP, side * 0.23);
+        model(front ? 'bull_thigh_front' : 'bull_thigh_back', thigh);
+        shin.position.y = -KNEE;
+        model('bull_shin', shin);
+        thigh.add(shin);
+        this.body.add(thigh);
+        this.legs.push({ thigh, shin, front, side });
+      }
+    }
+    // The teacup he admires, held up on a front hoof.
+    const look = chinaLook(), shape = chinaShape('cup');
+    look.vertexColors = true;
+    shape.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(shape.getAttribute('position').count * 3).map((_, i) => [1, 0.22, 0.36][i % 3]!), 3));
+    this.cup = new THREE.Mesh(shape, look);
+    this.cup.scale.setScalar(1.25);
+    this.all.add(this.cup);
+  }
+
+  reset(): void { this.sneeze = 0; this.since = 9; }
+  blow(): void { this.sneeze = 0.6; }
+
+  draw(sim: Sim, dt: number, calm: boolean): void {
+    const b = sim.bull, v = Math.hypot(b.vx, b.vz), run = b.mode === 'run' || b.mode === 'skid', n = this.now;
+    this.clock += dt;
+    // The hoof with the teacup is the one the camera sees.
+    const near = Math.cos(b.a) >= 0 ? 1 : -1;
+    const t = this.clock, idle = sim.idle, admire = idle > ADMIRE, tickle = idle > SNEEZE - 1.1;
+    this.since = run ? 0 : this.since + dt;
+    if (this.sneeze > 0) this.sneeze -= dt;
+    this.stride += v * dt * (run ? 2.3 : 4.6);
+    const act = b.mode === 'act' ? Math.sin((1 - b.act / 0.3) * Math.PI) : 0, kick = b.move === 'kick' ? act : 0, toss = b.move === 'toss';
+    const go = Math.min(1, v / 2.5), blow = Math.max(0, this.sneeze) / 0.6;
+
+    this.all.position.set(b.x, 0, b.z);
+    this.all.rotation.y = -b.a;
+    this.body.position.y = run ? Math.abs(Math.sin(this.stride)) * 0.13 : Math.abs(Math.sin(this.stride)) * 0.05 * go + (v < 0.1 && !calm ? Math.sin(t * 2.4) * 0.008 : 0);
+    // Squash and stretch, just a little.
+    const pull = run ? 0.05 : b.mode === 'wind' ? -0.07 * b.wind : blow * 0.08;
+    this.body.scale.set(1 + pull, 1 - pull * 0.6, 1);
+
+    let face: Face = { lid: 0.44, brow: 0, tilt: 0.1, oh: false }, head = 0.12, turn = 0, tip = 0, ear = 0;
+    if (b.mode === 'wind') { face = { lid: 0.2, brow: -0.02, tilt: -0.45, oh: false }; head = -0.62 * b.wind; tip = -0.1 * b.wind; ear = -0.5; }
+    else if (run) { face = { lid: 1, brow: 0.02, tilt: 0.15, oh: false }; head = -0.62; ear = -0.9; }
+    else if (b.mode === 'daze') { face = { lid: 0.1, brow: 0.04, tilt: 0.5, oh: true }; head = 0.1 + Math.sin(b.act * 38) * 0.18; }
+    else if (toss) { face = { lid: 0.7, brow: 0.03, tilt: 0, oh: false }; head = -0.55 + act * 1.35; }
+    else if (kick) { face = { lid: 0.75, brow: 0.02, tilt: 0, oh: false }; tip = -kick * 0.5; head = 0.35 * kick; }
+    else if (this.sneeze > 0) { face = { lid: 1, brow: 0, tilt: 0.6, oh: true }; head = -1.05 * blow; ear = -1.2 * blow; }
+    else if (admire) { face = tickle ? { lid: 0.92, brow: 0.05, tilt: 0.7, oh: true } : { lid: 0.52, brow: 0.03, tilt: 0.25, oh: false }; head = tickle ? 0.15 + (idle - SNEEZE + 1.1) * 0.5 : 0.02 + Math.sin(t * 1.8) * 0.04; turn = tickle ? 0 : -near * 0.3; }
+    else if (this.since < 1.5 && sim.broken) { face = { lid: 0, brow: 0.05, tilt: 0.35, oh: true }; turn = this.since < 0.75 ? 0.55 : -0.55; ear = 0.5; }
+    else if (v > 0.5) head = 0.2;
+
+    const k = 1 - Math.exp(-(b.mode === 'act' || this.sneeze > 0 ? 40 : 14) * dt), ease = (a: number, z: number) => a + (z - a) * k;
+    n.head = ease(n.head, head); n.turn = ease(n.turn, turn); n.tip = ease(n.tip, tip); n.ear = ease(n.ear, ear);
+    n.lid = ease(n.lid, face.lid); n.brow = ease(n.brow, face.brow); n.tilt = ease(n.tilt, face.tilt);
+    this.body.rotation.z = n.tip;
+    this.head.rotation.set(0, n.turn, n.head, 'YZX');
+    this.smile.visible = !face.oh;
+    this.oh.visible = face.oh;
+
+    // A blink now and then.
+    const blink = !calm && t % 3.7 < 0.13 ? 1 : 0, lid = Math.max(n.lid, blink);
+    for (const e of this.eyes) {
+      e.lid.rotation.z = 0.95 - lid * 2.25;
+      e.pupil.position.set(0, 0, 0);
+      if (b.mode === 'daze') e.pupil.position.set(-0.01, Math.sin(b.act * 30 + e.side) * 0.035, Math.cos(b.act * 30 + e.side) * 0.03);
+      else if (admire) e.pupil.position.set(0, -0.035, -e.side * 0.025);
+      e.brow.position.y = 0.19 + n.brow;
+      // The inner end up looks worried, down looks stern.
+      e.brow.rotation.x = e.side * n.tilt;
+    }
+    this.ears.forEach((e, i) => { const s = i ? 1 : -1; e.rotation.set(s * (0.28 - n.ear * 0.4 + (calm ? 0 : Math.sin(this.stride * 2) * 0.12 * go)), 0, 0); });
+    this.tail.rotation.set(calm ? 0 : Math.sin(t * (admire ? 5 : 2.6)) * 0.28, 0, run ? 0.65 : 0);
+
+    for (const l of this.legs) {
+      const p = this.stride + (run ? (l.front ? 0 : 2.2) + l.side * 0.25 : (l.front === l.side > 0 ? 0 : Math.PI)), lift = Math.max(0, Math.sin(p));
+      let thigh = run ? Math.sin(p) * 0.95 : (Math.cos(p) * -0.28 + lift * 0.55) * go, shin = run ? -Math.max(0, Math.cos(p)) * 1.1 : -lift * 1.25 * go;
+      if (kick && !l.front) { thigh = -kick * 1.55; shin = kick * 0.25; }
+      if (kick && l.front) thigh = kick * 0.45;
+      if (b.mode === 'wind' && l.front && l.side > 0) { const paw = calm ? 0 : Math.sin(t * 15); thigh = 0.35 + paw * 0.4; shin = -0.9 + paw * 0.35; }
+      if (admire && l.front && l.side === near) { thigh = 1.35; shin = 0.8; }
+      l.thigh.rotation.z += (thigh - l.thigh.rotation.z) * (run || kick ? 1 : Math.min(1, dt * 18));
+      l.shin.rotation.z += (shin - l.shin.rotation.z) * (run || kick ? 1 : Math.min(1, dt * 18));
+      if (l.front && l.side === near) {
+        // The cup stays level on the hoof.
+        const a = l.thigh.rotation.z, c = a + l.shin.rotation.z;
+        this.cup.position.set(l.thigh.position.x + Math.sin(a) * KNEE + Math.sin(c) * 0.42, HIP - Math.cos(a) * KNEE - Math.cos(c) * 0.42 + 0.02, l.thigh.position.z);
+      }
+    }
+    this.cup.visible = admire && this.sneeze <= 0;
+  }
+}

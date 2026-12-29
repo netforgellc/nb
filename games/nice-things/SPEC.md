@@ -4,7 +4,8 @@ This is why we can't have them. A dainty, well-meaning bull takes a stroll throu
 china shop, and at the end somebody gets the bill.
 
 **Status:** the proof was played and is fun, and the iPhone holds 60 frames a second. All the rules (build step 2) are
-in and playable: bill, stars, tower, first secret, owner. Still in simple shapes, without sound. Next: the look.
+in and playable: bill, stars, tower, first secret, owner. Still in simple shapes, without sound. The look (step 3) has
+begun: the bull, the owner and the china are modelled and can be played with `?look=new`, waiting for approval.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.

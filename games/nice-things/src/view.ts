@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { BOARDS, COUNTERS, HALF_D, HALF_W, HIGHS, KINDS, LADDER, SHELF_D, SHELF_H, SHELF_L, TABLES, TABLE_H, TOWER, WINDOW, type Kind } from './room';
 import { ADMIRE, type Event, type Sim } from './sim';
 import type { Owner } from './owner';
+import { Bull } from './bull';
+import { Man } from './man';
+import { chinaLook, chinaShape, reflections } from './models';
 import { Shards } from './shards';
 
 const TINTS = [0x3f7fdc, 0x3f7fdc, 0xff92ab, 0x74d3b0, 0xffcf4a, 0xe9584c].map((c) => new THREE.Color(c));
@@ -75,9 +78,11 @@ export class View {
   private pose = { lx: 0.5, ly: -0.8, lz: 0.1, rx: 0.5, ry: -0.8, rz: 0.1, lid: 0, mouth: 0.2, nod: 0, sink: 0 };
   private teacup!: THREE.Mesh;
   private sneeze = 0;
+  private hero?: Bull;
+  private owner?: Man;
   private ghost!: THREE.MeshBasicMaterial;
   /** What the camera is looking at: play, the falling tower, or the owner at the end. */
-  shot: 'play' | 'tower' | 'window' = 'play';
+  shot: 'play' | 'tower' | 'window' | 'bull' = 'play';
   private cam = { x: 0, y: 1, z: 0, pitch: PLAY.pitch, back: PLAY.back };
   private small = new THREE.PerspectiveCamera(24, 1, 0.5, 12);
   private shake = 0;
@@ -88,7 +93,7 @@ export class View {
   private one = new THREE.Vector3(1, 1, 1);
   calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  constructor(host: HTMLElement, private sim: Sim, readonly phone: boolean) {
+  constructor(host: HTMLElement, private sim: Sim, readonly phone: boolean, /** The finished models instead of simple shapes. */ readonly art = false) {
     this.gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.gl.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.gl.shadowMap.enabled = true;
@@ -105,9 +110,10 @@ export class View {
     sun.shadow.normalBias = 0.03;
     this.scene.add(sun);
 
+    if (art) { this.scene.environment = reflections(this.gl); this.scene.environmentIntensity = 0.6; }
     this.room();
     for (const k of KINDS) {
-      const mesh = new THREE.InstancedMesh(SHAPES[k](), china(k === 'stool' ? 0x4a3326 : 0xf6f2ea, k === 'stool' ? 0.7 : 0.25), k === 'stool' ? 60 : sim.pieces.filter((p) => p.kind === k).length + 150);
+      const mesh = new THREE.InstancedMesh(art ? chinaShape(k) : SHAPES[k](), art ? chinaLook() : china(k === 'stool' ? 0x4a3326 : 0xf6f2ea, k === 'stool' ? 0.7 : 0.25), k === 'stool' ? 60 : sim.pieces.filter((p) => p.kind === k).length + 150);
       mesh.castShadow = true;
       mesh.receiveShadow = !phone;
       mesh.frustumCulled = false;
@@ -134,7 +140,8 @@ export class View {
     this.arrow = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([[0, -0.16], [0.72, -0.16], [0.72, -0.38], [1, 0], [0.72, 0.38], [0.72, 0.16], [0, 0.16]].map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.85, depthTest: false }));
     this.arrow.renderOrder = 5;
     this.scene.add(this.arrow);
-    this.makeBull();
+    if (art) this.hero = new Bull(); else this.makeBull();
+    this.outline(this.hero?.all ?? this.bull);
     this.reset(sim);
     addEventListener('resize', () => this.size());
     this.size();
@@ -150,7 +157,7 @@ export class View {
 
   private room(): void {
     const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-    for (let k = 0; k < 11; k++) this.block(box(HALF_W * 2, 0.2, 0.985), k % 2 ? 0x74492f : 0x7c5034, 0, -0.1, k + 0.5 - HALF_D);
+    for (let k = 0; k < 11; k++) this.block(box(HALF_W * 2, 0.2, 0.985), this.art ? (k % 2 ? 0x5a3622 : 0x63402a) : k % 2 ? 0x74492f : 0x7c5034, 0, -0.1, k + 0.5 - HALF_D);
     // The back wall, with a hole for the window.
     const W = WINDOW, left = W.x - W.w / 2, right = W.x + W.w / 2, end = HALF_W + 0.2, low = W.y - W.h / 2, top = W.y + W.h / 2, wall = (x0: number, x1: number, y0: number, y1: number) => this.block(box(x1 - x0, y1 - y0, 0.2), 0xe9cfae, (x0 + x1) / 2, (y0 + y1) / 2, -HALF_D - 0.1);
     wall(-end, left, 0, 4.1); wall(right, end, 0, 4.1); wall(left, right, 0, low); wall(left, right, top, 4.1);
@@ -170,7 +177,7 @@ export class View {
     }));
     sky.position.set(W.x, W.y, -HALF_D - 2.2);
     this.scene.add(sky);
-    this.makeMan();
+    if (this.art) { this.owner = new Man(); this.owner.all.position.set(WINDOW.x, WINDOW.y - 0.1, -HALF_D - 0.75); this.scene.add(this.owner.all); } else this.makeMan();
     for (const e of [-1, 1]) this.block(box(0.07, LADDER.h, 0.07), 0xd9534a, e * 0.24, LADDER.h / 2, 0, this.ladder);
     for (let y = 0.35; y < LADDER.h; y += 0.4) this.block(box(0.48, 0.06, 0.06), 0xf0c14d, 0, y, 0, this.ladder);
     this.ladder.rotation.x = -0.1;
@@ -239,6 +246,7 @@ export class View {
   }
 
   drawMan(o: Owner, dt: number): void {
+    if (this.owner) return this.owner.draw(o, Math.max(-1, Math.min(1, (this.sim.bull.x - WINDOW.x) * 0.1)), WINDOW.y - 0.1, dt, this.calm);
     const t = o.time, p = this.pose, wave = (f: number, a: number) => (this.calm ? 0 : Math.sin(t * f) * a);
     const w = wave(12, 0.02), face = { lid: 0, mouth: 0.25, nod: 0, sink: 0 };
     const both = (x: number, y: number, z: number) => ({ lx: x, ly: y, lz: z, rx: x, ry: y, rz: z });
@@ -327,23 +335,27 @@ export class View {
     this.teacup.visible = false;
     this.head.add(this.teacup);
     this.bull.add(this.head);
+  }
+
+  private outline(bull: THREE.Group): void {
     // His outline shows through whatever hides him. Drawn after the room and before the bull himself.
     const ghost = (this.ghost = new THREE.MeshBasicMaterial({ color: 0xffc27a, depthFunc: THREE.GreaterDepth, depthWrite: false }));
     const parts: THREE.Mesh[] = [];
-    this.bull.traverse((o) => { if (o instanceof THREE.Mesh && o !== this.teacup) parts.push(o); });
+    bull.traverse((o) => { if (o instanceof THREE.Mesh && o !== this.teacup && o !== this.hero?.cup) parts.push(o); });
     for (const p of parts) {
       p.renderOrder = 2;
       const g = new THREE.Mesh(p.geometry, ghost);
       g.renderOrder = 1;
       p.add(g);
     }
-    this.scene.add(this.bull);
+    this.scene.add(bull);
   }
 
   reset(sim: Sim): void {
     this.sim = sim;
     this.shake = this.sneeze = 0;
     this.shot = 'play';
+    this.hero?.reset();
     this.planks = [];
     this.wood.count = 0;
     Object.assign(this.shards, new Shards(this.shards.max));
@@ -372,7 +384,7 @@ export class View {
     } else if (e.type === 'clump') for (let k = 0; k < (this.phone ? 5 : 8); k++) this.shards.add(e.x, 0.2, e.z, 0, e.power ? 0.5 : 1.5, 0, 0.12, 6, 2);
     else if (e.type === 'bump') this.shake = Math.max(this.shake, 0.05);
     else if (e.type === 'fall') this.shake = 0.08;
-    else if (e.type === 'sneeze') { this.sneeze = 0.5; this.shake = 0.06; }
+    else if (e.type === 'sneeze') { this.hero?.blow(); this.sneeze = 0.5; this.shake = 0.06; }
   }
 
   /** Where a spot on the screen lies on the floor. */
@@ -474,6 +486,8 @@ export class View {
   }
 
   private drawBull(dt: number): void {
+    this.drawArrow();
+    if (this.hero) return this.hero.draw(this.sim, dt, this.calm);
     const b = this.sim.bull, v = Math.hypot(b.vx, b.vz), run = b.mode === 'run' || b.mode === 'skid';
     this.stride += v * dt * (run ? 2.6 : 5.5);
     this.bull.position.set(b.x, run ? Math.abs(Math.sin(this.stride)) * 0.1 : Math.abs(Math.sin(this.stride)) * 0.04, b.z);
@@ -493,6 +507,10 @@ export class View {
       // Pawing the ground while he winds up.
       if (b.mode === 'wind' && i === 1) l.rotation.z = Math.sin(this.sim.time * 22) * 0.5;
     });
+  }
+
+  private drawArrow(): void {
+    const b = this.sim.bull;
     this.arrow.visible = b.mode === 'wind';
     const long = 1 + b.wind * 5;
     this.arrow.position.set(b.x + Math.cos(b.a) * 0.8, 0.08, b.z + Math.sin(b.a) * 0.8);
@@ -508,6 +526,7 @@ export class View {
     let to = { x: Math.max(-room, Math.min(room, b.x)), y: 1, z: b.z * (tall ? 0.55 : PLAY.deep) - 0.35, pitch: PLAY.pitch, back }, k = 5;
     if (this.shot === 'tower') { to = { x: TOWER.x + t.dx * 0.9, y: 1.5, z: TOWER.z + t.dz * 0.5, pitch: 0.25, back: Math.max(wide(tall ? 6 : 9), 12) }; k = 2.6; }
     else if (this.shot === 'window') { to = { x: WINDOW.x, y: WINDOW.y, z: -HALF_D, pitch: 0.12, back: Math.max(wide(3.6), 7) }; k = 4; }
+    else if (this.shot === 'bull') { to = { x: b.x, y: 1, z: b.z, pitch: 0.35, back: Math.max(wide(3.4), 6) }; }
     const m = 1 - Math.exp(-k * dt);
     for (const n of ['x', 'y', 'z', 'pitch', 'back'] as const) cam[n] += (to[n] - cam[n]) * m;
     this.shake *= Math.exp(-9 * Math.min(dt, 0.1));
