@@ -24,7 +24,7 @@ export class Bull {
   /** Seconds since he last ran: he looks round, mildly surprised. */
   private since = 9;
   private clock = 0;
-  private now = { head: 0, turn: 0, tip: 0, lid: 0.4, brow: 0, tilt: 0, ear: 0, tail: 0 };
+  private now = { head: 0, turn: 0, tip: 0, lid: 0.06, brow: 0, tilt: 0, ear: 0, tail: 0 };
 
   constructor() {
     this.all.add(this.body);
@@ -43,14 +43,14 @@ export class Bull {
       this.head.add(ear);
       this.ears.push(ear);
       const eye = new THREE.Group(), lids = new THREE.Group(), lid = new THREE.Group();
-      eye.position.set(0.352, 0.2, side * 0.155);
+      eye.position.set(0.35, 0.205, side * 0.158);
       eye.rotation.y = -side * 0.24;
-      lids.scale.set(0.82, 1.08, 0.88);
+      lids.scale.set(0.94, 1.24, 1.02);
       model('bull_lid', lid);
       model('bull_lash', lid);
       lids.add(lid);
       eye.add(lids);
-      const pupil = model('bull_pupil', eye), brow = model('bull_brow', eye, 0.02, 0.19, 0);
+      const pupil = model('bull_pupil', eye), brow = model('bull_brow', eye, 0.02, 0.215, 0);
       this.head.add(eye);
       this.eyes.push({ all: eye, lid, pupil, brow, side });
       for (const front of [true, false]) {
@@ -95,14 +95,14 @@ export class Bull {
     const pull = run ? 0.05 : b.mode === 'wind' ? -0.07 * b.wind : blow * 0.08;
     this.body.scale.set(1 + pull, 1 - pull * 0.6, 1);
 
-    let face: Face = { lid: 0.44, brow: 0, tilt: 0.1, oh: false }, head = 0.12, turn = 0, tip = 0, ear = 0;
-    if (b.mode === 'wind') { face = { lid: 0.2, brow: -0.02, tilt: -0.45, oh: false }; head = -0.62 * b.wind; tip = -0.1 * b.wind; ear = -0.5; }
-    else if (run) { face = { lid: 1, brow: 0.02, tilt: 0.15, oh: false }; head = -0.62; ear = -0.9; }
+    let face: Face = { lid: 0.06, brow: 0.015, tilt: 0.12, oh: false }, head = 0.12, turn = 0, tip = 0, ear = 0;
+    if (b.mode === 'wind') { face = { lid: 0.08, brow: -0.01, tilt: -0.35, oh: false }; head = -0.62 * b.wind; tip = -0.1 * b.wind; ear = -0.5; }
+    else if (run) { face = { lid: 0, brow: 0.04, tilt: 0.1, oh: false }; head = -0.5; ear = -0.9; }
     else if (b.mode === 'daze') { face = { lid: 0.1, brow: 0.04, tilt: 0.5, oh: true }; head = 0.1 + Math.sin(b.act * 38) * 0.18; }
-    else if (toss) { face = { lid: 0.7, brow: 0.03, tilt: 0, oh: false }; head = -0.55 + act * 1.35; }
-    else if (kick) { face = { lid: 0.75, brow: 0.02, tilt: 0, oh: false }; tip = -kick * 0.5; head = 0.35 * kick; }
+    else if (toss) { face = { lid: 0.1, brow: 0.04, tilt: 0, oh: false }; head = -0.55 + act * 1.35; }
+    else if (kick) { face = { lid: 0.15, brow: 0.03, tilt: 0, oh: false }; tip = -kick * 0.5; head = 0.35 * kick; }
     else if (this.sneeze > 0) { face = { lid: 1, brow: 0, tilt: 0.6, oh: true }; head = -1.05 * blow; ear = -1.2 * blow; }
-    else if (admire) { face = tickle ? { lid: 0.92, brow: 0.05, tilt: 0.7, oh: true } : { lid: 0.52, brow: 0.03, tilt: 0.25, oh: false }; head = tickle ? 0.15 + (idle - SNEEZE + 1.1) * 0.5 : 0.02 + Math.sin(t * 1.8) * 0.04; turn = tickle ? 0 : -near * 0.3; }
+    else if (admire) { face = tickle ? { lid: 0.92, brow: 0.05, tilt: 0.7, oh: true } : { lid: 0.28, brow: 0.04, tilt: 0.25, oh: false }; head = tickle ? 0.15 + (idle - SNEEZE + 1.1) * 0.5 : 0.02 + Math.sin(t * 1.8) * 0.04; turn = tickle ? 0 : -near * 0.3; }
     else if (this.since < 1.5 && sim.broken) { face = { lid: 0, brow: 0.05, tilt: 0.35, oh: true }; turn = this.since < 0.75 ? 0.55 : -0.55; ear = 0.5; }
     else if (v > 0.5) head = 0.2;
 
@@ -117,11 +117,11 @@ export class Bull {
     // A blink now and then.
     const blink = !calm && t % 3.7 < 0.13 ? 1 : 0, lid = Math.max(n.lid, blink);
     for (const e of this.eyes) {
-      e.lid.rotation.z = 0.95 - lid * 2.25;
+      e.lid.rotation.z = 1.45 - lid * 2.75;
       e.pupil.position.set(0, 0, 0);
       if (b.mode === 'daze') e.pupil.position.set(-0.01, Math.sin(b.act * 30 + e.side) * 0.035, Math.cos(b.act * 30 + e.side) * 0.03);
       else if (admire) e.pupil.position.set(0, -0.035, -e.side * 0.025);
-      e.brow.position.y = 0.19 + n.brow;
+      e.brow.position.y = 0.215 + n.brow;
       // The inner end up looks worried, down looks stern.
       e.brow.rotation.x = e.side * n.tilt;
     }
@@ -133,7 +133,7 @@ export class Bull {
       let thigh = run ? Math.sin(p) * 0.95 : (Math.cos(p) * -0.28 + lift * 0.55) * go, shin = run ? -Math.max(0, Math.cos(p)) * 1.1 : -lift * 1.25 * go;
       if (kick && !l.front) { thigh = -kick * 1.55; shin = kick * 0.25; }
       if (kick && l.front) thigh = kick * 0.45;
-      if (b.mode === 'wind' && l.front && l.side > 0) { const paw = calm ? 0 : Math.sin(t * 15); thigh = 0.35 + paw * 0.4; shin = -0.9 + paw * 0.35; }
+      if (b.mode === 'wind' && v < 0.6 && l.front && l.side > 0) { const paw = calm ? 0 : Math.sin(t * 15); thigh = 0.35 + paw * 0.4; shin = -0.9 + paw * 0.35; }
       if (admire && l.front && l.side === near) { thigh = 1.35; shin = 0.8; }
       l.thigh.rotation.z += (thigh - l.thigh.rotation.z) * (run || kick ? 1 : Math.min(1, dt * 18));
       l.shin.rotation.z += (shin - l.shin.rotation.z) * (run || kick ? 1 : Math.min(1, dt * 18));

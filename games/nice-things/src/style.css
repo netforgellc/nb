@@ -38,10 +38,10 @@ dt { font-weight: 800; } dd { margin: 0; }
 #test, #leave, #home { background: #ead9c4; }
 @media (max-width: 480px) { #money { font-size: 21px; top: 12px; } #until i { width: 90px; } }
 #got { position: absolute; top: 88px; left: 12px; font-size: 20px; line-height: 1; letter-spacing: 2px; }
-.star { color: #0007; -webkit-text-stroke: 1px #fff9; } .star.on { color: #ffd34d; -webkit-text-stroke: 0; }
+.star { color: #fffb; } .star.on { color: #ffd34d; }
 #face { position: absolute; top: 120px; left: 12px; width: 84px; height: 84px; border-radius: 10px; box-shadow: 0 0 0 4px #fff3dc, 0 3px 8px 3px #0007; }
 #goals { list-style: none; margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: #f3e2c8; text-align: left; font-size: 16px; }
-#goals .star { color: #3a223333; -webkit-text-stroke: 0; font-size: 20px; margin-right: 8px; } #goals .star.on { color: #e09a00; }
+#goals .star { color: #3a223333; font-size: 20px; margin-right: 8px; } #goals .star.on { color: #e09a00; }
 /* The receipt: comes up out of the till, a line at a time. */
 #bill { position: fixed; inset: 0; overflow: auto; padding: 14px 14px 24px; background: #2a1f2b66; touch-action: pan-y; }
 #paper { width: min(360px, 100%); margin: auto; padding: 16px 22px 24px; background: #fffdf6; color: #2b2430; text-align: center; font: 600 16px/1.3 ui-monospace, Menlo, Consolas, monospace; filter: drop-shadow(0 6px 14px #0008); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), 95% 100%, 90% calc(100% - 9px), 85% 100%, 80% calc(100% - 9px), 75% 100%, 70% calc(100% - 9px), 65% 100%, 60% calc(100% - 9px), 55% 100%, 50% calc(100% - 9px), 45% 100%, 40% calc(100% - 9px), 35% 100%, 30% calc(100% - 9px), 25% 100%, 20% calc(100% - 9px), 15% 100%, 10% calc(100% - 9px), 5% 100%, 0 calc(100% - 9px)); }
@@ -65,3 +65,5 @@ dt { font-weight: 800; } dd { margin: 0; }
   #paper h2 { font-size: 20px; } #paper table { grid-column: 1; grid-row: 1 / 7; border-top: 0; font-size: 15px; align-self: start; }
   #paper h2, #shop, #sum, #stamps, #facts, #paper .row { grid-column: 2; } #sum { margin: 0; font-size: 28px; }
 }
+#juggle { position: absolute; top: 22px; left: calc(50% + 56px); font-size: 24px; color: #7df0ff; white-space: nowrap; }
+@media (max-width: 480px) { #juggle { top: 116px; left: 0; right: 0; text-align: center; font-size: 26px; } }

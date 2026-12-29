@@ -5,7 +5,16 @@ export const SHELF_H = 2.1;
 export const SHELF_L = 2.4;
 export const SHELF_D = 0.5;
 export const BOARDS = [0.15, 0.65, 1.15, 1.65];
-export const TOWER = { x: 0.4, z: -1.2, r: 0.85, h: 4.1, base: 0.36 };
+export const TOWER = { x: 0.4, z: -1.2, r: 0.85, h: 3.9, base: 0.36 };
+/** The tower from the foot up: how many, how far from the middle, what, at which height, and what size. It goes wide and narrow in turns, so that it reads as a stack. */
+export const TIERS: [n: number, r: number, kind: Kind, y: number, size: number][] = [
+  [1, 0, 'tureen', 0.36, 1.25], [7, 0.7, 'cup', 0.36, 1.2],
+  [1, 0, 'platter', 1.13, 1.15], [1, 0, 'bigpot', 1.2, 0.95], [6, 0.37, 'cup', 1.2, 0.95],
+  [1, 0, 'platter', 1.82, 1.75], [9, 0.56, 'teapot', 1.89, 1], [3, 0.2, 'bowl', 1.89, 1.6],
+  [1, 0, 'platter', 2.24, 2.35], [12, 0.8, 'bowl', 2.33, 1.15], [1, 0, 'tureen', 2.33, 0.85], [7, 0.5, 'cup', 2.33, 1.05],
+  [1, 0, 'platter', 2.87, 1.15], [1, 0, 'urn', 2.93, 0.95], [6, 0.36, 'cup', 2.93, 1],
+  [1, 0, 'platter', 3.67, 1], [5, 0.29, 'cup', 3.73, 0.95], [1, 0, 'teapot', 3.73, 1.6],
+];
 /** Round tables, and small stands with a few pieces each. r is the radius of the top. */
 export const TABLES = [
   { x: -3.4, z: 0.9, r: 0.9 }, { x: 6.2, z: 0.1, r: 0.9 }, { x: 3, z: 0, r: 0.75 },
@@ -38,7 +47,9 @@ export const SHELVES: ShelfSpot[] = [
   ...[5.2, 6.8].map((x) => ({ x, z: -5.2, free: false, caged: true })),
 ];
 
-export const KINDS = ['cup', 'plate', 'bowl', 'teapot', 'vase', 'stool'] as const;
+export const KINDS = ['cup', 'plate', 'bowl', 'teapot', 'vase', 'platter', 'tureen', 'bigpot', 'urn', 'stool'] as const;
+/** The big showpieces. */
+export const GRAND: ReadonlySet<Kind> = new Set<Kind>(['platter', 'tureen', 'bigpot', 'urn']);
 export type Kind = (typeof KINDS)[number];
 /** Price in dollars, radius, height, and how many shards it makes. */
 export const STUFF: Record<Kind, { price: number; r: number; h: number; bits: number }> = {
@@ -47,6 +58,10 @@ export const STUFF: Record<Kind, { price: number; r: number; h: number; bits: nu
   bowl: { price: 9, r: 0.14, h: 0.16, bits: 4 },
   teapot: { price: 25, r: 0.17, h: 0.3, bits: 6 },
   vase: { price: 40, r: 0.14, h: 0.42, bits: 7 },
+  platter: { price: 60, r: 0.42, h: 0.07, bits: 10 },
+  tureen: { price: 180, r: 0.42, h: 0.6, bits: 14 },
+  bigpot: { price: 250, r: 0.4, h: 0.62, bits: 14 },
+  urn: { price: 220, r: 0.26, h: 0.78, bits: 12 },
   stool: { price: 0, r: 0.2, h: 0.4, bits: 0 },
 };
 /** Sturdy things to kick and throw. They never break. */

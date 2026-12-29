@@ -3,9 +3,8 @@
 This is why we can't have them. A dainty, well-meaning bull takes a stroll through a very expensive
 china shop, and at the end somebody gets the bill.
 
-**Status:** the proof was played and is fun, and the iPhone holds 60 frames a second. All the rules (build step 2) are
-in and playable: bill, stars, tower, first secret, owner. Still in simple shapes, without sound. The look (step 3) has
-begun: the bull, the owner and the china are modelled and can be played with `?look=new`, waiting for approval.
+**Status:** the front shop has its rules (build step 2) and its look (step 3): bull, owner, china, furniture, tower and
+wreckage. Juggling and tougher tables came from playing it. Next: more variety in the china, then sound.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.
@@ -46,10 +45,25 @@ size, weight and speed.
 | **Toss** | Scoops up what is in front and flings it in a high arc | High shelves, hanging things |
 
 - Walking is on tiptoe. He nudges and wobbles things but seldom breaks them. **[assumed]**
-- While winding up he stands still and turns to where you aim. **[assumed]**
+- He keeps moving while he tosses and kicks. He can wind up from a walk, and slows down the longer he winds up.
 - A charge ends at a wall with a comic bump. He is never hurt. **[assumed]**
 - Leave him standing for about 6 seconds and he admires a teacup. Then he sneezes, and the nearest shelf
   goes. It counts as yours, once per go. **[assumed]**
+
+## Juggling
+
+- **A flung stool comes back.** Once it has hit three things, a wall or the floor after a hit, it bounces up in a high arc and
+  comes down near him. A ring on the floor shows where, and turns yellow when it can be hit.
+- **Hit it again before it lands** with a toss or a kick. A press slightly too early still counts. It flies faster and
+  breaks more around it each time, and every hit keeps the combo alive.
+- With nothing left to aim at, it goes straight up again. Several stools can be juggled at once.
+- Touching the floor ends it. The bill shows the best juggle.
+
+## Tables
+
+- A big table takes three hits, a small stand two. Every hit but the last sends it flipping through the room, breaking
+  what it touches and pushing shelves over. The last one breaks it.
+- A toss sends it high, a kick or a charge flat and far.
 
 ## Combo and bill
 
@@ -65,6 +79,7 @@ size, weight and speed.
 
 ## The tower
 
+- It is a top-heavy stack of giant showpieces and platters, narrow at the foot, and falls as one piece.
 - Every level has its own, built from that room's china, in the middle and visible from the start.
 - It is ready when about 85% of the room's pieces are broken. At 60%, a scripted player who only charged was ready
   within seconds. **[assumed]**
@@ -146,6 +161,7 @@ time you come. **[assumed: the details]**
 
 A warm toy world, chosen from four rendered looks, with two changes taken from the realistic one: **a darker
 floor and shinier china.** `tools/style-study.py` makes those pictures again (look E).
+The models come from `tools/models.py`, and `src/shop.ts` furnishes the room.
 
 - **Pale china on a dark floor.** Nothing else in the room may be both pale and shiny.
 - The bull has a light caramel coat, because a brown one sank into the dark floor. He must stand out from the
@@ -280,6 +296,7 @@ Each step ends with something to play on a computer and an iPhone.
 
 ## Later
 
+- More kinds of china, with larger and more elaborate pieces. Four are in: platter, tureen, giant teapot, urn.
 - A toddler in a museum, with a dinosaur skeleton, and a cat in a kitchen, with a wedding cake.
 
 ## Not in the first release

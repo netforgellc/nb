@@ -51,7 +51,7 @@ export class Shards {
   burst(e: { kind: keyof typeof STUFF; tint: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; bits: number }, share: number): void {
     const n = Math.max(2, Math.round(e.bits * share));
     // Fewer shards are drawn larger, so the heap looks as big.
-    for (let k = 0; k < n; k++) this.add(e.x, e.y, e.z, e.vx, e.vy, e.vz, (STUFF[e.kind].r * 0.95) / Math.sqrt(share), k % 3 ? 6 : e.tint, 1.8);
+    for (let k = 0; k < n; k++) this.add(e.x, e.y, e.z, e.vx, e.vy, e.vz, Math.min(0.16, STUFF[e.kind].r * (0.6 + Math.random() * 0.4)) / Math.sqrt(share), e.tint, e.bits > 8 ? 2.8 : 1.8);
   }
 
   /** The bull wades through: push the shards near him out of the way. */

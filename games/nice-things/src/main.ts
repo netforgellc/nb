@@ -20,10 +20,8 @@ try { saved = clean(JSON.parse(localStorage.getItem(KEY) ?? 'null')); } catch { 
 
 let sim = new Sim(1);
 let owner = new Owner();
-/** ?look=new: the finished bull, owner and china, while they wait for approval. */
-const art = new URLSearchParams(location.search).get('look') === 'new';
-if (art) await loadModels();
-const view = new View($('view'), sim, phone, art);
+await loadModels();
+const view = new View($('view'), sim, phone);
 const controls = new Controls($('view'), $('stick'), { charge: $('charge'), kick: $('kick'), toss: $('toss') });
 /** finale: the tower is down and the owner is on screen. */
 let state: 'start' | 'play' | 'pause' | 'finale' | 'done' = 'start';
@@ -42,7 +40,7 @@ function begin(test = false): void {
   spare = freeze = news = stuck = lastBroken = after = 0;
   slow = 1;
   told = [false, false, false];
-  hint = test || saved.bill ? 9 : 0;
+  hint = test ? 9 : saved.bill ? 3 : 0;
   Object.assign(rate, { frames: 0, since: 0, low: 0, skip: 2 });
   show('play');
   say('');
@@ -61,7 +59,7 @@ function show(next: typeof state): void {
   if (next === 'done') return bill(!sim.over);
   if ($('card').hidden) return;
   $('title').textContent = next === 'pause' ? 'Paused' : 'Nice Things';
-  $('info').textContent = next === 'start' ? 'Test room, simple shapes, no sound. Wreck the place. When the ring under the tower glows, bring it down.' : '';
+  $('info').textContent = next === 'start' ? 'Wreck the place. When the ring under the tower glows, bring it down.' : '';
   $('goals').replaceChildren(...NAMES.map((name, i) => {
     const li = document.createElement('li'), star = document.createElement('span');
     star.className = 'star' + (saved.stars[i] ? ' on' : '');
@@ -76,7 +74,7 @@ function show(next: typeof state): void {
 }
 
 function stars(el: HTMLElement, on: boolean[]): void {
-  el.replaceChildren(...on.map((v) => { const s = document.createElement('span'); s.className = 'star' + (v ? ' on' : ''); s.textContent = '★'; return s; }));
+  el.replaceChildren(...on.map((v) => { const s = document.createElement('span'); s.className = 'star' + (v ? ' on' : ''); s.textContent = v ? '★' : '☆'; return s; }));
   el.setAttribute('aria-label', `${on.filter(Boolean).length} of 3 stars this time`);
 }
 
@@ -104,7 +102,7 @@ function bill(left: boolean): void {
   });
   $('stamps').replaceChildren(...marks.map((m) => m.d));
   $('stamps').hidden = stress;
-  const t = Math.round(sim.time), facts = [`Best combo ${sim.best}`, `Time ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, `Lowest frame rate ${rate.low || rate.now || '?'}`];
+  const t = Math.round(sim.time), facts = [`Best combo ${sim.best}`, ...(sim.juggle > 1 ? [`Best juggle ${sim.juggle}`] : []), `Time ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, `Lowest frame rate ${rate.low || rate.now || '?'}`];
   if (left) facts.push('Left early: no stars');
   else if (counts && saved.bill) facts.push(sim.bill > saved.bill ? 'Your biggest bill yet' : `Your biggest: ${money(saved.bill)}`);
   $('facts').textContent = facts.join(' · ');
@@ -140,9 +138,22 @@ function hints(dt: number): void {
   if (hint === 0) say(touch ? 'Hold Charge, turn with the circle, let go' : 'Hold the left button or Space, aim, let go');
   else if (hint === 1) say(touch ? 'Toss: throw what is in front up to the high shelves' : 'Left click or Q: toss what is in front up high');
   else if (hint === 2) say(touch ? 'Kick: things behind you fly across the room' : 'Right click or E: kick what is behind you across the room');
+  else if (hint === 3 && sim.pieces.some((p) => p.back)) say(touch ? 'It comes back! Stand in the ring and toss or kick it again' : 'It comes back! Stand in the ring and click again');
   else if (sim.ready) say(stuck > 6 ? 'The tower is ready when you are' : '');
   else if (stuck > 9 && !sim.idle) say('Toss or kick stools, china or wreckage at what is left');
   else say('');
+}
+
+/** Counts a juggle beside the combo. */
+let popped = 0;
+function pop(n: number): void {
+  const j = $('juggle');
+  j.textContent = `Juggle ${n}`;
+  j.hidden = false;
+  if (!view.calm) j.animate([{ transform: 'scale(1.5)' }, { transform: 'scale(1)' }], 160);
+  clearTimeout(popped);
+  popped = window.setTimeout(() => (j.hidden = true), 1600);
+  if (hint < 4 && n === 1) hint = 4;
 }
 
 function events(): void {
@@ -152,6 +163,7 @@ function events(): void {
     if (e.type === 'charge' && hint === 0) hint = 1;
     else if (e.type === 'toss' && hint === 1) hint = 2;
     else if (e.type === 'kick' && hint === 2) hint = 3;
+    else if (e.type === 'juggle') pop(e.power);
     else if (e.type === 'ready' && !stress) { say(saved.stars[1] ? 'The tower is ready!' : 'The tower is ready! Now, where is a stool?'); news = 3; }
     else if (e.type === 'fall' && !stress) { document.body.classList.remove('playing'); if (!view.calm) view.shot = 'tower'; }
     else if (e.type === 'done') finish();

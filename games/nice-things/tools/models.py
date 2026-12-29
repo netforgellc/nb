@@ -235,7 +235,7 @@ m.ball(0.255, (0.4, 0, -0.1), MUZZLE, scale=(0.82, 1.14, 0.8), n=26)
 for q in (-1, 1):
     m.ball(0.05, (0.585, q * 0.1, -0.03), "b5705c", scale=(0.5, 1, 0.75), rot=(q * 25, 0, 0), n=10)
     m.ball(0.075, (0.37, q * 0.275, -0.005), PINK, scale=(0.5, 0.45, 0.6), rot=(0, 0, q * 40), n=12)
-    m.ball(0.122, (0.352, q * 0.155, 0.2), "ffffff", "gloss", scale=(0.62, 0.9, 1.12), rot=(0, 0, q * 14), n=20)
+    m.ball(0.142, (0.35, q * 0.158, 0.205), "ffffff", "gloss", scale=(0.62, 0.9, 1.12), rot=(0, 0, q * 14), n=20)
     m.tube([(0.02, q * 0.23, 0.29), (0.03, q * 0.37, 0.36), (0.06, q * 0.48, 0.47), (0.1, q * 0.5, 0.6), (0.13, q * 0.46, 0.7)], 0.09, HORN, "gloss", 12, 0.018)
     m.lathe([(0.0, 0), (0.095, 0), (0.108, 0.03), (0.095, 0.06), (0, 0.06)], (0.018, q * 0.225, 0.285), MANE, "toy", (-q * 62, 0, 0), 12)
 # a curl of hair between the horns
@@ -247,8 +247,8 @@ m.tube([(0.5, -0.12, -0.2), (0.545, -0.06, -0.235), (0.56, 0, -0.245), (0.545, 0
 m = Model("bull_oh", 0, 0.1)
 m.ball(0.075, (0.525, 0, -0.235), "7a2a30", "matt", scale=(0.5, 0.85, 1), rot=(0, 25, 0), n=14)
 m = Model("bull_pupil", 0, 0.1)  # one eye, seen from +x. Its origin is the middle of the eye
-m.ball(0.064, (0.05, 0, 0), "20140f", "gloss", scale=(0.5, 0.95, 1.15), n=14)
-m.ball(0.021, (0.082, 0.02, 0.032), "ffffff", "glow", n=8)
+m.ball(0.08, (0.056, 0, 0), "20140f", "gloss", scale=(0.5, 0.95, 1.15), n=16)
+m.ball(0.027, (0.094, 0.024, 0.04), "ffffff", "glow", n=8)
 m = Model("bull_lid", 0, 0.1)  # the upper lid, closed. The game squashes it to open the eye
 m.lathe([(0.134, 0.0), (0.13, 0.035), (0.11, 0.08), (0.07, 0.115), (0, 0.134)], col=HIDE2, n=18)
 m = Model("bull_lash", 0, 0.1)
@@ -369,6 +369,28 @@ m = Model("vase", 0.35, 0.18)
 china(m, [(0, 0, C), (0.07, 0, C), (0.076, 0.014, G), (0.066, 0.026, C), (0.105, 0.08, B), (0.128, 0.13, C), (0.136, 0.19, C), (0.128, 0.235, C), (0.12, 0.25, G), (0.092, 0.29, B), (0.056, 0.33, B), (0.05, 0.37, C), (0.064, 0.41, C), (0.094, 0.432, C), (0.098, 0.438, G), (0.088, 0.44, G), (0.05, 0.4, C), (0, 0.36, C)])
 for q in (-1, 1):
     flower(m, (0, q * 0.137, 0.185), (-q * 90, 0, 0), 0.05)
+# ---------- the showpieces ----------
+m = Model("platter", 0.25, 0.1)
+china(m, [(0, 0, C), (0.17, 0, C), (0.18, 0.012, G), (0.17, 0.02, C), (0.3, 0.03, C), (0.4, 0.052, B), (0.42, 0.06, G), (0.405, 0.068, G), (0.3, 0.046, B), (0.285, 0.044, G), (0.2, 0.034, C), (0, 0.034, C)], 40, lambda a, z: 1 + (0.03 * abs(math.cos(a * 6)) if z > 0.045 else 0))
+m = Model("tureen", 0.4, 0.25)  # a soup bowl with a lid, for a very large family
+china(m, [(0, 0, C), (0.2, 0, C), (0.215, 0.02, G), (0.17, 0.05, C), (0.15, 0.08, B), (0.25, 0.13, C), (0.35, 0.2, C), (0.385, 0.28, C), (0.38, 0.33, B), (0.4, 0.35, G), (0.4, 0.365, G), (0.36, 0.4, B), (0.27, 0.46, C), (0.14, 0.5, C), (0.07, 0.51, G), (0.045, 0.53, C), (0, 0.535, C)], 28, lambda a, z: 1 + (0.035 * abs(math.cos(a * 7)) if 0.1 < z < 0.31 else 0))
+m.ball(0.06, (0, 0, 0.57), WHITE, "gold", scale=(1, 1, 0.9), n=12)
+for q in (-1, 1):
+    m.tube([(q * 0.35, -0.09, 0.27), (q * 0.45, -0.075, 0.31), (q * 0.49, 0, 0.32), (q * 0.45, 0.075, 0.31), (q * 0.35, 0.09, 0.27)], 0.022, WHITE, "gold", 7)
+    flower(m, (0, q * 0.385, 0.235), (-q * 78, 0, 0), 0.075)
+m = Model("bigpot", 0.4, 0.25)  # a teapot for thirty
+china(m, [(0, 0, C), (0.17, 0, C), (0.185, 0.02, G), (0.165, 0.04, C), (0.27, 0.09, C), (0.35, 0.17, C), (0.375, 0.26, B), (0.36, 0.34, B), (0.345, 0.355, G), (0.29, 0.41, C), (0.19, 0.45, C), (0.195, 0.465, G), (0.18, 0.48, B), (0.11, 0.515, B), (0.05, 0.53, C), (0, 0.533, C)], 28)
+m.ball(0.05, (0, 0, 0.57), WHITE, "gold", n=12)
+m.tube([(-0.29, 0, 0.37), (-0.42, 0, 0.42), (-0.52, 0, 0.35), (-0.5, 0, 0.22), (-0.33, 0, 0.15)], 0.032, WHITE, "gold", 9)
+m.tube([(0.3, 0, 0.15), (0.42, 0, 0.2), (0.49, 0, 0.33), (0.58, 0, 0.43)], 0.075, WHITE, "china", 12, 0.034)
+m.lathe([(0, 0), (0.044, 0), (0.048, 0.012), (0.044, 0.024), (0, 0.024)], (0.572, 0, 0.42), WHITE, "gold", (0, 42, 0), 12)
+for q in (-1, 1):
+    flower(m, (0, q * 0.36, 0.2), (-q * 82, 0, 0), 0.085)
+m = Model("urn", 0.4, 0.25)
+china(m, [(0, 0, C), (0.14, 0, C), (0.15, 0.025, G), (0.12, 0.045, C), (0.07, 0.08, B), (0.06, 0.11, G), (0.13, 0.17, C), (0.21, 0.27, C), (0.245, 0.37, C), (0.24, 0.43, B), (0.2, 0.5, B), (0.19, 0.51, G), (0.12, 0.57, C), (0.09, 0.62, C), (0.1, 0.68, B), (0.16, 0.735, C), (0.17, 0.75, G), (0.15, 0.755, G), (0.08, 0.68, C), (0, 0.64, C)], 26)
+for q in (-1, 1):
+    m.tube([(q * 0.1, 0, 0.64), (q * 0.2, 0, 0.69), (q * 0.29, 0, 0.62), (q * 0.29, 0, 0.5), (q * 0.22, 0, 0.42)], 0.022, WHITE, "gold", 8)
+    flower(m, (0, q * 0.236, 0.33), (-q * 84, 0, 0), 0.085)
 m = Model("stool", 0.45, 0.25)
 m.lathe([(0, 0.335), (0.185, 0.335), (0.2, 0.35), (0.2, 0.37), (0, 0.37)], col="8a5a34", mat="matt", n=22)
 m.lathe([(0, 0.36), (0.19, 0.36), (0.205, 0.385), (0.19, 0.42), (0.12, 0.438), (0, 0.442)], col="c8404a", mat="toy", n=22)
@@ -377,6 +399,125 @@ for i in range(3):
     c, s = math.cos(a), math.sin(a)
     m.tube([(c * 0.12, s * 0.12, 0.34), (c * 0.15, s * 0.15, 0.17), (c * 0.175, s * 0.175, 0.0)], 0.03, "8a5a34", "matt", 8, 0.022)
     m.ball(0.026, (c * 0.175, s * 0.175, 0.02), "ffc23a", "gold", n=8)
+
+
+# ---------- the shop's furniture ----------
+WOOD, WOOD2, WOOD3, CLOTH, CREAM = "a4683a", "85502b", "c08a52", "e8707a", "fff1df"
+L, D, H = 2.4, 0.5, 2.1
+BOARDS = (0.15, 0.65, 1.15, 1.65)
+
+
+def shelf(name, long, wall):
+    """Runs along y, open on both sides if it stands free. A wall shelf has a back and faces +x."""
+    m = Model(name, 0.5, 0.35)
+    for q in (-1, 1):
+        y = q * (long / 2)
+        m.box((D, 0.07, H), (0, y, H / 2), WOOD, "matt", edge=0.018, seg=2)
+        for x in (-0.13, 0.13):
+            m.box((0.16, 0.02, H - 0.42), (x, y + q * 0.037, H / 2 + 0.02), WOOD2, "matt", edge=0.008, seg=1)
+        m.ball(0.075, (0, y, H + 0.13), "ffc23a", "gold", n=12)
+        m.lathe([(0, 0), (0.06, 0), (0.035, 0.05), (0, 0.06)], (0, y, H + 0.03), WOOD2, "matt", n=12)
+    for z in BOARDS:
+        m.box((D + 0.02, long - 0.05, 0.05), (0, 0, z - 0.028), WOOD3, "matt", edge=0.014, seg=2)
+        for s in ((1,) if wall else (-1, 1)):
+            m.box((0.018, long - 0.07, 0.018), (s * (D / 2 + 0.012), 0, z - 0.028), "ffc23a", "gold", edge=0.004, seg=1)
+    m.box((D + 0.08, long + 0.14, 0.06), (0, 0, H), WOOD2, "matt", edge=0.02, seg=2)
+    m.box((D + 0.02, long, 0.1), (0, 0, 0.05), WOOD2, "matt", edge=0.015, seg=1)
+    # scallops under the top board
+    n = max(4, round(long / 0.3))
+    for i in range(n):
+        for s in ((1,) if wall else (-1, 1)):
+            m.lathe([(0, 0), (long / n / 2, 0), (long / n / 2, 0.025), (0, 0.025)], (s * (D / 2 - 0.0125 + 0.0125 * s), (i + 0.5 - n / 2) * long / n, H - 0.03), WOOD2, "matt", (0, 90 if s > 0 else -90, 0), 12)
+    if wall:
+        m.box((0.03, long, H), (-D / 2 + 0.015, 0, H / 2), "6f8f86", "matt", edge=0.0)
+
+
+shelf("shelf", L, False)
+shelf("shelf_wall", L, True)
+shelf("shelf_short", 1.5, True)
+m = Model("table", 0.5, 0.4)  # radius 0.9, scaled for the smaller one
+m.lathe([(0, 0.79), (0.84, 0.79), (0.86, 0.81), (0.84, 0.835), (0, 0.835)], col=WOOD, mat="matt", n=36)
+fold = lambda a, z: 1 + max(0, 0.82 - z) * (0.16 * math.cos(a * 13) + 0.05 * math.cos(a * 5 + 1))
+m.lathe([(0, 0.85), (0.6, 0.85), (0.62, 0.852), (0.68, 0.852), (0.7, 0.85), (0.86, 0.848), (0.9, 0.825), (0.92, 0.74), (0.935, 0.62), (0.945, 0.56), (0.95, 0.5), (0.935, 0.5), (0.905, 0.7), (0.88, 0.8), (0.85, 0.83)], col=CLOTH, n=78, wave=fold, paint=lambda p: CREAM if 0.6 < math.hypot(p.x, p.y) < 0.7 and p.z > 0.84 or p.z < 0.57 else CLOTH)
+m.lathe([(0, 0.0), (0.1, 0.02), (0.11, 0.12), (0.075, 0.22), (0.12, 0.36), (0.13, 0.46), (0.08, 0.58), (0.11, 0.72), (0.3, 0.79), (0, 0.79)], (0, 0, 0.02), WOOD2, "matt", n=16)
+for i in range(4):
+    a = i / 4 * TAU + 0.4
+    c, s = math.cos(a), math.sin(a)
+    m.tube([(c * 0.06, s * 0.06, 0.2), (c * 0.24, s * 0.24, 0.17), (c * 0.4, s * 0.4, 0.06), (c * 0.5, s * 0.5, 0.035)], 0.05, WOOD2, "matt", 9, 0.032)
+    m.ball(0.045, (c * 0.51, s * 0.51, 0.04), "ffc23a", "gold", n=9)
+m = Model("stand", 0.5, 0.3)  # radius 0.36
+m.lathe([(0, 0.79), (0.34, 0.79), (0.362, 0.81), (0.35, 0.845), (0.3, 0.85), (0, 0.85)], col=WOOD, mat="matt", n=26)
+m.lathe([(0, 0.852), (0.27, 0.852), (0.275, 0.857), (0, 0.858)], col=CREAM, n=32, wave=lambda a, z: 1 + 0.06 * abs(math.cos(a * 8)))
+m.lathe([(0, 0), (0.22, 0), (0.24, 0.03), (0.2, 0.07), (0.08, 0.1), (0.05, 0.18), (0.075, 0.3), (0.045, 0.42), (0.06, 0.6), (0.05, 0.7), (0.16, 0.79), (0, 0.79)], col=WOOD2, mat="matt", n=18)
+m = Model("counter", 0.45, 0.4)  # one metre along x, its panels face -y. The game stretches it
+m.box((1.0, 0.56, 0.9), (0, 0, 0.45), "3f7f86", "matt", edge=0.0)
+for i in range(3):
+    for q in (-1, 1):
+        m.box((0.27, 0.03, 0.56), ((i - 1) * 0.333, q * 0.29, 0.48), "569aa0", "matt", edge=0.012, seg=2)
+        m.box((0.19, 0.03, 0.46), ((i - 1) * 0.333, q * 0.302, 0.48), "3f7f86", "matt", edge=0.012, seg=2)
+m.box((1.0, 0.62, 0.09), (0, 0, 0.045), "2c5c62", "matt", edge=0.0)
+m = Model("till", 0.4, 0.3)  # a brass cash register. Its front is -y
+m.box((0.56, 0.5, 0.16), (0, 0, 0.08), "b98130", "gold", edge=0.03)
+m.box((0.5, 0.36, 0.34), (0, 0.05, 0.31), "c99038", "gold", edge=0.09, seg=4)
+m.box((0.46, 0.2, 0.2), (0, 0.1, 0.56), "b98130", "gold", edge=0.06, seg=4)
+m.box((0.36, 0.03, 0.11), (0, -0.005, 0.57), "fff6e0", "toy", edge=0.01)
+for i in range(5):
+    for k in range(3):
+        m.ball(0.026, (-0.16 + i * 0.08, -0.13 - k * 0.045, 0.36 - k * 0.07), "fff6e0" if (i + k) % 3 else "d23c3c", "gloss", n=8)
+m.box((0.44, 0.02, 0.09), (0, -0.255, 0.08), "8a5a1e", "gold", edge=0.008)
+m.tube([(0.27, 0.05, 0.3), (0.36, 0.05, 0.3), (0.36, -0.03, 0.42)], 0.018, "ffd98a", "gold", 7)
+m.ball(0.035, (0.36, -0.03, 0.44), "2a1a12", "gloss", n=9)
+m = Model("ladder", 0.35, 0.25)  # 3.7 high, seen from -y
+for q in (-1, 1):
+    m.box((0.075, 0.1, 3.7), (q * 0.25, 0, 1.85), "c8404a", "toy", edge=0.02, seg=2)
+    m.lathe([(0, -0.03), (0.09, -0.03), (0.1, 0), (0.09, 0.03), (0, 0.03)], (q * 0.25, 0, 0.1), "2a2220", "gloss", (0, 90, 0), 14)
+    m.tube([(q * 0.25, 0, 3.6), (q * 0.25, 0.12, 3.68), (q * 0.25, 0.2, 3.6)], 0.025, "ffc23a", "gold", 8)
+for i in range(9):
+    m.box((0.46, 0.12, 0.045), (0, 0, 0.42 + i * 0.38), "ffd27a", "toy", edge=0.012, seg=2)
+m = Model("bracket", 0.4, 0.25)  # holds up a high shelf that sticks out towards -y
+m.tube([(0, 0, -0.38), (0, -0.1, -0.33), (0, -0.2, -0.2), (0, -0.27, -0.05)], 0.02, "ffc23a", "gold", 7)
+m.tube([(0, 0, -0.42), (0, 0, 0)], 0.022, "ffc23a", "gold", 7)
+m = Model("curtain", 0.45, 0.25)  # one side, hanging from its origin, 1.75 long, tied back. Seen from -y
+bm = bmesh.new()
+rows = []
+for k in range(15):
+    t = k / 14
+    wide = 0.62 * (1 - 0.62 * math.exp(-((t - 0.66) / 0.17) ** 2)) * (1 - 0.12 * t)
+    rows.append([bm.verts.new((wide * i / 24, -0.07 - 0.05 * math.cos(i * 1.57) * (0.6 + wide), -1.75 * t)) for i in range(25)] + [bm.verts.new((wide * i / 24, 0.0, -1.75 * t)) for i in range(24, -1, -1)])
+for a, b in zip(rows, rows[1:]):
+    for i in range(50):
+        bm.faces.new([a[i], a[(i + 1) % 50], b[(i + 1) % 50], b[i]])
+bm.faces.new(rows[0])
+bm.faces.new(rows[-1])
+m.bm(bm, "c8404a", "toy", (0, 0, 0), (0, 0, 0))
+m.ball(0.1, (0.11, -0.07, -1.17), "ffc23a", "gold", scale=(1.4, 0.75, 0.35), n=12)
+
+# ---------- what is left of it: a bent piece of china, about 2 across, and a splintered board, 1 long ----------
+m = Model("shard", 0, 0.1)
+bm = bmesh.new()
+edge = [(-1, -0.35), (-0.35, -0.75), (0.55, -0.6), (0.95, 0.1), (0.35, 0.75), (-0.5, 0.55)]
+bend_ = lambda x, y: 0.38 * (1 - x * x * 0.8 - y * y * 0.25)
+tops = [bm.verts.new((x, y, bend_(x, y) + 0.05)) for x, y in edge]
+lows = [bm.verts.new((x * 0.96, y * 0.96, bend_(x, y) - 0.05)) for x, y in edge]
+a, b = bm.verts.new((0, 0, 0.44)), bm.verts.new((0, 0, 0.33))
+for i in range(6):
+    j = (i + 1) % 6
+    bm.faces.new([a, tops[i], tops[j]])
+    bm.faces.new([b, lows[j], lows[i]])
+    bm.faces.new([tops[i], lows[i], lows[j], tops[j]])
+m.bm(bm, WHITE, "china", (0, 0, 0), (0, 0, 0), False)
+for k in range(6):  # a stripe of the pattern on the outside
+    m.m[k * 3] = MATS.index("paint" if k in (0, 1) else "china")
+m = Model("plank", 0, 0.1)
+bm = bmesh.new()
+ring = lambda x, w, h, y=0: [bm.verts.new((x, y + s * w, t * h)) for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+rows = [ring(-0.5, 0.2, 0.4, -0.28), ring(-0.4, 0.5, 0.5), ring(0.42, 0.5, 0.5), ring(0.5, 0.28, 0.4, 0.2)]
+for p, q in zip(rows, rows[1:]):
+    for i in range(4):
+        bm.faces.new([p[i], p[(i + 1) % 4], q[(i + 1) % 4], q[i]])
+bm.faces.new(rows[0])
+bm.faces.new(rows[-1])
+m.bm(bm, WOOD3, "matt", (0, 0, 0), (0, 0, 0), False)
 
 # ---------- shadows, export ----------
 total = 0

@@ -284,3 +284,77 @@ describe('the owner', () => {
     expect(o.mood).toBe('faint');
   });
 });
+
+describe('moving while busy', () => {
+  it('he walks while he tosses, kicks and winds up, and can wind up from a walk', () => {
+    for (const move of ['toss', 'kick', 'charge'] as const) {
+      const s = new Sim(1);
+      s.tables.forEach((t) => (t.down = true));
+      place(s, -4, 3.2, 0);
+      run(s, 0.3, { ...IDLE, x: 1 });
+      const from = s.bull.x;
+      run(s, 0.25, { ...IDLE, x: 1, [move]: true });
+      expect([move, s.bull.mode]).toEqual([move, move === 'charge' ? 'wind' : 'act']);
+      expect(s.bull.x - from).toBeGreaterThan(0.4);
+    }
+  });
+});
+
+describe('juggling', () => {
+  /** Lobs a stool at the back shelves and hits it again whenever it is within reach. */
+  const juggle = (seed: number, hits: number) => {
+    const s = new Sim(seed), p = s.pieces.find((q) => q.kind === 'stool' && q.x < -1 && q.z < -3)!;
+    place(s, p.x, p.z + 1, -Math.PI / 2);
+    s.step({ ...IDLE, toss: true });
+    let n = 0, last = false;
+    for (let k = 0; k < 1500 && n < hits; k++) {
+      const up = s.pieces.find((q) => q.back), near = !!up && Math.hypot(up.x - s.bull.x, up.z - s.bull.z) < 1.4 && up.y < 1.9 && up.vy < 0;
+      const d = up ? Math.hypot(up.land.x - s.bull.x, up.land.z - s.bull.z) : 0;
+      s.step({ ...IDLE, x: up && d > 0.4 ? (up.land.x - s.bull.x) / d : 0, z: up && d > 0.4 ? (up.land.z - s.bull.z) / d : 0, toss: near && !last });
+      last = near;
+      n = s.juggle;
+    }
+    return { s, n };
+  };
+  it('a stool comes back after it hits, and can be kept going', () => {
+    let good = 0;
+    for (let k = 1; k <= 10; k++) if (juggle(k, 5).n >= 5) good++;
+    expect(good).toBeGreaterThan(6);
+  });
+  it('is over when it touches the floor', () => {
+    const { s } = juggle(1, 2);
+    s.sneezed = true;
+    run(s, 6);
+    expect(s.pieces.some((p) => p.back || p.jug > 0)).toBe(false);
+  });
+  it('a press a moment too early still hits', () => {
+    const s = new Sim(1), p = s.pieces.find((q) => q.kind === 'stool')!;
+    place(s, -4, 3.2, 0);
+    Object.assign(p, { state: 'loose', back: true, x: -4, z: 3.2, y: 3.3, vx: 0, vz: 0, vy: -4 });
+    run(s, 0.3, { ...IDLE, toss: true });
+    expect(s.juggle).toBe(1);
+  });
+});
+
+describe('tables', () => {
+  it('take several hits, fly in between, and never come to rest inside something', () => {
+    for (let k = 1; k <= 8; k++) {
+      const s = new Sim(k), t = s.tables[0]!, rnd = () => ((k * 7919 + s.time * 1e4) % 97) / 97;
+      s.shelves.forEach((q) => (q.down = true));
+      let hits = 0;
+      while (!t.down && hits < 9) {
+        const a = rnd() * 6.283;
+        (s as unknown as { overturn: (i: number, x: number, z: number) => void }).overturn(0, Math.cos(a) * 8, Math.sin(a) * 8);
+        hits++;
+        if (!t.down) expect(t.air).toBe(true);
+        run(s, 3);
+        if (t.down) break;
+        expect(t.air).toBe(false);
+        expect(Math.hypot(t.x - TOWER.x, t.z - TOWER.z)).toBeGreaterThan(TOWER.r);
+        expect(Math.abs(t.x)).toBeLessThan(8);
+      }
+      expect(hits).toBe(3);
+      expect(s.counts.table!.n).toBeGreaterThanOrEqual(1);
+    }
+  });
+});
