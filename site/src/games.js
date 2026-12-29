@@ -20,6 +20,27 @@ export const isNew = (game, now = Date.now()) => {
 // Newest first.
 const ALL = [
   {
+    slug: 'last-brick-standing',
+    out: '2026-12-28',
+    no: 'NB-008',
+    name: ['Last Brick', 'Standing'],
+    tag: 'Get the ball in behind the wall and let it run wild.',
+    bg: '#26123f',
+    glow: '#ffb04a',
+    shell: '#d3bf9a',
+    desk: '#e8c79a',
+    handheld: '#a8523a',
+    fill: true,
+    keys: { a: 'Space', b: 'Enter' },
+    pause: 'Escape',
+    help: [
+      ['Move', 'D-pad'],
+      ['Launch', 'A'],
+      ['Choose', 'B'],
+      ['Pause', 'Start'],
+    ],
+  },
+  {
     slug: 'glitch-harvest',
     out: '2026-12-28',
     no: 'NB-005',

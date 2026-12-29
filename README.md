@@ -15,6 +15,7 @@ games and send them back as pull requests.
 | Skyburst | [`games/skyburst`](games/skyburst) | TypeScript + Three.js + Vite | ✅ yes, has tests |
 | Yeti or Not | [`games/yeti-or-not`](games/yeti-or-not) | TypeScript + Three.js + Vite | ✅ yes, has tests |
 | Glitch Harvest | [`games/glitch-harvest`](games/glitch-harvest) | TypeScript + Three.js + Vite | ✅ yes, has tests |
+| Last Brick Standing | [`games/last-brick-standing`](games/last-brick-standing) | TypeScript + Three.js + Vite | ✅ yes, has tests |
 
 The home page (a console you plug the games into) lives in [`site/`](site).
 
