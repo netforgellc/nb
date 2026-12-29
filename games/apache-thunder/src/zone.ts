@@ -1,4 +1,5 @@
 // What a map is. A recipe (coast.ts) or a hand-made plan (proof.ts) fills this in, and everything else reads it.
+import type { Pipe } from './pipes';
 import type { Kind } from './sim';
 import { rng, type Point, type Spot } from './util';
 
@@ -23,7 +24,7 @@ export interface Road {
   kind: 'road' | 'track' | 'lane';
   points: Spot[];
 }
-export type SiteKind = 'home' | 'town' | 'base' | 'depot' | 'power' | 'sam' | 'radar' | 'mast' | 'prison' | 'port' | 'checkpoint' | 'crash' | 'landmark';
+export type SiteKind = 'home' | 'town' | 'base' | 'depot' | 'power' | 'sam' | 'radar' | 'mast' | 'prison' | 'port' | 'field' | 'refinery' | 'platform' | 'checkpoint' | 'crash' | 'landmark';
 export interface Site extends Point {
   kind: SiteKind;
   name: string;
@@ -89,6 +90,8 @@ export interface Zone {
   moored?: Spot & { yaw: number };
   /** Green country with grey rock, instead of desert. */
   green?: boolean;
+  /** Moonlight, and whatever shines by itself. */
+  night?: boolean;
   /** Loose boulders on top of a rock, and the piece of road they fall on. */
   slides?: (Spot & { to: Spot })[];
   sites: Site[];
@@ -97,6 +100,10 @@ export interface Zone {
   crew: Spot[];
   /** Model name to x, y, z, turn, size, over and over. */
   props: Record<string, Float32Array>;
+  /** For things that don't just stand upright: how far the +x end is tilted up, and how far they are stretched along x and y. */
+  lean?: Record<string, Float32Array>;
+  /** The lines behind the pipeline pieces. */
+  pipes?: Pipe[];
   home: Spot;
   /** Where the zone's final target will lie. */
   anchorage: Spot | null;
@@ -115,13 +122,24 @@ export const launcher = (seed: number): number => Math.PI + (rng(seed ^ 0x1f7)()
 /** A list of models to stand on the map, while it is being made. */
 export class Props {
   private lists = new Map<string, number[]>();
-  put(name: string, x: number, y: number, z: number, yaw = 0, s = 1): void {
+  private leans = new Map<string, number[]>();
+  /** Saved games know things by their number, which follows from the order of the names. These come first, as in the first release. */
+  hold(...names: string[]): this {
+    for (const n of names) if (!this.lists.has(n)) this.lists.set(n, []);
+    return this;
+  }
+  /** Either all things of one name lean, or none. */
+  put(name: string, x: number, y: number, z: number, yaw = 0, s = 1, lean?: [number, number, number]): void {
     let l = this.lists.get(name);
     if (!l) this.lists.set(name, (l = []));
     l.push(x, y, z, yaw, s);
+    if (lean) this.leans.set(name, [...(this.leans.get(name) ?? []), ...lean]);
+  }
+  leaning(): Record<string, Float32Array> {
+    return Object.fromEntries([...this.leans].map(([k, v]) => [k, new Float32Array(v)]));
   }
   done(): Record<string, Float32Array> {
-    return Object.fromEntries([...this.lists].map(([k, v]) => [k, new Float32Array(v)]));
+    return Object.fromEntries([...this.lists].filter(([, v]) => v.length).map(([k, v]) => [k, new Float32Array(v)]));
   }
 }
 

@@ -241,3 +241,11 @@ describe('a load on the winch', () => {
     expect(s.land.things.stands(t.id)).toBe(true);
   });
 });
+
+describe('numbers in saved games', () => {
+  it('stay the same whatever stands at your base', () => {
+    // Released saves were made with this order. Another one brings back the wrong walls
+    const names = [...new Set(start().land.things.things.map((t) => t.name))];
+    expect(names.slice(0, 6)).toEqual(['tent', 'crates', 'sandbags', 'barrels', 'water_tower', 'pole']);
+  });
+});

@@ -422,6 +422,75 @@ town's defense and in the warship's chase; it has its own volume control.
 - Measured without upgrades on maps 1 to 8: a scripted player always wins, in 9 to 13 minutes with 1.25 crashes on average. It skips the
   special jobs.
 
+**Bases, roads and the sea in every zone, agreed with the maintainer after zone 4 was playable**
+
+- **Your base** is a rough field camp: tents, camouflage nets, sandbag nests, trucks, fuel and ammunition. The men in the nests and the
+  two who walk about shoot at enemies that come close, but it is only for show, and they can't be killed.
+- **Its missiles** scare off enemy helicopters within 240 m and never shoot one down. Viper leaves too, without a reward for you.
+- **Town attackers** appear on the road about 400 m out, away from you, with their own fuel. So there is always an attack, whatever
+  you have destroyed before.
+- **Traffic** is about twice what it was, military and civilian. [assumed] Gun trucks get less of a zone's extra strength in return.
+  Measured on maps 1 to 12 without upgrades, before and after all of this, average restarts: oil fields 2.3 and 2.7, canyon 3.8 and
+  4.2, delta 2.3 and 3.3. Single maps swing by several restarts either way, so only the delta may really be harder.
+- **At sea** on the coast and in the oil fields: two gunboats and three longboats wander about, with a few fishermen who mean no harm.
+- **Trees, bushes and reeds** lean away from a low helicopter, and move in a light breeze.
+
+**Screens, the commander and the guards, agreed with the maintainer. Goes out together with zone 4**
+
+- **Style of every screen:** military field kit. Dark olive panels, stenciled headings, amber highlights, grease-pencil marks on maps,
+  a few rivets and bits of tape. Readable first.
+- **Title:** a live scene of the helicopter on its pad at the field camp at dawn, rotor turning, guards about, the camera drifting
+  slowly. The name and Start over it. [assumed] Settings and Controls are here and on pause.
+- **Campaign map** after Start: a satellite photo of the country with a glowing outline round each zone. Tap one for its picture,
+  difficulty, last target and your progress, then Deploy. Map number, random map and saved maps sit behind "Other maps".
+  [assumed] Zone 5 shows as not open yet; free flight sits under "Other maps" too.
+- **Operations map** on arrival, before takeoff, and again whenever the small map is tapped: job pins on the map, a list beside it, tap
+  one for its details, then "Accept and fly".
+- **The base commander, "November Romeo actual"**, speaks only on the radio, with his own portrait: a stocky man in his sixties, gray
+  mustache, headset over a worn cap, unlit cigar. A gruff old warhorse: "November Romeo actual. I've got a fuel depot that's still
+  standing and it's ruining my morning. Five tanks. Fix it. Actual out." A few lines one after another for every job once you accept
+  it, a word when it is done or failed, and the big moments. The co-pilot keeps jokes, warnings and tips.
+  [assumed] Warnings cut in, and the briefing carries on after them.
+- **After a job** nothing is picked for you: the strip says "Pick your next job" with a button, and the commander nudges you.
+  [assumed] The last target is still picked by itself, because nothing else matters then.
+- **In flight:** one strip at the top center with the job's icon, name, the one thing to do now, progress and distance. A marker floats
+  over the target. Armor and fuel are bars with an icon (shield, fuel pump) and a number (%, minutes); low turns red and the icon
+  blinks. Weapons have small icons.
+- **Weapons and Upgrades** are two screens with two buttons when parked at base, and a tab from one to the other. Weapons shows the
+  helicopter: tap a wing and pick from a list with pictures. Upgrades are cards with three bars, what you have, what comes next and
+  the price.
+- **Guards:** the men in the nests stay. Only two others walk, along bent paths, stopping to look round. The rest stand in small
+  groups: talking, smoking, working on a truck, loading ammunition.
+
+**Zone 4, the oil fields at night, agreed with the maintainer before building**
+
+- **Land:** desert that runs down to a shallow gulf. Oil fields and pipelines inland, a refinery and a tanker harbor on the shore, a
+  few platforms standing in the water.
+- **Night:** moonlit blue, so the land can always be made out. Fires, gas flares and lamps give the strong light. Enemies show by
+  their lights and muzzle flashes.
+- **Searchlights** sweep the bases. Once one catches you, every gun nearby aims better until you break away or shoot the lamp out.
+  Knocking out a power station blacks out all the bases it feeds, for good.
+- **Smoke** from burning wells and tanks hides you: guns and missiles lose you inside it, but it slowly damages you. Burning a tank
+  makes new cover where you want it.
+- **The ace, callsign "Viper",** flies a black attack helicopter with a red stripe, slimmer than the hunters. He turns up two or three
+  times during the zone and taunts you on the radio. Shoot him enough and he breaks off trailing smoke, for a small cash reward. He
+  can't be killed early.
+- **Finale:** he defends the refinery, a duel through the smoke while tanks blow up around you. Your guns always work on him, but
+  slowly; a tank that blows up beside him is a big bonus. The refinery burns down in stages behind the duel, and dawn breaks as you
+  fly home.
+- **Special jobs:** blow out a burning well by dropping a big charge from the winch right on the flame; lift workers off a burning
+  platform before it collapses; steal a fuel tanker truck and carry it home without letting it get hit; fly to a spy and back
+  without a searchlight catching you.
+- [assumed] `Zone.hard` is 3; guns get 1.6 of it, as in the delta.
+- One patrol helicopter, on the maintainer's word: two were too much together with the hunters. While Viper is out no hunter comes, and
+  the patrol goes home for the duel.
+- Armed boats circle the platforms: a gunboat and a longboat at the one that burns, one gunboat at the others. The workers have three
+  minutes from when you arrive.
+- [assumed] Viper visits after the first, second and third main job, for $250 each time he is driven off. In the duel he has 1,100
+  health, 940 with the stolen codes; a tank blown up within 25 m of him takes 170 and more. Landing for repairs doesn't heal him.
+- Measured on maps 1 to 5: without upgrades the scripted player wins in 14 to 26 minutes with 1 or 2 restarts, about like the delta
+  measured the same way. With a few upgrades it wins in 7 to 9 minutes with one crash. It skips the special jobs.
+
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.
 

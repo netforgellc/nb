@@ -3,8 +3,13 @@ import * as THREE from 'three';
 import { Effects } from './fx';
 import { Ground, loadPictures, lying, type Pictures } from './ground';
 import { Scenery, type Thing } from './scenery';
-import { loadModels, model } from './models';
-import { type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim, SPECS } from './sim';
+import { loadModels, model, wind } from './models';
+import { Night } from './night';
+import { Works } from './works';
+import { fittings, WINGS } from './booth';
+import { LAMP } from './lights';
+import { flies, type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim, SPECS } from './sim';
+import type { Guard } from './camp';
 import type { Ship } from './ship';
 import { clamp, ease, flat, mix, type Point } from './util';
 
@@ -18,6 +23,7 @@ interface Body {
   top?: THREE.Object3D;
   tip?: THREE.Object3D;
   legs?: THREE.Object3D[];
+  arms?: THREE.Object3D[];
   load?: THREE.Object3D[];
   spin?: THREE.Object3D[];
   /** Turret and barrels of each gun on a gunboat. */
@@ -26,12 +32,11 @@ interface Body {
   shake: number;
 }
 const WRECKS: Partial<Record<Kind, [string, number]>> = {
-  tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9], power: ['rubble', 2.6], warehouse: ['rubble', 2.4], mast: ['rubble', 1.2], tanker: ['lorry_wreck', 2], car: ['pickup_wreck', 0.8], hind: ['hind_wreck', 1.6], staff: ['pickup_wreck', 1.2], gunboat: ['gunboat_wreck', 1.8], junk: ['gunboat_wreck', 0.9], fisher: ['gunboat_wreck', 0], cage: ['cage_wreck', 0],
+  tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9], power: ['rubble', 2.6], warehouse: ['rubble', 2.4], mast: ['rubble', 1.2], tanker: ['lorry_wreck', 2], car: ['pickup_wreck', 0.8], hind: ['hind_wreck', 1.6], staff: ['pickup_wreck', 1.2], gunboat: ['gunboat_wreck', 1.8], junk: ['gunboat_wreck', 0.9], fisher: ['gunboat_wreck', 0], cage: ['cage_wreck', 0], light: ['rubble', 0.4], viper: ['viper_wreck', 1.8],
 };
-const LOADS: Record<Cargo['kind'], string> = { codes: 'crate_codes', cache: 'crate_cache', fuel: 'crate_fuel', ammo: 'crate_ammo', truck: 'lorry', skiff: 'skiff' };
+const LOADS: Record<Cargo['kind'], string> = { codes: 'crate_codes', cache: 'crate_cache', fuel: 'crate_fuel', ammo: 'crate_ammo', truck: 'lorry', skiff: 'skiff', charge: 'charge', tanker: 'tanker' };
 const SHIP = { gun: 'ship_gun', aa: 'ship_aa', sam: 'ship_sam', radar: 'ship_radar', stack: 'ship_stack', hatch: 'ship_hatch' };
-const WINGS = [-2.55, -1.55, 1.55, 2.55];
-const RUBBLE: Partial<Record<Kind, [number, number, number]>> = { radar: [0.85, 1.2, 1], command: [1.5, 1.5, 1.35], barracks: [1.25, 1, 0.85], power: [1.35, 1.3, 1.15], warehouse: [1.85, 1.1, 1.5], mast: [0.6, 0.8, 0.6], junk: [0.5, 0.6, 0.6], fisher: [0.4, 0.4, 0.4] };
+const RUBBLE: Partial<Record<Kind, [number, number, number]>> = { radar: [0.85, 1.2, 1], command: [1.5, 1.5, 1.35], barracks: [1.25, 1, 0.85], power: [1.35, 1.3, 1.15], warehouse: [1.85, 1.1, 1.5], mast: [0.6, 0.8, 0.6], junk: [0.5, 0.6, 0.6], fisher: [0.4, 0.4, 0.4], light: [0.24, 0.5, 0.24] };
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -41,6 +46,10 @@ export class View {
   private pic!: Pictures;
   private ground: Ground | null = null;
   private sun = new THREE.DirectionalLight(0xffdcae, 4.3);
+  private sky = new THREE.HemisphereLight(0x9db8dd, 0x8a6238, 0.75);
+  private night: Night | null = null;
+  private works: Works | null = null;
+  private phone = false;
   private time = { value: 0 };
   /** Made when you first come near. */
   private bodies: (Body | null)[] = [];
@@ -84,6 +93,7 @@ export class View {
   }
 
   async load(sim: Sim, phone: boolean): Promise<void> {
+    this.phone = phone;
     this.pic = await loadPictures();
     await loadModels(this.pic.detail);
     const s = this.scene;
@@ -101,9 +111,8 @@ export class View {
     sky.add(dome);
     const pm = new THREE.PMREMGenerator(this.renderer);
     s.environment = pm.fromScene(sky, 0.01).texture;
-    s.environmentIntensity = 0.55;
     pm.dispose();
-    s.add(new THREE.HemisphereLight(0x9db8dd, 0x8a6238, 0.75));
+    s.add(this.sky);
     const sun = this.sun;
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(phone ? 1536 : 2560);
@@ -122,12 +131,117 @@ export class View {
     this.ground?.dispose();
     this.ground = new Ground(sim.land, this.pic, this.time);
     this.scene.add(this.ground.group);
-    const { green } = sim.zone;
+    const { green, night } = sim.zone;
+    if (this.staged) this.stage(false);
+    this.lit(!!night);
+    this.morning = 0;
     const fog = this.scene.fog as THREE.Fog;
-    fog.color.set(green ? 0xb3beb6 : 0xc9ad88);
-    (this.scene.background as THREE.Color).set(green ? 0xa9b5ad : 0xb99f7d);
+    fog.color.set(night ? 0x0c1424 : green ? 0xb3beb6 : 0xc9ad88);
+    (this.scene.background as THREE.Color).set(night ? 0x0c1424 : green ? 0xa9b5ad : 0xb99f7d);
     [fog.near, fog.far] = green ? [80, 330] : [110, 420];
+    this.night?.enter(sim);
+    if (this.works) this.scene.remove(this.works.group);
+    this.works = Works.has(sim) ? new Works(sim) : null;
+    if (this.works) this.scene.add(this.works.group);
     this.reset(sim);
+  }
+
+  /** Sun or moon. */
+  private lit(night: boolean): void {
+    const { sun, sky } = this;
+    sun.color.set(night ? 0x86a4e8 : 0xffdcae);
+    sun.intensity = night ? 1.9 : 4.3;
+    sky.color.set(night ? 0x6684cc : 0x9db8dd);
+    sky.groundColor.set(night ? 0x2a2530 : 0x8a6238);
+    sky.intensity = night ? 0.85 : 0.75;
+    this.scene.environmentIntensity = night ? 0.08 : 0.55;
+    this.renderer.toneMappingExposure = night ? 0.95 : 0.82;
+    if (night) this.fx.dim.value.set(0.15, 0.18, 0.26);
+    else this.fx.dim.value.set(1, 1, 1);
+    (this.disc.material as THREE.ShaderMaterial).uniforms.dim.value = night ? 0.35 : 1;
+    if (night === !!this.night) return;
+    if (this.night) {
+      this.scene.remove(this.night.group);
+      this.night.dispose();
+      this.night = null;
+    } else this.scene.add((this.night = new Night(this.phone)).group);
+  }
+
+  private dome: THREE.Mesh | null = null;
+  /** The title: your helicopter at its camp, seen from the ground, just before sunrise. */
+  staged = false;
+  stage(on: boolean): void {
+    this.staged = on;
+    const { sun, sky } = this;
+    if (!this.dome) {
+      this.dome = new THREE.Mesh(
+        new THREE.SphereGeometry(380, 32, 20),
+        new THREE.ShaderMaterial({
+          side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: 'varying vec3 d; void main() { d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+          fragmentShader: `varying vec3 d; void main() { vec3 n = normalize(d); float h = max(n.y, 0.);
+            float near = pow(max(dot(normalize(n.xz), normalize(vec2(-.62, -.78))), 0.), 3.);
+            vec3 low = mix(vec3(.36, .27, .31), vec3(1.15, .5, .2), near);
+            vec3 c = mix(low, mix(vec3(.3, .27, .4), vec3(.62, .36, .32), near), smoothstep(0., .16, h));
+            c = mix(c, vec3(.075, .1, .2), smoothstep(.08, .62, h));
+            float bar = sin(n.y * 95. + sin(n.x * 7.) * 1.6 + n.z * 3.) * .5 + .5;
+            c += vec3(.5, .2, .1) * near * smoothstep(.55, .95, bar) * smoothstep(.03, .08, h) * smoothstep(.34, .12, h) * .55;
+            gl_FragColor = vec4(c, 1.); #include <colorspace_fragment>
+          }`.replace(' #include', '\n#include'),
+        }),
+      );
+      this.dome.frustumCulled = false;
+      this.dome.renderOrder = -10;
+      this.scene.add(this.dome);
+    }
+    this.dome.visible = on;
+    const cam = this.camera;
+    [cam.near, cam.far] = on ? [0.5, 420] : [4, 420];
+    cam.updateProjectionMatrix();
+    if (!on) return;
+    sun.color.set(0xff9a58);
+    sun.intensity = 3.1;
+    sky.color.set(0x8a8cb8);
+    sky.groundColor.set(0x5a4038);
+    sky.intensity = 1.0;
+    this.scene.environmentIntensity = 0.4;
+    this.renderer.toneMappingExposure = 0.9;
+    this.fx.dim.value.set(0.8, 0.62, 0.55);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.set(0x8c5a48);
+    [fog.near, fog.far] = [45, 230];
+  }
+  /** Drifts slowly round the front of the helicopter, kept to the right of the name. */
+  private drift(at: THREE.Vector3): void {
+    const t = this.time.value;
+    const cam = this.camera;
+    const wide = cam.aspect > 1.2;
+    const a = 0.72 + (this.calm ? 0 : Math.sin(t * 0.045) * 0.34);
+    const d = 21 + (this.calm ? 0 : Math.sin(t * 0.031 + 1) * 2.2);
+    const b = this.now.yaw + a;
+    cam.position.set(at.x + Math.sin(b) * d, at.y + 2.4 + Math.sin(t * 0.06) * 0.5, at.z + Math.cos(b) * d);
+    const side = wide ? 6.2 : 0;
+    cam.lookAt(at.x - Math.cos(b) * side, at.y + 1.7, at.z + Math.sin(b) * side);
+    cam.updateMatrixWorld();
+    this.dome!.position.copy(cam.position);
+  }
+
+  private morning = 0;
+  /** The night gives way to a red morning, from 0 to 1. */
+  private dawn(k: number): void {
+    this.morning = k;
+    const { sun, sky } = this;
+    const c = (night: number, day: number) => new THREE.Color(night).lerp(new THREE.Color(day), k);
+    sun.color.copy(c(0x86a4e8, 0xffc49a));
+    sun.intensity = mix(1.9, 2.9, k);
+    sky.color.copy(c(0x6684cc, 0xb4a4c8));
+    sky.groundColor.copy(c(0x2a2530, 0x6a5452));
+    sky.intensity = mix(0.85, 0.95, k);
+    this.scene.environmentIntensity = mix(0.08, 0.42, k);
+    this.renderer.toneMappingExposure = mix(0.95, 0.88, k);
+    this.fx.dim.value.set(mix(0.15, 0.95, k), mix(0.18, 0.78, k), mix(0.26, 0.7, k));
+    (this.disc.material as THREE.ShaderMaterial).uniforms.dim.value = mix(0.35, 0.9, k);
+    (this.scene.fog as THREE.Fog).color.copy(c(0x0c1424, 0xc08a72));
+    (this.scene.background as THREE.Color).copy(c(0x0c1424, 0xb8806c));
   }
 
   private makeHeli(): void {
@@ -152,9 +266,9 @@ export class View {
     }
     this.heli.add(this.worn);
     const blur = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: { value: 0 } },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: { value: 0 }, dim: { value: 1 } },
       vertexShader: 'varying vec2 u; void main() { u = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: 'varying vec2 u; uniform float t; void main() { float r = length(u) / 7.25; float a = atan(u.y, u.x); float s = pow(.5 + .5 * cos(a * 4. + t), 3.); float g = pow(.5 + .5 * cos(a * 2. - .9), 14.); float k = smoothstep(1., .97, r) * smoothstep(.05, .2, r); gl_FragColor = vec4(mix(vec3(.05), vec3(.8, .72, .55), g * .55), k * (.13 + s * .17 + g * .16 + smoothstep(.93, .97, r) * .1)); }',
+      fragmentShader: 'varying vec2 u; uniform float t, dim; void main() { float r = length(u) / 7.25; float a = atan(u.y, u.x); float s = pow(.5 + .5 * cos(a * 4. + t), 3.); float g = pow(.5 + .5 * cos(a * 2. - .9), 14.); float k = smoothstep(1., .97, r) * smoothstep(.05, .2, r); gl_FragColor = vec4(mix(vec3(.05), vec3(.8, .72, .55), g * .55) * dim, k * (.13 + s * .17 + g * .16 + smoothstep(.93, .97, r) * .1)); }',
     });
     this.disc = new THREE.Mesh(new THREE.CircleGeometry(7.25, 48).rotateX(-Math.PI / 2), blur);
     this.disc.position.set(0, 2.58, 0);
@@ -181,8 +295,7 @@ export class View {
       m.position.set(WINGS[slots.length > 2 ? i : i + 1], -0.25, 0.3);
       this.worn.add(m);
     });
-    const on = [ups.armor > 0 && 'up_armor_1', ups.armor > 1 && 'up_armor_2', ups.engines > 0 && 'up_engine', ups.flares > 0 && 'up_flares', ups.sensors > 0 && 'up_sensors'];
-    for (const n of on) if (n) this.worn.add(model(n));
+    for (const n of fittings(ups)) this.worn.add(model(n));
     this.worn.traverse((o) => (o.renderOrder = 6));
   }
 
@@ -212,12 +325,12 @@ export class View {
     this.look.set(me.x, me.y, me.z);
     this.ground?.update(me.x, me.z - 25, true);
   }
-  private person(name: 'trooper' | 'aircrew'): Body {
+  private person(name: 'trooper' | 'aircrew' | 'guard' | 'camp_man', leg = `${name}_leg`): Body {
     const root = new THREE.Group();
     const top = model(name);
     top.position.y = 0.9;
     const legs = [-0.1, 0.1].map((x) => {
-      const l = model(`${name}_leg`);
+      const l = model(leg);
       l.position.set(x, 0.9, 0);
       return l;
     });
@@ -231,7 +344,7 @@ export class View {
     if (f.kind === 'trooper') return this.person('trooper');
     if (f.car !== undefined) return this.carriage(f);
     if (f.mount) return this.fit(f);
-    const names: Partial<Record<Kind, string>> = { fuel: 'fuel_tank', flak: 'flak', radar: 'radar', junk: 'longboat', fisher: 'boat' };
+    const names: Partial<Record<Kind, string>> = { fuel: 'fuel_tank', flak: 'flak', radar: 'radar', junk: 'longboat', fisher: 'boat', light: 'searchlight' };
     const root = new THREE.Group();
     const b: Body = { root, shake: 0 };
     // Part of the ground's own picture
@@ -266,6 +379,7 @@ export class View {
       b.top.add(man);
     }
     if (f.kind === 'fisher') joint('aircrew', 0, 1.2, -1.2);
+    if (f.kind === 'light') b.top = joint('searchlight_top', 0, 4.6, 0);
     if (f.kind === 'radar') b.top = joint('radar_dish', 0, 6.1, 0);
     if (f.kind === 'flak') {
       b.top = joint('flak_top', 0, 0.3, 0);
@@ -280,6 +394,15 @@ export class View {
       b.spin = [joint('rotor', 0, 2.75, 0.3), joint('tail_rotor', -0.4, 2.7, -9.4)];
       const disc = new THREE.Mesh(this.disc.geometry, this.disc.material);
       disc.position.set(0, 2.85, 0.3);
+      disc.renderOrder = 8;
+      root.add(disc);
+    }
+    if (f.kind === 'viper') {
+      b.spin = [joint('rotor', 0, 2.45, 0.2)];
+      b.spin[0].scale.setScalar(0.92);
+      const disc = new THREE.Mesh(this.disc.geometry, this.disc.material);
+      disc.position.set(0, 2.55, 0.2);
+      disc.scale.setScalar(0.92);
       disc.renderOrder = 8;
       root.add(disc);
     }
@@ -470,6 +593,8 @@ export class View {
         this.falls.push({ t, o, at: 0 });
         if (make.rest === 'tip') this.ground?.falling.add(t.id);
       }
+      // Oil keeps burning long after the bang
+      if ((make.bang ?? 0) > 2 && make.w > 4) this.fx.burn(m.x, t.y, m.z, Math.min(4.2, make.w * 0.6));
       if (make.tall > 4 && !tree) this.jolt = Math.min(1.6, this.jolt + clamp(1 - flat(t, sim.me) / 90) * 0.35);
     }
     this.ground?.broke(t);
@@ -587,6 +712,8 @@ export class View {
     }
     this.men.forEach((m, i) => this.stand(m, sim.crew[i], this.time.value + i));
 
+    this.garrison(sim);
+
     // ---------- everyone else ----------
     this.drop(land, dt);
     this.ground?.sync(land, sim.dam?.door);
@@ -639,11 +766,16 @@ export class View {
     this.look.lerp(goal, ease(2.6, dt));
     this.jolt *= Math.exp(-dt * 5);
     const j = this.jolt * (this.calm ? 0.12 : 1);
+    // The rotor blows hardest when it carries the helicopter low
+    const blow = me.state === 'flying' ? 1 : me.state === 'parked' ? 0.45 : 0;
+    wind.time.value = this.time.value;
+    wind.wash.value.set(at.x, at.y, at.z, mix(wind.wash.value.w, blow, ease(2, dt)));
     this.ground?.update(this.look.x + me.vx * 1.2, this.look.z - 25 + me.vz * 1.2);
     const cam = this.camera;
     cam.position.set(this.look.x + Math.sin(this.time.value * 71) * j, this.look.y + Math.sin(PITCH) * this.far + Math.sin(this.time.value * 83) * j, this.look.z + Math.cos(PITCH) * this.far);
     cam.rotation.set(-PITCH, 0, 0);
     cam.updateMatrixWorld();
+    if (this.staged) this.drift(at);
     // The shadow picture moves in whole pixels, or its edges crawl
     const step = 176 / this.sun.shadow.mapSize.x;
     const right = new THREE.Vector3().crossVectors(UP, SUN).normalize();
@@ -653,7 +785,11 @@ export class View {
     c.copy(right).multiplyScalar(u).addScaledVector(over, v).addScaledVector(SUN, new THREE.Vector3(this.look.x, 8, this.look.z - 6).dot(SUN));
     this.sun.target.position.copy(c);
     this.sun.position.copy(c).addScaledVector(SUN, 170);
+    this.works?.update(sim, fx, this.time.value);
+    if (sim.oil) fx.banks = sim.oil.banks.filter((b) => flat(b, sim.me) < 150);
+    if (sim.ace && sim.ace.dawn !== this.morning) this.dawn(sim.ace.dawn);
     fx.update(dt, cam);
+    this.night?.update(sim, fx, this.heli, this.renderer.domElement.height, this.time.value, dt);
     this.renderer.render(this.scene, cam);
   }
 
@@ -695,6 +831,106 @@ export class View {
     });
   }
 
+  private camp: { men: Body[]; aa: THREE.Object3D } | null = null;
+  /** The guards at your base and their launcher. */
+  private garrison({ camp, home, me }: Sim): void {
+    if (!camp) {
+      if (this.camp) for (const o of [...this.camp.men.map((b) => b.root), this.camp.aa]) o.visible = false;
+      return;
+    }
+    const here = flat(home, me) < 210;
+    if (!this.camp && here) {
+      this.camp = { men: camp.guards.map((g) => (g.pose === 'nest' ? this.person('guard') : this.hand(g))), aa: model('aa_top') };
+      this.scene.add(this.camp.aa, ...this.camp.men.map((b) => b.root));
+    }
+    if (!this.camp) return;
+    this.camp.aa.visible = here;
+    this.camp.aa.position.set(camp.aa.x, camp.aa.y + 1.3, camp.aa.z);
+    this.camp.aa.rotation.y = camp.aa.aim;
+    camp.guards.forEach((g, i) => {
+      const b = this.camp!.men[i];
+      b.root.visible = here;
+      if (!here) return;
+      b.root.position.set(g.x, g.y, g.z);
+      b.root.rotation.y = g.yaw;
+      if (b.arms) this.busy(b, g, this.time.value + i * 7.3);
+    });
+  }
+  /** A man of your own base, with arms that move. */
+  private hand(g: Guard): Body {
+    const b = this.person('camp_man', 'guard_leg');
+    b.arms = [-1, 1].map((s) => {
+      const both = g.pose === 'work' || g.pose === 'load';
+      const a = model(both || (s === 1 && g.pose !== 'walk') ? 'camp_arm_bent' : 'camp_arm');
+      a.position.set(s * 0.215, 1.37, -0.02);
+      if (s < 0) a.scale.x = -1;
+      b.top!.add(a);
+      return a;
+    });
+    return b;
+  }
+  private busy(b: Body, g: Guard, t: number): void {
+    const [l, r] = b.arms!;
+    const [body] = b.top!.children;
+    const legs = b.legs!;
+    const ease3 = (k: number) => k * k * (3 - 2 * k);
+    // Weight from one foot to the other
+    const sway = Math.sin(t * 0.55) * 0.035;
+    body.rotation.set(0, 0, 0);
+    if (g.moving) {
+      // One full stride is 1.7 m, so that the feet don't slide
+      const s = Math.sin((g.walked / 1.7) * 6.283);
+      const k = Math.min(1, g.moving);
+      legs[0].rotation.x = s * 0.46 * k;
+      legs[1].rotation.x = -s * 0.46 * k;
+      l.rotation.x = -s * 0.38 * k;
+      r.rotation.x = s * 0.38 * k;
+      body.rotation.set(0.05, s * 0.09, 0);
+      b.top!.position.y = -Math.abs(s) * 0.05;
+      this.shoulders(l, r, body);
+      return;
+    }
+    b.top!.position.y = 0;
+    legs[0].rotation.set(0, 0, 0.06);
+    legs[1].rotation.set(0, 0, -0.06);
+    l.rotation.set(Math.sin(t * 0.9) * 0.05, 0, -0.1);
+    r.rotation.set(Math.sin(t * 0.9 + 1) * 0.05, 0, 0.1);
+    body.rotation.z = sway;
+    if (g.pose === 'talk') {
+      // Bursts of talk with a hand to help
+      const on = ease3(clamp(Math.sin(t * 0.7) * 2 + 0.4));
+      r.rotation.x = 0.5 - on * (0.75 + Math.sin(t * 5.1) * 0.28);
+      r.rotation.z = 0.1 + on * Math.sin(t * 3.3) * 0.22;
+      body.rotation.y = Math.sin(t * 0.8) * 0.13;
+      body.rotation.x = on * Math.sin(t * 2.6) * 0.03;
+    } else if (g.pose === 'smoke') {
+      // A drag every seven seconds
+      const c = (t % 7) / 7;
+      const up = ease3(clamp(Math.min(c / 0.12, (0.34 - c) / 0.12)));
+      r.rotation.set(0.5 - up * 1.15, 0, 0.1 - up * 0.55);
+      body.rotation.x = -up * 0.05;
+      body.rotation.y = Math.sin(t * 0.4) * 0.2;
+    } else if (g.pose === 'work') {
+      body.rotation.x = 0.5 + Math.sin(t * 0.6) * 0.06;
+      l.rotation.x = -0.1 + Math.sin(t * 2.1) * 0.16;
+      r.rotation.x = -0.25 + Math.sin(t * 5.3) * 0.3 * clamp(Math.sin(t * 0.8) * 3 + 1);
+    } else {
+      // Bends down, lifts, sets it up
+      const k = ease3(0.5 + 0.5 * Math.sin(t * 0.9));
+      body.rotation.x = k * 0.85;
+      l.rotation.x = r.rotation.x = -0.35 + k * 0.3;
+    }
+    this.shoulders(l, r, body);
+  }
+  /** They go where the body goes. */
+  private shoulders(l: THREE.Object3D, r: THREE.Object3D, body: THREE.Object3D): void {
+    for (const [a, s] of [[l, -1], [r, 1]] as const) {
+      const p = new THREE.Vector3(s * 0.215, 0.47, -0.02).applyEuler(body.rotation);
+      a.position.set(p.x, p.y + 0.9, p.z);
+      a.rotation.x += body.rotation.x;
+    }
+  }
+
   private stand(b: Body, m: Airman, t: number): void {
     b.root.visible = m.state !== 'aboard' && m.state !== 'riding' && m.state !== 'lost' && !(m.state === 'home' && m.t > 14);
     b.root.position.set(m.x, m.y, m.z);
@@ -713,7 +949,7 @@ export class View {
     if (f.mount) return this.poseMount(b, f, sim.ship!, dt);
     const away = flat(f, sim.me) > 190;
     b.root.visible = !away;
-    const falling = f.kind === 'hind' && !f.alive && !f.down;
+    const falling = flies(f.kind) && !f.alive && !f.down;
     if (!f.alive && !b.dead && !falling) this.wreck(b, f);
     if (away) {
       // Far behind you: thrown away, and made again if you come back
@@ -737,13 +973,13 @@ export class View {
     b.root.rotation.y = f.yaw;
     if (b.spin) {
       b.spin[0].rotation.y = this.spin * 0.9;
-      b.spin[1].rotation.x = this.spin * 1.6;
+      if (b.spin[1]) b.spin[1].rotation.x = this.spin * 1.6;
       // Nose down with speed, and leaning into turns
       const [s, c] = [Math.sin(f.yaw), Math.cos(f.yaw)];
       const [ahead, side] = [(f.vx ?? 0) * s + (f.vz ?? 0) * c, (f.vx ?? 0) * c - (f.vz ?? 0) * s];
       b.root.rotation.set(falling ? 0.5 : ahead * 0.009, f.yaw, falling ? 0.4 : -side * 0.012, 'YXZ');
       if (falling && Math.random() < 0.6) this.fx.trail(f.x, f.y + 1.5, f.z, 2, 1, 0.75);
-      else if (f.hp < 60 && Math.random() < 0.3) this.fx.trail(f.x, f.y + 1.5, f.z, 1, 0.8, 0);
+      else if ((f.kind === 'viper' ? f.spared || f.hp < f.full! * 0.5 : f.hp < 60) && Math.random() < 0.5) this.fx.trail(f.x, f.y + 1.5, f.z, 1, 0.8, 0);
       return;
     }
     if (f.kind === 'trooper') return this.stride(b, f.moving || +(f.mode === 'search'), this.time.value + f.id);
@@ -756,8 +992,12 @@ export class View {
       for (const [top, tip] of b.guns ?? []) [top.rotation.y, tip.rotation.x] = [f.aim - f.yaw, -f.tilt];
       if (f.kind === 'junk') b.top!.visible = !f.hidden;
     }
-    if (f.kind === 'radar') b.top!.rotation.y += dt * (sim.net?.power === false ? 0.3 : 1.1);
-    else if (b.top) b.top.rotation.y = f.aim - f.yaw;
+    if (f.kind === 'radar') b.top!.rotation.y += dt * (sim.net?.powered(f.site) === false ? 0.3 : 1.1);
+    else if (f.kind === 'light') {
+      // Without power it hangs its head
+      const q = sim.lights?.beams.find((o) => o.f === f);
+      b.top!.rotation.set(q?.on ? Math.atan2(LAMP - q.hold * Math.max(0, sim.me.y - f.y), Math.max(6, flat(q.spot, f))) : 1.1, f.aim - f.yaw, 0, 'YXZ');
+    } else if (b.top) b.top.rotation.y = f.aim - f.yaw;
     if (b.tip) b.tip.rotation.x = -f.tilt;
     if (b.load) b.load.forEach((m, i) => (m.visible = f.wait < 3.5 - i * 1.5));
   }
@@ -775,7 +1015,7 @@ export class View {
       if (s) m.scale.set(...s);
       b.root.add(m);
     }
-    b.root.position.set(x, y, z);
+    b.root.position.set(x, y + (f.kind === 'viper' ? 1.1 : 0), z);
   }
 
   /** Where a point in the world is on the screen, in pixels, and whether it is in front of the camera. */

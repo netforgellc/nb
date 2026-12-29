@@ -1,5 +1,6 @@
 // The things to do in a zone. Every one looks at the world as it is, not at single events, so none can get stuck:
 // a target that is already gone counts as done, and one that can't be won any more ends in failure.
+import { briefing, word, WORDS, type Order } from './actual';
 import { FUEL, type JobSave, type Save } from './campaign';
 import type { Topic } from './lines';
 import { compass, type Part } from './network';
@@ -8,7 +9,7 @@ import { turned } from './sites';
 import { clamp, flat, rng, type Point, type Spot } from './util';
 import type { Site, SiteKind } from './zone';
 
-export type JobKind = 'destroy' | 'rescue' | 'hunt' | 'protect' | 'capture' | 'escort' | 'final';
+export type JobKind = 'destroy' | 'rescue' | 'hunt' | 'protect' | 'capture' | 'escort' | 'special' | 'final';
 export interface Job {
   id: string;
   kind: JobKind;
@@ -39,8 +40,8 @@ export interface Job {
 }
 /** Main objectives before the last one opens. */
 export const NEED = 4;
-const PAY: Record<JobKind, number> = { destroy: 700, rescue: 1000, hunt: 900, protect: 1000, capture: 900, escort: 1200, final: 2000 };
-export const BOUNTY: Partial<Record<Kind, number>> = { tank: 80, pickup: 25, trooper: 5, flak: 50, sam: 120, radar: 100, command: 150, barracks: 80, fuel: 20, power: 100, mast: 80, warehouse: 40, bridge: 50, lorry: 15, tanker: 35, hind: 400, tower: 10, staff: 50, naval: 150, stack: 100, hatch: 200, loco: 250, wagon: 60, coach: 120, gunboat: 120, junk: 40, sluice: 100 };
+const PAY: Record<JobKind, number> = { destroy: 700, rescue: 1000, hunt: 900, protect: 1000, capture: 900, escort: 1200, special: 1200, final: 2000 };
+export const BOUNTY: Partial<Record<Kind, number>> = { tank: 80, pickup: 25, trooper: 5, flak: 50, sam: 120, radar: 100, command: 150, barracks: 80, fuel: 20, power: 100, mast: 80, warehouse: 40, bridge: 50, lorry: 15, tanker: 35, hind: 400, viper: 500, tower: 10, light: 20, staff: 50, naval: 150, stack: 100, hatch: 200, loco: 250, wagon: 60, coach: 120, gunboat: 120, junk: 40, sluice: 100 };
 export const FINE = 400;
 const WAVES: Kind[][] = [['pickup', 'pickup'], ['pickup', 'pickup', 'lorry'], ['pickup', 'tank', 'pickup']];
 
@@ -77,7 +78,8 @@ export class Missions {
       j.cargo = sim.load('skiff', zone.moored, 'cache');
     }
     if (sim.boats) this.make('boat', 'escort', 'Bring the hospital boat to the sea', false, sim.boats.hospital, 'It sets off when you get there. Gunboats will come for it');
-    const old = zone.moored ? undefined : zone.sites.find((s) => s.kind === 'landmark' && s.name === 'Old fort') ?? zone.sites.find((s) => s.kind === 'landmark');
+    sim.oil?.begin(this);
+    const old = zone.moored || sim.oil ? undefined : zone.sites.find((s) => s.kind === 'landmark' && s.name === 'Old fort') ?? zone.sites.find((s) => s.kind === 'landmark');
     const secret = old?.name === 'Slot canyon';
     if (old && secret) {
       const j = this.make('cache', 'capture', 'Steal the secret weapon', false, old, 'Hidden in a slot canyon. Carry it out between the walls');
@@ -101,11 +103,18 @@ export class Missions {
     });
     for (const q of save.jobs) this.recall(q);
     this.tracked = this.jobs.some((j) => j.id === save.tracked && j.state === 'open') ? save.tracked : '';
-    if (!this.tracked) this.follow();
+    // The last target is all that is left to do
+    if (!this.tracked && this.get('final')?.state === 'open') this.tracked = 'final';
     this.dirty = false;
   }
+  /** One of the oil fields' own jobs. */
+  special(id: string, name: string, spot: Spot, why: string, pay: number): Job {
+    const j = this.make(id, 'special', name, false, spot, why);
+    j.pay = pay;
+    return j;
+  }
   /** Level, dry ground close to a spot. */
-  private firm(p: Spot): Spot {
+  firm(p: Spot): Spot {
     const { land } = this.sim;
     for (let r = 0; r < 60; r += 4)
       for (let k = 0; k < (r ? 10 : 1); k++) {
@@ -167,6 +176,7 @@ export class Missions {
     j.people.forEach((a, i) => (a.state = i < q.home ? 'home' : i < q.home + q.lost ? 'lost' : j.freed ? 'wait' : a.state));
     j.people.forEach((a) => a.state === 'home' && (a.t = 99));
     if (j.cargo && q.state !== 'open') j.cargo.state = 'gone';
+    if (j.kind === 'special') this.sim.oil?.recall(j, q.at);
     if (j.kind === 'escort' && q.state !== 'open') this.sim.boats!.hospital.state = q.state === 'done' ? 'safe' : 'sunk';
   }
   /** Safe to save: standing at base with everybody out, and no clock running that a reload would turn back. */
@@ -184,7 +194,7 @@ export class Missions {
       cash: this.cash, lives: sim.me.lives, dead: sim.net!.fallen(), level: sim.net!.level, tracked: this.tracked, when: Date.now(),
       used: [...new Set([...save.used, ...sim.cargo.filter((c) => c.state === 'gone' && c.id[0] === 's').map((c) => c.id)])],
       felled: sim.land.things.store(),
-      jobs: this.jobs.map((j) => ({ ...(j.kind === 'final' ? { gone: sim.last!.parts.flatMap((f, i) => (f.alive ? [] : [i])), at: sim.last!.s } : {}), id: j.id, state: j.state, freed: j.freed, home: j.people.filter((a) => a.state === 'home').length, lost: j.people.filter((a) => a.state === 'lost').length })),
+      jobs: this.jobs.map((j) => ({ ...(j.kind === 'final' ? { gone: sim.last!.parts.flatMap((f, i) => (f.alive ? [] : [i])), at: sim.last!.s } : j.id === 'well' && j.state === 'done' ? { at: sim.oil!.blown } : {}), id: j.id, state: j.state, freed: j.freed, home: j.people.filter((a) => a.state === 'home').length, lost: j.people.filter((a) => a.state === 'lost').length })),
     });
   }
 
@@ -197,15 +207,43 @@ export class Missions {
   track(id: string): void {
     if (this.jobs.some((j) => j.id === id && j.state === 'open')) this.tracked = id;
   }
-  /** On to the next one: the last target first, then the nearest that doesn't start a clock. */
-  private follow(): void {
-    if (this.sim.last?.stage === 4) {
-      this.tracked = '';
-      return;
-    }
-    const me = this.sim.me;
-    const l = this.jobs.filter((j) => j.state === 'open').sort((a, b) => this.rank(a) - this.rank(b) || flat(a.spot, me) - flat(b.spot, me));
-    this.tracked = l[0]?.id ?? '';
+  /** Takes a job on: the commander says what he wants. */
+  accept(id: string): void {
+    const same = this.tracked === id;
+    this.track(id);
+    const j = this.current;
+    if (j && !same) this.sim.events.push({ k: 'orders', lines: this.brief(j) });
+    this.idle = 0;
+  }
+  brief(j: Job): string[] {
+    const { sim } = this;
+    const last: Order = sim.train ? 'finalTrain' : sim.dam ? 'finalDam' : sim.ace ? 'finalViper' : 'finalShip';
+    const own: Record<string, Order> = { crew: 'crew', boat: 'boat', well: 'well', platform: 'platform', tanker: 'tanker', spy: 'spy', final: last };
+    const what: Order = own[j.id] ?? (j.id === 'cache' ? (j.cargo?.kind === 'skiff' ? 'skiff' : j.pay > 1000 ? 'secret' : 'crate') : j.part ? j.part.role : j.kind === 'capture' ? 'codes' : (j.kind as 'rescue' | 'hunt' | 'protect'));
+    return briefing(what, this.save.zone, j.part?.foes.filter((f) => f.alive).length, j.name.replace(/^Defend /, ''));
+  }
+  private spoken = new Map<string, number>();
+  /** The commander's next word on something. */
+  private word(k: keyof typeof WORDS, job = ''): string {
+    const n = this.spoken.get(k) ?? 0;
+    this.spoken.set(k, n + 1);
+    return word(WORDS[k][n % WORDS[k].length], job);
+  }
+  /** Seconds in the air without a job. */
+  private idle = 0;
+  private nudge(dt: number): void {
+    const { me } = this.sim;
+    if (this.current || this.sim.over || this.sim.last?.stage === 4 || me.state !== 'flying') return;
+    this.idle += dt;
+    if (this.idle < 30) return;
+    this.idle = -45;
+    this.sim.events.push({ k: 'orders', lines: [this.word('nudge')] });
+  }
+  /** What makes sense next: the last target first, then the nearest that doesn't start a clock. */
+  suggest(): Job | undefined {
+    if (this.sim.last?.stage === 4) return undefined;
+    const { me } = this.sim;
+    return this.jobs.filter((j) => j.state === 'open').sort((a, b) => this.rank(a) - this.rank(b) || flat(a.spot, me) - flat(b.spot, me))[0];
   }
   private rank(j: Job): number {
     return j.kind === 'final' ? 0 : j.main ? (j.kind === 'hunt' || j.kind === 'protect' || j.kind === 'escort' ? 2 : 1) : 3;
@@ -238,7 +276,10 @@ export class Missions {
       else if (j.kind === 'hunt') this.hunt(j);
       else if (j.kind === 'protect') this.protect(j);
       else if (j.kind === 'escort') this.escort(j);
-      else if (j.kind === 'final') {
+      else if (j.kind === 'special') {
+        const won = this.sim.oil!.run(j, this);
+        if (won !== null) this.end(j, won);
+      } else if (j.kind === 'final') {
         const ship = this.sim.last!;
         j.spot = { x: ship.x, z: ship.z };
         // No saving while a clock runs
@@ -247,7 +288,8 @@ export class Missions {
         if (this.sim.over === 'won' || ship.stage === 4) this.paid(j);
       }
     }
-    if (!this.current) this.follow();
+    if (!this.current) this.tracked = '';
+    this.nudge(0.25);
   }
 
   /** The ship is lost to them: pay up, while it still burns. */
@@ -257,7 +299,7 @@ export class Missions {
     this.end(j, true);
   }
 
-  private tell(j: Job, topic: Topic, keep = 4, now = false): void {
+  tell(j: Job, topic: Topic, keep = 4, now = false): void {
     if (j.told.has(topic)) return;
     j.told.add(topic);
     this.sim.radio(topic, keep, now);
@@ -362,19 +404,19 @@ export class Missions {
     }
     j.foes = j.foes.filter((f) => f.alive && !f.away && f.trip && !f.trip.stuck && f.trip.fuel > 0);
     if (j.wave < 3 && (sim.t > j.next || (j.wave > 0 && !j.foes.length && sim.t > j.next - 60))) {
-      const list = this.sources(j);
       const kinds = WAVES[j.wave++];
       j.next = sim.t + 80;
       // The last one comes from two sides if it can
-      const groups = j.wave === 3 && list.length > 1 ? [kinds.slice(0, 2), kinds.slice(2)] : [kinds];
+      const groups = j.wave === 3 ? [kinds.slice(0, 2), kinds.slice(2)] : [kinds];
       const came: string[] = [];
-      groups.forEach((g, i) => {
-        const from = list[(j.wave - 1 + i) % Math.max(1, list.length)];
-        const l = from ? this.convoy(g, 'raid', from, this.town(j)) : [];
-        const ok = l.filter((f) => f.trip && !f.trip.stuck && f.trip.fuel > 0);
-        j.foes.push(...ok);
-        if (ok.length) came.push(compass(from, j.spot));
-      });
+      const town = sim.zone.sites.indexOf(this.town(j));
+      for (const g of groups) {
+        const l = sim.net!.raid(g, town, this.roads);
+        if (!l) continue;
+        this.roads = [l.from, ...this.roads].slice(0, 1);
+        j.foes.push(...l.foes);
+        came.push(compass(l.from, j.spot));
+      }
       j.from = [...new Set(came)].join(' and ');
       if (came.length) sim.radio('group', 4.5, true, { n: j.wave, way: j.from });
       else if (j.wave === 3 && !j.foes.length) this.tell(j, 'noGroups', 5);
@@ -410,16 +452,8 @@ export class Missions {
   private town(j: Job): Site {
     return this.sim.zone.sites.filter((s) => s.kind === 'town').sort((a, b) => flat(a, j.spot) - flat(b, j.spot))[0];
   }
-  /** Where attackers can still come from: garrisons with barracks standing, not next to you or the town. */
-  private sources(j: Job): Site[] {
-    const net = this.sim.net!;
-    if (!net.fuel) return [];
-    const { sites } = this.sim.zone;
-    const l = [...new Set(net.parts.filter((p) => p.role === 'barracks' && !p.down).map((p) => sites[p.site]))];
-    const port = this.site('port');
-    if (port && net.has('command', sites.indexOf(port))) l.push(port);
-    return l.filter((s) => flat(s, j.spot) > 200 && flat(s, this.sim.me) > 190);
-  }
+  /** Where the last attackers came from. */
+  private roads: Spot[] = [];
   private shelling(j: Job, dt: number): void {
     const { sim } = this;
     for (const f of j.foes) {
@@ -458,26 +492,34 @@ export class Missions {
       } else sim.events.push({ k: 'cut', title: j.main ? 'Objective done' : 'Side job done', words: j.name });
     } else {
       sim.events.push({ k: 'cut', title: j.main ? 'Objective failed' : 'Side job failed', words: j.name });
-      if (j.main && j.kind !== 'final') this.replace();
     }
-    if (j.kind === 'final') return;
+    const words: string[] = [];
+    const lost = j.people.length > 0 && !j.people.some((a) => a.state === 'home');
+    if (won) words.push(this.word(j.kind === 'final' ? 'won' : j.people.length ? 'people' : 'done'));
+    else words.push(this.word(lost ? 'lost' : 'failed'));
+    if (!won && j.main && j.kind !== 'final') {
+      const p = this.replace();
+      if (p) words.push(this.word('swap', p.name));
+    }
+    if (j.id === this.tracked) this.tracked = '';
+    this.idle = 0;
     const open = this.jobs.some((q) => q.main && q.state === 'open');
-    if (!this.get('final') && (this.done >= NEED || !open)) {
-      this.open();
+    if (j.kind !== 'final' && sim.last && !this.get('final') && (this.done >= NEED || !open)) {
+      const last = this.open();
       this.tracked = 'final';
-      sim.radio(sim.train ? 'finalTrain' : sim.dam ? 'finalDam' : 'final', 6);
+      words.push(...this.brief(last));
+      if (sim.ace) sim.events.push({ k: 'cut', title: 'Viper is waiting', words: 'At the refinery. Your guns work on him, but a tank blowing up beside him works better' });
       if (sim.dam) sim.events.push({ k: 'cut', title: 'Break the dam', words: 'Sink the boats on its lake, shut the town\u2019s flood gate, then blow the three gates' });
       if (sim.train) sim.events.push({ k: 'cut', title: 'Break the track', words: 'Put rockets into the lit rails ahead of the train. It has to stop there' });
-    } else if (j.id === this.tracked) this.follow();
+    }
+    sim.events.push({ k: 'orders', lines: words });
   }
   /** A lost objective gives way to another way of hurting them. */
-  private replace(): void {
+  private replace(): Job | undefined {
     const order = ['power', 'fuel', 'radar', 'command', 'barracks', 'sam', 'bridge'];
     const net = this.sim.net!;
     const p = [...net.parts].filter((q) => !q.down && order.includes(q.role) && !this.jobs.some((j) => j.part === q) && !(q.role === 'command' && this.sim.zone.sites[q.site].kind === 'port')).sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0];
-    if (!p) return;
-    const j = this.substitute(p);
-    this.sim.radio('plan', 4.5, false, { job: `${j.name.charAt(0).toLowerCase()}${j.name.slice(1)}` });
+    return p && this.substitute(p);
   }
   private substitute(p: Part): Job {
     const what = p.role === 'bridge' ? `the ${p.name.charAt(0).toLowerCase()}${p.name.slice(1)}` : p.name.replace(/^SAM/, 'the SAM').replace(/^([A-Z])(?!AM)/, (c) => `the ${c.toLowerCase()}`);
@@ -505,6 +547,15 @@ export class Missions {
       if (this.jobs.find((q) => q.kind === 'capture' && q.main)?.state === 'done') for (const f of dam.sluices) f.hp = f.full = 240;
       return j;
     }
+    const { ace } = sim;
+    if (ace && !sim.ship) {
+      const j = this.make('final', 'final', 'Shoot down Viper', true, ace, 'He defends the refinery. Blow up a tank while he is next to it');
+      j.foes = ace.parts;
+      ace.wake();
+      // The codes you stole tell where he is weak
+      if (this.jobs.find((q) => q.kind === 'capture' && q.main)?.state === 'done') for (const f of ace.parts) f.hp = f.full = 940;
+      return j;
+    }
     const s = this.site('port')!;
     const j = this.make('final', 'final', 'Sink the warship', true, s, 'At the naval port. Guns first, then the engines, then the ammunition');
     const ship = sim.ship!;
@@ -517,6 +568,16 @@ export class Missions {
     return j;
   }
 
+  /** How far along it is: this many of that many. */
+  count(j: Job): [number, number] | null {
+    const { sim } = this;
+    const gone = (l: Foe[]) => l.filter((f) => !f.alive).length;
+    if (j.part) return j.part.foes.length > 1 ? [gone(j.part.foes), j.part.foes.length] : null;
+    if (j.people.length > 1) return [j.people.filter((a) => a.state === 'home').length, j.people.length];
+    if (j.kind === 'protect' || j.kind === 'escort') return [Math.max(0, j.wave - (j.foes.length ? 1 : 0)), 3];
+    if (j.kind === 'final' && !sim.ace) return [gone(j.foes), j.foes.length];
+    return null;
+  }
   /** What to do now, in a few words. */
   note(j: Job): string {
     const { sim } = this;
@@ -525,8 +586,7 @@ export class Missions {
     if (j.state === 'failed') return 'Failed';
     switch (j.kind) {
       case 'destroy': {
-        const left = j.part!.foes.filter((f) => f.alive).length;
-        return j.part!.foes.length > 1 ? `${left} left to destroy` : 'Destroy it';
+        return j.part!.foes.length > 1 ? 'Destroy all of it' : 'Destroy it';
       }
       case 'rescue': {
         if (!j.freed) return 'Break open the pen';
@@ -538,12 +598,14 @@ export class Missions {
       case 'capture':
         return j.cargo!.state === 'slung' ? 'Carry it home' : 'Hover over it to hook on';
       case 'hunt': {
-        if (!j.on) return 'Take off to start the hunt';
+        if (!j.on) return sim.me.state === 'flying' ? 'Find the commander\u2019s convoy' : 'Take off to start the hunt';
         const t = this.eta(j);
         return t === Infinity ? 'Destroy the commander\u2019s car. It is going nowhere' : `Destroy the commander\u2019s car: ${clock(t)} left`;
       }
       case 'protect':
         return !j.on ? 'Fly to the town' : `Town ${Math.ceil(j.hp)}%, group ${Math.max(1, j.wave)} of 3${j.from ? ` from the ${j.from}` : ''}`;
+      case 'special':
+        return sim.oil!.note(j);
       case 'escort':
         return !j.on ? 'Fly to the boat' : `Boat ${Math.ceil(j.hp)}%, ${Math.round(sim.boats!.way * 100)}% of the way`;
       case 'final': {
@@ -555,6 +617,8 @@ export class Missions {
           if (dam.targets[0]?.kind === 'gunboat') return `Sink the gunboats on the lake: ${n} left${gate}`;
           return dam.shut ? `Blow the dam\u2019s gates: ${n} left` : 'Hover over the town\u2019s flood gate to shut it';
         }
+        const { ace } = sim;
+        if (ace) return ace.stage === 4 ? 'Fly home' : ace.bait ? 'He is next to a tank. Blow it up!' : `Shoot down Viper: ${Math.max(1, Math.ceil((1 - ace.s) * 100))}% left`;
         const { train } = sim;
         if (train) {
           const n = train.left().length;
@@ -573,6 +637,7 @@ export class Missions {
   aim(j: Job): Point {
     const { sim } = this;
     let p = j.spot;
+    if (j.kind === 'special') return sim.oil!.aim(j)!;
     const { dam } = sim;
     // Not the dam's gates while the town's is open, and that one is high up
     if (dam?.brake && j.kind === 'final' && (dam.targets[0]?.kind !== 'gunboat' || flat(sim.me, dam.brake) < 130)) return dam.brake;
@@ -589,6 +654,7 @@ export class Missions {
     if (!j) return '';
     const has = (k: string) => load.includes(k);
     if (['destroy', 'final', 'hunt', 'protect', 'escort'].includes(j.kind) && !has('rockets') && !has('missiles')) return 'Only the gun can hurt anything with this load.';
+    if (j.id === 'platform' && !has('cabin')) return 'Four people, two seats, and no time for a second trip. Take a rescue cabin.';
     if (j.kind === 'rescue') {
       const n = j.people.filter((a) => a.state !== 'home' && a.state !== 'lost').length;
       const seats = 2 + load.filter((k) => k === 'cabin').length * 4;

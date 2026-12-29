@@ -4,7 +4,7 @@ import { Grid, RoadNet } from './paths';
 import { flat, type Spot } from './util';
 import type { Site, SiteKind, Zone } from './zone';
 
-export const DEFENDED: SiteKind[] = ['base', 'depot', 'power', 'sam', 'radar', 'mast', 'prison', 'port'];
+export const DEFENDED: SiteKind[] = ['base', 'depot', 'power', 'sam', 'radar', 'mast', 'prison', 'port', 'refinery'];
 /** The most ground you may have to cover in plain sight, from hiding to within gun range. */
 export const EXPOSED = 45;
 const NEAR = 75;
@@ -40,7 +40,7 @@ export function check(zone: Zone): string[] {
 
   // Every town and base is joined by road. Hilltops have a track to the foot of the hill.
   for (const s of zone.sites) {
-    if (s.kind === 'crash' || s.kind === 'landmark' || s.high) continue;
+    if (s.kind === 'crash' || s.kind === 'landmark' || s.kind === 'platform' || s.high) continue;
     const k = net.near(s);
     const most = s.kind === 'radar' || s.kind === 'mast' ? 100 : Math.max(s.w, s.d) + 25;
     if (flat(net.spots[k], s) > most) bad.push(`${s.name}: no road (${Math.round(flat(net.spots[k], s))} m)`);
@@ -73,7 +73,7 @@ export function check(zone: Zone): string[] {
   const real = zone.sites.filter((s) => s.kind !== 'landmark' && s.kind !== 'checkpoint');
   real.forEach((a, i) => {
     for (const b of real.slice(i + 1)) if (flat(a, b) < Math.max(a.w, a.d) + Math.max(b.w, b.d)) bad.push(`${a.name} and ${b.name} overlap`);
-    if (a.kind === 'town' || a.kind === 'crash') return;
+    if (a.kind === 'town' || a.kind === 'crash' || a.kind === 'platform') return;
     for (const [x, z] of [[-0.8, -0.8], [0.8, -0.8], [0.8, 0.8], [-0.8, 0.8], [0, 0]]) {
       const [c, s] = [Math.cos(a.yaw), Math.sin(a.yaw)];
       const y = land.height(a.x + x * a.w * c + z * a.d * s, a.z - x * a.w * s + z * a.d * c);

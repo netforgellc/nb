@@ -4,7 +4,7 @@ import { clamp, type Point, type Spot } from './util';
 import type { Block, Zone } from './zone';
 
 /** What is left: nothing, a heap, the thing itself lying on its side, or a wreck of its own. */
-type Rest = 'none' | 'heap' | 'tip' | 'pickup_wreck' | 'lorry_wreck' | 'fuel_wreck';
+type Rest = 'none' | 'heap' | 'tip' | 'pickup_wreck' | 'lorry_wreck' | 'fuel_wreck' | 'ref_columns_wreck' | 'ref_furnace_wreck' | 'ref_sphere_wreck' | 'oil_tank_wreck' | 'platform_wreck';
 export type Stuff = 'adobe' | 'concrete' | 'wood' | 'metal' | 'cloth' | 'leaf';
 export interface Make {
   hp: number;
@@ -33,6 +33,7 @@ export const MAKES: Record<string, Make> = {
   palm_0: plant(20, 0.6, 6.4, 'tip'), palm_1: plant(20, 0.6, 7.8, 'tip'), palm_2: plant(18, 0.6, 5.2, 'tip'),
   tree_0: plant(45, 0.8, 7.5, 'tip'), tree_1: plant(55, 0.8, 10.5, 'tip'), reeds: plant(8, 1.6, 2, 'none'),
   pole: make(22, 0.35, 0.35, 8, 'wood', 'tip', { light: true, pay: 5 }),
+  lamp_post: make(20, 0.35, 0.35, 6.2, 'metal', 'tip', { light: true, pay: 5 }),
   boulders: make(36, 3.6, 3.6, 3.2, 'adobe', 'none', { pay: 25 }),
   crates: make(24, 1.6, 1.5, 2.4, 'wood', 'none', { mx: 0.65, mz: 0.75, pay: 15 }),
   barrels: make(12, 1.2, 0.8, 1, 'metal', 'none', { mx: 0.25, mz: 0.4, bang: 1.5, pay: 15 }),
@@ -53,6 +54,20 @@ export const MAKES: Record<string, Make> = {
   barracks: make(130, 6.4, 3.1, 4, 'concrete', 'heap', { soft: 0.5, pay: 60 }),
   containers: make(200, 6.6, 2.5, 4.4, 'metal', 'heap', { soft: 0.5, mx: 3.6, mz: 1.3, pay: 40 }),
   fuel_tank: make(45, 3.3, 3.3, 4.7, 'metal', 'fuel_wreck', { bang: 2.6, pay: 20 }),
+  // Your own camp. It can't be broken, like everything at home
+  big_tent: make(60, 5.5, 3.1, 3.4, 'cloth', 'none'), camo_net: make(20, 5, 4, 3.5, 'cloth', 'none'), nest: make(120, 2.4, 2.4, 1.2, 'adobe', 'none'), hesco: make(200, 3, 0.6, 1.5, 'adobe', 'none'),
+  ammo_rack: make(40, 3.4, 1.3, 1.4, 'metal', 'none'), fuel_bladder: make(40, 4.9, 3, 1, 'cloth', 'none'), antenna: make(30, 0.5, 0.5, 11, 'metal', 'none', { light: true }), generator: make(50, 1.4, 0.8, 1.8, 'metal', 'none'),
+  windsock: make(10, 0.3, 0.3, 6, 'metal', 'none', { light: true }), jeep: make(40, 0.9, 1.9, 1.7, 'metal', 'none'), camp_truck: make(50, 1.3, 3.6, 3.1, 'metal', 'none'), aa_base: make(150, 2, 2, 1.3, 'metal', 'none'),
+  // The oil fields
+  ref_columns: make(700, 8.2, 4.8, 20, 'metal', 'ref_columns_wreck', { soft: 0.5, bang: 3, pay: 150 }), ref_furnace: make(600, 6.8, 4.4, 15, 'metal', 'ref_furnace_wreck', { soft: 0.5, bang: 2.6, pay: 120 }),
+  ref_sphere: make(260, 4.5, 4.5, 10.4, 'metal', 'ref_sphere_wreck', { soft: 0.6, bang: 3.4, pay: 100 }), oil_tank: make(220, 8.1, 8.1, 9, 'metal', 'oil_tank_wreck', { soft: 0.6, bang: 3.6, pay: 100 }),
+  pipe_rack: make(130, 6, 2, 5.8, 'metal', 'heap', { soft: 0.7, light: true, pay: 20 }), pipeline: make(60, 4, 1.1, 0.6, 'metal', 'none', { bang: 1, light: true }),
+  pipe_span: make(70, 4, 1.1, 0.6, 'metal', 'none', { bang: 1.2, light: true }), pipe_stand: make(80, 0.4, 1.3, 0.1, 'concrete', 'none', { light: true }),
+  pipe_tower: make(90, 0.9, 1.7, 5, 'metal', 'none', { light: true }), pipe_mouth: make(160, 1.5, 1.6, 0.9, 'concrete', 'heap', { light: true }),
+  pipe_y_a: make(90, 2.6, 1.6, 1, 'metal', 'none', { bang: 1.5, light: true }), pipe_y_b: make(90, 2.6, 1.6, 1, 'metal', 'none', { bang: 1.5, light: true }),
+  flare_stack: make(220, 1.7, 1.7, 24, 'metal', 'tip', { soft: 0.6, light: true, pay: 40 }), derrick: make(280, 3.6, 3.6, 21, 'metal', 'tip', { soft: 0.6, pay: 60 }),
+  pumpjack: make(110, 1.4, 5.4, 6.8, 'metal', 'heap', { soft: 0.7, mz: -0.4, light: true, pay: 30 }), wellhead: make(1e9, 0.6, 0.6, 2.2, 'metal', 'none', { light: true }),
+  platform: make(1600, 13.4, 9.9, 10, 'metal', 'platform_wreck', { soft: 0.4, bang: 3, pay: 150 }),
   water_tower: make(130, 2.3, 2.3, 11, 'metal', 'tip', { soft: 0.7, pay: 40, fine: 100 }),
   crane: make(380, 2.8, 4, 17, 'metal', 'tip', { soft: 0.4, pay: 120 }),
   lighthouse: make(520, 3, 3, 18, 'concrete', 'heap', { soft: 0.4, fine: 150 }),

@@ -8,6 +8,11 @@ import { Ship, type Mount } from './ship';
 import { Boats, type Sail } from './boats';
 import { Dam } from './dam';
 import { Train } from './train';
+import { Lights } from './lights';
+import { Oil } from './oilwork';
+import { Viper } from './viper';
+import { Sea } from './sea';
+import { Camp } from './camp';
 import { Network, type Trip } from './network';
 import { clamp, ease, flat, mix, rng, towards, turn, type Point, type Spot } from './util';
 import type { Thing } from './scenery';
@@ -44,7 +49,7 @@ export interface Command {
 }
 export const IDLE: Command = { x: 0, z: 0, at: null, way: null, auto: false, gun: false, rocket: false, missile: false, flare: false, drop: false, boost: false };
 
-export type Kind = 'tank' | 'pickup' | 'trooper' | 'flak' | 'sam' | 'radar' | 'command' | 'barracks' | 'fuel' | 'tower' | 'tent' | 'lorry' | 'power' | 'mast' | 'warehouse' | 'tanker' | 'car' | 'bridge' | 'hind' | 'staff' | 'cage' | 'naval' | 'stack' | 'hatch' | 'loco' | 'wagon' | 'coach' | 'gunboat' | 'junk' | 'fisher' | 'sluice' | 'floodgate';
+export type Kind = 'tank' | 'pickup' | 'trooper' | 'flak' | 'sam' | 'radar' | 'command' | 'barracks' | 'fuel' | 'tower' | 'tent' | 'lorry' | 'power' | 'mast' | 'warehouse' | 'tanker' | 'car' | 'bridge' | 'hind' | 'staff' | 'cage' | 'naval' | 'stack' | 'hatch' | 'loco' | 'wagon' | 'coach' | 'gunboat' | 'junk' | 'fisher' | 'sluice' | 'floodgate' | 'light' | 'viper';
 /** Not to be shot at. */
 export const civil = (f: { kind: Kind }): boolean => f.kind === 'car' || f.kind === 'fisher';
 export type Mode = 'calm' | 'fight' | 'search';
@@ -81,6 +86,7 @@ export const SPECS: Record<Kind, Spec> = {
   warehouse: thing(150, 9, 5.6, 0.6, 2.2),
   tower: thing(26, 1.8, 7.5, 1, 0.7),
   tent: thing(16, 3, 2.7, 1, 0.5),
+  light: thing(14, 1.6, 5.8, 1, 0.5),
   lorry: { ...thing(40, 3.2, 3, 1, 1.2), speed: 12 },
   tanker: { ...thing(36, 3.4, 3.4, 1, 2.3), speed: 11 },
   car: { ...thing(18, 2.3, 1.5, 1, 0.9), speed: 13 },
@@ -99,7 +105,10 @@ export const SPECS: Record<Kind, Spec> = {
   floodgate: thing(999, 6, 12, 0, 0),
   bridge: thing(260, 6, 0.9, 0.12, 2.4),
   hind: { hp: 120, r: 3.8, tall: 3, soft: 0.7, sees: 165, range: 105, eye: 0, speed: 34, boom: 1.8 },
+  viper: { hp: 1100, r: 3.6, tall: 3, soft: 0.6, sees: 215, range: 110, eye: 0, speed: 38, boom: 1.8 },
 };
+/** Helicopters. */
+export const flies = (k: Kind): boolean => k === 'hind' || k === 'viper';
 
 export interface Foe extends Point {
   id: number;
@@ -141,6 +150,9 @@ export interface Foe extends Point {
   vx?: number;
   vz?: number;
   down?: boolean;
+  /** Patrol helicopters: the places they fly to in turn, and which one is next. */
+  rounds?: Spot[];
+  leg?: number;
   /** Shot to a standstill, with friends on board: nothing hurts it any more. */
   spared?: boolean;
   /** Hunters: flares left, and when the next one may go. */
@@ -153,6 +165,12 @@ export interface Foe extends Point {
   asleep?: boolean;
   /** Looks like a fishing boat, or like reeds, until it opens fire. */
   hidden?: boolean;
+  /** Boats at the platforms: what they circle. */
+  lap?: Spot;
+  /** Sails the open sea. */
+  afloat?: boolean;
+  /** Helicopters: keeps away from your base until then. */
+  scared?: number;
   /** Boats: where they are going. */
   sail?: Sail;
   /** Behind closed armor: shots bounce off. */
@@ -176,6 +194,8 @@ export interface Shot extends Point {
   /** Guided: what it is after, and whether it dives from above. */
   to?: Foe;
   high?: boolean;
+  /** From your own base: looks real, hurts nobody. */
+  show?: boolean;
   /** Chasing a flare instead of you. */
   fooled?: boolean;
   /** From the launcher off the map. Flares don't fool it, only cover does. */
@@ -188,7 +208,7 @@ export interface Shot extends Point {
 /** Something the winch can lift. Fuel and ammunition are pulled in; the rest hangs underneath. */
 export interface Cargo extends Point {
   id: string;
-  kind: 'codes' | 'cache' | 'fuel' | 'ammo' | 'truck' | 'skiff';
+  kind: 'codes' | 'cache' | 'fuel' | 'ammo' | 'truck' | 'skiff' | 'charge' | 'tanker';
   state: 'ground' | 'hook' | 'slung' | 'fall' | 'home' | 'gone';
   hp: number;
   t: number;
@@ -198,7 +218,7 @@ export interface Cargo extends Point {
   /** Seconds before it can be hooked again. */
   rest: number;
 }
-export type Airman = Point & { state: 'held' | 'riding' | 'wait' | 'run' | 'lift' | 'aboard' | 'home' | 'lost'; t: number; yaw: number; moving: number };
+export type Airman = Point & { state: 'held' | 'riding' | 'wait' | 'run' | 'lift' | 'aboard' | 'home' | 'lost'; t: number; yaw: number; moving: number; deck?: Point };
 export type Happening =
   | { k: 'boom'; x: number; y: number; z: number; size: number; what?: Kind | 'me' | 'rocket' | 'shell' | 'sam' }
   /** Something that only stood there is gone. */
@@ -209,14 +229,16 @@ export type Happening =
   | { k: 'puff'; x: number; y: number; z: number; wet: boolean }
   | { k: 'fire'; x: number; y: number; z: number; yaw: number; what: ShotKind; mine: boolean }
   | { k: 'ouch'; harm: number; x: number; z: number }
-  | { k: 'say'; words: string; keep: number; now: boolean }
+  | { k: 'say'; words: string; keep: number; now: boolean; who?: string; wait?: boolean }
   | { k: 'cut'; title: string; words: string }
+  /** The base commander, line by line. */
+  | { k: 'orders'; lines: string[] }
   | { k: 'railcut'; x: number; z: number }
   | { k: 'slide'; x: number; y: number; z: number; to: Spot }
   | { k: 'bump'; x: number; y: number; z: number }
   | { k: 'alarm'; x: number; z: number }
   | { k: 'horn' | 'creak'; x: number; z: number }
-  | { k: 'level' | 'hunt' }
+  | { k: 'level' | 'hunt' | 'lit' }
   | { k: 'lock' | 'launch' | 'aboard' | 'home' | 'landed' | 'lift' | 'fall' | 'fresh' | 'empty' | 'end' | 'hooked' | 'dropped' | 'locked' | 'boost' | 'saved' };
 
 export class Sim {
@@ -244,14 +266,24 @@ export class Sim {
   train: Train | null = null;
   boats: Boats | null = null;
   dam: Dam | null = null;
+  /** Searchlights, in a zone played at night. */
+  lights: Lights | null = null;
+  /** Smoke and burning wells, in the oil fields. */
+  oil: Oil | null = null;
+  /** Boats at sea, where there is one. */
+  sea: Sea | null = null;
+  /** The guards at your base. */
+  camp: Camp | null = null;
+  /** The pilot who defends the refinery. */
+  ace: Viper | null = null;
   /** Morning mist, from 1 down to 0. It lifts as jobs get done. */
   get mist(): number {
     if (!this.zone.lake) return 0;
     return this.jobs ? clamp(1 - this.jobs.done / 4) : 0.5;
   }
   /** The zone's last target, whichever it is. */
-  get last(): Ship | Train | Dam | null {
-    return this.ship ?? this.train ?? this.dam;
+  get last(): Ship | Train | Dam | Viper | null {
+    return this.ship ?? this.train ?? this.dam ?? this.ace;
   }
   foes: Foe[] = [];
   shots: Shot[] = [];
@@ -289,11 +321,20 @@ export class Sim {
     this.place();
     // Before the network, which counts who is part of the map
     if (zone.canals) this.boats = new Boats(this, zone.canals);
+    if (zone.night) this.lights = new Lights(this);
+    if (!zone.canals && !zone.rail && !zone.mission) this.sea = new Sea(this);
+    if (zone.props.wellhead) this.oil = new Oil(this);
     if (!zone.mission) this.net = new Network(this);
+    // After the network: these are new in every flight
+    this.sea?.roam();
+    const base = zone.sites.find((s) => s.kind === 'home');
+    if (base && !zone.mission) this.camp = new Camp(this, base);
     if (zone.lake && zone.round && zone.floodgate) this.dam = new Dam(this, zone.lake, zone.round, zone.floodgate);
     const port = zone.sites.find((s) => s.kind === 'port');
-    if (port && !zone.mission) this.ship = new Ship(this, port);
+    if (port && zone.anchorage && !zone.mission) this.ship = new Ship(this, port);
     if (zone.rail) this.train = new Train(this, zone.rail);
+    const refinery = zone.sites.find((s) => s.kind === 'refinery');
+    if (refinery && !zone.mission) this.ace = new Viper(this, refinery);
     this.far.way = launcher(zone.seed);
     this.stock();
     if (save) {
@@ -366,7 +407,7 @@ export class Sim {
   private seen = -99;
   private talked = 0;
   /** The co-pilot on a topic: another line every time. */
-  radio(topic: Topic, keep = 4, now = false, fill: Record<string, string | number> = {}): void {
+  radio(topic: Topic, keep = 4, now = false, fill: Record<string, string | number> = {}, wait = false): void {
     let l = this.left.get(topic);
     // Nobody jokes about sand in a swamp
     const words = this.zone.green ? LINES[topic].filter((w) => !/\bsand|desert/i.test(w)) : LINES[topic];
@@ -376,10 +417,15 @@ export class Sim {
       if (ONCE.includes(topic)) return;
       l.push(...this.mixed(words));
     }
-    this.say(l.shift()!.replace(/{(\w+)}/g, (_, k: string) => String(fill[k] ?? '')), keep, false, now);
+    this.say(l.shift()!.replace(/{(\w+)}/g, (_, k: string) => String(fill[k] ?? '')), keep, false, now, wait);
   }
-  once(topic: Topic, keep: number): void {
-    if (!this.left.has(topic)) this.radio(topic, keep);
+  /** Viper, on your frequency. */
+  taunt(topic: Topic, keep: number): void {
+    this.events.push({ k: 'say', words: LINES[topic][0], keep, now: true, who: 'Viper' });
+    this.talked = Math.max(this.talked, this.t + keep);
+  }
+  once(topic: Topic, keep: number, wait = false): void {
+    if (!this.left.has(topic)) this.radio(topic, keep, false, {}, wait);
   }
   private mixed(l: readonly string[]): string[] {
     return l.map((w) => [this.wit(), w] as const).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
@@ -391,11 +437,11 @@ export class Sim {
     this.radio('idle', 4.5);
     this.talked = this.t + this.wit() * 35;
   }
-  say(words: string, keep = 3.5, once = true, now = false): void {
+  say(words: string, keep = 3.5, once = true, now = false, wait = false): void {
     if (once && this.said.has(words)) return;
     this.said.add(words);
     this.talked = Math.max(this.talked, this.t);
-    this.events.push({ k: 'say', words, keep, now });
+    this.events.push({ k: 'say', words, keep, now, ...(wait ? { wait } : {}) });
   }
 
   /** Up over the rim, where nothing hides you. Only canyon country has one. */
@@ -456,10 +502,15 @@ export class Sim {
     this.winch(c, dt);
     for (let i = 0; i < this.foes.length; i++) this.think(this.foes[i], dt);
     this.net?.step(dt);
+    this.lights?.step(dt);
+    this.oil?.step(dt);
+    this.sea?.step(dt);
+    this.camp?.step(dt);
     this.ship?.step(dt);
     this.train?.step(dt);
     this.boats?.step(dt);
     this.dam?.step(dt);
+    this.ace?.step(dt);
     if (this.zone.rail) this.watch(dt);
     if (((this.t * 60) | 0) % 60 === 0) {
       this.idle();
@@ -582,6 +633,7 @@ export class Sim {
       me.state = 'parked';
       me.vy = 0;
       this.events.push({ k: 'landed' });
+      if (this.jobs) this.once('refitHint', 6, true);
     }
     // The nose follows the crosshair or the thumb. With buttons only, it follows the way you fly, or the target
     let face = me.yaw;
@@ -687,10 +739,14 @@ export class Sim {
     }
     me.wait -= dt;
     me.reload -= dt;
-    const at = this.aimAt;
+    const near = f?.kind === 'viper' && !c.at ? this.ace!.bait : null;
     const fire = (kind: 'gun' | 'rocket', fast: number, side: number, fwd: number, spread: number, harm: number) => {
       const [s, k] = [Math.sin(me.yaw), Math.cos(me.yaw)];
       const o = { x: me.x + s * fwd + k * side, y: me.y - 0.9, z: me.z + k * fwd - s * side };
+      // By thumb, rockets go for the tank next to Viper
+      const tank = kind === 'rocket' && near ? things.aim(near) : null;
+      const at = tank ?? this.aimAt;
+      const f = tank ? null : this.target;
       let far = Math.hypot(at.x - o.x, at.y - o.y, at.z - o.z) || 1;
       // Moving targets are led for you
       const t = far / fast;
@@ -703,7 +759,7 @@ export class Sim {
       this.events.push({ k: 'fire', ...o, yaw: me.yaw, what: kind, mine: true });
     };
     // Nothing leaves until the nose has come most of the way round
-    const lined = Math.abs(turn(me.yaw, Math.atan2(at.x - me.x, at.z - me.z))) < 0.6;
+    const lined = Math.abs(turn(me.yaw, Math.atan2(this.aimAt.x - me.x, this.aimAt.z - me.z))) < 0.6;
     if (c.gun && lined && me.wait <= 0) {
       if (me.gun >= 1) {
         me.gun--;
@@ -752,11 +808,11 @@ export class Sim {
       return;
     }
     const sees = (f: Foe) => this.land.clear(me, { x: f.x, y: f.y + SPECS[f.kind].tall * 0.7, z: f.z });
-    const hunter = me.air >= 1 ? this.foes.filter((f) => f.kind === 'hind' && f.alive && flat(f, me) < 200 && sees(f)).sort((a, b) => flat(a, me) - flat(b, me))[0] : undefined;
+    const hunter = me.air >= 1 ? this.foes.filter((f) => flies(f.kind) && f.alive && !f.spared && flat(f, me) < 200 && sees(f)).sort((a, b) => flat(a, me) - flat(b, me))[0] : undefined;
     const over = ups.missiles > 2;
     let to = hunter ?? null;
     if (!to && me.missiles >= 1) {
-      const ok = (f: Foe | null) => !!f && f.alive && !f.spared && f.kind !== 'trooper' && f.kind !== 'hind' && flat(f, me) < 150;
+      const ok = (f: Foe | null) => !!f && f.alive && !f.spared && f.kind !== 'trooper' && !flies(f.kind) && flat(f, me) < 150;
       to = ok(me.on) && (over || sees(me.on!)) ? me.on : ok(this.target) ? this.target : over ? this.behind(c) : null;
     }
     if (!to) {
@@ -768,10 +824,10 @@ export class Sim {
     me.hold = Math.min(1, me.hold + dt / (ups.missiles ? 0.35 : 0.8));
     if (me.hold < 1) return;
     this.events.push({ k: 'locked' });
-    const air = to.kind === 'hind';
+    const air = flies(to.kind);
     const list = [to];
     if (ups.missiles > 1 && (air ? me.air : me.missiles) >= 2) {
-      const more = this.foes.filter((f) => f !== to && f.alive && !f.spared && !f.asleep && !f.tough && !f.hidden && !civil(f) && f.kind !== 'trooper' && (f.kind === 'hind') === air && flat(f, to!) < 60 && flat(f, me) < 150 && (over || sees(f))).sort((a, b) => +!SPECS[a.kind].range - +!SPECS[b.kind].range || flat(a, to!) - flat(b, to!))[0];
+      const more = this.foes.filter((f) => f !== to && f.alive && !f.spared && !f.asleep && !f.tough && !f.hidden && !civil(f) && f.kind !== 'trooper' && flies(f.kind) === air && flat(f, to!) < 60 && flat(f, me) < 150 && (over || sees(f))).sort((a, b) => +!SPECS[a.kind].range - +!SPECS[b.kind].range || flat(a, to!) - flat(b, to!))[0];
       if (more) list.push(more);
     }
     list.forEach((f, i) => {
@@ -788,7 +844,7 @@ export class Sim {
   /** What the crosshair would be on if hills were made of glass. */
   private behind(c: Command): Foe | null {
     const me = this.me;
-    const l = this.foes.filter((f) => f.alive && !f.spared && !f.asleep && !f.tough && !f.hidden && !civil(f) && f.kind !== 'trooper' && f.kind !== 'hind' && flat(f, me) < 150);
+    const l = this.foes.filter((f) => f.alive && !f.spared && !f.asleep && !f.tough && !f.hidden && !civil(f) && f.kind !== 'trooper' && !flies(f.kind) && flat(f, me) < 150);
     const miss = (f: Foe) => (c.at ? flat(f, c.at) : 30 * Math.abs(turn(c.way ?? me.yaw, Math.atan2(f.x - me.x, f.z - me.z))) + flat(f, me) * 0.05) - SPECS[f.kind].r;
     const best = l.sort((a, b) => miss(a) - miss(b))[0];
     return best && miss(best) < 14 ? best : null;
@@ -810,7 +866,8 @@ export class Sim {
     for (const a of this.crew) {
       a.moving = 0;
       a.t += dt;
-      const ground = this.land.floor(a.x, a.z);
+      // Some stand on a deck high above the water
+      const ground = a.deck && a.state !== 'home' ? a.deck.y : this.land.floor(a.x, a.z);
       if (a.state === 'home') {
         const to = { x: this.home.x + 18, z: this.home.z - 14 };
         if (flat(a, to) > 2) this.walk(a, to, 3.5, dt);
@@ -844,7 +901,8 @@ export class Sim {
       const spot = { x: me.x, z: me.z };
       if (a.state === 'run') {
         a.y = ground;
-        if (flat(a, spot) > 1.3) this.walk(a, spot, 5.5, dt);
+        if (flat(a, spot) > 1.3 && a.deck) this.pace(a, spot, dt);
+        else if (flat(a, spot) > 1.3) this.walk(a, spot, 5.5, dt);
         else if (me.cable > 0.97) [a.state, a.t] = ['lift', 0];
       } else {
         a.x = mix(a.x, me.x, ease(6, dt));
@@ -917,7 +975,7 @@ export class Sim {
       if (q.state === 'slung') {
         this.swing(q, dt);
         const home = flat(me, this.home) < 16;
-        if (home && speed < 9) {
+        if (home && speed < 9 && q.kind !== 'charge') {
           // Set down beside the pad
           Object.assign(q, { state: 'home', x: this.home.x - 13, z: this.home.z + 9 + (this.cargo.filter((k) => k.state === 'home').length % 3) * 4, t: 0 });
           q.y = land.floor(q.x, q.z);
@@ -950,6 +1008,10 @@ export class Sim {
           continue;
         }
         q.y = top;
+        if (q.kind === 'charge') {
+          this.oil!.blow(q);
+          continue;
+        }
         this.batter(q, Math.max(0, -q.vy - 9) * 3);
         if (q.state === 'fall') q.state = 'ground';
         this.events.push({ k: 'puff', x: q.x, y: top, z: q.z, wet: false });
@@ -1000,8 +1062,16 @@ export class Sim {
     if (q.state === 'home' || q.state === 'gone') return;
     q.hp -= harm;
     if (q.hp > 0) return;
+    if (q.kind === 'charge') return this.oil!.blow(q);
     q.state = 'gone';
-    this.fuse(q.x, q.y + 0.5, q.z, q.kind === 'fuel' ? 1.8 : q.kind === 'ammo' ? 1.5 : 0.8, true);
+    this.fuse(q.x, q.y + 0.5, q.z, q.kind === 'tanker' ? 2.3 : q.kind === 'fuel' ? 1.8 : q.kind === 'ammo' ? 1.5 : 0.8, true);
+  }
+  /** Across a deck, never over its edge. */
+  private pace(a: Airman, to: Spot, dt: number): void {
+    const d = flat(a, to) || 1;
+    a.yaw = Math.atan2(to.x - a.x, to.z - a.z);
+    const p = { x: a.x + ((to.x - a.x) / d) * 4 * dt, z: a.z + ((to.z - a.z) / d) * 4 * dt };
+    if (flat(p, a.deck!) < 3.9) [a.x, a.z, a.moving] = [p.x, p.z, 1];
   }
   private walk(a: Spot & { yaw: number; moving: number }, to: Spot, speed: number, dt: number): boolean {
     const w = Math.atan2(to.x - a.x, to.z - a.z);
@@ -1020,7 +1090,7 @@ export class Sim {
     if (f.asleep) return;
     if (!f.alive) {
       f.gone += dt;
-      if (f.kind === 'hind' && !f.down && !f.away) this.drop(f, dt);
+      if (flies(f.kind) && !f.down && !f.away) this.drop(f, dt);
       return;
     }
     const spec = SPECS[f.kind];
@@ -1033,18 +1103,20 @@ export class Sim {
     }
     // Without the radar, the missile site only sees what flies right up to it
     const blind = this.blind(f);
-    const weak = this.net?.power === false;
+    const weak = !!this.net && !this.net.powered(f.site);
     const far = flat(f, me);
     if (((this.t * 60) | 0) % 9 === f.id % 9) {
-      const sight = blind ? 70 : f.kind === 'sam' && this.high ? this.reach(f) + 5 : spec.sees * (1 - 0.25 * this.mist);
-      f.sees = !this.peace && me.state === 'flying' && far < sight && this.land.clear({ x: f.x, y: f.y + spec.eye, z: f.z }, me);
+      const sight = blind ? 70 : f.kind === 'sam' && this.high ? this.reach(f) + 5 : spec.sees * (1 - 0.25 * this.mist) * this.dark(f);
+      f.sees = !this.peace && me.state === 'flying' && far < sight && !(this.oil?.hides && far > 24) && this.land.clear({ x: f.x, y: f.y + spec.eye, z: f.z }, me);
       if (f.sees) {
         f.last = { x: me.x, z: me.z };
-        f.forget = f.kind === 'hind' ? 16 : 9;
+        f.forget = flies(f.kind) ? 16 : 9;
         // Shouts to the others
         if (f.sure >= 1) for (const o of this.foes) if (o.alive && o.mode === 'calm' && flat(o, f) < 60) [o.mode, o.last, o.forget] = ['search', { ...f.last }, 9];
       }
     }
+    // Shot at from your base: it wants to get away
+    if ((f.scared ?? 0) > this.t) [f.sees, f.sure, f.forget] = [false, 0, 0];
     f.sure = clamp(f.sure + (f.sees ? dt / 0.6 : -dt / 1.6));
     f.forget -= dt;
     f.mode = f.sees && f.sure >= 1 ? 'fight' : f.forget > 0 ? 'search' : 'calm';
@@ -1057,6 +1129,7 @@ export class Sim {
     f.aim = towards(f.aim, want, (f.kind === 'tank' ? 1.3 : weak && f.kind === 'flak' ? 0.7 : 2.4) * dt);
     f.tilt = mix(f.tilt, f.mode === 'fight' ? Math.atan2(me.y - f.y - 2, Math.max(8, far)) : f.kind === 'sam' ? 0.5 : 0.05, ease(4, dt));
     if (f.kind === 'hind') this.net!.fly(f, far, dt);
+    else if (f.kind === 'viper') this.ace!.fly(f, dt);
     else if (f.sail) this.boats!.sail(f, far, dt);
     else if (f.trip) this.net!.drive(f, far, dt);
     else if (f.line) this.drive(f, far, dt);
@@ -1064,6 +1137,11 @@ export class Sim {
     this.attack(f, far, blind, dt);
   }
 
+  /** How much further or less far someone sees you, by night: well in a searchlight, badly from a base without power. */
+  private dark(f: Foe): number {
+    if (!this.lights) return 1;
+    return mix(this.net?.powered(f.site) === false ? 0.62 : 0.85, 1.25, this.lights.lit);
+  }
   /** A missile site that has lost its radar. */
   blind(f: Foe): boolean {
     if (f.car !== undefined) return false;
@@ -1132,7 +1210,7 @@ export class Sim {
       // You hear the lock build, and hiding breaks it
       const on = f.mode === 'fight' && far < this.reach(f) && f.wait <= 0;
       if (on && f.lock === 0) this.events.push({ k: 'lock' });
-      f.lock = clamp(f.lock + (on ? dt / ((blind ? 3 : 1.9) * (this.net?.power === false ? 1.8 : 1)) : -dt * 1.5));
+      f.lock = clamp(f.lock + (on ? dt / ((blind ? 3 : 1.9) * (this.net && !this.net.powered(f.site) ? 1.8 : 1) * (1 - 0.25 * (this.lights?.lit ?? 0))) : -dt * 1.5));
       if (f.lock >= 1) {
         [f.lock, f.wait] = [0, 7];
         const [s, k] = [Math.sin(f.aim), Math.cos(f.aim)];
@@ -1158,22 +1236,27 @@ export class Sim {
       gunboat: { kind: 'mg', fast: 140, harm: 4.2, off: 0.05, high: 3.4, fwd: 6.5, many: 10, gap: 0.075, rest: 1.6 },
       junk: { kind: 'mg', fast: 110, harm: 3, off: 0.055, high: 2.2, fwd: 2, many: 7, gap: 0.09, rest: 1.7 },
       hind: { kind: 'mg', fast: 140, harm: 3.5, off: 0.05, high: -0.9, fwd: 6, many: 12, gap: 0.075, rest: 2.1 },
-    }[f.kind as 'hind' | 'gunboat' | 'junk' | 'naval' | 'tank' | 'pickup' | 'flak' | 'trooper'];
+      viper: { kind: 'mg', fast: 150, harm: 3.4, off: 0.045, high: -0.9, fwd: 7, many: 12, gap: 0.07, rest: 1.9 },
+    }[f.kind as 'viper' | 'hind' | 'gunboat' | 'junk' | 'naval' | 'tank' | 'pickup' | 'flak' | 'trooper'];
     // In a campaign they mean it, and more so with every alert level. Hunters are as they are
-    const l = this.jobs && f.kind !== 'hind' ? this.net!.level : 0;
+    const l = this.jobs && !flies(f.kind) ? this.net!.level : 0;
     if (l) Object.assign(gun, { harm: gun.harm * (f.kind === 'pickup' || f.kind === 'junk' ? 1.25 : TOUGH), off: gun.off * (1.05 - l * 0.09), rest: gun.rest * (1.05 - l * 0.11) });
-    const hard = this.jobs && f.kind !== 'hind' ? (this.zone.hard ?? 0) : 0;
+    const hard = this.jobs && !flies(f.kind) ? (this.zone.hard ?? 0) : 0;
     // The third zone is harder by its water and its alarms, more than by its guns
-    const up = Math.min(hard, 1.6);
+    // Gun trucks drive about in twice the numbers they used to, so each hits less hard
+    const up = f.kind === 'pickup' ? Math.min(hard, 1) * 0.5 : Math.min(hard, 1.6);
     if (up) Object.assign(gun, { harm: gun.harm * (1 + 0.3 * up), off: gun.off * (1 - 0.2 * up) });
+    // By night they shoot at a noise, unless a searchlight has you
+    const lit = this.lights?.lit ?? 0;
+    if (this.lights) gun.off *= 1.25 - 0.7 * lit;
     // Out of the reeds: the surprise is worth enough
     if (f.hidden === false) gun.harm *= 0.6;
     const o = { x: f.x + Math.sin(f.aim) * gun.fwd, y: f.y + gun.high, z: f.z + Math.cos(f.aim) * gun.fwd };
     const t = far / gun.fast;
     // They lead you, but not perfectly: speed and turns make them miss
-    const lead = 0.7 + this.r() * 0.35;
+    const lead = mix(0.7, 0.88, lit) + this.r() * mix(0.35, 0.2, lit);
     // Cranked by hand, the big guns are slow and wild
-    const hand = f.kind === 'flak' && this.net?.power === false;
+    const hand = f.kind === 'flak' && !!this.net && !this.net.powered(f.site);
     const [dx, dy, dz] = [me.x + me.vx * t * lead - o.x, me.y + me.vy * t * 0.5 - o.y, me.z + me.vz * t * lead - o.z];
     const d = Math.hypot(dx, dy, dz);
     const j = () => (this.r() - 0.5) * 2 * gun.off * (hand ? 2 : 1);
@@ -1215,9 +1298,24 @@ export class Sim {
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       s.z += s.vz * dt;
+      if (s.show) {
+        // Goes off behind its tail
+        const close = s.to && Math.hypot(s.x - s.to.x, s.y - s.to.y, s.z - s.to.z) < 13;
+        if (close) this.boom(s.x, s.y, s.z, 0.8, 'rocket');
+        if (close || s.y < this.land.top(s.x, s.z)) s.life = 0;
+        continue;
+      }
       const big = !['gun', 'mg'].includes(s.kind);
       if (this.scenery(s, was, big)) continue;
       if (!s.mine) {
+        // A tanker truck on the winch is easy to hit, and full
+        const load = this.cargo.find((q) => q.kind === 'tanker' && q.state === 'slung' && Math.hypot(s.x - q.x, s.y - q.y - 1.5, s.z - q.z) < 3.2);
+        if (load) {
+          s.life = 0;
+          this.events.push({ k: 'spark', x: s.x, y: s.y, z: s.z, mine: false, hard: true });
+          this.batter(load, s.harm);
+          continue;
+        }
         const reach = s.kind === 'sam' ? 4 : 2.6;
         if (me.state === 'flying' && Math.hypot(s.x - me.x, (s.y - me.y) * 1.2, s.z - me.z) < reach) {
           s.life = 0;
@@ -1293,15 +1391,19 @@ export class Sim {
     return false;
   }
   /** Harm to one thing. When it falls: money, a bang, a word from the back seat. */
-  private wreck(t: Thing, harm: number, mine: boolean): boolean {
+  wreck(t: Thing, harm: number, mine: boolean): boolean {
     if (!this.land.things.harm(t, harm)) return false;
     const { make } = t;
     const m = this.land.things.aim(t);
     this.events.push({ k: 'crumble', ...m, t });
     if (t.name === 'boulders') this.tumble(t, mine);
     if (make.bang) this.fuse(m.x, t.y + 0.8, m.z, make.bang, mine);
+    if ((make.bang ?? 0) > 2.5) this.oil?.burn({ x: m.x, y: t.y, z: m.z }, t.name === 'platform' ? 1.2 : 0.95, 90);
     // Ammunition
     else if (t.name === 'crates' && t.owner === 'foe') this.fuse(m.x, t.y + 0.8, m.z, 0.9, mine);
+    if (mine && (make.bang ?? 0) > 2.5) this.ace?.near(m);
+    // A pipe doesn't hang in the air without its trestle
+    if (t.name === 'pipe_tower') for (const { t: o } of this.land.things.near({ x: t.x, y: t.y + 6, z: t.z }, 1.5)) if (/^pipe(line|_span)/.test(o.name)) this.wreck(o, 1e6, mine);
     if (!mine || !this.jobs) return true;
     if (t.owner === 'foe') this.jobs.earn(make.pay ?? 0, '');
     if (t.owner === 'town') {
@@ -1326,7 +1428,7 @@ export class Sim {
     for (const q of this.rocks) {
       if (this.t < q.at) continue;
       q.at = Infinity;
-      for (const f of this.foes) if (f.alive && f.kind !== 'hind' && f.kind !== 'bridge' && f.car === undefined && flat(f, q) < 18) this.strike(f, 700, q.mine);
+      for (const f of this.foes) if (f.alive && !flies(f.kind) && f.kind !== 'bridge' && f.car === undefined && flat(f, q) < 18) this.strike(f, 700, q.mine);
     }
     this.rocks = this.rocks.filter((q) => q.at < Infinity);
   }
@@ -1335,7 +1437,7 @@ export class Sim {
     for (const { t, gap } of this.land.things.near({ x, y, z }, wide)) this.wreck(t, harm * (1 - gap / wide) * (t.make.soft < 0.6 ? 0.8 : 1), mine);
   }
   /** Something blows up a moment from now, and takes along what is near. */
-  private fuse(x: number, y: number, z: number, size: number, mine: boolean, bang = true): void {
+  fuse(x: number, y: number, z: number, size: number, mine: boolean, bang = true): void {
     this.fuses.push({ at: this.t + (bang ? 0.08 + this.r() * 0.22 : 0.05), x, y, z, size, wide: 4 + size * 5, harm: 12 + size * 25, bang, mine });
   }
   private chain(): void {
@@ -1388,7 +1490,7 @@ export class Sim {
       return;
     }
     // Hunters carry two flares. Each saves them from one missile, so it takes a whole rack or two at once
-    if (s.kind === 'air' && f.kind === 'hind' && (f.flares ?? 2) > 0 && this.t > (f.flared ?? 0) && Math.hypot(f.x - s.x, f.z - s.z) < 48) {
+    if (s.kind === 'air' && !s.show && flies(f.kind) && (f.flares ?? 2) > 0 && this.t > (f.flared ?? 0) && Math.hypot(f.x - s.x, f.z - s.z) < 48) {
       [f.flares, f.flared] = [(f.flares ?? 2) - 1, this.t + 1];
       [s.to, s.life] = [undefined, Math.min(s.life, 1)];
       s.vy -= 26;
@@ -1469,6 +1571,7 @@ export class Sim {
       return;
     }
     if (f.mode === 'calm') [f.mode, f.last, f.forget] = ['search', { x: this.me.x, z: this.me.z }, 9];
+    if (f.kind === 'viper' && this.ace!.struck()) return;
     if (f.hp > 0) return;
     f.alive = false;
     // A car that the enemy hit is not on you
@@ -1478,12 +1581,14 @@ export class Sim {
     if (!theirs) this.jobs?.killed(f);
     const spec = SPECS[f.kind];
     if (f.block) f.block.top = f.y + 1.4;
-    if (f.kind === 'hind') f.tilt = 2;
-    if (spec.boom) this.boom(f.x, f.y + 1.2, f.z, f.kind === 'hind' ? 0.9 : spec.boom, f.kind === 'hind' ? undefined : f.kind);
-    if (spec.boom > 0.8 && f.kind !== 'hind') this.fuse(f.x, f.y + 1.2, f.z, spec.boom, mine, false);
+    const air = flies(f.kind);
+    if (air) f.tilt = 2;
+    if (spec.boom) this.boom(f.x, f.y + 1.2, f.z, air ? 0.9 : spec.boom, air ? undefined : f.kind);
+    if (spec.boom > 0.8 && !air) this.fuse(f.x, f.y + 1.2, f.z, spec.boom, mine, false);
     if (civil(f) && mine) this.radio('civilian', 4, true);
     if (f.kind === 'hind') this.radio('hind', 3.5);
     if (f.kind === 'fuel') this.radio('fuel', 3);
+    if (f.kind === 'fuel') this.oil?.burn(f, 0.7, 55);
     if (f.kind === 'tank') this.radio('tank', 3);
     if (this.net) {
       this.net.lost(f);
@@ -1541,9 +1646,9 @@ export class Sim {
     const g = this.goals;
     if (!this.jobs) for (const a of this.crew) if (a.state === 'wait' && flat(this.me, a) < 60 && this.me.state === 'flying') this.radio('hover', 4);
     const ready = this.greet ? 8 : 1.5;
-    if (this.greet && this.t > 1.2 && CREW[this.pal]) this.say(CREW[this.pal], 5);
+    if (this.greet && this.t > 1.2 && CREW[this.pal]) this.say(CREW[this.pal], 5, true, false, true);
     if (this.jobs) {
-      if (this.t > ready && this.jobs.done === 0) this.once('start', 5);
+      if (this.t > ready && this.jobs.done === 0 && !this.jobs.current) this.once('start', 5);
       return;
     }
     if (!this.zone.mission) {

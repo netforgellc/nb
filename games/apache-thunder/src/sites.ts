@@ -9,7 +9,7 @@ export const SOLID: Partial<Record<Kind, [number, number, number]>> = {
   radar: [3.6, 3.1, 6.5], command: [7.1, 4.6, 7.4], barracks: [6.1, 2.9, 3.6], fuel: [2.7, 2.7, 4.6], power: [6.6, 4.2, 5.4], mast: [1, 1, 20], warehouse: [9.1, 5.6, 5.6],
 };
 export const SCENERY: Record<string, [number, number, number]> = {
-  house_0: [4.1, 3.2, 3.5], house_1: [4.8, 3.6, 5.2], house_2: [6.1, 4.6, 3.3], house_3: [3.1, 2.8, 3.4], hut_0: [4.1, 3.1, 5.6], hut_1: [5.1, 4.2, 6.6], hut_2: [5.8, 4.2, 5.6], hut_3: [3, 2.7, 5.4], water_tower: [2.2, 2.2, 11], containers: [4.5, 2.4, 3.6], crane: [2.6, 2.6, 10], lighthouse: [2.6, 2.6, 18], shipwreck: [4.6, 22, 7],
+  big_tent: [5.4, 2.9, 3.2], house_0: [4.1, 3.2, 3.5], house_1: [4.8, 3.6, 5.2], house_2: [6.1, 4.6, 3.3], house_3: [3.1, 2.8, 3.4], hut_0: [4.1, 3.1, 5.6], hut_1: [5.1, 4.2, 6.6], hut_2: [5.8, 4.2, 5.6], hut_3: [3, 2.7, 5.4], water_tower: [2.2, 2.2, 11], containers: [4.5, 2.4, 3.6], crane: [2.6, 2.6, 10], ref_columns: [6.8, 2.2, 18], ref_furnace: [5.8, 3.4, 13], ref_sphere: [4.4, 4.4, 10.4], oil_tank: [8, 8, 9.2], derrick: [3.2, 3.2, 12], platform: [13.5, 10, 9.6], lighthouse: [2.6, 2.6, 18], shipwreck: [4.6, 22, 7],
 };
 type Piece = [string, number, number, number?];
 export interface Layout {
@@ -31,9 +31,31 @@ function walls(w: number, d: number, back = false): Piece[] {
 }
 const ring = (kind: Kind, x: number, z: number, n: number, r: number): Layout['units'] => Array.from({ length: n }, (_, i) => [kind, x + Math.sin(i * 2.4 + 1) * r * (0.5 + (i % 3) * 0.25), z + Math.cos(i * 2.4 + 1) * r * (0.5 + (i % 3) * 0.25), i * 2]);
 
-export const LAYOUTS: Record<Exclude<SiteKind, 'town' | 'checkpoint' | 'crash' | 'landmark'>, Layout[]> = {
+/** What a man at your base is busy with. */
+export type Pose = 'nest' | 'walk' | 'talk' | 'smoke' | 'work' | 'load';
+/** Who stands where at your base, on the layout's own map: nests with the way they face, everybody else, and the launcher. */
+export const CAMP = {
+  nests: [[-32, 20, -0.9], [33, -6, 1.57], [-4, -29, Math.PI], [9, 28, 0]],
+  // Two men stroll there and back along these, on open ground between the pad and the tents
+  strolls: [[[-14, -12], [-17.5, -3], [-16, 8], [-9, 15.5], [3, 17], [13, 15.5]], [[17.5, 4], [15.5, -8], [9, -16], [0, -14.5], [-8, -13]]],
+  // Off duty or at work: where, which way he faces, and what he does
+  posts: [[-6.4, -17.8, 1.2, 'talk'], [-4.6, -17, -1.95, 'smoke'], [-9.2, 24.8, -1.7, 'work'], [-10.6, 21, -0.6, 'talk'], [25.6, 4.4, 1.5, 'load'], [25.6, 7.4, 1.7, 'work']] as [number, number, number, Pose][],
+  aa: [29, 21],
+};
+export const LAYOUTS: Record<Exclude<SiteKind, 'town' | 'checkpoint' | 'crash' | 'landmark' | 'platform'>, Layout[]> = {
   home: [
-    { w: 36, d: 30, units: [], props: [['tent', 19, -17, 0.5], ['tent', 27, -9, 0.7], ['tent', -22, -16, -0.4], ['barracks', -8, -22], ['crates', -16, 12, 0.4], ['crates', 18, 14, 1.2], ['crates', 22, 8, 2], ['sandbags', 0, -29, Math.PI], ['sandbags', -33, 6, -Q], ['sandbags', 31, 20, 0.9], ['barrels', -19, 6], ['barrels', 15, 19], ['lorry', -27, -3, 0.3], ['water_tower', 28, -22], ['pole', -30, 22]] },
+    {
+      // A field camp. The pad is in the middle, and the paths in CAMP go past everything here
+      w: 36, d: 30, units: [],
+      props: [
+        ['big_tent', -11, -24], ['big_tent', 28, -22, -Q], ['tent', 5, -24, 0.1], ['tent', 12, -24, -0.1], ['tent', 19, -24, 0.1], ['antenna', -1, -23], ['generator', -20, -22, 0.2],
+        ['camo_net', -28, -11, Q], ['crates', -29, -13, 0.3], ['crates', -28, -8, 1.3], ['barrels', -26, -11, 0.4], ['camo_net', 28, 6, Q], ['ammo_rack', 28, 6, Q], ['fuel_bladder', -28, 5, Q], ['barrels', -23.5, 11, 1],
+        ['camp_truck', -14, 24, 1.4], ['camp_truck', -24, 26, 1.7], ['jeep', 17, 24, 0.5], ['jeep', 22, -7, 0.1], ['crates', -6, 24, 1], ['crates', 1, 25, 0.2], ['aa_base', 29, 21], ['windsock', 14, 21],
+        ['nest', -32, 20, -0.9], ['nest', 33, -6, Q], ['nest', -4, -29, Math.PI], ['nest', 9, 28], ['water_tower', -33, -25],
+        ...[-33, -27, 21, 27, 33].map((x): Piece => ['hesco', x, -30]), ...[-33, -27, 21, 27, 33].map((x): Piece => ['hesco', x, 30]),
+        ...[-27, -21, 27].map((z): Piece => ['hesco', -36, z, Q]), ...[-27, -21, -15, 15, 21, 27].map((z): Piece => ['hesco', 36, z, Q]),
+      ],
+    },
   ],
   base: [
     {
@@ -57,6 +79,31 @@ export const LAYOUTS: Record<Exclude<SiteKind, 'town' | 'checkpoint' | 'crash' |
       w: 28, d: 32,
       units: [['fuel', 15, -23], ['fuel', 15, -14], ['fuel', 15, -5], ['fuel', 23, -19], ['fuel', 23, -10], ['warehouse', -14, -22], ['lorry', -20, -4, Q], ['lorry', -20, 4, Q], ['flak', -20, 23, -0.6], ['tower', 23, 26], ...ring('trooper', -3, 12, 4, 9)],
       props: [...walls(28, 32), ['barrels', 7, -10], ['crates', -20, -12, 0.3], ['crates', 18, 8, 1], ['sandbags', -20, 28], ['barrels', 19.5, -14.5, 1], ['barrels', 19.5, -6, 0.3], ['barrels', -15, 0, 2], ['barrels', -22, -14, 0.6]],
+    },
+  ],
+  field: [
+    {
+      // One well has blown out and burns
+      w: 40, d: 33,
+      units: [['flak', 26, 18, 0.8], ['fuel', -31, 20], ['lorry', -14, 20, 1.4], ['pickup', 6, 24, 2.4], ...ring('trooper', 2, 12, 4, 10)],
+      props: [['pumpjack', -28, -20, 0.1], ['pumpjack', -8, -22, 0.1], ['pumpjack', -30, 2, 0.1], ['pumpjack', 30, -4, 0.1], ['derrick', 26, -21], ['wellhead', 6, -8], ['crates', 14, -26, 0.6], ['containers', -14, 6, 0.05], ['barrels', -26, 24, 1], ['barrels', 16, -16], ['sandbags', 26, 23], ['tent', 14, 26, 0.4]],
+    },
+    {
+      w: 38, d: 36,
+      units: [['flak', -24, 22, -0.6], ['fuel', 30, 22], ['fuel', 30, 14], ['lorry', 10, 22, 0.3], ...ring('trooper', -4, 10, 4, 10)],
+      props: [['pumpjack', 26, -22, -0.1], ['pumpjack', 6, -24, -0.1], ['pumpjack', 27, -2, -0.1], ['pumpjack', 6, -3, -0.1], ['pumpjack', -13, -5, -0.1], ['derrick', -25, -23], ['crates', -12, -27, 0.6], ['barrels', 24, 18, 1], ['barrels', -16, -18], ['sandbags', -24, 27], ['tent', -8, 27, 0.4], ['containers', -30, 4, Q]],
+    },
+  ],
+  refinery: [
+    {
+      // The water is on the far side
+      w: 54, d: 42,
+      units: [['flak', 22, 14, 0.8], ['flak', -14, -35, 3], ['tower', -48, 36], ['tower', 48, 36], ['lorry', 6, 14, 0.2], ['lorry', -4, 26, 1.4], ['pickup', 14, 32, 2.6], ...ring('trooper', 2, 22, 6, 13)],
+      props: [
+        ...walls(54, 42), ['ref_columns', -32, -21], ['ref_furnace', -8, -20], ['ref_columns', 13, -21], ['ref_furnace', 34, -21, Math.PI], ['ref_sphere', 47, -33], ['ref_sphere', 47, -10], ['flare_stack', -48, -36], ['oil_tank', -40, 10], ['oil_tank', -20, 12], ['oil_tank', 41, 13], ['oil_tank', -30, 30],
+        ['pipe_rack', -36, -7], ['pipe_rack', -24, -7], ['pipe_rack', -12, -7], ['pipe_rack', 0, -7], ['pipe_rack', 12, -7], ['pipe_rack', 24, -7], ['pipe_rack', 36, -7],
+        ['barrels', 0, 2, 1], ['barrels', 25, 4, 0.4], ['crates', 28, 34, 1], ['containers', 36, 32, 0.1], ['sandbags', 22, 19], ['fuel_tank', 10, 4], ['fuel_tank', 18, 4],
+      ],
     },
   ],
   power: [

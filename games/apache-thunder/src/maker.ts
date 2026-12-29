@@ -3,8 +3,9 @@ import type { ZoneId } from './campaign';
 import { makeCanyon } from './canyon';
 import { makeCoast } from './coast';
 import { makeDelta } from './delta';
+import { makeOil } from './oil';
 
-const MAKE = { coast: makeCoast, canyon: makeCanyon, delta: makeDelta };
+const MAKE = { coast: makeCoast, canyon: makeCanyon, delta: makeDelta, oil: makeOil };
 
 onmessage = (e: MessageEvent<{ zone: ZoneId; seed: number }>) => {
   try {

@@ -3,7 +3,7 @@
 import { Line, rounded } from './land';
 import type { Topic } from './lines';
 import { RoadNet } from './paths';
-import { SPECS, type Foe, type Kind, type Sim } from './sim';
+import { flies, SPECS, type Foe, type Kind, type Sim } from './sim';
 import { clamp, ease, flat, mix, rng, towards, turn, type Spot } from './util';
 import type { Site } from './zone';
 
@@ -55,6 +55,24 @@ const RISE = [0, 0, 1, 3, 5];
 export const GRACE = 60;
 const HUNT_GAP = 95;
 
+/** Flies a helicopter one step towards a spot, over whatever is in the way, with its nose to `face` or else ahead. */
+export function helm(land: Sim['land'], f: Foe, to: Spot, fast: number, push: number, face: Spot | null, dt: number): void {
+  const [vx, vz] = [f.vx ?? 0, f.vz ?? 0];
+  const d = flat(to, f) || 1;
+  const v = Math.min(fast, d * 0.9);
+  const [dx, dz] = [((to.x - f.x) / d) * v - vx, ((to.z - f.z) / d) * v - vz];
+  const need = Math.hypot(dx, dz) || 1;
+  const a = Math.min(need * 2, push) / need;
+  [f.vx, f.vz] = [vx + dx * a * dt, vz + dz * a * dt];
+  f.x += f.vx * dt;
+  f.z += f.vz * dt;
+  let want = land.top(f.x, f.z) + 14;
+  for (let i = 1; i <= 7; i++) want = Math.max(want, land.top(f.x + f.vx * i * 0.28, f.z + f.vz * i * 0.28) + 14 - Math.max(0, i * 0.28 - 0.5) * 12);
+  f.y = Math.max(land.top(f.x, f.z) + 3, f.y + clamp((want - f.y) * 2.2, -9, 22) * dt);
+  f.yaw = towards(f.yaw, face ? Math.atan2(face.x - f.x, face.z - f.z) : Math.atan2(f.vx, f.vz), 2.1 * dt);
+  f.moving = Math.hypot(f.vx, f.vz) / SPECS[f.kind].speed;
+}
+
 export class Network {
   readonly net: RoadNet;
   readonly parts: Part[] = [];
@@ -73,6 +91,8 @@ export class Network {
   private over: Int8Array;
   private trees = new Map<number, ReturnType<RoadNet['from']>>();
   private place: number[];
+  /** Which power station feeds each site, as places in `parts`, or -1. */
+  private feeds: number[] = [];
   private clock = 0;
   private spotted = false;
   readonly traffic: Foe[] = [];
@@ -92,7 +112,7 @@ export class Network {
     // Who belongs where
     for (const f of foes) {
       let best = 1e9;
-      if (f.sail) continue;
+      if (f.sail || f.afloat) continue;
       zone.sites.forEach((s, i) => {
         const d = flat(s, f) - Math.max(s.w, s.d);
         if (d < best && d < 20 && s.kind !== 'landmark' && s.kind !== 'town') [best, f.site] = [d, i];
@@ -135,6 +155,10 @@ export class Network {
     }
     each('depot', (s, i) => add('fuel', s.name, 'Fuels every truck and tank on the roads', i, at(i, 'fuel')));
     each('power', (s, i) => add('power', s.name, 'Drives the big guns and speeds up missile locks', i, at(i, 'power')));
+    const plants = this.parts.filter((p) => p.role === 'power');
+    // Each place gets its power from the nearest station
+    this.feeds = zone.sites.map((s) => (['town', 'home', 'landmark', 'crash', 'platform'].includes(s.kind) || !plants.length ? -1 : this.parts.indexOf([...plants].sort((a, b) => flat(a, s) - flat(b, s))[0])));
+    if (plants.length > 1) for (const p of plants) p.does = `Lights and guns of ${list(this.fed(p)) || 'nobody'}`;
     each('mast', (s, i) => add('mast', s.name, 'Lets bases call for help', i, at(i, 'mast')));
     for (const kind of ['base', 'port'] as const) each(kind, (s, i) => add('command', `${s.name}, command post`, 'Sends hunter helicopters', i, at(i, 'command')));
     for (const kind of ['base', 'prison'] as const) each(kind, (s, i) => add('barracks', `${s.name}, barracks`, 'Sends patrols and help', i, at(i, 'barracks')));
@@ -148,6 +172,23 @@ export class Network {
       const twin = land.bridges.slice(0, i).some((o) => flat(o, near) < 700 && this.parts.some((p) => p.role === 'bridge' && p.name === `Bridge near ${near.name}` && flat(p, o) < 1));
       add('bridge', twin ? `Second bridge near ${near.name}` : `Bridge near ${near.name}`, 'Carries traffic across the river', -1, [f], b);
     });
+  }
+  /** The names of the places a power station feeds. */
+  private fed(p: Part): string[] {
+    const k = this.parts.indexOf(p);
+    return this.sim.zone.sites.filter((s, i) => this.feeds[i] === k && i !== p.site && !['sam', 'checkpoint'].includes(s.kind)).map((s) => s.name.toLowerCase());
+  }
+  /** Whether a place still has power. What belongs nowhere has it as long as anybody does. */
+  powered(site: number): boolean {
+    const k = this.feeds[site] ?? -1;
+    return k < 0 ? this.power : !this.parts[k].down;
+  }
+  /** A searchlight has found you. */
+  noticed(site: number): void {
+    const w = this.watch[site];
+    if (!w) return;
+    [w.heat, w.quiet] = [1, 0];
+    if (!w.on) this.raise(site, w);
   }
   /** Which of the map's enemies are gone, for saving. */
   fallen(): number[] {
@@ -197,6 +238,26 @@ export class Network {
     });
     return l;
   }
+  /** Attackers on the road to a town, about 400 m out and out of your sight. They bring their own fuel. Null when no road leads there. */
+  raid(kinds: Kind[], town: number, not: Spot[]): { foes: Foe[]; from: Spot } | null {
+    const { me } = this.sim;
+    const to = this.near(this.net.spots[this.place[town]]);
+    const { far } = this.tree(to);
+    const { spots } = this.net;
+    const way = (p: Spot) => Math.atan2(p.x - spots[to].x, p.z - spots[to].z);
+    for (const [low, high, off] of [[350, 480, 190], [260, 700, 170], [120, 1500, 120], [40, 3000, 0]]) {
+      const l = spots.map((p, k) => ({ p, k })).filter(({ p, k }) => far[k] > low && far[k] < high && this.over[k] < 0 && flat(p, me) > off);
+      // From another side than the last ones, if there is another road
+      const fresh = not.length ? l.filter(({ p }) => not.every((o) => Math.abs(turn(way(o), way(p))) > 0.9)) : l;
+      const pool = fresh.length ? fresh : l;
+      if (!pool.length) continue;
+      const { p, k } = pool[(this.r() * pool.length) | 0];
+      const foes = this.column(kinds, 'raid', k, to);
+      for (const f of foes) f.trip!.fuel = Infinity;
+      if (foes.length) return { foes, from: { x: p.x, z: p.z } };
+    }
+    return null;
+  }
   /** Something was taken: the whole place looks for you, and trucks come. */
   chase(site: number): void {
     const w = this.watch[site];
@@ -225,9 +286,27 @@ export class Network {
     convoy([base, port], ['pickup', 'lorry', 'lorry', 'pickup'], 0.65);
     convoy([depot, prison ?? base, power], ['tanker'], 0.5);
     convoy([depot, base], ['lorry'], 0.4);
-    for (let i = 0; i < 3; i++) this.patrol(0.2 + i * 0.3);
+    // And as many again the other way round
+    convoy([depot, port, base], ['pickup', 'lorry', 'lorry', 'tanker'], 0.7);
+    convoy([power, base, prison], ['pickup', 'lorry', 'lorry'], 0.35);
+    convoy([prison ?? depot, depot, port], ['lorry', 'tanker'], 0.15);
+    for (let i = 0; i < 6; i++) this.patrol(0.1 + i * 0.15);
+    if (zone.night) this.rounds();
     const towns = find('town');
-    if (towns.length > 1) for (let i = 0; i < 6; i++) this.send('car', 'civil', [towns[i % towns.length], towns[(i + 1 + (i >> 2)) % towns.length]].filter((v, k, l) => l.indexOf(v) === k), this.r(), 0);
+    if (towns.length > 1) for (let i = 0; i < 12; i++) this.send('car', 'civil', [towns[i % towns.length], towns[(i + 1 + (i >> 2)) % towns.length], ...(i > 5 ? [towns[(i + 2) % towns.length]] : [])].filter((v, k, l) => l.indexOf(v) === k), this.r(), 0);
+  }
+  /** A helicopter that flies from base to base by night, looking down with a searchlight. */
+  private rounds(): void {
+    const { zone, land } = this.sim;
+    const l = zone.sites.filter((s) => ['base', 'refinery', 'port', 'field', 'depot', 'power', 'radar'].includes(s.kind));
+    if (l.length < 4 || !this.has('command')) return;
+    const mid = { x: l.reduce((a, s) => a + s.x, 0) / l.length, z: l.reduce((a, s) => a + s.z, 0) / l.length };
+    l.sort((a, b) => Math.atan2(a.x - mid.x, a.z - mid.z) - Math.atan2(b.x - mid.x, b.z - mid.z));
+    // It starts at the place furthest from you
+    const k = l.reduce((a, s, i) => (flat(s, zone.home) > flat(l[a], zone.home) ? i : a), 0);
+    const beat = l.map((_, i) => l[(k + i) % l.length]).map(({ x, z }) => ({ x, z }));
+    const at = beat[0];
+    this.sim.lights?.add(this.sim.foe('hind', at.x, at.z, 0, { y: land.top(at.x, at.z) + 24, vx: 0, vz: 0, rounds: beat, leg: 1 }));
   }
   private patrol(along: number): Foe | null {
     const { zone } = this.sim;
@@ -384,11 +463,14 @@ export class Network {
       cut(`${p.name} down`, mine.length ? `${list(mine)}: only dangerous up close now` : 'Hunters lose their eyes here', mine.length ? 'radar' : 'spareRadar');
     } else if (p.role === 'fuel') {
       this.fuel = false;
-      for (const v of this.traffic) if (v.alive && v.trip && v.trip.job !== 'civil') v.trip.fuel = 35 + this.r() * 100;
+      for (const v of this.traffic) if (v.alive && v.trip && v.trip.job !== 'civil' && v.trip.job !== 'raid') v.trip.fuel = 35 + this.r() * 100;
       cut('Fuel depot gone', 'Trucks and tanks run dry within minutes, and no more are sent', 'fuelOut');
     } else if (p.role === 'power') {
-      this.power = false;
-      cut('Power out', 'Big guns are cranked by hand: slower and wilder. Missiles lock slowly', 'power');
+      this.power = this.has('power');
+      const night = !!sim.zone.night;
+      const names = this.fed(p);
+      if (this.parts.filter((q) => q.role === 'power').length > 1) cut('Blackout', `${names.length ? list(names).replace(/^./, (c) => c.toUpperCase()) : p.name}: no lights, slow guns`, night ? 'blackout' : 'power');
+      else cut('Power out', night ? 'No lights anywhere. Big guns are cranked by hand' : 'Big guns are cranked by hand: slower and wilder. Missiles lock slowly', 'power');
     } else if (p.role === 'mast') {
       this.radio = false;
       cut('Radio mast down', 'Bases can no longer call for help', 'mast');
@@ -519,7 +601,7 @@ export class Network {
   private hunters(): void {
     const { sim } = this;
     const { me } = sim;
-    const out = sim.foes.find((f) => f.kind === 'hind' && f.alive);
+    const out = sim.foes.find((f) => flies(f.kind) && f.alive && !(f.rounds && f.mode === 'calm'));
     if (out) {
       this.hunt = 0;
       // A radar that sees you tells them where you are
@@ -546,7 +628,6 @@ export class Network {
     const { me, land } = this.sim;
     if (this.spotted && !this.sim.peace) [f.last, f.forget] = [{ x: me.x, z: me.z }, Math.max(f.forget, 8)];
     if (this.sim.peace || me.state === 'gone' || me.state === 'parked') f.forget = Math.min(f.forget, 0);
-    const [vx, vz] = [f.vx ?? 0, f.vz ?? 0];
     let to: Spot;
     let fast = SPECS.hind.speed;
     if (f.forget > 0) {
@@ -555,6 +636,11 @@ export class Network {
       // The camera sees further north than south, so it fights up there
       to = { x: f.last.x + Math.sin(a) * wide, z: f.last.z + Math.cos(a) * wide - (f.sees ? 11 : 0) };
       fast = f.sees ? 24 : fast;
+    } else if (f.rounds && this.has('command')) {
+      // Back to its rounds, not in a hurry
+      to = f.rounds[f.leg!];
+      if (flat(to, f) < 45) f.leg = (f.leg! + 1) % f.rounds.length;
+      fast = 15;
     } else {
       // It has lost you
       const home = this.parts.find((p) => p.role === 'command' && !p.down) ?? { x: Math.sign(f.x || 1) * 1500, z: f.z };
@@ -566,20 +652,7 @@ export class Network {
       // Not over your head on the way back
       to = d < 60 ? { x: f.x + (f.x - me.x), z: f.z + (f.z - me.z) } : home;
     }
-    const d = flat(to, f) || 1;
-    const v = Math.min(fast, d * 0.9);
-    const [dx, dz] = [((to.x - f.x) / d) * v - vx, ((to.z - f.z) / d) * v - vz];
-    const need = Math.hypot(dx, dz) || 1;
-    const a = Math.min(need * 2, 15) / need;
-    [f.vx, f.vz] = [vx + dx * a * dt, vz + dz * a * dt];
-    f.x += f.vx * dt;
-    f.z += f.vz * dt;
-    let want = land.top(f.x, f.z) + 14;
-    for (let i = 1; i <= 7; i++) want = Math.max(want, land.top(f.x + f.vx * i * 0.28, f.z + f.vz * i * 0.28) + 14 - Math.max(0, i * 0.28 - 0.5) * 12);
-    f.y = Math.max(land.top(f.x, f.z) + 3, f.y + clamp((want - f.y) * 2.2, -9, 22) * dt);
-    const face = f.sees || (f.forget > 0 && flat(f, f.last) < 90) ? Math.atan2(f.last.x - f.x, f.last.z - f.z) : Math.atan2(f.vx, f.vz);
-    f.yaw = towards(f.yaw, face, 2.1 * dt);
-    f.moving = Math.hypot(f.vx, f.vz) / SPECS.hind.speed;
+    helm(land, f, to, fast, 15, f.sees || (f.forget > 0 && flat(f, f.last) < 90) ? f.last : null, dt);
   }
   /** You crashed: the hunters go home and the sirens stop. */
   calm(): void {

@@ -1,4 +1,5 @@
-// The refit page: what hangs on the wings, and what money can buy.
+// Two screens at your base: what hangs on the wings, and what money can buy.
+import { studio } from './booth';
 import { buy, gear, price, SLOTS, UPGRADES, type Save, type SlotItem, type UpgradeId } from './campaign';
 import type { Sim } from './sim';
 
@@ -8,63 +9,136 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, words = '', cls = '
   e.className = cls;
   return e;
 };
+/** The wing slot that is being changed, or -1. */
+let open = -1;
+const WHERE = ['Left tip', 'Left inner', 'Right inner', 'Right tip'];
+const button = (cls: string, key: string, off: boolean, f: () => void): HTMLButtonElement => {
+  const b = make('button', '', cls);
+  b.type = 'button';
+  b.dataset.key = key;
+  b.disabled = off;
+  b.onclick = f;
+  return b;
+};
+const photo = (id: SlotItem | UpgradeId): HTMLImageElement => {
+  const i = make('img');
+  i.alt = '';
+  i.src = studio()?.part(id) ?? '';
+  return i;
+};
+export type Bay = 'weapons' | 'upgrades';
 /** `changed` is called after every change, with the helicopter already refitted. */
-export function hangar(el: HTMLElement, sim: Sim, save: Save, changed: () => void): void {
+export function hangar(el: HTMLElement, purse: HTMLElement, which: Bay, sim: Sim, save: Save, changed: () => void): void {
   const m = sim.jobs!;
   const home = sim.me.state === 'parked';
-  // Keeps the keyboard's place when the page is drawn again
+  if (!home) open = -1;
+  // Keeps the keyboard's place, and how far you have scrolled, when the page is drawn again
   const at = (document.activeElement as HTMLElement | null)?.dataset?.key;
+  const again = (key = at) => {
+    draw();
+    if (key) (el.querySelector(`[data-key="${key}"]`) as HTMLElement | null)?.focus({ preventScroll: true });
+  };
   const apply = () => {
     sim.refit(gear(save.slots, save.ups));
     changed();
   };
-  el.replaceChildren();
-  if (!home) el.append(make('p', 'Land at your base to change the load or buy upgrades.', 'note'));
-  const wings = make('div', '', 'wings');
-  save.slots.forEach((s, i) => {
-    const b = make('button', '', 'slot');
-    b.type = 'button';
-    b.disabled = !home;
-    b.dataset.key = `s${i}`;
-    b.append(make('i', ['Left tip', 'Left', 'Right', 'Right tip'][i]), make('b', SLOTS[s].name), make('span', SLOTS[s].each));
-    b.title = SLOTS[s].good;
-    b.onclick = () => {
-      const l = Object.keys(SLOTS) as SlotItem[];
-      save.slots[i] = l[(l.indexOf(s) + 1) % l.length];
-      apply();
-    };
-    wings.append(b);
-  });
-  const g = sim.gear;
-  const sum = `${g.rockets} rockets, ${g.missiles} guided, ${g.air} air-to-air, ${g.seats} seats, ${Math.round(g.fuel / 60)} min of fuel`;
-  el.append(wings, make('p', home ? `Tap a slot to change it. Now: ${sum}.` : `Now: ${sum}.`, 'note'));
-  const bad = m.warn(m.current, save.slots);
-  if (bad) el.append(make('p', bad, 'warn'));
-  const list = make('ul', '', 'ups');
-  for (const id of Object.keys(UPGRADES) as UpgradeId[]) {
-    const u = UPGRADES[id];
-    const n = save.ups[id];
-    const cost = price(save, id);
-    const li = make('li');
-    const words = make('div');
-    const name = make('b', u.name);
-    const dots = make('i', '\u25CF'.repeat(n) + '\u25CB'.repeat(3 - n));
-    dots.ariaLabel = `level ${n} of 3`;
-    name.append(dots);
-    words.append(name, make('span', cost === null ? u.levels[2] : u.levels[n]));
-    const b = make('button', cost === null ? 'Full' : `$${cost}`);
-    b.type = 'button';
-    b.dataset.key = id;
-    b.ariaLabel = cost === null ? `${u.name} complete` : `Buy ${u.name} level ${n + 1} for ${cost} dollars`;
-    b.disabled = !home || cost === null || cost > save.cash;
-    b.onclick = () => {
-      if (!buy(save, id)) return;
-      m.cash = save.cash;
-      apply();
-    };
-    li.append(words, b);
-    list.append(li);
-  }
-  el.append(list);
-  if (at) (el.querySelector(`[data-key="${at}"]`) as HTMLElement | null)?.focus({ preventScroll: true });
+  const draw = () => {
+    purse.replaceChildren(make('b', `$${save.cash}`), make('span', home ? 'to spend' : 'Land at your base to change anything'));
+
+    el.replaceChildren(...(which === 'weapons' ? weapons() : upgrades()));
+  };
+  const weapons = (): HTMLElement[] => {
+    const g = sim.gear;
+    // The close-ups first: they are taken with the same camera as the big picture
+    for (const id of Object.keys(SLOTS) as SlotItem[]) studio()?.part(id);
+    const bench = make('div', '', 'bench');
+    const spots = studio()?.helicopter(save.slots, save.ups, open, innerHeight < 500) ?? save.slots.map((_, i) => ({ x: 14 + i * 24, y: 50 }));
+    const pic = studio()?.canvas;
+    if (pic) {
+      pic.ariaHidden = 'true';
+      bench.append(pic);
+    }
+    spots.forEach((p, i) => {
+      const dot = make('i', '', open === i ? 'spot on' : 'spot');
+      dot.style.left = `${p.x}%`;
+      dot.style.top = `${p.y}%`;
+      bench.append(dot);
+    });
+    const wings = make('div', '', 'wings');
+    save.slots.forEach((s, i) => {
+      const b = button('slot', `s${i}`, !home, () => {
+        open = open === i ? -1 : i;
+        again(`s${i}`);
+        el.querySelector('.choose')?.scrollIntoView({ block: 'center' });
+      });
+      b.ariaExpanded = String(open === i);
+      b.append(make('i', WHERE[save.slots.length > 2 ? i : i + 1]), photo(s), make('b', SLOTS[s].name), make('span', home ? (open === i ? 'Choosing' : 'Change') : SLOTS[s].each, 'act'));
+      wings.append(b);
+    });
+    const parts: HTMLElement[] = [bench, wings];
+    if (open >= 0) {
+      const box = make('div', '', 'choose');
+      box.append(make('p', `${WHERE[save.slots.length > 2 ? open : open + 1]} wing: pick what hangs there`));
+      const list = make('div');
+      for (const id of Object.keys(SLOTS) as SlotItem[]) {
+        const now = save.slots[open] === id;
+        const b = button('pick', `p${id}`, false, () => {
+          const key = `s${open}`;
+          save.slots[open] = id;
+          open = -1;
+          apply();
+          (el.querySelector(`[data-key="${key}"]`) as HTMLElement | null)?.focus({ preventScroll: true });
+        });
+        b.ariaPressed = String(now);
+        const words = make('div');
+        words.append(make('b', SLOTS[id].name), make('em', `+ ${SLOTS[id].each.replace(' more', '')}`), make('span', SLOTS[id].good));
+        b.append(photo(id), words);
+        if (now) b.append(make('i', 'On now'));
+        list.append(b);
+      }
+      box.append(list);
+      parts.push(box);
+    }
+    const sums = make('p', '', 'sums');
+    for (const [n, words] of [[g.rockets, 'rockets'], [g.missiles, 'guided'], [g.air, 'air-to-air'], [g.seats, 'seats'], [Math.round(g.fuel / 60), 'min of fuel']] as const) {
+      const s = make('span', words);
+      s.prepend(make('b', String(n)));
+      sums.append(s);
+    }
+    parts.push(sums);
+    const bad = m.warn(m.current, save.slots);
+    if (bad) parts.push(make('p', bad, 'warn'));
+    return parts;
+  };
+  const upgrades = (): HTMLElement[] => {
+    const list = make('ul', '', 'ups');
+    for (const id of Object.keys(UPGRADES) as UpgradeId[]) {
+      const u = UPGRADES[id];
+      const n = save.ups[id];
+      const cost = price(save, id);
+      const short = cost === null ? 0 : cost - save.cash;
+      const li = make('li', '', cost === null ? 'full' : '');
+      const bars = make('i', '', 'bars');
+      bars.role = 'img';
+      bars.ariaLabel = `Level ${n} of 3`;
+      for (let k = 0; k < 3; k++) bars.append(make('i', '', k < n ? 'on' : ''));
+      const head = make('div', '', 'head');
+      head.append(make('b', u.name), bars);
+      const words = make('div', '', 'words');
+      words.append(head);
+      if (n) words.append(make('span', u.levels[n - 1], 'have'));
+      if (cost !== null) words.append(make('span', u.levels[n], 'next'));
+      const b = button('buy', id, !home || cost === null || short > 0, () => {
+        if (!buy(save, id)) return;
+        m.cash = save.cash;
+        apply();
+      });
+      b.append(make('b', cost === null ? 'Complete' : `$${cost}`), make('span', cost === null ? '' : short > 0 ? `$${short} short` : 'Buy'));
+      b.ariaLabel = cost === null ? `${u.name} complete` : `Buy ${u.name} level ${n + 1} for ${cost} dollars`;
+      li.append(photo(id), words, b);
+      list.append(li);
+    }
+    return [list];
+  };
+  again();
 }

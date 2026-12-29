@@ -77,6 +77,8 @@ function through(sim: Sim, mem: Mem, to: Spot): Spot {
 export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Command {
   const { me } = sim;
   const m = sim.jobs!;
+  // Nobody picks the next job for you
+  if (!m.current) m.track(m.suggest()?.id ?? '');
   const j = m.current;
   const { home } = sim;
   const slung = sim.cargo.some((q) => q.state === 'slung');
@@ -85,7 +87,7 @@ export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Comm
   const dry = me.fuel < far / 26 + 50;
   const low = me.hp < 40 || (me.rockets < 3 && me.missiles < 1) || me.gun < 60 || dry;
   if (me.state === 'parked') mem.home = me.hp < 99 || me.fuel < sim.gear.fuel * 0.98 || me.rockets < sim.gear.rockets - 0.5 || me.missiles < sim.gear.missiles - 0.5;
-  else if (low || sim.dam?.stage === 4) mem.home = true;
+  else if (low || sim.last?.stage === 4) mem.home = true;
   const go = (goal: Spot, k = 1): Command => {
     const to = skill.duck && sim.zone.rail && flat(goal, me) > 130 ? through(sim, mem, goal) : goal;
     const d = flat(to, me) || 1;
@@ -137,8 +139,14 @@ export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Comm
     const w = sim.t + mem.side;
     c.at = { x: mem.x + Math.sin(w * 2.3) * skill.off + (r() - 0.5) * 2, y: shot.y + 1, z: mem.z + Math.cos(w * 1.7) * skill.off + (r() - 0.5) * 2 };
     c.gun = Math.hypot(c.at.x - shot.x, c.at.z - shot.z) < 14;
-    c.rocket = c.gun && !['trooper', 'tower', 'hind'].includes(shot.kind) && shot !== truck && flat(shot, me) < 90;
-    c.missile = ['tank', 'sam', 'naval', 'stack', 'hatch', 'loco', 'wagon', 'coach', 'command', 'power', 'radar', 'hind', 'staff', 'flak', 'gunboat', 'sluice'].includes(shot.kind) && me.again <= 0;
+    c.rocket = c.gun && !['trooper', 'tower', 'light', 'hind', 'viper'].includes(shot.kind) && shot !== truck && flat(shot, me) < 90;
+    c.missile = ['tank', 'sam', 'naval', 'stack', 'hatch', 'loco', 'wagon', 'coach', 'command', 'power', 'radar', 'hind', 'viper', 'staff', 'flak', 'gunboat', 'sluice'].includes(shot.kind) && me.again <= 0;
+  }
+  // Viper beside a tank: rockets into the tank
+  const bait = sim.ace?.bait;
+  if (bait && !mem.home && flat(bait, me) < 95 && me.rockets >= 1) {
+    const w = sim.t + mem.side;
+    Object.assign(c, { at: { x: bait.x + Math.sin(w * 2.3) * skill.off * 0.8, y: bait.y + 4, z: bait.z + Math.cos(w * 1.7) * skill.off * 0.8 }, gun: false, rocket: true });
   }
   // A rolling train: rockets on the rails in front of it
   const { train } = sim;
@@ -179,7 +187,7 @@ export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Comm
 export function campaign(zone: Zone, seed: number, skill = SHARP, limit = 120, own: Partial<Save> = {}): Log {
   const r = rng(seed * 77 + 5);
   const log: Log = { jobs: {}, crashes: [], restarts: 0, sorties: 0, minutes: 0, earned: 0, over: '', stuck: '', bought: [], harm: {}, spent: {} };
-  let save: Save = { ...fresh(String(zone.seed), zone.rail ? 'canyon' : zone.lake ? 'delta' : 'coast'), ...structuredClone(own) };
+  let save: Save = { ...fresh(String(zone.seed), zone.rail ? 'canyon' : zone.lake ? 'delta' : zone.night ? 'oil' : 'coast'), ...structuredClone(own) };
   let sim = new Sim(zone, gear(save.slots, save.ups), save);
   const mem: Mem = { side: seed, home: false };
   const late: Command[] = [];

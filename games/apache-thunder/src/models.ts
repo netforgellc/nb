@@ -12,6 +12,33 @@ interface Part {
 }
 const kit = new Map<string, Part[]>();
 export const looks = {} as Record<Look, THREE.Material>;
+/** Trees, bushes and reeds bend in the wind, and away from the helicopter: where it is, and how hard its rotor blows. */
+export const wind = { time: { value: 0 }, wash: { value: new THREE.Vector4() } };
+const PLANT = /^(palm|tree|bush|reeds)/;
+let leaf: { look: THREE.Material; shade: THREE.Material };
+/** Each copy brings the place of its foot along where three.js expects a color. */
+function bending(s: { vertexShader: string; uniforms: Record<string, THREE.IUniform> }): void {
+  Object.assign(s.uniforms, { uBlow: wind.time, uWash: wind.wash });
+  s.vertexShader = `uniform float uBlow; uniform vec4 uWash;
+    #if defined(USE_INSTANCING) && defined(USE_INSTANCING_COLOR)
+    vec3 bend(vec3 foot, float up) {
+      float h = max(up, 0.);
+      float own = foot.x * .13 + foot.z * .21;
+      vec2 breeze = vec2(sin(uBlow * 1.3 + own), cos(uBlow * 1.05 + own * 1.7) * .6) * h * h * .0032 + vec2(.018 * h * h * .12, 0.);
+      vec2 off = foot.xz - uWash.xz;
+      float far = length(off);
+      float k = uWash.w * smoothstep(36., 5., far) * smoothstep(44., 9., uWash.y - foot.y);
+      float shiver = sin(uBlow * 17. + own * 9. + h * 1.4) * .3 + sin(uBlow * 9. + own * 4.) * .25;
+      vec2 push = off / max(far, .5) * k * (h * .17 + min(h, 1.2) * .16) * (1. + shiver);
+      return vec3(breeze + push, 0.).xzy - vec3(0., dot(push, push) / max(h, 1.) * .5, 0.);
+    }
+    #endif\n${s.vertexShader}`.replace('#include <project_vertex>', `#include <project_vertex>
+    #if defined(USE_INSTANCING) && defined(USE_INSTANCING_COLOR)
+      vec3 stem = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;
+      mvPosition.xyz += mat3(viewMatrix) * bend(instanceColor, stem.y - instanceColor.y);
+      gl_Position = projectionMatrix * mvPosition;
+    #endif`);
+}
 
 /** Colors are stored as square roots. Paint is worn and dusty: patches fade, and sand settles low down and on top. */
 function painted(m: THREE.MeshStandardMaterial, dirt: THREE.Texture, much: number): THREE.MeshStandardMaterial {
@@ -55,6 +82,18 @@ export async function loadModels(dirt: THREE.Texture): Promise<void> {
   looks.metal = std(0.42, 0.75, 1, 0.6);
   looks.glass = std(0.09, 0.35, 2.2, 0.15);
   looks.glow = painted(new THREE.MeshStandardMaterial({ vertexColors: true }), dirt, 0);
+  const green = std(0.82, 0, 0.5, 1);
+  const paint = green.onBeforeCompile;
+  green.onBeforeCompile = (s, r) => {
+    bending(s);
+    paint.call(green, s, r);
+    // Its own color only: the other one is a place
+    s.vertexShader = s.vertexShader.replace('#include <color_vertex>', 'vColor = color;');
+  };
+  green.customProgramCacheKey = () => 'leaf';
+  const shade = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  shade.onBeforeCompile = bending;
+  leaf = { look: green, shade };
   Object.values(looks).forEach((m, i) => (m.customProgramCacheKey = () => `painted${i}`));
   file.scene.updateMatrixWorld(true);
   for (const o of file.scene.children) {
@@ -91,11 +130,16 @@ export function many(name: string, at: THREE.Matrix4[], shadow = true, square = 
     cells.get(k)!.push(m);
   }
   const g = new THREE.Group();
+  const sways = PLANT.test(name);
+  const foot = new THREE.Color();
   for (const list of cells.values())
     for (const p of partsOf(name)) {
-      const m = new THREE.InstancedMesh(p.geometry, looks[p.look], list.length);
+      const m = new THREE.InstancedMesh(p.geometry, sways && p.look === 'plain' ? leaf.look : looks[p.look], list.length);
       list.forEach((a, i) => m.setMatrixAt(i, a.clone().multiply(p.matrix)));
-      if (tint) for (let i = 0; i < list.length; i++) m.setColorAt(i, tint);
+      if (sways) {
+        list.forEach((a, i) => m.setColorAt(i, foot.setRGB(a.elements[12], a.elements[13], a.elements[14])));
+        m.customDepthMaterial = leaf.shade;
+      } else if (tint) for (let i = 0; i < list.length; i++) m.setColorAt(i, tint);
       m.computeBoundingSphere();
       m.castShadow = shadow;
       m.receiveShadow = true;

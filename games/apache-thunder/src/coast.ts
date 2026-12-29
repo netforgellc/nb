@@ -1,7 +1,8 @@
-// Zone 1, the desert coast. Each step stands on the ones before: land, river, places, roads, then the details.
+// Zone 1, the desert coast, and the same land with other places on it: zone 4, the oil fields (oil.ts). Each step stands on the ones before: land, river, places, roads, then the details.
 import { check, convoy, exposure, EXPOSED } from './check';
 import { Land, Line, rounded } from './land';
 import { Grid, relax, RoadNet, type Shortcut } from './paths';
+import { layPipes, type Pipe } from './pipes';
 import { build, LAYOUTS, SCENERY, turned } from './sites';
 import { houses } from './towns';
 import { CELL, EDGE, HALF, SIDE, Slow, Trace } from './terrain';
@@ -14,7 +15,7 @@ const Q = Math.PI / 2;
 const SYLLABLES = [['Sa', 'Ka', 'Ma', 'Ta', 'Ru', 'De', 'Ha', 'Zu', 'Bel', 'Or'], ['ra', 'di', 'ma', 'zi', 'lu', 'be', 'no', 'ri'], ['th', 'n', 'sh', 'r', 'm', 'b', 'd', 'k']];
 
 /** `finish` paints the ground and scatters plants. It waits until the map has passed its checks. */
-function attempt(seed: number, tries: number): { zone: Zone; finish: () => void } {
+function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish: () => void } {
   const r = rng(seed ^ Math.imul(tries + 1, 0x9e3779b1));
   const S = (r() * 1e6) | 0;
   const pick = <T>(l: T[]): T => l[(r() * l.length) | 0];
@@ -34,8 +35,10 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
   const homeV = -span(820, 930);
   const portV = span(700, 900);
   const mouthV = span(-330, 330);
-  const bay = (v: number) => 330 + noise(v / 560, 1, S) * 125 + noise(v / 210, 2, S) * 52 + noise(v / 70, 3, S) * 12;
+  const bay = (v: number) => (oil ? 470 : 330) + noise(v / 560, 1, S) * 125 + noise(v / 210, 2, S) * 52 + noise(v / 70, 3, S) * 12;
   const portC = bay(portV);
+  /** The refinery stands on the shore next to the harbor. */
+  const refV = portV - 190;
   const shore = new Float32Array(SIDE);
   for (let i = 0; i < SIDE; i++) {
     const v = i * CELL - HALF;
@@ -95,7 +98,7 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
   const scarp = new Slow((x, z) => noise(x / 330, z / 330, S + 5) * 190 + noise(x / 95, z / 95, S + 6) * 42);
   const cliffy = new Slow((x, z) => {
     const v = V({ x, z });
-    return smooth(0.12, 0.4, noise(v / 260, 7, S)) * smooth(130, 260, Math.min(Math.abs(v - homeV), Math.abs(v - portV), Math.abs(v - mouthV)));
+    return smooth(0.12, 0.4, noise(v / 260, 7, S)) * smooth(130, 260, Math.min(Math.abs(v - homeV), Math.abs(v - portV), Math.abs(v - mouthV), oil ? Math.abs(v - refV) : 1e9));
   });
   const ragged = new Slow((x, z) => rough(x * 0.022, z * 0.022, S + 11));
   const rise = span(1080, 1300);
@@ -106,7 +109,7 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
       const u = x * ix + z * iz + HALF;
       const s = u - coastAt((x * iz + z * ix) * flip) + noise(x * 0.06, z * 0.06, S + 8) * 2.5;
       let y: number;
-      if (s < 0) y = Math.max(-10, s * 0.085) - 0.15;
+      if (s < 0) y = Math.max(oil ? -7 : -10, s * (oil ? 0.05 : 0.085)) - 0.15;
       else {
         const dune = Math.pow(0.5 + 0.5 * Math.sin((x * 0.8 + z * 0.35) * 0.055 + warp.at(x, z)), 1.7);
         const sand = sandy.at(x, z);
@@ -178,7 +181,7 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
     }
     return hi - lo;
   };
-  const settle = (kind: Exclude<SiteKind, 'town' | 'checkpoint' | 'crash' | 'landmark'>, name: string, p: Spot, yaw: number): Site => {
+  const settle = (kind: Exclude<SiteKind, 'town' | 'checkpoint' | 'crash' | 'landmark' | 'platform'>, name: string, p: Spot, yaw: number): Site => {
     const l = pick(LAYOUTS[kind]);
     const s: Site = { kind, name, ...p, y: 0, yaw, w: l.w, d: l.d };
     layouts.set(s, l);
@@ -198,7 +201,8 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
     return found;
   };
   const home = settle('home', 'Home base', homeAt, inland + pick([0, Q * flip * (side % 2 ? -1 : 1)]));
-  settle('port', 'Naval port', portAt, inland);
+  settle('port', oil ? 'Tanker harbor' : 'Naval port', portAt, inland);
+  if (oil) settle('refinery', 'Refinery', shoreSpot(refV, 98), inland);
   const towns: Site[] = [];
   const town = (p: Spot, size: number) => {
     const name = pick(SYLLABLES[0]) + pick(SYLLABLES[1]) + pick(SYLLABLES[2]);
@@ -208,18 +212,28 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
   };
   // The fishing town sits by the river's mouth
   const besideMouth = [-1, 1].map((k) => shoreSpot(mouthV + k * span(120, 150), 105)).sort((a, b) => bumps(a, 60, 60) - bumps(b, 60, 60));
+  // Not under the refinery's walls
+  if (oil && Math.abs(V(besideMouth[0]) - refV) < 210) besideMouth.reverse();
   town(besideMouth[0], 82);
-  for (let i = 0; i < 2 + +(r() < 0.5); i++) {
+  for (let i = 0; i < (oil ? 1 : 2 + +(r() < 0.5)); i++) {
     const p = best(240, 62, 330, [650, 2050], (q) => bumps(q, 55, 55) * 6 + Math.abs(clamp(bank.at(q), 0, 400) - 95) * 0.25);
     if (p) town(p, span(52, 70));
   }
   const farHome = (p: Spot, d: number) => Math.max(0, d - flat(p, home));
-  const spare: [Exclude<SiteKind, 'town' | 'checkpoint' | 'crash' | 'landmark'>, string, number, [number, number], (p: Spot) => number][] = [
+  const spare: [Exclude<SiteKind, 'town' | 'checkpoint' | 'crash' | 'landmark' | 'platform'>, string, number, [number, number], (p: Spot) => number][] = [
     ['base', 'Main base', 54, [800, 2000], (p) => bumps(p, 48, 48) * 5 + farHome(p, 1250) * 0.5],
     ['prison', 'Prison camp', 36, [1250, 2150], (p) => bumps(p, 32, 32) * 5 + farHome(p, 950) * 0.4 + r() * 60],
     ['depot', 'Fuel depot', 38, [560, 1700], (p) => bumps(p, 34, 34) * 5 + farHome(p, 700) * 0.5 + r() * 70],
     ['power', 'Power station', 34, [600, 1900], (p) => bumps(p, 30, 30) * 5 + clamp(bank.at(p), 0, 300) * 0.3 + farHome(p, 650) * 0.5],
   ];
+  if (oil) {
+    const apart = (p: Spot, kind: SiteKind, d: number) => Math.max(0, d - Math.min(...sites.filter((s) => s.kind === kind).map((s) => flat(s, p)), 3000));
+    spare[2][1] = 'Tank farm';
+    spare[3][1] = 'North power station';
+    spare.push(['power', 'South power station', 34, [560, 1900], (p) => bumps(p, 30, 30) * 5 + farHome(p, 620) * 0.5 + apart(p, 'power', 800)]);
+    for (const name of ['First oil field', 'Second oil field', 'Third oil field'])
+      spare.splice(1, 0, ['field', name, 50, [560, 1800], (p) => bumps(p, 38, 38) * 6 + farHome(p, 480) + apart(p, 'field', 560) * 0.7 + r() * 60]);
+  }
   for (const [kind, name, size, u, score] of spare) {
     const p = best(260, size, 130, u, score);
     if (p) settle(kind, name, p, 0);
@@ -324,7 +338,7 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
   };
   // Gates face the nearest neighbour, more or less, so that roads don't wrap around the walls
   for (const s of sites) {
-    if (s.kind === 'home' || s.kind === 'port' || s.kind === 'town') continue;
+    if (s.kind === 'home' || s.kind === 'port' || s.kind === 'refinery' || s.kind === 'town') continue;
     const o = sites.filter((q) => q !== s && ['town', 'home', 'base', 'port'].includes(q.kind)).sort((a, b) => flat(a, s) - flat(b, s))[0];
     s.yaw = Math.round(Math.atan2(o.x - s.x, o.z - s.z) / Q) * Q + span(-0.13, 0.13);
   }
@@ -349,6 +363,15 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
 
   // Hopeless cases stop here, before the slow part
   for (const s of sites) if (!['home', 'town'].includes(s.kind) && exposure(land, s) > EXPOSED * 1.5) throw new Error('no hidden way in');
+
+  // ---------- wells that burn by themselves, far from anything ----------
+  const burning: Spot[] = [];
+  for (let i = 0; oil && i < 4; i++) {
+    const p = best(220, 16, 120, [520, 2100], (q) => bumps(q, 12, 12) * 9 - Math.min(500, ...burning.map((b) => flat(b, q))) * 0.4 + r() * 60);
+    if (!p) continue;
+    burning.push(p);
+    sites.push({ kind: 'landmark', name: 'Burning well', ...p, y: height(p), yaw: r() * 6.28, w: 9, d: 9 });
+  }
 
   // ---------- where the crew came down: a hollow in the rocks ----------
   const crashAt = best(300, 22, 170, [700, 2150], (p) => {
@@ -512,7 +535,7 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
     if (!lay(kind, way, s.kind === 'town' ? [{ x: s.x, z: s.z }] : gate(s), 'net')) throw new Error('no road');
   };
   const order = (kinds: SiteKind[]) => sites.filter((s) => kinds.includes(s.kind)).sort((a, b) => dry(a) - dry(b));
-  for (const s of [home, port, ...order(['town']).slice(1), ...order(['base', 'depot', 'power'])]) connect(s, 'road');
+  for (const s of [home, port, ...order(['town']).slice(1), ...order(['base', 'refinery', 'field', 'depot', 'power'])]) connect(s, 'road');
   // A road out of the country, inland
   const far = sites.find((s) => s.kind === 'base') ?? towns[towns.length - 1];
   lay('road', grid.route(start(far).slice(0, 1), (k) => U(grid.spot(k)) > HALF * 2 - 6, base.map((c, k) => (onNet[k] ? c * 0.3 : c)), shortcuts), [], []) || 0;
@@ -634,7 +657,7 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
   }
 
   // ---------- standing things ----------
-  const props = new Props();
+  const props = new Props().hold('tent', 'crates', 'sandbags', 'barrels', 'water_tower', 'pole');
   const blocks: Block[] = [];
   const units: Unit[] = [];
   const put = (name: string, x: number, y: number, z: number, yaw = 0, s = 1) => props.put(name, x, y, z, yaw, s);
@@ -657,6 +680,30 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
     }
   };
   const clearOf = (p: Spot, size: number, gap = 1.5) => !solids.some((s) => flat(s, p) < s.r + size + gap) && bank.at(p) > size + 6 && dry(p) > size + 12;
+
+  let pipes: Pipe[] = [];
+  if (oil) oilworks();
+  /** Burning wells, platforms out in the gulf, and pipelines from every field to the refinery. */
+  function oilworks(): void {
+    for (const p of burning) {
+      level2(p, 9);
+      put('wellhead', p.x, height(p), p.z, r() * 6);
+      solids.push({ ...p, r: 9 });
+    }
+    const deep = [mouthV - 420, mouthV - 130, refV - 60].map((v, i) => ({ v: v + span(-60, 60), s: -span(170, 215) - i * 14 }));
+    deep.forEach(({ v, s }, i) => {
+      const p = shoreSpot(v, s);
+      if (Math.max(Math.abs(p.x), Math.abs(p.z)) > EDGE - 40 || height(p) > -4 || !free(p, 14, 90)) return;
+      const yaw = inland + pick([0, Q, Math.PI, -Q]);
+      sites.push({ kind: 'platform', name: `Platform ${'ABC'[i]}`, ...p, y: 0, yaw, w: 14, d: 14 });
+      stand('platform', p, yaw, 0);
+    });
+    const ref = sites.find((s) => s.kind === 'refinery')!;
+    // Under rivers they go where no bridge is
+    const clear = spans.filter((s) => !s.used && !nearBridge(s.mid, 40));
+    const under = new Map([...shortcuts].map(([k, l]) => [k, l.filter((c) => clear.some((s) => (s.from === k && s.to === c.to) || (s.to === k && s.from === c.to)))]));
+    pipes = layPipes(sites.filter((s) => s.kind === 'field' || s.kind === 'depot'), ref, { grid, base, shortcuts: under, open, height, roadway, trackway, bank, sites, solids, props });
+  }
 
   // Checkpoints watch the bridges
   let posts = 0;
@@ -760,7 +807,7 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
       more[k + 3] = rocky[c] * 255;
     }
   for (const s of sites) {
-    if (s.kind === 'landmark' || s.kind === 'crash') continue;
+    if (s.kind === 'landmark' || s.kind === 'crash' || s.kind === 'platform') continue;
     const [c, q] = [Math.cos(s.yaw), Math.sin(s.yaw)];
     around(s, Math.hypot(s.w, s.d) + 20, (k, x, z) => {
       const [dx, dz] = [x - s.x, z - s.z];
@@ -809,6 +856,7 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
     else if (wet > 0.4 && y > 1.6 && y < 14 && dice > 0.94) put(`palm_${(r() * 3) | 0}`, x, y - 0.1, z, r() * 6.3, 0.85 + r() * 0.4);
   }
   zone.props = props.done();
+  if (oil) [zone.lean, zone.pipes] = [props.leaning(), pipes];
   };
   const crew: Spot[] = [];
   if (crash) {
@@ -823,8 +871,8 @@ function attempt(seed: number, tries: number): { zone: Zone; finish: () => void 
   };
   const get = (k: SiteKind) => sites.find((s) => s.kind === k);
   const zone: Zone = {
-    seed, tries, name: 'Desert coast', half: HALF, cell: CELL, side: SIDE, edge: EDGE, h, paint, more, roads, bridges, sites, blocks, units, crew, props: {}, home: { x: home.x, z: home.z },
-    anchorage: world(portC - 150, portV), objectives, mission: false, faults: [],
+    seed, tries, name: oil ? 'Oil fields' : 'Desert coast', half: HALF, cell: CELL, side: SIDE, edge: EDGE, h, paint, more, roads, bridges, sites, blocks, units, crew, props: {}, home: { x: home.x, z: home.z },
+    anchorage: oil ? null : world(portC - 150, portV), objectives, ...(oil ? { night: true, hard: 3 } : {}), mission: false, faults: [],
   };
   const trip = convoy(zone);
   add('destroy', 'Knock out a radar', get('radar'));

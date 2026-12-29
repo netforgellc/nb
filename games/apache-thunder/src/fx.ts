@@ -61,6 +61,17 @@ function pictures(): THREE.DataTexture {
   return t;
 }
 
+export interface Flame {
+  x: number;
+  y: number;
+  z: number;
+  size: number;
+  t: number;
+  next: number;
+  /** Never burns down, and blows up this hard. */
+  jet?: number;
+}
+
 export class Effects {
   readonly group = new THREE.Group();
   private bits: Bit[] = [];
@@ -82,7 +93,14 @@ export class Effects {
   private marks: THREE.InstancedMesh;
   private marked = 0;
   /** Fires that keep burning. */
-  private fires: { x: number; y: number; z: number; size: number; t: number; next: number }[] = [];
+  readonly fires: Flame[] = [];
+  /** Wells and gas flares, set anew for every picture. */
+  steady: Flame[] = [];
+  /** Smoke thick enough to hide in: from where, and how big. */
+  banks: { x: number; y: number; z: number; size: number }[] = [];
+  private puffs = 0;
+  /** What daylight there is, on smoke and dust. Fire shines by itself. */
+  readonly dim = { value: new THREE.Vector3(1, 1, 1) };
   /** 0.5 on slower devices: fewer, larger puffs. */
   much = 1;
 
@@ -96,7 +114,7 @@ export class Effects {
       this.geo.setAttribute(n, a);
     }
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uMap: { value: pictures() }, uSun: { value: sun } },
+      uniforms: { uMap: { value: pictures() }, uSun: { value: sun }, uDim: this.dim },
       vertexShader: `attribute vec4 at, tint, how; varying vec2 vUv; varying vec4 vTint; varying float vHeat, vTile; varying vec2 vLight; uniform vec3 uSun;
         void main() {
           float c = cos(how.x), s = sin(how.x);
@@ -107,7 +125,7 @@ export class Effects {
           vUv = uv; vTint = tint; vHeat = how.w; vTile = how.z;
           vec2 l = normalize((viewMatrix * vec4(uSun, 0.)).xy); vLight = vec2(l.x * c + l.y * s, -l.x * s + l.y * c);
         }`,
-      fragmentShader: `uniform sampler2D uMap; varying vec2 vUv; varying vec4 vTint; varying float vHeat, vTile; varying vec2 vLight;
+      fragmentShader: `uniform sampler2D uMap; uniform vec3 uDim; varying vec2 vUv; varying vec4 vTint; varying float vHeat, vTile; varying vec2 vLight;
         float get(vec2 u) { return texture2D(uMap, vec2((clamp(u.x, .01, .99) + vTile) / 4., u.y)).r; }
         void main() {
           float d = get(vUv);
@@ -120,7 +138,7 @@ export class Effects {
           vec3 f = mix(vec3(.5, .05, .008), vec3(1.6, .36, .035), smoothstep(.12, .42, h));
           f = mix(f, vec3(2.1, .82, .12), smoothstep(.42, .74, h)); f = mix(f, vec3(3., 2.1, .95), smoothstep(.8, 1.05, h));
           float hot = smoothstep(.06, .3, h);
-          c = mix(c, f, hot);
+          c = mix(c * uDim, f, hot);
           gl_FragColor = vec4(c * a, a * (1. - hot * .35) * (vTile > .5 && vTile < 2.5 ? .15 : 1.));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -160,7 +178,10 @@ export class Effects {
   /** Clears everything away for another map. */
   reset(land: Land): void {
     this.land = land;
-    [this.bits, this.fires, this.loose, this.marked] = [[], [], [], 0];
+    [this.bits, this.loose, this.marked] = [[], [], 0];
+    this.fires.length = 0;
+    this.steady = [];
+    this.banks = [];
     [this.brass, this.nextCase] = [[], 0];
     this.marks.count = this.cases.count = 0;
   }
@@ -301,6 +322,23 @@ export class Effects {
     return this.brass.filter((b) => b.t < LIE).length;
   }
 
+  /** One puff of a low, wide bank of smoke that drifts along with the wind. */
+  private pall(b: { x: number; y: number; z: number; size: number }): void {
+    const { r } = this;
+    // Along the wind first, wider the further it gets
+    const [u, k] = [r(), b.size];
+    const g = 0.035 + r() * 0.035;
+    this.add({ x: b.x + (u * 44 - 1) * k, y: b.y + 5 + r() * 8, z: b.z + this.spread((3 + u * 9) * k), vx: 2.2 + r() * 1.2, vy: 0.5 + r() * 0.8, vz: 0.2, life: 4 + r() * 2.5, size: (5 + u * 3) * k, grow: 1.2 * k, heat: u < 0.1 ? 0.25 : 0, cool: 0.5, a: 0.46, drag: 0.1, r: g, g: g * 0.96, b: g * 0.92 });
+  }
+  /** Burning gas under pressure: a tall flame, and black smoke that drifts off. */
+  private spout(f: Flame, jet: number): void {
+    const { r } = this;
+    f.next = 0.045 / this.much;
+    const k = 0.025 + r() * 0.025;
+    for (let i = 0; i < (jet > 2 ? 2 : 1); i++) this.add({ x: f.x + this.spread(f.size * 0.16), y: f.y + r() * f.size * 0.6, z: f.z + this.spread(f.size * 0.16), vy: 5.5 * jet * (0.75 + r() * 0.4), vx: 0.6 + this.spread(0.5), vz: this.spread(0.5), life: 0.42 + r() * 0.3, size: (0.75 + r() * 0.5) * f.size, grow: 1.5 * f.size, heat: 0.95 + r() * 0.2, cool: 0.62, a: 0.9, drag: 0.9, r: k, g: k, b: k });
+    if (r() < (jet > 2 ? 0.3 : 0.12)) this.add({ x: f.x + 0.8 + this.spread(f.size * 0.4), y: f.y + f.size * jet * 1.3, z: f.z + this.spread(f.size * 0.4), vy: 4.2 + r() * 1.6, vx: 2.3 + r() * 1.4, vz: 0.4, life: 3 + r() * 2, size: 1.3 * f.size, grow: 1.7 * f.size, heat: 0.24, cool: 0.4, a: 0.55, drag: 0.2, r: k, g: k * 0.92, b: k * 0.85 });
+  }
+
   private debris(x: number, y: number, z: number, n: number, size: number): void {
     for (let i = 0; i < n; i++) {
       const a = this.r() * 6.3;
@@ -367,10 +405,17 @@ export class Effects {
 
   update(dt: number, camera: THREE.Camera): void {
     this.flash.intensity *= Math.exp(-dt * 11);
-    for (const f of this.fires) {
-      f.t += dt;
+    this.puffs += dt * 24 * this.much * this.banks.length;
+    for (; this.puffs > 1 && this.banks.length; this.puffs--) this.pall(this.banks[(this.r() * this.banks.length) | 0]);
+    for (const f of [...this.fires, ...this.steady]) {
+      const { jet } = f;
+      if (!jet) f.t += dt;
       f.next -= dt;
       if (f.next > 0) continue;
+      if (jet) {
+        this.spout(f, jet);
+        continue;
+      }
       const hot = clamp(1.15 - f.t / 26);
       f.next = (hot > 0 ? 0.055 : 0.3) / this.much;
       const k = 0.03 + this.r() * 0.03;

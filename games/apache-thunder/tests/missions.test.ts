@@ -120,10 +120,10 @@ describe('missions', () => {
     expect(m.jobs.length).toBe(n + 1);
     expect(m.jobs[n].main).toBe(true);
   }, 30000);
-  it('protect: a town left alone falls, and one without attackers left is safe', () => {
+  it('protect: a town left alone falls, and is attacked by road even when their garrisons are gone', () => {
     const watch = (cut: boolean) => {
       const s = start();
-      if (cut) for (const p of s.net!.parts) if (p.role === 'fuel') p.foes.forEach((f) => s.strike(f, 1e6));
+      if (cut) for (const p of s.net!.parts) if (['fuel', 'barracks', 'command'].includes(p.role)) p.foes.forEach((f) => s.strike(f, 1e6));
       const j = job(s, 'protect');
       s.jobs!.track(j.id);
       run(s, 480, {}, () => {
@@ -135,7 +135,7 @@ describe('missions', () => {
       return j.state;
     };
     expect(watch(false)).toBe('failed');
-    expect(watch(true)).toBe('done');
+    expect(watch(true)).toBe('failed');
   }, 60000);
   it('opens the last target after enough main jobs, and winning it wins the zone', () => {
     const s = start();
