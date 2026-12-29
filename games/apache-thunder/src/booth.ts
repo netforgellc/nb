@@ -77,10 +77,10 @@ export class Booth {
     if (chosen >= 0) lamp.position.set(WINGS[slots.length > 2 ? chosen : chosen + 1], 0.3, 2.6);
     all.add(lamp);
     // On a low screen a flatter picture, so that the wings and their buttons fit together
-    this.camera.fov = low ? 13 : 16.5;
+    this.camera.fov = low ? 13 : 20;
     this.camera.position.set(0, 3.4, 17);
-    this.camera.lookAt(0, low ? 0.1 : 0.45, 0);
-    this.take(all, 1200, low ? 215 : 330);
+    this.camera.lookAt(0, low ? 0.1 : 0.2, 0);
+    this.take(all, 1200, low ? 215 : 380);
     return slots.map((_, i) => {
       const p = new THREE.Vector3(WINGS[slots.length > 2 ? i : i + 1], -0.8, 0.9).project(this.camera);
       return { x: (p.x + 1) * 50, y: (1 - p.y) * 50 };

@@ -75,6 +75,8 @@ function react(e: Happening): void {
   else if (e.k === 'end') setTimeout(finish, sim.over === 'won' ? 2600 : 1800);
 }
 
+/** Pictures of the title scene so far. */
+let drawn = 0;
 function tick(dt: number): void {
   if (page === 'title' && view.staged) {
     // The camp goes about its business behind the name
@@ -84,10 +86,12 @@ function tick(dt: number): void {
       view.stepped(sim);
     }
     view.draw(sim, dt, bank / STEP, null);
+    // The first pictures take a while. The still one covers for them
+    if (++drawn === 4) document.body.classList.add('live');
     return;
   }
   // Nothing to be seen behind a full screen
-  if (!playing && !test && ['world', 'bay', 'settings', 'title'].includes(page)) return;
+  if (!playing && !test && ['world', 'settings', 'title'].includes(page)) return;
   if (playing) {
     bank = Math.min(bank + dt * slow, 0.1);
     slow = Math.min(1, slow + dt * 0.7);
@@ -111,7 +115,8 @@ function tick(dt: number): void {
     }
     record();
   }
-  view.draw(sim, playing ? dt * slow : 0, bank / STEP, playing ? under : null);
+  // Before takeoff the camp is alive behind the map. Paused in the air, everything stands still
+  view.draw(sim, playing ? dt * slow : page === 'ops' && !started ? dt : 0, bank / STEP, playing ? under : null);
   if (playing) hud.draw(sim, dt, input.touch, input.mouse);
   const m = sim.me;
   const lock = sim.foes.reduce((a, f) => (f.kind === 'sam' && f.alive ? Math.max(a, f.lock) : a), sim.far.lock);
@@ -260,6 +265,7 @@ function shop(to: Bay): void {
   which = to;
   $('tabWeapons').ariaSelected = String(to === 'weapons');
   $('tabUpgrades').ariaSelected = String(to === 'upgrades');
+  document.querySelector<HTMLElement>('#bay .panel')!.dataset.plate = to === 'weapons' ? 'Stores and pylons' : 'Workshop';
   turn('bay');
   $('hangar').scrollTop = 0;
   hangar($('hangar'), $('purse'), which, sim, save, refitted);
@@ -352,8 +358,8 @@ async function backdrop(): Promise<void> {
     s.peace = true;
     await put(s);
     if (sim !== s) return;
-    view.stage(true);
-    $('title').classList.add('live');
+    drawn = 0;
+    view.staged = true;
   } catch (e) {
     // The name stands on its own
     console.error(e);
@@ -364,7 +370,7 @@ async function enter(words: string): Promise<void> {
   const wait = $('wait');
   wait.textContent = 'Drawing the map';
   busy = b.disabled = true;
-  $('title').classList.remove('live');
+  document.body.classList.remove('live');
   try {
     const t = performance.now();
     const mission = query.has('proof');
@@ -390,6 +396,7 @@ async function enter(words: string): Promise<void> {
     }
     busy = false;
     wait.textContent = '';
+    document.body.classList.add('game');
     pause();
     tick(0.001);
   } catch (e) {
@@ -414,6 +421,8 @@ function go(): void {
 }
 /** Leaves for the campaign map. What happened since the last landing is lost, as when the page is closed. */
 function leave(): void {
+  document.body.classList.remove('game');
+  if (!view.staged) document.body.classList.remove('live');
   others(false);
   world();
   turn('world');
