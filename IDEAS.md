@@ -9,6 +9,8 @@ add an idea.
 | [Voxel space](#voxel-space) | Fly a retro voxel galaxy, mine planets, build bases, and get your cargo past pirates | Needs fleshing out |
 | [Last Brick Standing](#last-brick-standing) | A brick breaker where the ball gets in behind the wall and runs wild | Released |
 | [Bull in a china shop](#bull-in-a-china-shop) | Charge around a place where everything can be broken, and enjoy breaking it | Rough |
+| [Dirt bike game](#dirt-bike-game) | A game about riding dirt bikes | Rough |
+| [Outdoors game](#outdoors-game) | A game about spending time outdoors | Rough |
 
 **Status:** *Rough* (a feeling or a theme) → *Needs fleshing out* (we know roughly what it is) →
 *Ready to design* (the big questions are answered) → *Being made* (it has a folder in `games/` with a
@@ -125,6 +127,32 @@ Started as "Arkanoid and Breakout with modern graphics". The design is in
   tested on a real phone first.
 - The satisfaction is in the details (sound, weight, a split-second pause on a big hit), so one room
   has to feel great before there is a second one.
+
+---
+
+## Dirt bike game
+
+**What we know**
+
+- It's a game about riding dirt bikes.
+
+**To decide**
+
+- Where do you ride, and what do you do on the bike?
+- Is it about racing, tricks, exploring, or something else?
+
+---
+
+## Outdoors game
+
+**What we know**
+
+- It's a game with an outdoors theme.
+
+**To decide**
+
+- Where is it set, and what do you do outdoors?
+- Is it about exploring, camping, wildlife, survival, or something else?
 
 ---
 
