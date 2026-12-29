@@ -18,7 +18,7 @@ export const isNew = (game, now = Date.now()) => {
 };
 
 // Newest first.
-export const GAMES = [
+const ALL = [
   {
     slug: 'last-brick-standing',
     out: '2026-12-28',
@@ -180,3 +180,6 @@ export const GAMES = [
     ],
   },
 ];
+
+/** The phone app (app/) carries only some of the games. The site has them all. */
+export const GAMES = globalThis.nbApp ? ALL.filter((g) => globalThis.nbApp.games.includes(g.slug)) : ALL;
