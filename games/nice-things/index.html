@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <link rel="icon" href="data:," />
+    <title>Nice Things</title>
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="hud">
+      <output id="money">$0</output>
+      <div id="until"><i></i>Tower</div>
+      <div id="combo"><b id="count"></b><span id="times"></span></div>
+      <button id="pause" aria-label="Pause">II</button>
+      <output id="fps"></output>
+      <p id="say" aria-live="polite" hidden></p>
+      <div id="stick"><i></i></div>
+      <div id="moves"><button id="charge">Charge</button><button id="kick">Kick</button><button id="toss">Toss</button></div>
+    </div>
+    <div id="card">
+      <div>
+        <h1 id="title"></h1>
+        <p id="info"></p>
+        <dl id="how">
+          <dt>Walk</dt><dd class="mouse">He follows the mouse, or W A S D</dd><dd class="thumb">Circle at the bottom left</dd>
+          <dt>Charge</dt><dd class="mouse">Hold left button or Space, let go</dd><dd class="thumb">Hold the big button, let go</dd>
+          <dt>Kick</dt><dd class="mouse">E, hits what is behind him</dd><dd class="thumb">Hits what is behind him</dd>
+          <dt>Toss</dt><dd class="mouse">Right button or Q, throws what is in front</dd><dd class="thumb">Throws what is in front</dd>
+        </dl>
+        <div id="bill" hidden>
+          <table><tbody id="rows"></tbody></table>
+          <div id="sum"></div>
+          <p id="facts"></p>
+        </div>
+        <nav><button id="go">Start</button><button id="leave" hidden>Finish now</button><button id="test">Speed test</button></nav>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

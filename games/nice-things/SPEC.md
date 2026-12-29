@@ -3,7 +3,8 @@
 This is why we can't have them. A dainty, well-meaning bull takes a stroll through a very expensive
 china shop, and at the end somebody gets the bill.
 
-**Status:** design only, nothing built yet. The music is still to be picked by ear.
+**Status:** the proof (build step 1) is playable: one plain room, no sound. The front shop comes after it has been
+played and approved.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.
@@ -63,7 +64,10 @@ size, weight and speed.
 ## The tower
 
 - Every level has its own, built from that room's china, in the middle and visible from the start.
-- It is ready when about 60% of the room's pieces are broken. **[assumed]**
+- It is ready when about 80% of the room's pieces are broken. At 60%, a scripted player who only charged was ready
+  within seconds. **[assumed]**
+- Some china stands where a charge can't reach: high shelves for the toss, a rack behind a counter for the kick.
+  **[assumed]**
 - Until then it can't fall. Pieces it sheds count for the combo, but it runs out of loose ones after about
   five hits, so it can't be milked. **[assumed]**
 - It falls away from the side you hit, so you choose what it lands on.
@@ -152,8 +156,9 @@ floor and shinier china.** `tools/style-study.py` makes those pictures again (lo
 
 Its own step, once smashing feels good without it. Everything is picked by ear by the maintainer.
 
-- **Music:** still to be picked from samples. Three directions: a polite string quartet that gets frantic
-  with the combo, a quiet shop radio, or big chase music.
+- **Music:** Haydn's "Lark" quartet, played by the Musopen String Quartet (public domain,
+  https://archive.org/details/MusopenCollectionAsFlac). The minuet plays while you are polite, the racing finale
+  takes over at the end of a bar once the combo is high, and the minuet returns when it ends.
 - **Smashing:** real recordings, with several versions for each material and size.
 - **The drum roll** for the tower is soft enough to live with, because you may keep smashing for minutes. It
   plays once and then returns only near the tower. **[assumed]**
@@ -172,7 +177,10 @@ Its own step, once smashing feels good without it. Everything is picked by ear b
   **[assumed]**
 - With keys alone, or on touch, a charge goes where he faces, and the movement keys or circle turn him while
   he winds up. **[assumed]**
+- Once a walking key is used, he stops following the pointer until the next go. **[assumed]**
 - Q for toss and the console buttons are **[assumed]**.
+- Kicks and tosses steer a little towards whole china in roughly the right direction. With nothing whole in reach, he
+  throws a bundle of wreckage, so there is always something to throw. **[assumed]**
 
 ## First visit
 
@@ -212,9 +220,9 @@ TypeScript, Three.js and Vite, like the arcade's other 3D games. Full window (`f
   by a simple rule and lets go of its pieces as it leans.
 - **Broken pieces are prepared in advance** and reused, not cut up during play. Shards stop moving once they
   settle and are then drawn as one heap.
-- **Physics: decided by the proof.** Either simple rules of our own or a small physics package (Rapier).
-  A package adds download size, and the live site's security headers must allow it, which has to be checked
-  first.
+- **Physics: simple rules of our own.** The proof needs no physics package. `src/sim.ts` holds the rules,
+  `src/shards.ts` the wreckage, which changes nothing in the rules, and `src/view.ts` only draws.
+  `npm run measure` plays 40 scripted goes for each kind of player.
 
 ### Tests
 

@@ -1,0 +1,590 @@
+// The rules of the test room. Nothing in here draws anything.
+import { BOARDS, COUNTERS, HALF_D, HALF_W, HIGHS, HIGH_Y, KINDS, SHELF_D, SHELF_H, SHELF_L, SHELVES, START, STOOLS, STUFF, TABLES, TABLE_H, TABLE_R, TOWER, type Kind } from './room';
+
+export const STEP = 1 / 60;
+export const GAP = 2;
+export const READY_AT = 0.8;
+const G = 9.8;
+const BULL_R = 0.55;
+const WALK = 3.1;
+/** China breaks when it hits something faster than this. */
+const BREAK_V = 2;
+const REACH = 1.9;
+
+export interface Input {
+  /** Direction to walk, length up to 1. */
+  x: number;
+  z: number;
+  /** Direction to aim a charge while winding up. Left out: turn with x and z. */
+  aim?: { x: number; z: number };
+  charge: boolean;
+  kick: boolean;
+  toss: boolean;
+}
+export const IDLE: Input = { x: 0, z: 0, charge: false, kick: false, toss: false };
+
+/** still: standing on something. loose: flying or falling. gone: in pieces. */
+export type State = 'still' | 'loose' | 'gone';
+export interface Piece {
+  kind: Kind;
+  tint: number;
+  state: State;
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  /** Tumbling: how far and how fast, round a level axis at angle `axis`. */
+  turn: number; spin: number; axis: number;
+  /** Where it stood when the room was built. */
+  home: { x: number; y: number; z: number };
+  /** What it stands on: a shelf number, 't0' and so on for a table, 'tower', or null. */
+  on: number | 'tower' | 't0' | 't1' | null;
+  /** Belongs to the tower, wherever it is now. */
+  tower: boolean;
+  /** The lean at which it slides off. */
+  slip: number;
+  /** Thrown or kicked, and not yet at rest. */
+  thrown: boolean;
+  /** Shelves this throw has already pushed. */
+  hit: number;
+}
+export interface Shelf { x: number; z: number; free: boolean; /** Lean in radians, to +x or -x. */ lean: number; v: number; down: boolean; rubbed: number }
+export type Event =
+  | { type: 'break'; kind: Kind; tint: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; bits: number }
+  | { type: 'wood'; x: number; y: number; z: number; w: number; d: number; vx: number; vz: number }
+  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump'; x: number; z: number; power: number };
+
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+export const turnTo = (a: number, b: number, most: number) => {
+  const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  return a + clamp(d, -most, most);
+};
+export const multiplier = (combo: number) => Math.min(100, 1 + Math.floor(combo / 4));
+
+export class Sim {
+  time = 0;
+  pieces: Piece[] = [];
+  shelves: Shelf[] = SHELVES.map((s) => ({ ...s, lean: 0, v: 0, down: false, rubbed: 0 }));
+  tables = TABLES.map((t) => ({ ...t, down: false }));
+  tower = { lean: 0, v: 0, dx: 1, dz: 0, hits: 0, rest: 0, state: 'stand' as 'stand' | 'fall' | 'down' };
+  bull = { x: START.x, z: START.z, /** Facing; 0 is +x, a quarter turn is +z. */ a: START.a, vx: 0, vz: 0, wind: 0, run: 0, power: 0, mode: 'walk' as 'walk' | 'wind' | 'run' | 'skid' | 'daze' | 'act', act: 0, move: '' as '' | 'kick' | 'toss' };
+  combo = 0;
+  gap = 0;
+  best = 0;
+  bill = 0;
+  broken = 0;
+  /** Pieces of the room outside the tower, and how many of them are broken. */
+  stock = 0;
+  spoiled = 0;
+  ready = false;
+  over = false;
+  counts: Partial<Record<Kind | 'shelf' | 'table', { n: number; cost: number }>> = {};
+  events: Event[] = [];
+  /** How many things broke in each square metre: what is lying there can be kicked. */
+  rubble = new Float32Array(16 * 11);
+  private grid = new Map<number, Piece[]>();
+  private held = { charge: false, kick: false, toss: false };
+  private seed: number;
+
+  constructor(seed = 1) {
+    this.seed = seed;
+    this.fill();
+    this.stock = this.pieces.filter((p) => p.on !== 'tower' && p.kind !== 'stool').length;
+  }
+
+  private rnd(): number {
+    this.seed = (this.seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(this.seed ^ (this.seed >>> 15), 1 | this.seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  // ---------- setting out the shop ----------
+  private put(kind: Kind, x: number, y: number, z: number, on: Piece['on'], slip = 0.13 + this.rnd() * 0.4): void {
+    const p: Piece = { kind, tint: Math.floor(this.rnd() * 6), state: 'still', x, y, z, vx: 0, vy: 0, vz: 0, turn: 0, spin: 0, axis: 0, home: { x, y, z }, on, tower: on === 'tower', slip, thrown: false, hit: 0 };
+    this.pieces.push(p);
+    this.enter(p);
+  }
+
+  private any(): Kind {
+    const r = this.rnd();
+    return r < 0.32 ? 'cup' : r < 0.6 ? 'plate' : r < 0.78 ? 'bowl' : r < 0.92 ? 'teapot' : 'vase';
+  }
+
+  private fill(): void {
+    this.shelves.forEach((s, i) => {
+      const n = s.free ? 6 : 5;
+      const len = i > 9 ? 1.5 : SHELF_L;
+      for (const y of BOARDS)
+        for (let k = 0; k < n; k++) {
+          const at = ((k + 0.5) / n - 0.5) * (len - 0.1);
+          this.put(this.any(), s.free ? s.x : s.x + at, y, s.free ? s.z + at : s.z, i);
+        }
+    });
+    for (const h of HIGHS)
+      for (let u = 0.25; u < h.len; u += 0.5) this.put(this.rnd() < 0.5 ? 'vase' : 'teapot', h.alongX ? h.x - h.len / 2 + u : h.x, h.y, h.alongX ? h.z : h.z - h.len / 2 + u, null);
+    this.tables.forEach((t, i) => {
+      for (let k = 0; k < 13; k++) {
+        const a = k * 0.698, r = k < 9 ? 0.68 : k < 12 ? 0.32 : 0;
+        this.put(k === 12 ? 'teapot' : k % 2 ? 'cup' : 'plate', t.x + Math.cos(a) * r, TABLE_H, t.z + Math.sin(a) * r, i ? 't1' : 't0');
+      }
+    });
+    let y = TOWER.base;
+    const rings: [number, number, Kind][] = [[11, 0.72, 'teapot'], [11, 0.66, 'plate'], [10, 0.58, 'cup'], [8, 0.5, 'bowl'], [8, 0.44, 'teapot'], [7, 0.36, 'plate'], [6, 0.29, 'cup'], [4, 0.22, 'bowl'], [3, 0.17, 'cup'], [1, 0, 'vase']];
+    for (const [n, r, kind] of rings) {
+      for (let k = 0; k < n; k++) this.put(kind, TOWER.x + Math.cos((k / n) * 6.283) * r, y, TOWER.z + Math.sin((k / n) * 6.283) * r, 'tower', clamp(1.15 - y * 0.16 + this.rnd() * 0.25, 0.3, 1.3));
+      y += 0.4;
+    }
+    for (const [x, z] of STOOLS) this.put('stool', x!, 0, z!, null);
+  }
+
+  // ---------- finding what is near ----------
+  private cell(x: number, z: number): number { return Math.floor((x + 10) * 2) * 64 + Math.floor((z + 10) * 2); }
+  private enter(p: Piece): void {
+    const c = this.cell(p.x, p.z), l = this.grid.get(c);
+    if (l) l.push(p); else this.grid.set(c, [p]);
+  }
+  private leave(p: Piece): void {
+    const l = this.grid.get(this.cell(p.home.x, p.home.z)), i = l ? l.indexOf(p) : -1;
+    if (i >= 0) l!.splice(i, 1);
+  }
+  /** Pieces standing within r of a spot, seen from above. */
+  near(x: number, z: number, r: number): Piece[] {
+    const out: Piece[] = [];
+    for (let i = Math.floor((x - r + 10) * 2); i <= Math.floor((x + r + 10) * 2); i++)
+      for (let j = Math.floor((z - r + 10) * 2); j <= Math.floor((z + r + 10) * 2); j++)
+        for (const p of this.grid.get(i * 64 + j) ?? []) if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) out.push(p);
+    return out;
+  }
+  rubbleAt(x: number, z: number): number { return this.rubble[this.patch(x, z)]!; }
+  private patch(x: number, z: number): number { return clamp(Math.floor(x + HALF_W), 0, 15) * 11 + clamp(Math.floor(z + HALF_D), 0, 10); }
+
+  // ---------- breaking ----------
+  private loosen(p: Piece, vx: number, vy: number, vz: number, thrown = false): void {
+    if (p.state === 'gone') return;
+    if (p.state === 'still') this.leave(p);
+    Object.assign(p, { state: 'loose', vx, vy, vz, thrown, hit: 0, on: null, axis: Math.atan2(vx, -vz), spin: 3 + this.rnd() * 7 });
+  }
+
+  private count(what: Kind | 'shelf' | 'table', price: number): void {
+    this.combo++;
+    this.gap = GAP;
+    this.best = Math.max(this.best, this.combo);
+    const cost = price * multiplier(this.combo);
+    this.bill += cost;
+    const c = (this.counts[what] ??= { n: 0, cost: 0 });
+    c.n++;
+    c.cost += cost;
+  }
+
+  private smash(p: Piece, vx = p.vx, vy = p.vy, vz = p.vz): void {
+    if (p.state === 'gone' || p.kind === 'stool') return;
+    if (p.state === 'still') this.leave(p);
+    if (!p.tower) this.spoiled++;
+    p.state = 'gone';
+    p.y = Math.max(0, p.y);
+    this.broken++;
+    this.rubble[this.patch(p.x, p.z)]!++;
+    this.count(p.kind, STUFF[p.kind].price);
+    this.events.push({ type: 'break', kind: p.kind, tint: p.tint, x: p.x, y: p.y, z: p.z, vx, vy, vz, bits: STUFF[p.kind].bits });
+    if (!this.ready && this.spoiled >= this.stock * READY_AT) {
+      this.ready = true;
+      this.events.push({ type: 'ready', x: TOWER.x, z: TOWER.z, power: 1 });
+    }
+  }
+
+  /** Shake things off a shelf, close to where it was hit. */
+  private jolt(i: number, x: number, z: number, reach: number, vx: number, vz: number): void {
+    for (const p of this.pieces)
+      if (p.on === i && p.state === 'still' && Math.hypot(p.x - x, p.z - z) < reach) this.loosen(p, vx * 0.25 + (this.rnd() - 0.5) * 2, 1 + this.rnd() * 1.5, vz * 0.25 + (SHELVES[i]!.free ? (this.rnd() - 0.5) * 2 : 1 + this.rnd() * 1.5));
+  }
+
+  private shove(s: Shelf, v: number): void {
+    if (s.free && !s.down && Math.abs(v) > Math.abs(s.v)) s.v = v;
+  }
+
+  private overturn(i: number, vx: number, vz: number): void {
+    const t = this.tables[i]!;
+    if (t.down) return;
+    t.down = true;
+    for (const p of this.pieces) if (p.on === `t${i}`) this.loosen(p, vx * (0.4 + this.rnd() * 0.5), 2 + this.rnd() * 3, vz * (0.4 + this.rnd() * 0.5));
+    this.count('table', 120);
+    this.events.push({ type: 'wood', x: t.x, y: 0.7, z: t.z, w: 1.6, d: 1.6, vx: vx * 0.5, vz: vz * 0.5 });
+  }
+
+  /** Something hit the tower, moving along (dx, dz). */
+  private strike(dx: number, dz: number, power: number): void {
+    const t = this.tower;
+    if (t.state !== 'stand' || t.rest > 0) return;
+    const d = Math.hypot(dx, dz) || 1;
+    t.dx = dx / d;
+    t.dz = dz / d;
+    t.rest = 0.7;
+    if (this.ready) {
+      t.state = 'fall';
+      t.lean = Math.abs(t.lean);
+      t.v = 0.45;
+      this.events.push({ type: 'fall', x: TOWER.x, z: TOWER.z, power: 1 });
+      return;
+    }
+    t.hits++;
+    t.v = Math.min(1.5, 0.6 + t.hits * 0.18) * (0.6 + power * 0.4);
+    this.events.push({ type: 'wobble', x: TOWER.x, z: TOWER.z, power: t.hits });
+    if (t.hits <= 5) {
+      const left = this.pieces.filter((p) => p.on === 'tower' && p.state === 'still');
+      for (let k = 0; k < 3 && left.length; k++) {
+        const p = left.splice(Math.floor(this.rnd() * left.length), 1)[0]!;
+        this.loosen(p, (p.x - TOWER.x) * 3 + dx / d, 1.5, (p.z - TOWER.z) * 3 + dz / d);
+      }
+    }
+  }
+
+  // ---------- one step ----------
+  step(input: Input): void {
+    if (this.over) return;
+    this.time += STEP;
+    if (this.combo && (this.gap -= STEP) <= 0) this.combo = 0;
+    this.moveBull(input);
+    this.moveShelves();
+    this.moveTower();
+    for (const p of this.pieces) if (p.state === 'loose') this.fly(p);
+    if (this.tower.state === 'down' && !this.combo && !this.pieces.some((p) => p.state === 'loose' && p.kind !== 'stool')) {
+      this.over = true;
+      this.events.push({ type: 'done', x: 0, z: 0, power: 1 });
+    }
+  }
+
+  private moveBull(input: Input): void {
+    const b = this.bull;
+    const kick = input.kick && !this.held.kick, toss = input.toss && !this.held.toss;
+    this.held = { charge: input.charge, kick: input.kick, toss: input.toss };
+    const push = Math.min(1, Math.hypot(input.x, input.z));
+    const free = b.mode === 'walk' || b.mode === 'wind';
+    if (free && (kick || toss)) {
+      b.mode = 'act';
+      b.move = kick ? 'kick' : 'toss';
+      b.act = 0.3;
+      b.vx = b.vz = b.wind = 0;
+      this.fling(kick);
+    } else if (free && input.charge) {
+      b.mode = 'wind';
+      b.wind = Math.min(1, b.wind + STEP / 0.9);
+      b.vx = b.vz = 0;
+      const to = input.aim ?? (push > 0.1 ? input : null);
+      if (to) b.a = turnTo(b.a, Math.atan2(to.z, to.x), 9 * STEP);
+    } else if (b.mode === 'wind') {
+      b.power = b.wind;
+      b.mode = 'run';
+      b.run = 0.15 + 0.35 * b.power;
+      const v = 6 + 6 * b.power;
+      b.vx = Math.cos(b.a) * v;
+      b.vz = Math.sin(b.a) * v;
+      b.wind = 0;
+      this.events.push({ type: 'charge', x: b.x, z: b.z, power: b.power });
+    } else if (b.mode === 'walk') {
+      if (push > 0.1) b.a = turnTo(b.a, Math.atan2(input.z, input.x), 11 * STEP);
+      const k = 1 - Math.exp(-14 * STEP);
+      b.vx += (input.x * WALK - b.vx) * k;
+      b.vz += (input.z * WALK - b.vz) * k;
+    } else if (b.mode === 'run' || b.mode === 'skid') {
+      let v = Math.hypot(b.vx, b.vz);
+      if (b.mode === 'run' && (b.run -= STEP) <= 0) b.mode = 'skid';
+      if (b.mode === 'skid') v = Math.max(0, v - 26 * STEP);
+      if (push > 0.1) b.a = turnTo(b.a, Math.atan2(input.z, input.x), 0.7 * STEP);
+      b.vx = Math.cos(b.a) * v;
+      b.vz = Math.sin(b.a) * v;
+      if (v < 1.5) b.mode = 'walk';
+    } else {
+      b.vx *= 0.88;
+      b.vz *= 0.88;
+      if ((b.act -= STEP) <= 0) { b.mode = 'walk'; b.move = ''; }
+    }
+    b.x += b.vx * STEP;
+    b.z += b.vz * STEP;
+    this.touch();
+  }
+
+  /** What the bull runs into. */
+  private touch(): void {
+    const b = this.bull;
+    const fast = b.mode === 'run' || b.mode === 'skid';
+    const v = Math.hypot(b.vx, b.vz);
+    for (const p of this.near(b.x, b.z, BULL_R + 0.25)) {
+      if (p.on === 'tower' || p.y > 1.6 || Math.hypot(p.x - b.x, p.z - b.z) > BULL_R + STUFF[p.kind].r) continue;
+      if (p.kind === 'stool' || !fast) {
+        // Walking only nudges what lies on the floor. Shelves and tables keep him off the rest.
+        if (p.on === null) {
+          const d = Math.hypot(p.x - b.x, p.z - b.z) || 1, k = fast ? v * 1.15 : 1.6;
+          this.loosen(p, ((p.x - b.x) / d) * k * 0.4 + b.vx * (fast ? 0.9 : 0.4), fast ? 2.2 : 0, ((p.z - b.z) / d) * k * 0.4 + b.vz * (fast ? 0.9 : 0.4), fast);
+          if (!fast) p.spin = 0;
+        }
+      } else this.smash(p, b.vx * 0.8, 2.5, b.vz * 0.8);
+    }
+    this.shelves.forEach((s, i) => {
+      if (s.down || Math.abs(s.lean) > 0.35) return;
+      const hw = s.free ? SHELF_D / 2 : this.half(i), hd = s.free ? SHELF_L / 2 : SHELF_D / 2;
+      const n = this.outOf(s.x, s.z, hw, hd);
+      if (!n) return;
+      if (fast && v > 4) {
+        if (s.free && Math.abs(b.vx) > v * 0.45) {
+          this.shove(s, Math.sign(b.vx) * (1.5 + v * 0.16));
+          this.jolt(i, b.x, b.z, 1, b.vx, b.vz);
+          b.vx *= 0.8;
+          b.vz *= 0.8;
+          return;
+        }
+        this.jolt(i, b.x, b.z, 1.1 + v * 0.06, b.vx, b.vz);
+        this.bump(n, v);
+      } else if (this.time > s.rubbed && v > 1) {
+        s.rubbed = this.time + 0.8;
+        this.shove(s, Math.sign(b.vx || 1) * 0.35);
+      }
+      this.moveOut(n);
+    });
+    this.tables.forEach((t, i) => {
+      const d = Math.hypot(b.x - t.x, b.z - t.z), gap = BULL_R + TABLE_R - d;
+      if (t.down || gap <= 0) return;
+      if (fast && v > 4) this.overturn(i, b.vx, b.vz);
+      else this.moveOut({ x: (b.x - t.x) / (d || 1), z: (b.z - t.z) / (d || 1), by: gap });
+    });
+    for (const c of COUNTERS) {
+      const n = this.outOf(c.x, c.z, c.hw, c.hd);
+      if (n) { if (fast && v > 4) this.bump(n, v); this.moveOut(n); }
+    }
+    if (this.tower.state !== 'down') {
+      const d = Math.hypot(b.x - TOWER.x, b.z - TOWER.z), gap = BULL_R + TOWER.r - d;
+      if (gap > 0) {
+        const n = { x: (b.x - TOWER.x) / (d || 1), z: (b.z - TOWER.z) / (d || 1), by: gap };
+        if (fast && v > 4) { this.strike(b.vx, b.vz, b.power); this.bump(n, v); }
+        this.moveOut(n);
+      }
+    }
+    const [lx, lz] = [HALF_W - BULL_R, HALF_D - BULL_R];
+    if (Math.abs(b.x) > lx) { const n = { x: -Math.sign(b.x), z: 0, by: Math.abs(b.x) - lx }; if (fast && Math.abs(b.vx) > 4) this.bump(n, v); this.moveOut(n); }
+    if (Math.abs(b.z) > lz) { const n = { x: 0, z: -Math.sign(b.z), by: Math.abs(b.z) - lz }; if (fast && Math.abs(b.vz) > 4) this.bump(n, v); this.moveOut(n); }
+  }
+
+  /** Half the length of a shelf along the back wall. */
+  half(i: number): number { return i > 9 ? 0.75 : SHELF_L / 2; }
+
+  /** How to get the bull out of a box, or null if he is not in it. */
+  private outOf(x: number, z: number, hw: number, hd: number): { x: number; z: number; by: number } | null {
+    const b = this.bull, qx = clamp(b.x, x - hw, x + hw), qz = clamp(b.z, z - hd, z + hd), dx = b.x - qx, dz = b.z - qz, d = Math.hypot(dx, dz);
+    if (d >= BULL_R) return null;
+    if (d > 0.001) return { x: dx / d, z: dz / d, by: BULL_R - d };
+    const px = hw + BULL_R - Math.abs(b.x - x), pz = hd + BULL_R - Math.abs(b.z - z);
+    return px < pz ? { x: Math.sign(b.x - x) || 1, z: 0, by: px } : { x: 0, z: Math.sign(b.z - z) || 1, by: pz };
+  }
+  private moveOut(n: { x: number; z: number; by: number }): void { this.bull.x += n.x * n.by; this.bull.z += n.z * n.by; }
+
+  private bump(n: { x: number; z: number }, v: number): void {
+    const b = this.bull;
+    // A glancing touch slides along.
+    if (b.vx * n.x + b.vz * n.z > -v * 0.5) return;
+    this.events.push({ type: 'bump', x: b.x, z: b.z, power: v });
+    b.mode = 'daze';
+    b.act = 0.35;
+    b.vx = n.x * 3;
+    b.vz = n.z * 3;
+  }
+
+  // ---------- kicking and throwing ----------
+  private fling(kick: boolean): void {
+    const b = this.bull, a = kick ? b.a + Math.PI : b.a, ux = Math.cos(a), uz = Math.sin(a);
+    this.events.push({ type: kick ? 'kick' : 'toss', x: b.x + ux, z: b.z + uz, power: 1 });
+    const inFront = (x: number, z: number, wide: number) => { const d = Math.hypot(x - b.x, z - b.z); return d < REACH + wide && ((x - b.x) * ux + (z - b.z) * uz) > d * 0.6; };
+    const load = this.near(b.x, b.z, REACH + 0.2).filter((p) => p.on !== 'tower' && p.y < 1.75 && inFront(p.x, p.z, 0)).sort((p, q) => Number(q.kind === 'stool') - Number(p.kind === 'stool') || Math.hypot(p.x - b.x, p.z - b.z) - Math.hypot(q.x - b.x, q.z - b.z)).slice(0, 7);
+    if (!load.length && this.rubbleAt(b.x + ux, b.z + uz) + this.rubbleAt(b.x, b.z) >= 3) {
+      // Nothing whole in reach, but plenty of wreckage: a bundle of that will do.
+      this.events.push({ type: 'clump', x: b.x + ux, z: b.z + uz, power: 1 });
+      const p: Piece = { kind: 'stool', tint: -1, state: 'loose', x: b.x + ux, y: 0.3, z: b.z + uz, vx: 0, vy: 0, vz: 0, turn: 0, spin: 9, axis: 0, home: { x: 0, y: 0, z: 0 }, on: null, tower: false, slip: 1, thrown: true, hit: 0 };
+      this.pieces.push(p);
+      load.push(p);
+    }
+    const goals = this.goals(b.x, b.z, ux, uz, kick);
+    load.forEach((p, k) => {
+      const g = goals[k % Math.max(1, goals.length)];
+      const y = Math.max(p.y, 0.3);
+      p.y = y;
+      let [vx, vy, vz] = kick ? [ux * 12 + (this.rnd() - 0.5) * 2, 2.6 + this.rnd(), uz * 12 + (this.rnd() - 0.5) * 2] : [ux * 5.5 + (this.rnd() - 0.5) * 1.5, 7 + this.rnd(), uz * 5.5 + (this.rnd() - 0.5) * 1.5];
+      if (g) {
+        const far = Math.hypot(g.x - p.x, g.z - p.z), t = kick ? Math.max(0.12, far / 12) : 0.55 + far * 0.07;
+        [vx, vy, vz] = [(g.x - p.x) / t, (g.y + 0.1 - y) / t + (G * t) / 2, (g.z - p.z) / t];
+      }
+      this.loosen(p, vx, vy, vz, true);
+    });
+    this.shelves.forEach((s, i) => {
+      if (s.down || !inFront(clamp(b.x, s.x - 0.3, s.x + 0.3), clamp(b.z, s.z - 1.2, s.z + 1.2), -0.5)) return;
+      if (s.free && Math.abs(ux) > 0.5) this.shove(s, Math.sign(ux) * (kick ? 2.2 : 1));
+      else if (kick) this.jolt(i, b.x + ux, b.z + uz, 1.2, ux * 4, uz * 4);
+    });
+    this.tables.forEach((t, i) => { if (!t.down && inFront(t.x, t.z, 0.4)) this.overturn(i, ux * 6, uz * 6); });
+    if (inFront(TOWER.x, TOWER.z, 0.2)) this.strike(ux, uz, 0.6);
+  }
+
+  /** A little help with aiming: whole china roughly in the right direction. Throws look up high first, kicks straight ahead. */
+  private goals(x: number, z: number, ux: number, uz: number, kick: boolean): Piece[] {
+    const score = (p: Piece) => {
+      const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), c = (dx * ux + dz * uz) / d;
+      if (d < 2.2 || d > (kick ? 13 : 8.5) || c < (kick ? 0.95 : 0.9)) return 1e9;
+      return d * 0.4 + (1 - c) * 40 - (!kick && p.y > 2 ? 6 : 0);
+    };
+    const list = this.pieces.filter((p) => p.state === 'still' && p.kind !== 'stool' && (p.on !== 'tower' || this.ready)).map((p) => ({ p, s: score(p) })).filter((q) => q.s < 1e9).sort((a, b) => a.s - b.s);
+    // Spread a big load over neighbours instead of sending all of it to one cup.
+    return list.slice(0, 16).filter((_, i) => i % 2 === 0).map((q) => q.p);
+  }
+
+  // ---------- falling furniture ----------
+  /** Something long leans over from (x, z) along (dx, dz), and hits whatever its flat side has reached. */
+  private sweep(x: number, z: number, dx: number, dz: number, lean: number, h: number, wide: number, self: number): void {
+    const far = h * Math.sin(lean), slope = 1 / Math.tan(lean);
+    for (const p of this.near(x + dx * far * 0.5, z + dz * far * 0.5, Math.max(far, wide) + 0.3)) {
+      const u = (p.x - x) * dx + (p.z - z) * dz, side = Math.abs((p.x - x) * dz - (p.z - z) * dx);
+      if (p.on === self || (self < 0 && p.on === 'tower') || p.kind === 'stool' || u < 0 || u > far || side > wide || p.y + STUFF[p.kind].h < u * slope) continue;
+      if (p.on === 'tower') this.strike(dx, dz, 0.5);
+      else this.smash(p, dx * 2, 1.5, dz * 2);
+    }
+    this.shelves.forEach((s, i) => {
+      if (i === self || s.down) return;
+      const hw = s.free ? SHELF_D / 2 : this.half(i), hd = s.free ? SHELF_L / 2 : SHELF_D / 2;
+      const u = (s.x - x) * dx + (s.z - z) * dz - Math.abs(dx) * hw - Math.abs(dz) * hd, side = Math.abs((s.x - x) * dz - (s.z - z) * dx) - Math.abs(dz) * hw - Math.abs(dx) * hd;
+      if (u < -0.1 || u > far || side > wide || u * slope > SHELF_H) return;
+      if (s.free && Math.abs(dx) > 0.35) this.shove(s, Math.sign(dx) * 1.9);
+      else this.jolt(i, x + dx * far, z + dz * far, 1.6, dx * 5, dz * 5);
+    });
+    this.tables.forEach((t, i) => {
+      const u = (t.x - x) * dx + (t.z - z) * dz - TABLE_R, side = Math.abs((t.x - x) * dz - (t.z - z) * dx) - TABLE_R;
+      if (!t.down && u < far && u > -0.5 && side < wide && Math.max(0, u) * slope < TABLE_H) this.overturn(i, dx * 4, dz * 4);
+    });
+  }
+
+  private moveShelves(): void {
+    this.shelves.forEach((s, i) => {
+      if (s.down || !s.free || (!s.v && !s.lean)) return;
+      const tip = 0.27, was = Math.abs(s.lean);
+      // Up to the tipping point it rocks back, past that it goes.
+      s.v += (was < tip ? -26 * s.lean - 1.6 * s.v : Math.sign(s.lean) * 6 * Math.sin(was)) * STEP;
+      s.lean += s.v * STEP;
+      const lean = Math.abs(s.lean), side = Math.sign(s.lean);
+      if (lean < 0.004 && Math.abs(s.v) < 0.02) s.lean = s.v = 0;
+      for (const p of this.pieces) {
+        if (p.on !== i || p.state !== 'still') continue;
+        this.ride(p, s);
+        if (lean > p.slip) this.loosen(p, side * (p.home.y * Math.abs(s.v) * Math.cos(lean) + 0.6), -p.home.y * Math.abs(s.v) * Math.sin(lean) * 0.5, (this.rnd() - 0.5) * 1.2);
+      }
+      if (lean < 0.2) return;
+      const hinge = s.x + (side * SHELF_D) / 2;
+      this.sweep(hinge, s.z, side, 0, lean, SHELF_H, SHELF_L / 2, i);
+      if (lean > 1.45 || SHELF_H * Math.sin(lean) > HALF_W - side * hinge) {
+        s.down = true;
+        for (const p of this.pieces) if (p.on === i) this.loosen(p, side * 2, 1, 0);
+        this.count('shelf', 80);
+        this.events.push({ type: 'wood', x: hinge + side * SHELF_H * 0.5 * Math.sin(lean), y: SHELF_H * 0.5 * Math.cos(lean), z: s.z, w: SHELF_H * Math.sin(lean), d: SHELF_L, vx: side * 1.5, vz: 0 });
+      }
+    });
+  }
+
+  /** Where a piece on a leaning shelf is. */
+  private ride(p: Piece, s: Shelf): void {
+    const hinge = s.x + (Math.sign(s.lean || 1) * SHELF_D) / 2, u = p.home.x - hinge, c = Math.cos(s.lean), q = Math.sin(s.lean);
+    p.x = hinge + u * c + p.home.y * q;
+    p.y = Math.max(0, -u * q + p.home.y * c);
+  }
+
+  private moveTower(): void {
+    const t = this.tower;
+    t.rest -= STEP;
+    if (t.state === 'down' || (t.state === 'stand' && !t.v && !t.lean)) return;
+    if (t.state === 'stand') {
+      t.v += (-22 * t.lean - 1.3 * t.v) * STEP;
+      if (Math.abs(t.lean) < 0.003 && Math.abs(t.v) < 0.02) t.lean = t.v = 0;
+    } else t.v += 3.2 * Math.sin(t.lean + 0.05) * STEP;
+    t.lean += t.v * STEP;
+    const c = Math.cos(t.lean), q = Math.sin(t.lean);
+    for (const p of this.pieces) {
+      if (p.on !== 'tower' || p.state !== 'still') continue;
+      const hx = p.home.x - TOWER.x, hz = p.home.z - TOWER.z, u = hx * t.dx + hz * t.dz, y = p.home.y - TOWER.base, by = u * (c - 1) + y * q;
+      p.x = p.home.x + t.dx * by;
+      p.z = p.home.z + t.dz * by;
+      p.y = TOWER.base + Math.max(0, y * c - u * q);
+      if (t.state === 'fall' && t.lean > p.slip) this.loosen(p, t.dx * (y * t.v * c + 0.8) + (this.rnd() - 0.5), -y * t.v * q * 0.6, t.dz * (y * t.v * c + 0.8) + (this.rnd() - 0.5));
+    }
+    if (t.state !== 'fall') return;
+    if (t.lean > 0.15) this.sweep(TOWER.x, TOWER.z, t.dx, t.dz, Math.min(1.5, t.lean), TOWER.h, 0.75, -1);
+    if (t.lean > 1.4) {
+      t.state = 'down';
+      for (const p of this.pieces) if (p.on === 'tower') this.loosen(p, t.dx * 3, 0, t.dz * 3);
+      this.events.push({ type: 'wood', x: TOWER.x, y: 0.3, z: TOWER.z, w: 1.6, d: 1.6, vx: t.dx * 2, vz: t.dz * 2 });
+    }
+  }
+
+  // ---------- flying china ----------
+  private fly(p: Piece): void {
+    const { r } = STUFF[p.kind], tough = p.kind === 'stool';
+    p.vy -= G * STEP;
+    const v = Math.hypot(p.vx, p.vy, p.vz), below = p.y;
+    p.x += p.vx * STEP;
+    p.y += p.vy * STEP;
+    p.z += p.vz * STEP;
+    p.turn += p.spin * STEP;
+    if (v > 2.2) {
+      for (const q of this.near(p.x, p.z, r + 0.2)) {
+        const h = STUFF[q.kind].h;
+        if (p.y > q.y + h || p.y + STUFF[p.kind].h < q.y) continue;
+        if (q.on === 'tower') { if (p.thrown) this.strike(p.vx, p.vz, 0.4); else continue; }
+        else if (q.kind === 'stool') continue;
+        else this.smash(q, p.vx * 0.5, 1.5, p.vz * 0.5);
+        if (!tough) return this.smash(p, p.vx * 0.3, 1, p.vz * 0.3);
+        p.vx *= 0.93; p.vy *= 0.93; p.vz *= 0.93;
+      }
+    }
+    if (p.thrown && tough)
+      this.shelves.forEach((s, i) => {
+        if (!s.free || s.down || p.hit & (1 << i) || p.y > SHELF_H || Math.abs(p.x - s.x) > 0.4 || Math.abs(p.z - s.z) > SHELF_L / 2) return;
+        p.hit |= 1 << i;
+        this.shove(s, Math.sign(p.vx) * Math.min(1.9, Math.abs(p.vx) * 0.17));
+      });
+    const wall = Math.abs(p.x) > HALF_W - r || p.z < r - HALF_D || p.z > HALF_D - r;
+    if (wall) {
+      if (!tough && v > BREAK_V) return this.smash(p, -p.vx * 0.2, 0.5, -p.vz * 0.2);
+      if (Math.abs(p.x) > HALF_W - r) p.vx *= -0.4;
+      if (Math.abs(p.z) > HALF_D - r) p.vz *= -0.4;
+      p.x = clamp(p.x, r - HALF_W, HALF_W - r);
+      p.z = clamp(p.z, r - HALF_D, HALF_D - r);
+    }
+    let floor = 0;
+    for (const c of COUNTERS) if (Math.abs(p.x - c.x) < c.hw && Math.abs(p.z - c.z) < c.hd) {
+      if (below >= c.h - 0.12) floor = c.h;
+      else if (!tough && v > BREAK_V) return this.smash(p, -p.vx * 0.2, 0.5, -p.vz * 0.2);
+      else { p.x -= p.vx * STEP * 1.5; p.z -= p.vz * STEP * 1.5; p.vx *= -0.4; p.vz *= -0.4; }
+    }
+    if (p.y > floor) return;
+    p.y = floor;
+    if (p.tint < 0) {
+      // A bundle of wreckage falls apart where it lands.
+      p.state = 'gone';
+      this.events.push({ type: 'clump', x: p.x, z: p.z, power: 0 });
+      return;
+    }
+    if (!tough && v > BREAK_V) return this.smash(p, p.vx * 0.5, 1.2, p.vz * 0.5);
+    p.vy = p.vy < -1.5 ? -p.vy * 0.35 : 0;
+    p.vx *= 0.86;
+    p.vz *= 0.86;
+    p.spin *= 0.8;
+    if (Math.hypot(p.vx, p.vz) < 0.15 && !p.vy) {
+      p.state = 'still';
+      p.thrown = false;
+      p.turn = p.spin = 0;
+      p.home = { x: p.x, y: p.y, z: p.z };
+      this.enter(p);
+    }
+  }
+
+  /** For measuring the worst moment: everything comes down at once. */
+  collapse(): void {
+    this.shelves.forEach((s, i) => { if (s.free) this.shove(s, i < 4 ? 3 : -3); else this.jolt(i, s.x, s.z, 9, 0, 3); });
+    this.tables.forEach((_, i) => this.overturn(i, 3, 2));
+    for (const p of this.pieces) if (p.home.y >= HIGH_Y) this.loosen(p, 0, 1, 2);
+    this.ready = true;
+    this.strike(1, 0.4, 1);
+  }
+}
+export { KINDS };

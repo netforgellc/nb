@@ -1,0 +1,44 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #2a1f2b; color: #fff8ec; font: 600 17px/1.35 system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+[hidden] { display: none !important; }
+#view, #view canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#hud { position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); pointer-events: none; text-shadow: 0 2px 4px #0009, 0 0 2px #000; }
+#money { position: absolute; top: 8px; left: 14px; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#until { position: absolute; top: 48px; left: 14px; font-size: 14px; }
+#until i { display: block; width: 110px; height: 8px; border-radius: 4px; margin-bottom: 2px; background: linear-gradient(90deg, #ffd34d calc(var(--k, 0) * 100%), #0008 0); }
+#until.full { color: #ffd34d; }
+#fps { position: absolute; top: 58px; right: 14px; font-size: 13px; }
+#combo { position: absolute; top: 8px; left: 50%; width: 84px; height: 84px; margin-left: -42px; border-radius: 50%; opacity: 0; transition: opacity .25s; text-align: center; background: conic-gradient(#ffd34d calc(var(--k, 0) * 360deg), #0007 0); }
+#combo::before { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: #3a2233; }
+#combo.on { opacity: 1; }
+#count { position: absolute; inset: 0; line-height: 84px; font-size: 32px; font-weight: 800; }
+#times { position: absolute; top: 86px; left: -30px; right: -30px; font-size: 15px; }
+#say { position: absolute; top: 132px; left: 50%; transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100% - 28px); padding: 7px 15px; border-radius: 10px; background: #3a2233e6; text-align: center; }
+button { font: inherit; font-weight: 800; color: #3a2233; background: #ffd34d; border: 0; border-radius: 12px; padding: 12px 20px; cursor: pointer; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#pause { position: absolute; top: 8px; right: 12px; width: 44px; height: 44px; padding: 0; pointer-events: auto; background: #3a2233cc; color: #fff8ec; }
+#stick, #moves { display: none; }
+.touch.playing #stick { display: block; position: absolute; left: 22px; bottom: 26px; width: 124px; height: 124px; border-radius: 50%; background: #fff2; border: 2px solid #fff7; }
+#stick i { position: absolute; left: 34px; top: 34px; width: 52px; height: 52px; border-radius: 50%; background: #fffc; }
+.touch.playing #moves { display: block; }
+#moves button { position: absolute; padding: 0; border-radius: 50%; pointer-events: auto; touch-action: none; color: #fff; text-shadow: none; border: 2px solid #fff8; }
+#charge { right: 18px; bottom: 26px; width: 104px; height: 104px; background: #d9483bd9; font-size: 19px; }
+#kick { right: 128px; bottom: 22px; width: 72px; height: 72px; background: #2f7fa8d9; }
+#toss { right: 26px; bottom: 140px; width: 72px; height: 72px; background: #3d9468d9; }
+#moves .on { filter: brightness(1.35); transform: scale(.94); }
+#card { position: fixed; inset: 0; display: grid; place-items: center; overflow: auto; padding: 14px; background: #2a1f2b99; touch-action: pan-y; }
+#card > div { width: min(430px, 100%); padding: 18px 22px 20px; border-radius: 18px; background: #fff8ec; color: #3a2233; text-align: center; }
+h1 { margin: 0 0 4px; font-size: 30px; }
+#info { margin: 0 0 10px; font-weight: 500; }
+#info:empty { display: none; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 0 0 14px; text-align: left; font-size: 15px; font-weight: 500; }
+dt { font-weight: 800; } dd { margin: 0; }
+.touch .mouse, body:not(.touch) .thumb { display: none; }
+table { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
+td { padding: 2px 0; text-align: right; border-bottom: 1px dashed #3a223344; } td:first-child { text-align: left; }
+#sum { font-size: 34px; font-weight: 800; }
+#facts { margin: 0 0 12px; font-size: 15px; font-weight: 500; }
+#card nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+#test, #leave { background: #ead9c4; }
+@media (max-height: 420px) { #card > div { width: min(640px, 100%); padding: 10px 20px 12px; } h1 { font-size: 24px; } td { padding: 0; } table { font-size: 14px; } #sum { font-size: 24px; } #say { top: 116px; } }
+@media (max-width: 480px) { #money { font-size: 21px; top: 12px; } #until i { width: 90px; } }
