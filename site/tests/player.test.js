@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Player } from '../src/player.js';
+
+globalThis.matchMedia = () => ({ matches: false }); // the browser parts player.js expects
+const { Player } = await import('../src/player.js');
 
 test("a game's exit button works, and other sites can't press it", () => {
   let hear;
