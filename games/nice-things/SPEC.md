@@ -53,7 +53,8 @@ size, weight and speed.
 ## Juggling
 
 - **Whatever survives a hit comes back:** stools, stands and tables. Once it has hit a few things, a wall or a shelf, it
-  bounces up in a high arc and comes down near him. A kick ploughs through more before it turns back. A ring on the floor shows where, and turns yellow when it can be hit.
+  bounces up in a high arc and comes down near him. A kick ploughs through more before it turns back. A soft shadow on the floor
+  shows where, and darkens as it gets near. (A colored ring was tried: too obvious, and a mess with several in the air.)
 - **Hit it again before it lands** with a toss or a kick. A press slightly too early still counts. It flies faster and
   breaks more around it each time, and every hit keeps the combo alive.
 - Each return is quicker and lands further off, but always within walking distance. A simulated average player manages

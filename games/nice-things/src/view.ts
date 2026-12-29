@@ -7,7 +7,7 @@ import type { Owner } from './owner';
 import { HALF_D, HALF_W, KINDS, LADDER, SHELF_D, TABLE_H, TOWER, WINDOW, type Kind } from './room';
 import { Shards } from './shards';
 import { buildShop } from './shop';
-import { LOW, type Event, type Sim } from './sim';
+import type { Event, Sim } from './sim';
 
 const TINTS = [0x2f6fd6, 0x2f6fd6, 0xff86a4, 0x58c9a2, 0xffc736, 0xe64a3e, 0x8f5fd0, 0x1f3f8f, 0xff9a4d].map((c) => new THREE.Color(c));
 /** Animals and people look into the room, more or less. */
@@ -15,8 +15,8 @@ const FACING: ReadonlySet<Kind> = new Set<Kind>(['bust', 'poodle', 'swan', 'pigg
 const UP = new THREE.Vector3(0, 1, 0);
 /** Metres of room across the screen when it lies or stands, least distance, and how much the camera moves with him in depth. */
 const PLAY = { pitch: 0.6, wide: 13.6, tall: 8, back: 20.5, deep: 0.35 };
-/** Places on the floor where something juggled comes down, shown at the same time. */
-const MARKS = 6;
+/** Shadows on the floor where juggled things come down, shown at the same time. */
+const MARKS = 16;
 
 export class View {
   readonly gl: THREE.WebGLRenderer;
@@ -116,9 +116,16 @@ export class View {
     this.arrow.material = Object.assign(this.arrow.material as THREE.Material, { depthTest: false });
     this.arrow.renderOrder = 5;
     this.scene.add(this.glow, this.arrow);
+    // Soft at the edge.
+    const soft = document.createElement('canvas');
+    soft.width = soft.height = 64;
+    const c = soft.getContext('2d')!, fade = c.createRadialGradient(32, 32, 6, 32, 32, 32);
+    fade.addColorStop(0, '#000'); fade.addColorStop(0.55, '#000c'); fade.addColorStop(1, '#0000');
+    c.fillStyle = fade;
+    c.fillRect(0, 0, 64, 64);
+    const blob = new THREE.CanvasTexture(soft), round = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     for (let k = 0; k < MARKS; k++) {
-      const g = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.5, 32).rotateX(-Math.PI / 2), Object.assign(flat(0x7df0ff, 0.95), { depthTest: false }));
-      g.renderOrder = 4;
+      const g = new THREE.Mesh(round, new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false }));
       g.visible = false;
       this.marks.push(g);
       this.scene.add(g);
@@ -268,17 +275,18 @@ export class View {
     this.gl.render(this.scene, this.camera);
   }
 
-  /** A ring where a juggled stool comes down. It closes as the stool gets near. */
+  /** A shadow where something juggled comes down. It gathers and darkens as the thing gets near. */
   private drawMarks(): void {
-    const up = [...this.sim.pieces.filter((p) => p.back).map((o) => ({ o, r: 1 })), ...this.sim.tables.filter((t) => t.back && !t.down).map((o) => ({ o, r: 0.9 + o.r }))];
+    const up = [...this.sim.pieces.filter((p) => p.back).map((o) => ({ o, r: 0.34 })), ...this.sim.tables.filter((t) => t.back && !t.down).map((o) => ({ o, r: o.r * 1.1 }))];
     this.marks.forEach((m, i) => {
       const at = up[i];
       m.visible = !!at;
       if (!at) return;
-      const p = at.o;
-      m.position.set(p.land.x, 0.05, p.land.z);
-      m.scale.setScalar(at.r * (0.75 + Math.max(0, p.y) * 0.42));
-      (m.material as THREE.MeshBasicMaterial).color.set(p.y < LOW && p.vy < 0 ? 0xffe14d : 0x7df0ff);
+      const { o, r } = at, high = Math.min(1, Math.max(0, o.y) / 3);
+      // Just above the rubble, or the shards would hide it.
+      m.position.set(o.land.x, 0.2, o.land.z);
+      m.scale.setScalar(r * (1 + high * 0.5));
+      (m.material as THREE.MeshBasicMaterial).opacity = 0.85 - high * 0.55;
     });
   }
 
