@@ -1,6 +1,6 @@
 import { BAT, BAT_Y, Game, STEP } from './game';
 import { EACH, floorOf, placeOf } from './tower';
-import { build, GOALS, NAMES, PAR, PLACE } from './level';
+import { build, GOALS, NAMES, PAR, PLACE, TRIAL } from './level';
 import { CRANE, Crane, Furnace, Gatehouse } from './boss';
 import { HALF } from './fall';
 import { loading, POWER, sign } from './pieces';
@@ -10,6 +10,8 @@ import { Sound } from './sound';
 import { View, type Quality } from './view';
 import { BALLS, BATS, TAILS } from './gear';
 import { isNew, isOpen, keyOf, need, nextUp as nextThing, read, starsFor, THINGS, total, Watch, type Earned, type Thing } from './unlocks';
+import { Building, ENDLESS, labelOf } from './building';
+import { demo, title } from './title';
 import { Workshop } from './workshop';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -31,13 +33,17 @@ const newTower = () => {
 let wall = Math.max(0, Math.min(NAMES.length - 1, Math.floor(+(ask.get('wall') ?? 1)) - 1)) || 0;
 let game = new Game(build(wall));
 let nextUp = false;
+/** Relaxed speed. */
+let calm = false;
+/** The start screen, where the game plays by itself. */
+let home = false;
 let paused = false,
   ended = 0,
   last = 0,
   owed = 0;
 /** Settings are remembered. A browser that forbids it just forgets them. */
 const SAVE = 'last-brick-standing';
-const saved: { sound?: number; music?: number; steady?: boolean; tower?: { walls: number; score: number; streak: number }; earned?: unknown } = (() => {
+const saved: { sound?: number; music?: number; steady?: boolean; clear?: boolean; calm?: boolean; last?: string; tower?: { walls: number; score: number; streak: number }; earned?: unknown } = (() => {
   try {
     return JSON.parse(localStorage.getItem(SAVE) ?? '{}') ?? {};
   } catch {
@@ -56,16 +62,21 @@ let before = new Set<Thing>();
 const keep = () => {
   if (everything) return;
   try {
-    localStorage.setItem(SAVE, JSON.stringify({ ...saved, earned, sound: sound.volume, music: sound.music, steady: view.steady }));
+    localStorage.setItem(SAVE, JSON.stringify({ ...saved, earned, sound: sound.volume, music: sound.music, steady: view.steady, clear: view.clear, calm }));
   } catch {
     // Private windows may refuse
   }
 };
+view.clear = saved.clear === true;
+calm = saved.calm === true;
 view.steady = saved.steady ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- starting and stopping ----------
 function fresh() {
+  leaveHome();
   game = tower ? newTower() : new Game(build(wall));
+  game.calm = calm ? 0.75 : 1;
+  if (!tower && wall < TRIAL) saved.last = NAMES[wall];
   const place = tower ? placeOf(1) : PLACE[wall];
   view.start(game, place);
   sound.go(place);
@@ -83,7 +94,64 @@ function fresh() {
   balls();
   hint();
 }
-function open(card: 'pause' | 'end' | null) {
+// ---------- the start screen ----------
+let quiet = 0;
+function goHome(focus = true) {
+  home = true;
+  paused = false;
+  nextUp = false;
+  replay.clear();
+  shown = false;
+  document.body.classList.remove('replay');
+  document.body.classList.add('home');
+  $('card').hidden = true;
+  $('start').hidden = false;
+  newTitle(1.6);
+  const at = onward(),
+    small = document.createElement('small');
+  small.textContent = labelOf(at);
+  $('play').replaceChildren('Play', small);
+  novelties();
+  if (focus) $('play').focus({ preventScroll: true });
+}
+function leaveHome() {
+  home = false;
+  document.body.classList.remove('home');
+  $('start').hidden = true;
+}
+function newTitle(wait: number) {
+  game = new Game(title());
+  quiet = wait;
+  const place = PLACE[onward()];
+  view.start(game, place);
+  sound.go(place);
+}
+/** Where Play goes: the last level, or the one after it if that has been beaten. */
+function onward() {
+  const last = Math.max(0, NAMES.indexOf(saved.last ?? NAMES[0]));
+  if (!earned.stars[NAMES[last]]) return last;
+  for (let i = 1; i < TRIAL; i++) if (!earned.stars[NAMES[(last + i) % TRIAL]]) return (last + i) % TRIAL;
+  return (last + 1) % TRIAL;
+}
+function attract(dt: number) {
+  quiet -= dt;
+  owed += dt;
+  while (owed >= STEP) {
+    owed -= STEP;
+    demo(game, quiet);
+    game.step();
+  }
+  view.show(game.happened.splice(0), game);
+  sound.follow(0, dt);
+  // All down: after a moment, the name stands there again
+  if (game.phase !== 'won') quiet = Math.min(quiet, 1.6);
+  else if (quiet < -1.5) quiet = 2.5;
+  else if (quiet < 0.1 && quiet > 0) newTitle(3);
+}
+/** Is a ball in play, or ready to be? */
+const playing = () => !paused && !home && !inside && $('card').hidden;
+
+function open(card: 'pause' | 'end' | 'settings' | null) {
   paused = card === 'pause';
   $('card').hidden = !card;
   $('pause').hidden = !!card;
@@ -98,14 +166,20 @@ function open(card: 'pause' | 'end' | null) {
     $('stars').textContent = '';
     sound.hush();
   }
+  if (card === 'settings') {
+    $('title').textContent = 'Settings';
+    $('info').textContent = $('stars').textContent = '';
+    $('go').textContent = 'Done';
+  }
+  if (home) $('start').hidden = card === 'settings';
+  $('settings').hidden = card === 'end';
+  $('ways').hidden = $('home').hidden = card === 'settings';
   $('again').hidden = card !== 'pause';
   const fresh = THINGS.filter((t) => has(t) && !before.has(t)),
-    next = nextThing(earned),
-    waiting = THINGS.filter((t) => !everything && isNew(earned, t)).length;
+    next = nextThing(earned);
   $('earned').textContent = card !== 'end' ? '' : fresh.length ? `New in the workshop: ${fresh.map(nameOf).join(', ')}` : next && !tower && game.phase === 'won' ? `${next.stars! - total(earned)} more ${next.stars! - total(earned) === 1 ? 'star' : 'stars'} for something new` : '';
   $('earned').hidden = !$('earned').textContent;
-  $('shop').textContent = waiting ? `Workshop (${waiting} new)` : 'Workshop';
-  $<HTMLSelectElement>('wall').value = tower ? 'tower' : String(wall);
+  novelties();
   if (card) $('go').focus({ preventScroll: true });
 }
 function end() {
@@ -124,7 +198,7 @@ function end() {
     ['Bat hits', won && stars < 3 ? `${game.batHits} (${PAR[wall][stars === 2 ? 0 : 1]} for ${'★'.repeat(stars + 1)})` : String(game.batHits)],
     ['Time', clock],
   ]);
-  nextUp = won && wall < NAMES.length - 1;
+  nextUp = won && wall < TRIAL - 1;
   $('go').textContent = nextUp ? 'Play the next wall' : 'Play again';
   open('end');
 }
@@ -162,7 +236,11 @@ function rows(list: [string, string][]) {
 $('go').onclick = () => {
   sound.wake();
   $('info').className = '';
-  if (paused) return open(null);
+  if (paused || home) {
+    open(null);
+    if (home) $('set').focus({ preventScroll: true });
+    return;
+  }
   if (nextUp) wall++;
   nextUp = false;
   fresh();
@@ -171,18 +249,32 @@ $('again').onclick = () => {
   sound.wake();
   fresh();
 };
-// ---------- the workshop ----------
+// ---------- the two rooms: the workshop, and the building with the levels ----------
 let shop: Workshop | null = null,
-  inside = false;
-const FREE = { top: 50, low: 78 };
-function enter() {
+  map: Building | null = null,
+  inside: 'shop' | 'map' | null = null;
+const FREE = { shop: { top: 50, low: 78 }, map: { top: 48, low: 108 } };
+/** On a phone held sideways the words stand beside the building. */
+const flat = () => innerHeight <= 460;
+function novelties() {
+  const n = everything ? 0 : THINGS.filter((t) => isNew(earned, t)).length;
+  $('shop').textContent = $('shop2').textContent = n ? `Workshop (${n} new)` : 'Workshop';
+}
+function goIn(room: 'shop' | 'map') {
   sound.wake();
-  shop ??= new Workshop(view.scene.environment);
-  inside = true;
-  $('card').hidden = true;
+  inside = room;
+  $('card').hidden = $('start').hidden = true;
   $('room').hidden = false;
+  $('room').className = room;
+  $('room').setAttribute('aria-label', room === 'shop' ? 'Workshop' : 'Levels');
+  $('choose').hidden = room === 'shop';
   document.body.classList.add('inside');
   $('things').textContent = '';
+  $('total').textContent = `★ ${total(earned)} of 120`;
+}
+function enter() {
+  goIn('shop');
+  shop ??= new Workshop(view.scene.environment);
   shop.slots.forEach((s) => {
     const b = document.createElement('button');
     b.onclick = () => take(s.thing);
@@ -193,13 +285,76 @@ function enter() {
   arrange();
   const novel = shop.slots.find((s) => !everything && isNew(earned, s.thing));
   tell(novel?.thing ?? THINGS.find((t) => t.kind === 'bat' && t.id === earned.wear.bat)!);
-  $('total').textContent = `★ ${total(earned)} of 120`;
   $('back').focus({ preventScroll: true });
+}
+/** The level picked on the building. */
+let chosen = 0;
+function showLevels() {
+  goIn('map');
+  map ??= new Building(view.scene.environment);
+  let before = 0;
+  map.cells.forEach((_, i) => {
+    const b = document.createElement('button');
+    const n = document.createElement('span');
+    n.textContent = i === ENDLESS ? '' : String(i + 1);
+    b.append(n);
+    const s = earned.stars[NAMES[i]] ?? 0;
+    b.setAttribute('aria-label', i === ENDLESS ? labelOf(i) : `${labelOf(i)}, ${s} of 3 stars`);
+    // The first tap picks a level, the second plays it. A mouse picks by pointing.
+    b.onpointerenter = (e) => e.pointerType === 'mouse' && pick(i);
+    b.onpointerdown = () => (before = chosen);
+    b.onfocus = () => pick(i);
+    b.onclick = (e) => {
+      if (e.detail === 0 || before === i) return play(i);
+      pick(i);
+    };
+    $('things').append(b);
+  });
+  arrange();
+  // What was beaten since the last visit falls down now
+  const stars = NAMES.slice(0, TRIAL).map((n) => earned.stars[n] ?? 0),
+    fell = stars.flatMap((s, i) => (s && !earned.seen.includes(`level:${NAMES[i]}`) ? [i] : []));
+  map.dress(stars, fell);
+  if (fell.length) {
+    earned.seen.push(...fell.map((i) => `level:${NAMES[i]}`));
+    sound.play('collapse', 0.7);
+    keep();
+  }
+  pick(tower ? ENDLESS : onward());
+  $('choose').focus({ preventScroll: true });
+}
+function pick(i: number) {
+  chosen = i;
+  map!.choose(i);
+  const big = document.createElement('b'),
+    small = document.createElement('span'),
+    s = earned.stars[NAMES[i]] ?? 0;
+  big.textContent = labelOf(i);
+  small.textContent =
+    i === ENDLESS
+      ? saved.tower?.walls ? `Your best: ${saved.tower.walls} ${saved.tower.walls === 1 ? 'wall' : 'walls'}` : 'How many walls can you clear?'
+      : `${'★'.repeat(s)}${'☆'.repeat(3 - s)}  ${s === 3 ? 'All three stars!' : s ? `${PAR[i][s === 2 ? 0 : 1]} bat hits or fewer for ${'★'.repeat(s + 1)}` : WORLDS[PLACE[i]]}`;
+  $('tag').replaceChildren(big, small);
+}
+function play(i: number) {
+  tower = i === ENDLESS;
+  if (!tower) wall = i;
+  nextUp = false;
+  leaveRoom();
+  fresh();
 }
 /** Put the buttons over the real things. */
 function arrange() {
+  if (inside === 'map') {
+    map!.resize(innerWidth, innerHeight, flat() ? 6 : FREE.map.top, flat() ? 6 : FREE.map.low);
+    [...$('things').children].forEach((el, i) => {
+      const q = map!.spot(i, innerWidth, innerHeight);
+      Object.assign((el as HTMLElement).style, { left: `${q.x}px`, top: `${q.y}px`, width: `${q.w}px`, height: `${q.h}px` });
+    });
+    return;
+  }
   if (!shop || !inside) return;
-  shop.resize(innerWidth, innerHeight, FREE.top, FREE.low);
+  shop.resize(innerWidth, innerHeight, FREE.shop.top, FREE.shop.low);
   shop.dress(has, earned.wear);
   [...$('things').children].forEach((el, i) => {
     const s = shop!.slots[i],
@@ -239,17 +394,39 @@ function take(t: Thing) {
   }
   tell(t);
 }
-function out() {
-  inside = false;
+function leaveRoom() {
+  inside = null;
   $('room').hidden = true;
   document.body.classList.remove('inside');
-  $('card').hidden = false;
-  const n = THINGS.filter((t) => !everything && isNew(earned, t)).length;
-  $('shop').textContent = n ? `Workshop (${n} new)` : 'Workshop';
-  $('shop').focus({ preventScroll: true });
 }
-$('shop').onclick = enter;
+function out() {
+  const was = inside;
+  leaveRoom();
+  $(home ? 'start' : 'card').hidden = false;
+  novelties();
+  if (paused) sound.hush();
+  $((was === 'map' ? 'levels' : 'shop') + (home ? '2' : '')).focus({ preventScroll: true });
+}
+$('shop').onclick = $('shop2').onclick = enter;
+$('levels').onclick = $('levels2').onclick = showLevels;
+$('choose').onclick = () => play(chosen);
 $('back').onclick = out;
+$('play').onclick = () => {
+  sound.wake();
+  play(onward());
+};
+$('endless').onclick = () => {
+  sound.wake();
+  play(ENDLESS);
+};
+$('set').onclick = () => {
+  sound.wake();
+  open('settings');
+};
+$('home').onclick = () => {
+  sound.wake();
+  goHome();
+};
 
 $('pause').onclick = () => {
   skip();
@@ -258,38 +435,25 @@ $('pause').onclick = () => {
 $('leave').hidden = parent === window;
 $('leave').onclick = () => parent.postMessage('nb:exit', location.origin);
 const WORLDS = { glasshouse: 'The Glasshouse', mill: 'The Timber Mill', castle: 'The Castle', cavern: 'The Ice Cavern', foundry: 'The Foundry' };
-{
-  const o = document.createElement('option');
-  o.value = 'tower';
-  o.textContent = 'The endless tower';
-  $('wall').append(o);
-}
-NAMES.forEach((name, i) => {
-  const o = document.createElement('option');
-  o.value = String(i);
-  o.textContent = `${i + 1}. ${name}`;
-  let world = $('wall').lastElementChild as HTMLOptGroupElement | null;
-  if (world?.label !== WORLDS[PLACE[i]]) {
-    world = document.createElement('optgroup');
-    world.label = WORLDS[PLACE[i]];
-    $('wall').append(world);
-  }
-  world.append(o);
-});
-$<HTMLSelectElement>('wall').onchange = () => {
-  const to = $<HTMLSelectElement>('wall').value;
-  tower = to === 'tower';
-  if (!tower) wall = +to;
-  nextUp = false;
-  sound.wake();
-  fresh();
-};
 const fps = $<HTMLInputElement>('fpsbox');
 fps.onchange = () => ($('fps').hidden = !fps.checked);
 const steady = $<HTMLInputElement>('steady');
 steady.checked = view.steady;
 steady.onchange = () => {
   view.steady = steady.checked;
+  keep();
+};
+const clear = $<HTMLInputElement>('clear');
+clear.checked = view.clear;
+clear.onchange = () => {
+  view.clear = clear.checked;
+  keep();
+};
+const slower = $<HTMLInputElement>('calm');
+slower.checked = calm;
+slower.onchange = () => {
+  calm = slower.checked;
+  if (!home) game.calm = calm ? 0.75 : 1;
   keep();
 };
 const volume = $<HTMLInputElement>('volume');
@@ -322,7 +486,7 @@ const screen = $('view');
 screen.addEventListener('pointerdown', (e) => {
   sound.wake();
   if (replay.on) return skip();
-  if (paused || !$('card').hidden) return;
+  if (!playing()) return;
   if (e.pointerType === 'mouse') {
     if (game.isHeld) pointAt(view.across(e.clientX));
     else game.want = clamp(view.across(e.clientX));
@@ -332,7 +496,7 @@ screen.addEventListener('pointerdown', (e) => {
   if (!finger) finger = { id: e.pointerId, x: e.clientX, now: e.clientX, from: game.want, aim: game.aim, far: 0 };
 });
 addEventListener('pointermove', (e) => {
-  if (paused) return;
+  if (!playing()) return;
   if (e.pointerType === 'mouse') {
     if (game.isHeld) pointAt(view.across(e.clientX));
     else game.want = clamp(view.across(e.clientX));
@@ -348,7 +512,7 @@ addEventListener('pointermove', (e) => {
 });
 const lift = (e: PointerEvent) => {
   // An iPhone allows sound when the finger comes up, not when it goes down
-  if (!paused && $('card').hidden) sound.wake();
+  sound.wake();
   if (finger?.id !== e.pointerId) return;
   // A tap launches. Letting go after aiming does too.
   if ((finger.far < 10 || game.isHeld) && e.type === 'pointerup') {
@@ -368,11 +532,11 @@ addEventListener('keydown', (e) => {
   if (replay.on) return e.repeat ? undefined : skip();
   if (e.code === 'Escape' || e.code === 'KeyP') {
     if (e.repeat) return;
-    if (paused) open(null);
-    else if ($('card').hidden) open('pause');
+    if (paused || (home && !$('card').hidden)) open(null);
+    else if (playing()) open('pause');
     return;
   }
-  if (!$('card').hidden) return;
+  if (!playing()) return;
   if ([...LEFT, ...RIGHT, 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   held.add(e.code);
   if (e.code === 'Space' && !e.repeat) {
@@ -383,7 +547,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => held.delete(e.code));
 addEventListener('blur', () => held.clear());
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && $('card').hidden && !inside) open('pause');
+  if (document.hidden && playing()) open('pause');
 });
 let push = 0;
 /** With keys, start slowly for small corrections and speed up while held. */
@@ -490,8 +654,9 @@ function frame(now: number) {
     }
     frames = since = worst = 0;
   }
-  if (inside) return shop!.draw(view.gl, dt, view.steady);
-  if (!paused) advance(dt);
+  if (inside) return (inside === 'shop' ? shop! : map!).draw(view.gl, dt, view.steady);
+  if (home) attract(dt);
+  else if (!paused) advance(dt);
   view.draw(game, paused ? 0 : replay.on ? dt * SLOW : dt);
 }
 /** One step of the slow-motion replay. The camera glides in, and back again at the end. */
@@ -578,12 +743,14 @@ addEventListener('resize', () => {
 
 void Promise.all(loading).then(() => {
   view.wear(earned.wear.bat, earned.wear.ball, earned.wear.tail);
-  fresh();
+  // A level in the address starts at once
+  if (ask.has('wall') || (ask.has('test') && !ask.has('start'))) fresh();
+  else goHome(false);
   view.warm(game);
   $('load').remove();
   if (ask.has('test')) {
     // For checks: step the game by hand and draw only when asked, or with `live` watch a real game
-    Object.assign(window, { lbs: { earned, get shop() { return shop; }, replay, get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
+    Object.assign(window, { lbs: { earned, attract, get shop() { return shop; }, get map() { return map; }, go: (n: number | 'tower') => play(n === 'tower' ? ENDLESS : n), replay, get game() { return game; }, view, sound, advance, draw: (dt = 0.016) => view.draw(game, dt), BAT_Y } });
     if (ask.get('test') !== 'live') return;
   }
   requestAnimationFrame((t) => {

@@ -28,13 +28,17 @@
         <div id="info"></div>
         <button id="go">Play again</button>
         <p id="earned" aria-live="polite" hidden></p>
-        <div class="pair"><button id="again">Restart this wall</button><button id="shop">Workshop</button></div>
-        <label>Wall <select id="wall"></select></label>
-        <label>Sounds <input id="volume" type="range" min="0" max="1" step="0.05" /></label>
-        <label>Music <input id="music" type="range" min="0" max="1" step="0.05" /></label>
-        <label><input id="steady" type="checkbox" /> Less shaking</label>
-        <label><input id="fpsbox" type="checkbox" /> Show frame rate</label>
-        <button id="leave" hidden>Back to the console</button>
+        <button id="again">Restart this wall</button>
+        <div class="pair" id="ways"><button id="levels">Levels</button><button id="shop">Workshop</button></div>
+        <div id="settings">
+          <label>Sounds <input id="volume" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Music <input id="music" type="range" min="0" max="1" step="0.05" /></label>
+          <label><input id="calm" type="checkbox" /> Slower ball</label>
+          <label><input id="clear" type="checkbox" /> Clearer ball</label>
+          <label><input id="steady" type="checkbox" /> Less shaking</label>
+          <label><input id="fpsbox" type="checkbox" /> Frame rate</label>
+        </div>
+        <button id="home">Start screen</button>
       </div>
     </div>
     <div id="room" role="dialog" aria-label="Workshop" hidden>
@@ -42,6 +46,14 @@
       <output id="total"></output>
       <div id="things"></div>
       <p id="tag" aria-live="polite"></p>
+      <button id="choose">Play</button>
+    </div>
+    <div id="start" hidden>
+      <h1>Last Brick Standing</h1>
+      <button id="play"></button>
+      <div class="pair"><button id="levels2">Levels</button><button id="shop2">Workshop</button></div>
+      <div class="pair"><button id="endless">Endless tower</button><button id="set">Settings</button></div>
+      <button id="leave" hidden>Back to the console</button>
     </div>
     <p id="load">Loading…</p>
     <script type="module" src="/src/main.ts"></script>

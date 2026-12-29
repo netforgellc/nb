@@ -7,7 +7,7 @@ wild: faster, hotter and worth more with every block, until it finds its way bac
 Great Dome, the Timber Mill with the Log Crane, the Castle with the Gatehouse, and the Ice Cavern with the Frozen
 Organ, each with its own sounds and music. The Foundry and the Blast Furnace are liked too,
 and now have their own sounds and music. Step 5, the endless tower, is liked. Of step 6, the
-workshop and the unlocks are built and waiting to be tried.
+workshop is liked, and the start screen, the levels and the settings are built and waiting to be tried.
 
 **Why there was a second time.** The first test was about knocking out supports so that everything above
 came down. The maintainer found that less fun than the original games' best moment: a good bounce that
@@ -198,7 +198,7 @@ catch it with the bat.
 
 ## Endless: the tower
 
-- Opens after the first boss. **[assumed]**
+- Open from the start.
 - New walls from all five materials are lowered in as you clear the old ones. The tower never ends.
 - It gets faster and trickier: narrower ways in, more hard stone and steel, less time between walls.
 - Three balls to start with, plus one more for every third wall cleared, and never more than five. Every fifth wall was
@@ -274,23 +274,21 @@ With keys, the bat speeds up the longer you hold, so small corrections stay poss
 
 ## Menus
 
-As few as possible. **[assumed]**
-
-- The start screen is the hall itself, with the name built out of blocks and a Play button.
-- Levels are chosen on one tall building made of the five worlds. A finished level is a pile of rubble
-  with its stars on it.
-- The pause card has Resume, Restart level, Settings and Leave.
+- **The start screen is the hall itself,** with the name built out of blocks. The game plays by itself behind it until
+  the name is gone, and then builds it again. Play goes to the last level, or to the next one if that is beaten.
+- **Levels are chosen on one tall building** made of the five worlds. The Glasshouse is on the roof and the Foundry at the
+  bottom, because it comes down from the top. Every room holds its real wall, small. A beaten one falls down on the next
+  visit and leaves rubble and its stars. The endless tower rises out of the roof.
+- **All 40 levels and the endless tower are open from the start.** Stars open things in the workshop instead.
+- The pause card has Resume, Restart, Levels, Workshop, the settings and Start screen.
 
 ## Comfort and access
 
-- **Reduce motion:** no camera shake, no slow-motion replay, fewer flying pieces. Starts from the
-  device's own setting.
-- **Clear ball:** a bold outline around the ball and a plainer background.
-- **Relaxed speed:** the ball at 75%, with stars counted as usual.
+- **Less shaking:** no camera shake, no slow-motion replay. Starts from the device's own setting.
+- **Clearer ball:** a bold black and white outline around the ball and a darker background.
+- **Slower ball:** 75% of the speed, with stars counted as usual.
 - Volume for music and for effects.
 - No fast flashing. Power-ups differ in shape, and strain can be seen as well as heard.
-
-**[assumed: the options]**
 
 ## Saved in the browser
 

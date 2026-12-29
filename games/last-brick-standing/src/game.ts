@@ -106,6 +106,8 @@ export class Game {
 
   /** In the endless tower: which wall this is, counted from 1, and how to get the next one. */
   floor?: number;
+  /** Relaxed speed makes this 0.75. */
+  calm = 1;
   /** Seconds until a new wall has come down and the ball can be launched. */
   lowering = 0;
   /** Bat hits since this wall began. They make the ball a little faster. */
@@ -137,7 +139,7 @@ export class Game {
   speedOf(b: Ball) {
     // The tower gets faster as it goes up
     const climb = 1 + Math.min(0.2, ((this.floor ?? 1) - 1) * 0.01);
-    return Math.min(13.5, 11.5 + this.hits * 0.05) * climb * (1 + 0.85 * b.heat);
+    return this.calm * Math.min(13.5, 11.5 + this.hits * 0.05) * climb * (1 + 0.85 * b.heat);
   }
   /** Blocks that still have to come down. */
   get left() {

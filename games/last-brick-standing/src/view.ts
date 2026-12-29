@@ -44,6 +44,10 @@ export class View {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(30, 1, 1, 90);
   steady = false;
+  /** A bold outline around the ball, and a plainer background. */
+  clear = false;
+  private rims: THREE.Mesh[] = [];
+  private veil: THREE.Mesh;
   private composer?: EffectComposer;
   private fx: Effects;
   private blocks?: Blocks;
@@ -118,7 +122,12 @@ export class View {
       const o = new THREE.Mesh(roundShape);
       o.visible = glow.visible = false;
       this.skins.push({ o, glow });
-      this.scene.add(b, o, glow);
+      const rim = new THREE.Mesh(new THREE.RingGeometry(BALL * 1.3, BALL * 1.62, 32), new THREE.MeshBasicMaterial({ color: '#ffffff' })),
+        edge = new THREE.Mesh(new THREE.RingGeometry(BALL * 1.62, BALL * 1.95, 32), new THREE.MeshBasicMaterial({ color: '#000000' }));
+      rim.add(edge);
+      rim.visible = false;
+      this.rims.push(rim);
+      this.scene.add(b, o, glow, rim);
     }
     for (const p of Object.keys(POWER) as Power[]) {
       const t = new THREE.CanvasTexture(sign(p));
@@ -132,6 +141,10 @@ export class View {
       this.falling.push(g);
       this.scene.add(g);
     }
+    this.veil = new THREE.Mesh(new THREE.PlaneGeometry(80, 60), new THREE.MeshBasicMaterial({ color: '#0a0c12', transparent: true, opacity: 0.62, depthWrite: false }));
+    this.veil.position.set(0, 8, -1.3);
+    this.veil.visible = false;
+    this.scene.add(this.veil);
     this.aim = new THREE.Mesh(
       new THREE.PlaneGeometry(0.09, 7).translate(0, 3.7, 0),
       new THREE.ShaderMaterial({
@@ -519,6 +532,7 @@ export class View {
       iron = game.power.plough > 0,
       blast = game.power.blast > 0;
     this.flash = Math.max(0, this.flash - dt * 3.5);
+    this.veil.visible = this.clear;
     this.balls.forEach((m, i) => {
       const o = game.balls[i];
       m.visible = live && !!o;
@@ -526,6 +540,8 @@ export class View {
       const { o: skin, glow } = this.skins[i],
         worn = m.visible && !!this.skin && !iron && !fire && !blast;
       skin.visible = glow.visible = worn;
+      this.rims[i].visible = this.clear && m.visible;
+      if (o) this.rims[i].position.set(o.x, o.y, 0.35);
       if (!m.visible) return;
       if (worn) {
         m.visible = false;
