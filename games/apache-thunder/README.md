@@ -14,9 +14,13 @@ come are in [`SPEC.md`](SPEC.md). The earlier 2D game is in the git history.
 - `npm run ships -- 60 1`: checks the warship's way out to sea on maps 1 to 60
 - `ZONE=canyon` in front of `npm run maps` or `npm run campaigns` uses canyons instead of coasts, `ZONE=delta` deltas and `ZONE=oil` oil fields. `OWN=1` starts the player with
   upgrades, and `HIGH=1` makes it ignore the launcher off the map
-- `src/ship.ts`, `src/train.ts` and `src/dam.ts` are the last targets; `src/boats.ts` is everything that sails in the delta; `tools/portrait.py` renders the co-pilot
+- `src/screens.ts` is the campaign map and the operations map, `src/hangar.ts` weapons and upgrades, `src/actual.ts` what the base
+  commander says, `src/lines.ts` what the co-pilot says, `src/radio.ts` who gets to speak. `tools/country.py` joins maps of the four
+  zones into the satellite photo
+- The stencil font is Saira Stencil One, under the SIL Open Font License (`public/fonts/OFL.txt`)
+- `src/ship.ts`, `src/train.ts` and `src/dam.ts` are the last targets; `src/boats.ts` is everything that sails in the delta; `tools/portrait.py` renders the co-pilot and the commander
 - `npm run hunters`: how often hunters are beaten, with the gear of three stages
-- `src/missions.ts` has the jobs, `src/campaign.ts` loadout, upgrades and saves, `src/hangar.ts` the refit page
+- `src/missions.ts` has the jobs, `src/campaign.ts` loadout, upgrades and saves
 - `src/scenery.ts` knows every wall, house, crate and tree: how tough it is, whose it is, and what is left of it. New models that
   stand on the map need a line in its `MAKES` table; a test fails without one
 - `src/network.ts` is the enemy network: traffic, what depends on what, alarms, alert levels and hunters

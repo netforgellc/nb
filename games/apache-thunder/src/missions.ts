@@ -568,6 +568,16 @@ export class Missions {
     return j;
   }
 
+  /** How far along it is: this many of that many. */
+  count(j: Job): [number, number] | null {
+    const { sim } = this;
+    const gone = (l: Foe[]) => l.filter((f) => !f.alive).length;
+    if (j.part) return j.part.foes.length > 1 ? [gone(j.part.foes), j.part.foes.length] : null;
+    if (j.people.length > 1) return [j.people.filter((a) => a.state === 'home').length, j.people.length];
+    if (j.kind === 'protect' || j.kind === 'escort') return [Math.max(0, j.wave - (j.foes.length ? 1 : 0)), 3];
+    if (j.kind === 'final' && !sim.ace) return [gone(j.foes), j.foes.length];
+    return null;
+  }
   /** What to do now, in a few words. */
   note(j: Job): string {
     const { sim } = this;
@@ -576,8 +586,7 @@ export class Missions {
     if (j.state === 'failed') return 'Failed';
     switch (j.kind) {
       case 'destroy': {
-        const left = j.part!.foes.filter((f) => f.alive).length;
-        return j.part!.foes.length > 1 ? `${left} left to destroy` : 'Destroy it';
+        return j.part!.foes.length > 1 ? 'Destroy all of it' : 'Destroy it';
       }
       case 'rescue': {
         if (!j.freed) return 'Break open the pen';

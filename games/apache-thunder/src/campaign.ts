@@ -27,11 +27,11 @@ export const RULES = 1;
 
 /** The war zones, easiest first. Each is open from the start. */
 export type ZoneId = 'coast' | 'canyon' | 'delta' | 'oil';
-export const ZONES: Record<ZoneId, { name: string; hard: string }> = {
-  coast: { name: 'Desert coast', hard: 'Start here' },
-  canyon: { name: 'Canyon country', hard: 'Hard. Bring upgrades' },
-  delta: { name: 'River delta', hard: 'Hardest. Bring upgrades' },
-  oil: { name: 'Oil fields', hard: 'Night. Bring upgrades' },
+export const ZONES: Record<ZoneId, { name: string; hard: string; level: number; last: string; land: string }> = {
+  coast: { name: 'Desert coast', hard: 'Start here', level: 1, last: 'The warship in the port', land: 'Dunes, old forts and a naval port' },
+  canyon: { name: 'Canyon country', hard: 'Hard. Bring upgrades', level: 2, last: 'The armored train', land: 'Stay below the rim, or be seen from far away' },
+  delta: { name: 'River delta', hard: 'Very hard. Bring upgrades', level: 3, last: 'The dam above their main base', land: 'Gunboats, mist and guns in the reeds' },
+  oil: { name: 'Oil fields', hard: 'Very hard, and by night', level: 3, last: 'Viper, at the refinery', land: 'Searchlights, burning wells and a rival pilot' },
 };
 
 export type Levels = Record<UpgradeId, number>;

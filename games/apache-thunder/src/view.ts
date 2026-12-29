@@ -132,6 +132,7 @@ export class View {
     this.ground = new Ground(sim.land, this.pic, this.time);
     this.scene.add(this.ground.group);
     const { green, night } = sim.zone;
+    if (this.staged) this.stage(false);
     this.lit(!!night);
     this.morning = 0;
     const fog = this.scene.fog as THREE.Fog;
@@ -164,6 +165,64 @@ export class View {
       this.night.dispose();
       this.night = null;
     } else this.scene.add((this.night = new Night(this.phone)).group);
+  }
+
+  private dome: THREE.Mesh | null = null;
+  /** The title: your helicopter at its camp, seen from the ground, just before sunrise. */
+  staged = false;
+  stage(on: boolean): void {
+    this.staged = on;
+    const { sun, sky } = this;
+    if (!this.dome) {
+      this.dome = new THREE.Mesh(
+        new THREE.SphereGeometry(380, 32, 20),
+        new THREE.ShaderMaterial({
+          side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: 'varying vec3 d; void main() { d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+          fragmentShader: `varying vec3 d; void main() { vec3 n = normalize(d); float h = max(n.y, 0.);
+            float near = pow(max(dot(normalize(n.xz), normalize(vec2(-.62, -.78))), 0.), 3.);
+            vec3 low = mix(vec3(.36, .27, .31), vec3(1.15, .5, .2), near);
+            vec3 c = mix(low, mix(vec3(.3, .27, .4), vec3(.62, .36, .32), near), smoothstep(0., .16, h));
+            c = mix(c, vec3(.075, .1, .2), smoothstep(.08, .62, h));
+            float bar = sin(n.y * 95. + sin(n.x * 7.) * 1.6 + n.z * 3.) * .5 + .5;
+            c += vec3(.5, .2, .1) * near * smoothstep(.55, .95, bar) * smoothstep(.03, .08, h) * smoothstep(.34, .12, h) * .55;
+            gl_FragColor = vec4(c, 1.); #include <colorspace_fragment>
+          }`.replace(' #include', '\n#include'),
+        }),
+      );
+      this.dome.frustumCulled = false;
+      this.dome.renderOrder = -10;
+      this.scene.add(this.dome);
+    }
+    this.dome.visible = on;
+    const cam = this.camera;
+    [cam.near, cam.far] = on ? [0.5, 420] : [4, 420];
+    cam.updateProjectionMatrix();
+    if (!on) return;
+    sun.color.set(0xff9a58);
+    sun.intensity = 3.1;
+    sky.color.set(0x8a8cb8);
+    sky.groundColor.set(0x5a4038);
+    sky.intensity = 1.0;
+    this.scene.environmentIntensity = 0.4;
+    this.renderer.toneMappingExposure = 0.9;
+    this.fx.dim.value.set(0.8, 0.62, 0.55);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.set(0x8c5a48);
+    [fog.near, fog.far] = [45, 230];
+  }
+  /** Drifts slowly round the front of the helicopter, kept to the right of the name. */
+  private drift(at: THREE.Vector3): void {
+    const t = this.time.value;
+    const cam = this.camera;
+    const wide = cam.aspect > 1.2;
+    const a = 0.72 + (this.calm ? 0 : Math.sin(t * 0.045) * 0.34);
+    const d = 21 + (this.calm ? 0 : Math.sin(t * 0.031 + 1) * 2.2);
+    const b = this.now.yaw + a;
+    cam.position.set(at.x + Math.sin(b) * d, at.y + 2.4 + Math.sin(t * 0.06) * 0.5, at.z + Math.cos(b) * d);
+    const side = wide ? 6.2 : 0;
+    cam.lookAt(at.x - Math.cos(b) * side, at.y + 1.7, at.z + Math.sin(b) * side);
+    cam.updateMatrixWorld();
+    this.dome!.position.copy(cam.position);
   }
 
   private morning = 0;
@@ -716,6 +775,7 @@ export class View {
     cam.position.set(this.look.x + Math.sin(this.time.value * 71) * j, this.look.y + Math.sin(PITCH) * this.far + Math.sin(this.time.value * 83) * j, this.look.z + Math.cos(PITCH) * this.far);
     cam.rotation.set(-PITCH, 0, 0);
     cam.updateMatrixWorld();
+    if (this.staged) this.drift(at);
     // The shadow picture moves in whole pixels, or its edges crawl
     const step = 176 / this.sun.shadow.mapSize.x;
     const right = new THREE.Vector3().crossVectors(UP, SUN).normalize();

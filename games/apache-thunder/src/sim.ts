@@ -229,7 +229,7 @@ export type Happening =
   | { k: 'puff'; x: number; y: number; z: number; wet: boolean }
   | { k: 'fire'; x: number; y: number; z: number; yaw: number; what: ShotKind; mine: boolean }
   | { k: 'ouch'; harm: number; x: number; z: number }
-  | { k: 'say'; words: string; keep: number; now: boolean; who?: string }
+  | { k: 'say'; words: string; keep: number; now: boolean; who?: string; wait?: boolean }
   | { k: 'cut'; title: string; words: string }
   /** The base commander, line by line. */
   | { k: 'orders'; lines: string[] }
@@ -407,7 +407,7 @@ export class Sim {
   private seen = -99;
   private talked = 0;
   /** The co-pilot on a topic: another line every time. */
-  radio(topic: Topic, keep = 4, now = false, fill: Record<string, string | number> = {}): void {
+  radio(topic: Topic, keep = 4, now = false, fill: Record<string, string | number> = {}, wait = false): void {
     let l = this.left.get(topic);
     // Nobody jokes about sand in a swamp
     const words = this.zone.green ? LINES[topic].filter((w) => !/\bsand|desert/i.test(w)) : LINES[topic];
@@ -417,15 +417,15 @@ export class Sim {
       if (ONCE.includes(topic)) return;
       l.push(...this.mixed(words));
     }
-    this.say(l.shift()!.replace(/{(\w+)}/g, (_, k: string) => String(fill[k] ?? '')), keep, false, now);
+    this.say(l.shift()!.replace(/{(\w+)}/g, (_, k: string) => String(fill[k] ?? '')), keep, false, now, wait);
   }
   /** Viper, on your frequency. */
   taunt(topic: Topic, keep: number): void {
     this.events.push({ k: 'say', words: LINES[topic][0], keep, now: true, who: 'Viper' });
     this.talked = Math.max(this.talked, this.t + keep);
   }
-  once(topic: Topic, keep: number): void {
-    if (!this.left.has(topic)) this.radio(topic, keep);
+  once(topic: Topic, keep: number, wait = false): void {
+    if (!this.left.has(topic)) this.radio(topic, keep, false, {}, wait);
   }
   private mixed(l: readonly string[]): string[] {
     return l.map((w) => [this.wit(), w] as const).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
@@ -437,11 +437,11 @@ export class Sim {
     this.radio('idle', 4.5);
     this.talked = this.t + this.wit() * 35;
   }
-  say(words: string, keep = 3.5, once = true, now = false): void {
+  say(words: string, keep = 3.5, once = true, now = false, wait = false): void {
     if (once && this.said.has(words)) return;
     this.said.add(words);
     this.talked = Math.max(this.talked, this.t);
-    this.events.push({ k: 'say', words, keep, now });
+    this.events.push({ k: 'say', words, keep, now, ...(wait ? { wait } : {}) });
   }
 
   /** Up over the rim, where nothing hides you. Only canyon country has one. */
@@ -633,7 +633,7 @@ export class Sim {
       me.state = 'parked';
       me.vy = 0;
       this.events.push({ k: 'landed' });
-      if (this.jobs) this.once('refitHint', 6);
+      if (this.jobs) this.once('refitHint', 6, true);
     }
     // The nose follows the crosshair or the thumb. With buttons only, it follows the way you fly, or the target
     let face = me.yaw;
@@ -1646,7 +1646,7 @@ export class Sim {
     const g = this.goals;
     if (!this.jobs) for (const a of this.crew) if (a.state === 'wait' && flat(this.me, a) < 60 && this.me.state === 'flying') this.radio('hover', 4);
     const ready = this.greet ? 8 : 1.5;
-    if (this.greet && this.t > 1.2 && CREW[this.pal]) this.say(CREW[this.pal], 5);
+    if (this.greet && this.t > 1.2 && CREW[this.pal]) this.say(CREW[this.pal], 5, true, false, true);
     if (this.jobs) {
       if (this.t > ready && this.jobs.done === 0 && !this.jobs.current) this.once('start', 5);
       return;

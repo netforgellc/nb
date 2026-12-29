@@ -1,7 +1,11 @@
 // Everything written or drawn over the picture.
 import { flies, SPECS, type Sim } from './sim';
 import type { View } from './view';
-import { NEED, type Job } from './missions';
+import { ACTUAL } from './actual';
+import { asset } from './asset';
+import { icon, stamp, type Icon } from './icons';
+import type { Job } from './missions';
+import { Radio } from './radio';
 import { LEVELS, type Network, type Role } from './network';
 import { clamp, flat, type Point, type Spot } from './util';
 import type { Site, SiteKind } from './zone';
@@ -10,9 +14,10 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 const RED = '#ff5a36';
 const TEAL = '#8fe3dc';
 const GOLD = '#ffd062';
+/** What you carry: element, drawing, name. */
+const ARMS = [['gun', 'gun', 'Gun'], ['rockets', 'rocket', 'Rockets'], ['missiles', 'missile', 'Guided missiles'], ['air', 'air', 'Air-to-air missiles'], ['flares', 'flare', 'Flares']] as const satisfies [string, Icon, string][];
 /** The small map shows this many meters. */
 const MAP = 700;
-const JOBS: Record<Job['kind'], string> = { destroy: 'Destroy', rescue: 'Rescue', hunt: 'Hunt', protect: 'Protect', capture: 'Capture', escort: 'Escort', special: 'Special', final: 'Last target' };
 const PARTS: Record<Role, string> = { radar: '#cfa4ff', fuel: '#ff9a3a', power: '#ffe04a', mast: '#9fc0ff', command: RED, barracks: '#ff9a7a', bridge: '#d9cdb4', sam: '#ff5f9a' };
 const COLORS: Record<SiteKind, string> = { home: TEAL, town: '#fff', crash: TEAL, landmark: '#d9cdb4', checkpoint: '#ffb27a', base: RED, port: RED, refinery: RED, field: '#ff9a3a', platform: '#ffb27a', prison: '#ff9a7a', depot: '#ff9a3a', power: '#ffe04a', sam: '#ff5f9a', radar: '#cfa4ff', mast: '#9fc0ff' };
 
@@ -21,14 +26,15 @@ export class Hud {
   private small: CanvasRenderingContext2D;
   private news: { title: string; words: string }[] = [];
   private fresh = 0;
-  private queue: { words: string; keep: number; old: number; who: string }[] = [];
-  private left = 0;
+  private radio = new Radio();
   private sting = 0;
   private from = { x: 0, z: 0 };
   private shown = '';
 
   /** `onair` is called whenever the co-pilot starts to talk. */
   constructor(private view: View, private onair: () => void) {
+    for (const [id, name] of [['armor', 'armor'], ['fuel', 'fuel']] as const) $(id).firstElementChild!.innerHTML = icon(name);
+    $('arms').innerHTML = ARMS.map(([id, name, words]) => `<span id="${id}" title="${words}">${icon(name)}<b></b></span>`).join('');
     this.pen = $<HTMLCanvasElement>('over').getContext('2d')!;
     this.small = $<HTMLCanvasElement>('map').getContext('2d')!;
   }
@@ -36,19 +42,21 @@ export class Hud {
   reset(base = this.base): void {
     this.base = base;
     this.shown = '';
-    this.queue = [];
+    this.radio.clear();
     this.news = [];
     this.fresh = 0;
     $('news').hidden = true;
-    this.left = this.sting = this.paid = 0;
+    this.sting = this.paid = 0;
     $('cash').lastElementChild!.textContent = '';
     $('say').textContent = '';
     $('radio').hidden = true;
   }
-  /** Urgent lines cut in. The others wait a moment, and are dropped when they are no longer news. */
-  say(words: string, keep: number, now: boolean, who = ''): void {
-    if (now) [this.queue, this.left] = [[], 0];
-    if ($('say').textContent !== words) this.queue.push({ words, keep, old: 0, who });
+  say(words: string, keep: number, now: boolean, who = '', wait = false): void {
+    this.radio.say(words, keep, now, who, wait);
+  }
+  /** The base commander. */
+  command(lines: string[]): void {
+    this.radio.command(lines);
   }
   /** What something you destroyed has done to them. */
   cut(title: string, words: string): void {
@@ -61,7 +69,7 @@ export class Hud {
     if (this.paid <= 0) this.sum = 0;
     this.sum += n;
     this.paid = 2.6;
-    $('cash').lastElementChild!.textContent = `${this.sum < 0 ? '\u2212' : '+'}$${Math.abs(this.sum)}${why && Math.abs(n) >= 300 ? ` ${why}` : ''}`;
+    $('cash').lastElementChild!.textContent = `${this.sum < 0 ? '\u2212' : '+'}$${Math.abs(this.sum)}${why && n < 0 ? ` ${why}` : ''}`;
     $('cash').classList.toggle('minus', this.sum < 0);
   }
   ouch(harm: number, x: number, z: number): void {
@@ -71,19 +79,15 @@ export class Hud {
 
   draw(sim: Sim, dt: number, touch: boolean, mouse: { x: number; y: number; on: boolean }): void {
     const me = sim.me;
-    this.left -= dt;
-    this.queue.forEach((q) => (q.old += dt));
-    this.queue = this.queue.filter((q) => q.old < 4);
-    if (this.left <= 0) {
-      const next = this.queue.shift();
-      $('say').textContent = next?.words ?? '';
-      $('radio').hidden = !next;
-      $('radio').classList.toggle('enemy', !!next?.who);
-      $('pal').textContent = next?.who || sim.pal;
-      if (next) {
-        this.left = next.keep;
-        this.onair();
-      }
+    const was = this.radio.now;
+    if (this.radio.step(dt)) this.onair();
+    const { now } = this.radio;
+    if (now !== was) {
+      $('say').textContent = now?.words ?? '';
+      $('radio').hidden = !now;
+      $('radio').className = !now?.who ? '' : now.who === ACTUAL ? 'actual' : 'enemy';
+      $<HTMLImageElement>('face').src = asset(now?.who === ACTUAL ? 'actual.webp' : 'portrait.webp');
+      $('pal').textContent = now?.who || sim.pal;
     }
     this.fresh -= dt;
     if (this.fresh <= 0) {
@@ -100,57 +104,70 @@ export class Hud {
     this.sting = Math.max(0, this.sting - dt * 1.7);
     $('sting').style.opacity = String(this.sting * 0.75);
     $('storm').style.opacity = String(me.storm * 0.8);
-    $('hp').style.width = `${me.hp}%`;
-    $('hp').className = me.hp < 35 ? 'low' : '';
+    const gauge = (id: string, k: number, low: boolean, words: string) => {
+      const e = $(id);
+      (e.querySelector('.bar i') as HTMLElement).style.width = `${clamp(k) * 100}%`;
+      e.classList.toggle('low', low);
+      if (e.lastElementChild!.textContent !== words) e.lastElementChild!.textContent = words;
+    };
+    gauge('armor', me.hp / 100, me.hp < 35, `${Math.ceil(me.hp)}%`);
     const { jobs, gear } = sim;
     const j = jobs?.current;
     const tank = me.fuel === Infinity ? 0 : me.fuel / gear.fuel;
-    $('fuel').parentElement!.hidden = me.fuel === Infinity;
-    $('fuel').style.width = `${tank * 100}%`;
-    $('fuel').className = tank < 0.25 ? 'low' : '';
+    $('fuel').hidden = me.fuel === Infinity;
+    if (me.fuel < Infinity) gauge('fuel', tank, tank < 0.25, me.fuel < 60 ? `${Math.ceil(me.fuel)} s` : `${Math.floor(me.fuel / 60)}:${String(Math.floor(me.fuel % 60)).padStart(2, '0')}`);
+    this.task(sim, j);
     const slung = sim.cargo.some((c) => c.state === 'slung');
     const text = [Math.floor(me.missiles), Math.floor(me.air), Math.floor(me.flares), jobs?.cash, j && jobs!.note(j), jobs?.tracked, jobs?.done, slung, me.state === 'parked', Math.floor(me.gun), Math.floor(me.rockets), me.lives, sim.goals.radar, sim.goals.command, sim.goals.crew, sim.crew.filter((a) => a.state === 'aboard').length, sim.zone.mission ? '' : where(sim), sim.net?.level, sim.peace].join();
     if (text !== this.shown) {
       this.shown = text;
-      $('gun').textContent = String(Math.floor(me.gun));
-      $('rockets').textContent = String(Math.floor(me.rockets));
-      $('gun').parentElement!.classList.toggle('low', me.gun < 90);
-      $('rockets').parentElement!.classList.toggle('low', me.rockets < 6);
-      const count = (id: string, n: number, most: number) => {
-        $(id).textContent = String(Math.floor(n));
-        $(id).parentElement!.hidden = !most;
-        $(id).parentElement!.classList.toggle('low', n < 1);
+      const count = (id: string, n: number, most: number, low: number) => {
+        $(id).lastElementChild!.textContent = String(Math.floor(n));
+        $(id).hidden = !most;
+        $(id).classList.toggle('low', n < low);
       };
-      $('rockets').parentElement!.hidden = !gear.rockets;
-      count('missiles', me.missiles, gear.missiles);
-      count('air', me.air, gear.air);
-      count('flares', me.flares, gear.flares);
+      count('gun', me.gun, 1, 90);
+      count('rockets', me.rockets, gear.rockets, 6);
+      count('missiles', me.missiles, gear.missiles, 1);
+      count('air', me.air, gear.air, 1);
+      count('flares', me.flares, gear.flares, 1);
       $('missile').hidden = !gear.missiles && !gear.air;
       $('rocket').hidden = !gear.rockets;
       $('flare').hidden = !gear.flares;
       $('drop').hidden = !slung;
-      $('refit').hidden = !jobs || me.state !== 'parked';
+      $('bays').hidden = !jobs || me.state !== 'parked';
       $('cash').hidden = !jobs;
       if (jobs) $('cash').firstElementChild!.textContent = `$${jobs.cash}`;
-      $('lives').textContent = sim.zone.mission || jobs ? '\u25C6'.repeat(Math.max(0, me.lives)) : '';
+      $('lives').innerHTML = sim.zone.mission || jobs ? icon('heli').repeat(Math.max(0, me.lives)) : '';
+      $('lives').title = `Helicopters left: ${me.lives}`;
       $('alert').hidden = !sim.net || sim.peace;
       if (sim.net) $('alert').innerHTML = `Alert <i>${[1, 2, 3, 4].map((l) => `<u class="${l <= sim.net!.level ? 'on' : ''}"></u>`).join('')}</i> ${LEVELS[sim.net.level]}`;
-      const g = sim.goals;
-      const row = (state: string, words: string, extra = false) => `<li class="${state}${extra ? ' extra' : ''}">${words}</li>`;
-      const got = sim.crew.filter((a) => a.state === 'aboard').length;
-      const home = sim.crew.filter((a) => a.state === 'home').length;
-      if (jobs) {
-        const l = [j ? `<li><b>${j.name}</b></li><li class="extra">${jobs.note(j)}</li>` : ''];
-        if (!jobs.get('final')) l.push(`<li class="extra">${jobs.done} of ${NEED} done before the last target</li>`);
-        if (got && j?.kind !== 'rescue') l.push(`<li class="extra">${got} aboard</li>`);
-        $('goals').innerHTML = l.join('');
-      } else $('goals').innerHTML = !sim.zone.mission ? row('', where(sim)) + (got ? row('', `${got} aboard. Take them home`) : '') :
-        row(g.command, 'Destroy the command post') +
-        row(g.crew, g.crew === 'lost' ? 'The airmen were lost' : got ? `Fly them home (${got} aboard)` : `Winch up the airmen${home ? ` (${home}/2 home)` : ''}`) +
-        row(g.radar, g.radar === 'done' ? 'Radar down: missiles half blind' : 'Destroy the radar to blind the missiles', true);
     }
     this.overlay(sim, touch, mouse);
     this.map(sim);
+  }
+
+  /** The strip at the top: which job, what to do now, how far along, how far away. */
+  private task(sim: Sim, j: Job | undefined): void {
+    const { jobs, me } = sim;
+    const got = sim.crew.filter((a) => a.state === 'aboard').length;
+    $('pick').hidden = !jobs || !!j || !!sim.over || sim.last?.stage === 4 || me.state === 'gone';
+    $('task').hidden = !!jobs && !j;
+    if ($('task').hidden) return;
+    const g = sim.goals;
+    const name = j ? j.name : sim.zone.mission ? (g.command === 'open' ? 'Destroy the command post' : 'Bring the airmen home') : 'Free flight';
+    const note = j ? jobs!.note(j) : sim.zone.mission ? (got ? `Fly them home (${got} aboard)` : g.radar === 'done' ? 'Radar down: missiles half blind' : 'Destroy the radar to blind the missiles') : where(sim);
+    const goal = this.goal(sim);
+    const far = goal ? flat(goal, me) : 0;
+    const n = j ? jobs!.count(j) : null;
+    const home = !!goal && !!j && flat(goal, sim.home) < 2 && j.kind !== 'final';
+    const words = [name, home && me.fuel < Infinity && (me.hp < 30 || me.fuel < flat(me, sim.home) / 26 + 40) ? 'Go home first: repair and refuel' : note, n ? `${n[0]} of ${n[1]}` : '', !goal || far < 25 ? '' : far < 1000 ? `${Math.round(far / 10) * 10} m` : `${(far / 1000).toFixed(1)} km`];
+    ['taskName', 'taskNote', 'taskCount', 'taskFar'].forEach((id, i) => $(id).textContent !== words[i] && ($(id).textContent = words[i]));
+    const kind: Icon = j?.kind ?? 'map';
+    const mark = $('task').firstElementChild as HTMLElement;
+    if (mark.dataset.kind !== kind) [mark.dataset.kind, mark.innerHTML] = [kind, icon(kind)];
+    $('taskBar').hidden = !n;
+    if (n) ($('taskBar').firstElementChild as HTMLElement).style.width = `${(n[0] / n[1]) * 100}%`;
   }
 
   private overlay(sim: Sim, touch: boolean, mouse: { x: number; y: number; on: boolean }): void {
@@ -288,6 +305,7 @@ export class Hud {
     if (goal) {
       const s = this.view.toScreen(goal);
       if (!s.on) this.arrow(goal, GOLD, k * 1.15, `${Math.round(flat(goal, me) / 10) * 10} m`);
+      else if (flat(goal, me) > 14) this.pin(s.x, s.y - (30 + Math.sin(sim.t * 3.5) * 4) * k, k, sim.jobs?.current && flat(goal, sim.home) > 2 ? sim.jobs.current.kind : 'heli');
     }
     // The town's flood gate, while it still has to be shut
     const brake = sim.dam?.brake;
@@ -363,6 +381,22 @@ export class Hud {
     const open = [sim.goals.command === 'open' && command, sim.goals.crew === 'open' && crash, sim.goals.radar === 'open' && radar].filter((q) => !!q);
     open.sort((a, b) => flat(a, me) - flat(b, me));
     return open[0] ? at(open[0]) : null;
+  }
+  /** Floats over the place to go, with the job's sign in it. */
+  private pin(x: number, y: number, k: number, name: Icon): void {
+    const p = this.pen;
+    const r = 14 * k;
+    p.fillStyle = GOLD;
+    p.strokeStyle = 'rgba(18,20,12,.8)';
+    p.lineWidth = 2.5;
+    p.beginPath();
+    p.arc(x, y - r * 1.7, r, Math.PI * 0.8, Math.PI * 2.2);
+    p.lineTo(x, y);
+    p.closePath();
+    p.stroke();
+    p.fill();
+    p.fillStyle = '#17190f';
+    stamp(p, name, x, y - r * 1.7, r * 1.25);
   }
   private corners(x: number, y: number, r: number, color: string, a: number, k: number): void {
     const p = this.pen;
@@ -571,7 +605,7 @@ function where(sim: Sim): string {
 }
 
 /** The whole map with its names, for the start and pause card. */
-export function bigMap(c: HTMLCanvasElement, base: HTMLCanvasElement, sim: Sim): void {
+export function bigMap(c: HTMLCanvasElement, base: HTMLCanvasElement, sim: Sim, open: Job[] = [], looked = ''): void {
   const css = c.clientWidth || 320;
   const S = (c.width = c.height = Math.round(css * Math.min(devicePixelRatio, 2)));
   const u = S / css;
@@ -608,21 +642,31 @@ export function bigMap(c: HTMLCanvasElement, base: HTMLCanvasElement, sim: Sim):
     p.strokeText(s.name, x, y + 4 * u);
     p.fillText(s.name, x, y + 4 * u);
   }
-  if (sim.jobs) {
-    sim.jobs.jobs.forEach((j) => {
-      if (j.state !== 'open') return;
-      const own = j.id === sim.jobs!.tracked;
-      p.strokeStyle = 'rgba(20,13,6,.8)';
-      p.lineWidth = (own ? 7 : 5) * u;
-      const [x, y, r] = [at(j.spot.x), at(j.spot.z), (own ? 13 : 9) * u];
+  // Drawn on by hand: a ring that doesn't quite meet, and a number
+  open.forEach((j, i) => {
+    const on = j.id === looked;
+    const [x, y, r] = [at(j.spot.x), at(j.spot.z), (on ? 15 : 11) * u];
+    for (const [color, wide] of [['rgba(16,18,10,.75)', on ? 7.5 : 5], [on ? '#fff3cf' : j.main ? GOLD : TEAL, on ? 4 : 2.4]] as const) {
+      p.strokeStyle = color;
+      p.lineWidth = wide * u;
       p.beginPath();
-      p.arc(x, y, r, 0, 7);
+      for (let a = 0; a <= 7.1; a += 0.3) {
+        const q = r * (1 + Math.sin(a * 2.3 + i * 1.7) * 0.07 + a * 0.02);
+        p.lineTo(x + Math.cos(a - 1.1 + i) * q, y + Math.sin(a - 1.1 + i) * q * 0.94);
+      }
       p.stroke();
-      p.strokeStyle = j.main ? GOLD : TEAL;
-      p.lineWidth = (own ? 4 : 2) * u;
-      p.stroke();
-    });
-  }
+    }
+    // On the left, since the names stand on the right
+    p.textAlign = 'right';
+    const [tx, ty] = [clamp(x - r * 0.95, 16 * u, S), clamp(y - r * 0.6, 15 * u, S)];
+    p.font = `400 ${Math.round((on ? 21 : 17) * u)}px 'Saira Stencil One', system-ui, sans-serif`;
+    p.lineWidth = 4 * u;
+    p.strokeStyle = 'rgba(16,18,10,.85)';
+    p.strokeText(String(i + 1), tx, ty);
+    p.fillStyle = on ? '#fff3cf' : j.main ? GOLD : TEAL;
+    p.fillText(String(i + 1), tx, ty);
+    p.textAlign = 'left';
+  });
   // What is out of action gets a cross
   p.strokeStyle = '#fff';
   p.lineWidth = 2 * u;
@@ -705,35 +749,6 @@ export function partList(el: HTMLElement, sim: Sim): void {
     name.textContent = q.name;
     does.textContent = q.down ? 'Out of action' : q.does;
     li.append(dot, name, does);
-    el.append(li);
-  }
-}
-
-/** What there is to do. Tapping one makes the arrow point there. */
-export function jobList(el: HTMLElement, sim: Sim, changed: () => void): void {
-  el.replaceChildren();
-  const m = sim.jobs;
-  if (!m) return;
-  const order = (j: Job) => (j.state !== 'open' ? 9 : j.kind === 'final' ? 0 : j.main ? 1 : 2);
-  for (const j of [...m.jobs].sort((a, b) => order(a) - order(b))) {
-    const li = document.createElement('li');
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = `${j.state}${j.id === m.tracked ? ' own' : ''}`;
-    b.disabled = j.state !== 'open';
-    if (j.id === m.tracked) b.ariaCurrent = 'true';
-    const [kind, name, note, pay] = ['i', 'b', 'span', 'em'].map((t) => document.createElement(t));
-    kind.textContent = j.main ? JOBS[j.kind] : 'Side job';
-    name.textContent = j.name;
-    note.textContent = j.state === 'open' ? (j.on || j.freed || j.id === m.tracked ? `${m.note(j)}. ${j.why}` : j.why) : m.note(j);
-    pay.textContent = j.state === 'open' ? `$${j.pay}` : '';
-    b.append(kind, name, note, pay);
-    b.onclick = () => {
-      m.track(j.id);
-      changed();
-      (el.querySelector('.own') as HTMLElement | null)?.focus({ preventScroll: true });
-    };
-    li.append(b);
     el.append(li);
   }
 }

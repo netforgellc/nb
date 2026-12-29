@@ -76,6 +76,16 @@ describe('the radio', () => {
     expect(run(r, 12)).toEqual(['Missile!', 'One.', 'Two.']);
     expect(r.now).toBeNull();
   });
+  it('keeps what is only said once until the orders are over', () => {
+    const r = new Radio();
+    r.command(['One.', 'Two.']);
+    run(r, 0.5);
+    r.say('I am new here', 3, false, '', true);
+    r.say('Missile!', 2, true);
+    const l = run(r, 25);
+    expect(l[0]).toBe('Missile!');
+    expect(l.slice().sort()).toEqual(['I am new here', 'Missile!', 'One.', 'Two.']);
+  });
   it('drops old remarks but never orders, and new orders replace old ones', () => {
     const r = new Radio();
     r.say('Long story', 6, false);

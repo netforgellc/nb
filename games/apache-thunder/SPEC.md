@@ -424,8 +424,8 @@ town's defense and in the warship's chase; it has its own volume control.
 
 **Bases, roads and the sea in every zone, agreed with the maintainer after zone 4 was playable**
 
-- **Your base** is a rough field camp: tents, camouflage nets, sandbag nests, trucks, fuel and ammunition. Eight guards walk rounds or
-  man the nests. They shoot at enemies that come close, but it is only for show, and they can't be killed.
+- **Your base** is a rough field camp: tents, camouflage nets, sandbag nests, trucks, fuel and ammunition. The men in the nests and the
+  two who walk about shoot at enemies that come close, but it is only for show, and they can't be killed.
 - **Its missiles** scare off enemy helicopters within 240 m and never shoot one down. Viper leaves too, without a reward for you.
 - **Town attackers** appear on the road about 400 m out, away from you, with their own fuel. So there is always an attack, whatever
   you have destroyed before.
@@ -434,8 +434,6 @@ town's defense and in the warship's chase; it has its own volume control.
   4.2, delta 2.3 and 3.3. Single maps swing by several restarts either way, so only the delta may really be harder.
 - **At sea** on the coast and in the oil fields: two gunboats and three longboats wander about, with a few fishermen who mean no harm.
 - **Trees, bushes and reeds** lean away from a low helicopter, and move in a light breeze.
-- **The refit page** shows the helicopter. Tap a wing to pick from a list with pictures; upgrades are cards with three bars, what you
-  have, what comes next and the price.
 
 **Screens, the commander and the guards, agreed with the maintainer. Goes out together with zone 4**
 
@@ -458,7 +456,9 @@ town's defense and in the warship's chase; it has its own volume control.
 - **In flight:** one strip at the top center with the job's icon, name, the one thing to do now, progress and distance. A marker floats
   over the target. Armor and fuel are bars with an icon (shield, fuel pump) and a number (%, minutes); low turns red and the icon
   blinks. Weapons have small icons.
-- **Weapons and Upgrades** are two screens with two buttons when parked at base, and a tab from one to the other.
+- **Weapons and Upgrades** are two screens with two buttons when parked at base, and a tab from one to the other. Weapons shows the
+  helicopter: tap a wing and pick from a list with pictures. Upgrades are cards with three bars, what you have, what comes next and
+  the price.
 - **Guards:** the men in the nests stay. Only two others walk, along bent paths, stopping to look round. The rest stand in small
   groups: talking, smoking, working on a truck, loading ammunition.
 

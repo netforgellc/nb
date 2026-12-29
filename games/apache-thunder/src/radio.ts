@@ -5,6 +5,8 @@ export interface Line {
   words: string;
   keep: number;
   who: string;
+  /** Never goes stale: something that is only said once. */
+  wait?: boolean;
 }
 /** Seconds after which a remark is no longer news. Orders wait as long as they have to. */
 const STALE = 4;
@@ -16,16 +18,18 @@ export class Radio {
   private orders: Line[] = [];
 
   /** Urgent lines cut in. The others wait a moment, and are dropped when they are no longer news. */
-  say(words: string, keep: number, now: boolean, who = ''): void {
+  say(words: string, keep: number, now: boolean, who = '', wait = false): void {
     if (this.now?.words === words) return;
     if (now) {
       // He starts his sentence over afterwards
       if (this.now?.who === ACTUAL) this.orders.unshift(this.now);
-      this.queue = [];
+      this.queue = this.queue.filter((q) => q.wait);
       this.now = null;
       this.left = 0;
     }
-    this.queue.push({ words, keep, who, old: 0 });
+    const line = { words, keep, who, wait, old: 0 };
+    if (now) this.queue.unshift(line);
+    else this.queue.push(line);
   }
   /** The commander, a few lines in a row. New orders take the place of the old ones. */
   command(lines: string[]): void {
@@ -36,7 +40,7 @@ export class Radio {
   step(dt: number): boolean {
     this.left -= dt;
     this.queue.forEach((q) => (q.old += dt));
-    this.queue = this.queue.filter((q) => q.old < STALE);
+    this.queue = this.queue.filter((q) => q.wait || q.old < STALE);
     if (this.left > 0) return false;
     // Orders in one go. The rest waits for the end of them
     const mid = this.now?.who === ACTUAL && this.orders.length > 0;

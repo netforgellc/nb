@@ -15,23 +15,32 @@
     <div id="pad"></div>
     <div id="hud" hidden>
       <div id="state">
-        <div class="bar"><i id="hp"></i></div>
-        <div class="bar thin" hidden><i id="fuel"></i></div>
-        <div class="load"><span>Gun <b id="gun"></b></span><span>Rockets <b id="rockets"></b></span><span>Guided <b id="missiles"></b></span><span>Air <b id="air"></b></span><span>Flares <b id="flares"></b></span></div>
-        <div class="load"><span id="lives" title="Helicopters left"></span><span id="cash" hidden><b></b> <em></em></span></div>
+        <div class="gauge" id="armor"><span class="ico"></span><div class="bar"><i></i></div><b></b></div>
+        <div class="gauge" id="fuel" hidden><span class="ico"></span><div class="bar"><i></i></div><b></b></div>
+        <div class="load" id="arms"></div>
+        <div class="load"><span id="lives"></span><span id="cash" hidden><b></b> <em></em></span></div>
         <div id="alert" hidden></div>
       </div>
+      <div id="task" hidden>
+        <span class="ico"></span>
+        <div><b id="taskName"></b><span id="taskNote"></span></div>
+        <div id="taskSide"><b id="taskCount"></b><span id="taskFar"></span></div>
+        <div id="taskBar"><i></i></div>
+      </div>
+      <button id="pick" type="button" hidden>Pick your next job</button>
       <div id="right">
         <button id="menu" aria-label="Pause">II</button>
         <canvas id="map" width="300" height="300"></canvas>
-        <ul id="goals"></ul>
       </div>
       <div id="radio" hidden>
-        <img src="/portrait.webp" alt="" width="64" height="64" />
+        <img id="face" alt="" width="64" height="64" />
         <div><b id="pal"></b><p id="say" aria-live="polite"></p></div>
       </div>
       <div id="news" role="status" hidden></div>
-      <button id="refit" type="button" hidden>Refit <span>weapons and upgrades</span></button>
+      <div id="bays" hidden>
+        <button id="toWeapons" type="button">Weapons <span>what hangs on the wings</span></button>
+        <button id="toUpgrades" type="button">Upgrades <span>spend your money</span></button>
+      </div>
       <output id="fps" hidden></output>
       <div id="sticks">
         <div id="fly"><i></i></div>
@@ -42,73 +51,138 @@
         <div id="drop" hidden>Drop</div>
       </div>
     </div>
-    <div id="card">
-      <div class="paper">
-        <div id="chart">
-          <canvas id="big" width="400" height="400" aria-label="Map. Pick a place to start flying there."></canvas>
-          <p id="wait" role="status">Making the map</p>
+
+    <main id="card">
+      <section id="title" class="page" aria-labelledby="name">
+        <h1 id="name">Apache <span>Thunder</span></h1>
+        <nav>
+          <button id="start" class="main" type="button">Start</button>
+          <button id="setup" type="button">Settings and controls</button>
+          <button id="exit" type="button" hidden>Back to the console</button>
+        </nav>
+      </section>
+
+      <section id="world" class="page" aria-labelledby="where" hidden>
+        <div id="country">
+          <img alt="" />
+          <svg viewBox="0 0 1600 1000" aria-hidden="true"></svg>
+          <div id="zones" role="radiogroup" aria-label="War zone"></div>
         </div>
-        <div id="side">
-        <h1>Apache Thunder</h1>
-        <p id="tag"></p>
-        <div id="zones" role="radiogroup" aria-label="War zone"></div>
-        <form id="seeds">
-          <label for="seed">Map</label>
-          <input id="seed" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" enterkeyhint="go" />
-          <button type="submit">Make</button>
-          <button type="button" id="dice">Random</button>
-        </form>
-        <label id="old" hidden>Saved <select id="saves"></select></label>
-        <div id="result" hidden></div>
-        <div id="how">
-          <p id="job"></p>
-          <div id="tabs" role="tablist">
+        <div id="about" class="plate">
+          <div id="zoneCard">
+            <div class="photo"><img id="zonePic" alt="" /></div>
+            <h2 id="where"></h2>
+            <dl id="zoneFacts"></dl>
+          </div>
+          <div id="others" hidden>
+            <h2>Other maps</h2>
+            <form id="seeds">
+              <label for="seed">Map number or word</label>
+              <input id="seed" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" enterkeyhint="done" />
+              <button type="button" id="dice">Random</button>
+            </form>
+            <label id="old" hidden>Saved <select id="saves"></select></label>
+            <label><input type="checkbox" id="free" /> Free flight, no missions</label>
+            <label><input type="checkbox" id="quiet" /> Enemies leave me alone</label>
+          </div>
+          <p id="wait" role="status"></p>
+          <button id="deploy" class="main" type="button">Deploy</button>
+          <div class="pair">
+            <button id="worldBack" type="button">Back</button>
+            <button id="more" type="button" aria-expanded="false">Other maps</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="ops" class="page" aria-labelledby="opsName" hidden>
+        <div id="chart"><canvas id="big" width="400" height="400" aria-label="Map of the zone. Pick a job here or in the list."></canvas></div>
+        <div id="side" class="plate">
+          <header>
+            <h2 id="opsName"></h2>
+            <p id="opsFacts"></p>
+          </header>
+          <div class="tabs" role="tablist" id="opsTabs">
             <button type="button" role="tab" id="tabJobs" aria-controls="jobs">Jobs</button>
-            <button type="button" role="tab" id="tabHangar" aria-controls="hangar">Refit</button>
-            <button type="button" role="tab" id="tabParts" aria-controls="parts">Network</button>
-            <button type="button" role="tab" id="tabKeys" aria-controls="keys">Controls</button>
+            <button type="button" role="tab" id="tabParts" aria-controls="parts">Enemy network</button>
           </div>
-          <ul id="jobs" role="tabpanel"></ul>
-          <div id="hangar" role="tabpanel" hidden></div>
-          <ul id="parts" role="tabpanel" hidden></ul>
-          <div id="keys" role="tabpanel">
-          <dl class="keys">
-            <dt>Fly</dt><dd>W A S D or arrows</dd>
-            <dt>Aim</dt><dd>Mouse</dd>
-            <dt>Gun</dt><dd>Left button or Space</dd>
-            <dt>Rockets</dt><dd>Right button or E</dd>
-            <dt>Missiles</dt><dd>Hold Q until it locks</dd>
-            <dt>Flares</dt><dd>F</dd>
-            <dt>Winch</dt><dd>Hover over people or crates</dd>
-            <dt>Drop load</dt><dd>G</dd>
-            <dt>Boost</dt><dd>Shift, once you own it</dd>
-            <dt>Refit</dt><dd>Land at base, then R</dd>
-            <dt>Map</dt><dd>M</dd>
-          </dl>
-          <dl class="thumbs">
-            <dt>Left side</dt><dd>Fly</dd>
-            <dt>Right side</dt><dd>Aim and fire</dd>
-            <dt>Rockets</dt><dd>Tap: the right thumb now fires them. Tap again for the gun</dd>
-            <dt>Missile</dt><dd>Tap, then aim until it locks</dd>
-            <dt>Boost</dt><dd>Tap left twice, once you own it</dd>
-            <dt>Winch</dt><dd>Let go over people or crates</dd>
-            <dt>Refit</dt><dd>Let go over your pad</dd>
-            <dt>Map</dt><dd>Tap the small map</dd>
-          </dl>
+          <div class="scroll">
+            <p id="opsNote"></p>
+            <ul id="jobs" role="tabpanel"></ul>
+            <ul id="parts" role="tabpanel" hidden></ul>
+          </div>
+          <footer>
+            <button id="go" class="main" type="button">Fly</button>
+            <div>
+              <button id="opsSetup" type="button">Settings</button>
+              <button id="again" type="button" hidden>Start over</button>
+              <button id="leave" type="button">War zones</button>
+            </div>
+          </footer>
+        </div>
+      </section>
+
+      <section id="bay" class="page plate" hidden>
+        <header>
+          <div class="tabs" role="tablist">
+            <button type="button" role="tab" id="tabWeapons" aria-controls="hangar">Weapons</button>
+            <button type="button" role="tab" id="tabUpgrades" aria-controls="hangar">Upgrades</button>
+          </div>
+          <p id="purse"></p>
+          <button id="bayDone" class="main" type="button">Done</button>
+        </header>
+        <div id="hangar" class="scroll" role="tabpanel"></div>
+      </section>
+
+      <section id="settings" class="page plate" aria-labelledby="setName" hidden>
+        <header>
+          <h2 id="setName">Settings and controls</h2>
+          <button id="setBack" class="main" type="button">Done</button>
+        </header>
+        <div class="scroll two">
+          <div>
+            <label class="vol">Sound <input type="range" id="vol" min="0" max="1" step="0.05" value="0.8" /></label>
+            <label class="vol">Music <input type="range" id="music" min="0" max="1" step="0.05" value="0.5" /></label>
+            <label><input type="checkbox" id="soft" /> Less screen shake and flashing</label>
+            <label><input type="checkbox" id="rate" /> Show frame rate</label>
+          </div>
+          <div>
+            <dl class="keys">
+              <dt>Fly</dt><dd>W A S D or arrows</dd>
+              <dt>Aim</dt><dd>Mouse</dd>
+              <dt>Gun</dt><dd>Left button or Space</dd>
+              <dt>Rockets</dt><dd>Right button or E</dd>
+              <dt>Missiles</dt><dd>Hold Q until it locks</dd>
+              <dt>Flares</dt><dd>F</dd>
+              <dt>Winch</dt><dd>Hover over people or crates</dd>
+              <dt>Drop load</dt><dd>G</dd>
+              <dt>Boost</dt><dd>Shift, once you own it</dd>
+              <dt>Weapons</dt><dd>Land at base, then R</dd>
+              <dt>Upgrades</dt><dd>Land at base, then U</dd>
+              <dt>Map, jobs</dt><dd>M</dd>
+            </dl>
+            <dl class="thumbs">
+              <dt>Left side</dt><dd>Fly</dd>
+              <dt>Right side</dt><dd>Aim and fire</dd>
+              <dt>Rockets</dt><dd>Tap: the right thumb now fires them. Tap again for the gun</dd>
+              <dt>Missile</dt><dd>Tap, then aim until it locks</dd>
+              <dt>Boost</dt><dd>Tap left twice, once you own it</dd>
+              <dt>Winch</dt><dd>Let go over people or crates</dd>
+              <dt>Weapons, upgrades</dt><dd>Let go over your pad</dd>
+              <dt>Map, jobs</dt><dd>Tap the small map</dd>
+            </dl>
           </div>
         </div>
-        <button id="go" disabled>Loading</button>
-        <button id="again" hidden>Start again from base</button>
-        <button id="exit" type="button" hidden>Back to the console</button>
-        <label><input type="checkbox" id="free" /> Free flight, no missions</label>
-        <label><input type="checkbox" id="quiet" /> Enemies leave me alone</label>
-        <label><input type="checkbox" id="soft" /> Less screen shake and flashing</label>
-        <label><input type="checkbox" id="rate" /> Show frame rate</label>
-        <label class="vol">Sound <input type="range" id="vol" min="0" max="1" step="0.05" value="0.8" /></label>
-        <label class="vol">Music <input type="range" id="music" min="0" max="1" step="0.05" value="0.5" /></label>
+      </section>
+
+      <section id="end" class="page" aria-labelledby="endName" hidden>
+        <div class="plate">
+          <h2 id="endName"></h2>
+          <div id="result"></div>
+          <button id="retry" class="main" type="button">Play again</button>
+          <button id="endWorld" type="button">War zones</button>
         </div>
-      </div>
-    </div>
+      </section>
+    </main>
     <div id="rotate"><p>Turn your phone sideways</p></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

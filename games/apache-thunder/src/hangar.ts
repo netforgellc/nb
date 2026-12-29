@@ -1,4 +1,4 @@
-// The refit page: what hangs on the wings, and what money can buy.
+// Two screens at your base: what hangs on the wings, and what money can buy.
 import { studio } from './booth';
 import { buy, gear, price, SLOTS, UPGRADES, type Save, type SlotItem, type UpgradeId } from './campaign';
 import type { Sim } from './sim';
@@ -26,8 +26,9 @@ const photo = (id: SlotItem | UpgradeId): HTMLImageElement => {
   i.src = studio()?.part(id) ?? '';
   return i;
 };
+export type Bay = 'weapons' | 'upgrades';
 /** `changed` is called after every change, with the helicopter already refitted. */
-export function hangar(el: HTMLElement, sim: Sim, save: Save, changed: () => void): void {
+export function hangar(el: HTMLElement, purse: HTMLElement, which: Bay, sim: Sim, save: Save, changed: () => void): void {
   const m = sim.jobs!;
   const home = sim.me.state === 'parked';
   if (!home) open = -1;
@@ -42,11 +43,14 @@ export function hangar(el: HTMLElement, sim: Sim, save: Save, changed: () => voi
     changed();
   };
   const draw = () => {
-    const g = sim.gear;
-    const top = make('p', '', 'purse');
-    top.append(make('b', `$${save.cash}`), make('span', home ? 'to spend' : 'Land at your base to change anything'));
+    purse.replaceChildren(make('b', `$${save.cash}`), make('span', home ? 'to spend' : 'Land at your base to change anything'));
 
-    // ---------- the wings ----------
+    el.replaceChildren(...(which === 'weapons' ? weapons() : upgrades()));
+  };
+  const weapons = (): HTMLElement[] => {
+    const g = sim.gear;
+    // The close-ups first: they are taken with the same camera as the big picture
+    for (const id of Object.keys(SLOTS) as SlotItem[]) studio()?.part(id);
     const bench = make('div', '', 'bench');
     const spots = studio()?.helicopter(save.slots, save.ups, open, innerHeight < 500) ?? save.slots.map((_, i) => ({ x: 14 + i * 24, y: 50 }));
     const pic = studio()?.canvas;
@@ -71,7 +75,7 @@ export function hangar(el: HTMLElement, sim: Sim, save: Save, changed: () => voi
       b.append(make('i', WHERE[save.slots.length > 2 ? i : i + 1]), photo(s), make('b', SLOTS[s].name), make('span', home ? (open === i ? 'Choosing' : 'Change') : SLOTS[s].each, 'act'));
       wings.append(b);
     });
-    const parts: HTMLElement[] = [top, make('h2', 'Wing weapons: tap a wing to change it', 'first'), bench, wings];
+    const parts: HTMLElement[] = [bench, wings];
     if (open >= 0) {
       const box = make('div', '', 'choose');
       box.append(make('p', `${WHERE[save.slots.length > 2 ? open : open + 1]} wing: pick what hangs there`));
@@ -104,8 +108,9 @@ export function hangar(el: HTMLElement, sim: Sim, save: Save, changed: () => voi
     parts.push(sums);
     const bad = m.warn(m.current, save.slots);
     if (bad) parts.push(make('p', bad, 'warn'));
-
-    // ---------- upgrades ----------
+    return parts;
+  };
+  const upgrades = (): HTMLElement[] => {
     const list = make('ul', '', 'ups');
     for (const id of Object.keys(UPGRADES) as UpgradeId[]) {
       const u = UPGRADES[id];
@@ -133,8 +138,7 @@ export function hangar(el: HTMLElement, sim: Sim, save: Save, changed: () => voi
       li.append(photo(id), words, b);
       list.append(li);
     }
-    parts.push(make('h2', 'Upgrades'), list);
-    el.replaceChildren(...parts);
+    return [list];
   };
   again();
 }
