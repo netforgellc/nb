@@ -1,0 +1,30 @@
+{
+  "name": "nb-app",
+  "private": true,
+  "type": "module",
+  "description": "Nate's Box as an Android and iOS app",
+  "scripts": {
+    "www": "node build-www.mjs",
+    "icons": "node icons.mjs",
+    "sync": "node build-www.mjs && cap sync",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/ios": "^9.2.1",
+    "@capacitor/preferences": "^9.0.3",
+    "@capacitor/share": "^9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
+    "esbuild": "^0.28.2",
+    "sharp": "^0.35.6"
+  }
+}

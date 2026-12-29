@@ -311,10 +311,12 @@ async function zoom(on) {
   const o = current,
     peek = o.a.offsetHeight - SEATED(o) - 14 + 4,
     top = dev.offsetTop,
-    h = dev.offsetHeight + peek + 44;
-  const k = Math.max(1, Math.min((innerHeight - 8) / h, (innerWidth - 12) / dev.offsetWidth));
+    h = dev.offsetHeight + peek + 44,
+    // The phone app draws behind the camera notch, so start below it. 0 on the website.
+    notch = parseFloat(getComputedStyle(document.body).getPropertyValue('--notch')) || 0;
+  const k = Math.max(1, Math.min((innerHeight - notch - 8) / h, (innerWidth - 12) / dev.offsetWidth));
   $('#full').disabled = false;
-  rig.style.transform = `translateY(${8 + peek * k - top * k}px) scale(${k})`;
+  rig.style.transform = `translateY(${8 + notch + peek * k - top * k}px) scale(${k})`;
 }
 /** Make a change that resizes the screen, and let it grow or shrink into place. */
 function regrow(change) {

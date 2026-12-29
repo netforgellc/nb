@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { defineConfig } from 'vite';
@@ -5,9 +6,9 @@ import { defineConfig } from 'vite';
 // Files in public/ keep their names, so browsers may hold on to old ones. The address of each carries this stamp, which changes
 // whenever any of them does.
 const stamp = createHash('sha256');
-const dir = new URL('./public', import.meta.url);
+const dir = fileURLToPath(new URL('./public', import.meta.url));
 for (const f of (readdirSync(dir, { recursive: true }) as string[]).sort()) {
-  const path = `${dir.pathname}/${f}`;
+  const path = `${dir}/${f}`;
   if (statSync(path).isFile()) stamp.update(f).update(readFileSync(path));
 }
 

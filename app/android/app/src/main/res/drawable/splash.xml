@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The site's background color. Android draws the app icon on top of it while the app starts. -->
+<color xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/ic_launcher_background" />

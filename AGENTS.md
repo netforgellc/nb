@@ -34,6 +34,7 @@ repo. Favor small, understandable changes and explain what you did in plain lang
     `src/sim.ts` (rules and tuning), `src/board.ts`, `src/glitch.ts`, `src/visitors.ts`, `src/chips.ts` (upgrades) and
     `src/unlocks.ts` decide what happens and are unit tested. `src/view.ts` and what it uses only draw it. Raise
     `RULES_NO` in `src/sim.ts` if a change makes old challenge links unfair. Runs full window (`fill`).
+- `app/`: the Android and iPhone app, a packed copy of the site. See `app/README.md`. `app/games.json` lists its games.
   - `last-brick-standing/`: TypeScript, Three.js, Vite. A brick breaker with 40 levels and an endless tower; read
     `SPEC.md` first. `src/level.ts` (levels as small text drawings), `src/structure.ts` (what holds up what), `src/game.ts`
     (rules), `src/boss.ts`, `src/tower.ts` and `src/unlocks.ts` decide what happens and are unit tested. The rest only

@@ -14,6 +14,8 @@ const CODE_TO_BTN = {
   Enter: 'start',
   Escape: 'start',
 };
+/** A game's address. The phone app (app/) has no server to turn a folder into its index.html. */
+const page = (game) => `/${game.slug}/${globalThis.nbApp ? 'index.html' : ''}`;
 /** False when the browser blocked the frame (X-Frame-Options / frame-ancestors). */
 function canReach(frame) {
   try {
@@ -32,8 +34,9 @@ export class Player {
     /** Called when a full-window game asks to go back to the console. */
     this.onExit = () => {};
     addEventListener('message', (e) => {
-      const ours = e.origin === location.origin && e.source === this.frame?.contentWindow;
-      if (ours && e.data === 'nb:exit') this.onExit();
+      // Only our own pages have our origin. Don't compare e.source with the frame too: in the iPhone app on
+      // iOS 27 they differ even for the game on screen, and its exit button did nothing.
+      if (e.origin === location.origin && this.frame && e.data === 'nb:exit') this.onExit();
     });
     this.pad();
   }
@@ -43,7 +46,7 @@ export class Player {
     const f = document.createElement('iframe');
     f.title = game.name.join(' ');
     f.allow = 'autoplay; fullscreen; gamepad';
-    f.src = `/${game.slug}/`;
+    f.src = page(game);
     this.frame = f;
     return new Promise((res) => {
       f.addEventListener(
@@ -69,7 +72,7 @@ export class Player {
   openPage(game) {
     // Drop the #game from the address first, or the Back button would launch it again.
     history.replaceState(null, '', location.pathname + location.search);
-    location.assign(`/${game.slug}/`);
+    location.assign(page(game));
   }
   buttonFor(code) {
     const k = this.game?.keys ?? {};
