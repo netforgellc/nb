@@ -73,6 +73,8 @@ export class Sim {
   bull = { x: START.x, z: START.z, /** Facing; 0 is +x, a quarter turn is +z. */ a: START.a, vx: 0, vz: 0, wind: 0, run: 0, power: 0, mode: 'walk' as 'walk' | 'wind' | 'run' | 'skid' | 'daze' | 'act', act: 0, move: '' as '' | 'kick' | 'toss' };
   /** The ladder on rails. `v` is its speed while it rolls. */
   ladder = { x: LADDER.x, v: 0, goal: LADDER.x };
+  /** The tower was brought down by a flying stool: this room's challenge. */
+  stool = false;
   /** The room's secret has been set off. */
   secret = false;
   /** Seconds without anything to do, and whether he has sneezed yet. */
@@ -594,7 +596,7 @@ export class Sim {
       for (const q of this.near(p.x, p.z, r + 0.2)) {
         const h = STUFF[q.kind].h;
         if (p.y > q.y + h || p.y + STUFF[p.kind].h < q.y) continue;
-        if (q.on === 'tower') { if (p.thrown) this.strike(p.vx, p.vz, 0.4); else continue; }
+        if (q.on === 'tower') { if (!p.thrown) continue; const stood = this.tower.state === 'stand'; this.strike(p.vx, p.vz, 0.4); if (stood && this.tower.state === 'fall' && tough && p.tint >= 0) this.stool = true; }
         else if (q.kind === 'stool') continue;
         else this.smash(q, p.vx * 0.5, 1.5, p.vz * 0.5);
         if (!tough) return this.smash(p, p.vx * 0.3, 1, p.vz * 0.3);

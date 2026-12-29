@@ -223,12 +223,37 @@ describe('slow motion', () => {
 describe('stars', () => {
   it('add up over several goes', () => {
     let saved = clean(null);
-    saved = add(saved, { best: TARGET.combo, bill: 10, secret: false });
-    saved = add(saved, { best: 5, bill: 99, secret: true });
-    expect(saved).toEqual({ stars: [true, false, true], combo: TARGET.combo, bill: 99 });
+    saved = add(saved, { best: TARGET.combo, bill: 10, stool: false, secret: false });
+    saved = add(saved, { best: 5, bill: 99, stool: false, secret: true });
+    expect(saved).toEqual({ no: 2, stars: [true, false, true], combo: TARGET.combo, bill: 99 });
+  });
+  it('the old bill star does not count for the challenge', () => {
+    expect(clean({ stars: [true, true, true] }).stars).toEqual([true, false, true]);
+    expect(clean({ no: 2, stars: [true, true, true] }).stars).toEqual([true, true, true]);
+  });
+  it('the challenge needs a stool from a distance, by toss or by kick', () => {
+    for (const move of ['toss', 'kick'] as const) for (const far of [3, 5]) {
+      const s = new Sim(1), p = s.pieces.find((q) => q.kind === 'stool')!;
+      // A nearly empty shop, as it is by then.
+      s.tables.forEach((t) => (t.down = true)); s.shelves.forEach((q) => (q.down = true));
+      for (const q of s.pieces) if (!q.tower && q !== p) q.state = 'gone';
+      const g = (s as unknown as { grid: Map<number, unknown[]> }).grid;
+      for (const [k, l] of g) g.set(k, l.filter((q) => (q as { state: string }).state !== 'gone'));
+      s.ready = true;
+      place(s, TOWER.x - far, TOWER.z, move === 'toss' ? 0 : Math.PI);
+      (s as unknown as { loosen: (...a: unknown[]) => void }).loosen(p, 0, 0, 0);
+      Object.assign(p, { x: s.bull.x + 0.9, y: 0, z: TOWER.z }); run(s, 0.3);
+      run(s, 0.1, { ...IDLE, [move]: true });
+      run(s, 2);
+      expect([move, far, s.stool]).toEqual([move, far, true]);
+    }
+  });
+  it('charging the tower is not the challenge', () => {
+    const s = new Sim(1); s.ready = true; place(s, TOWER.x - 3, TOWER.z, 0); charge(s, 0.5); run(s, 4);
+    expect(s.stool).toBe(false);
   });
   it('survive nonsense in storage', () => {
-    for (const x of [null, 7, 'x', [], { stars: 'yes', bill: -4 }, { stars: [1, 'true', {}], combo: NaN }]) expect(clean(x)).toEqual({ stars: [false, false, false], combo: 0, bill: 0 });
+    for (const x of [null, 7, 'x', [], { stars: 'yes', bill: -4 }, { stars: [1, 'true', {}], combo: NaN }]) expect(clean(x)).toEqual({ no: 2, stars: [false, false, false], combo: 0, bill: 0 });
   });
   it('a clumsy player gets at least one in most goes', () => {
     let some = 0;

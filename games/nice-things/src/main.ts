@@ -148,7 +148,7 @@ function events(): void {
     if (e.type === 'charge' && hint === 0) hint = 1;
     else if (e.type === 'toss' && hint === 1) hint = 2;
     else if (e.type === 'kick' && hint === 2) hint = 3;
-    else if (e.type === 'ready' && !stress) { say('The tower is ready!'); news = 3; }
+    else if (e.type === 'ready' && !stress) { say(saved.stars[1] ? 'The tower is ready!' : 'The tower is ready! Now, where is a stool?'); news = 3; }
     else if (e.type === 'fall' && !stress) { document.body.classList.remove('playing'); if (!view.calm) view.shot = 'tower'; }
     else if (e.type === 'done') finish();
     // A split second of stillness on a big hit.

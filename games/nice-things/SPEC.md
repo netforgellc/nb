@@ -30,7 +30,7 @@ starting points to tune by playing, and speeds are targets to measure, not facts
    it along.
 7. The owner faints in the window. The bill prints, line by line, and the stars are stamped on it.
 
-About a minute and a half in the front shop, set by how much is in the room and never by a clock. The first plan was 2
+About a minute in the front shop, once you know it, set by how much is in the room and never by a clock. The first plan was 2
 to 3 minutes; later rooms can be larger.
 
 ## Moves
@@ -95,14 +95,13 @@ One building, four rooms. One star in a room opens the next, so nobody gets stuc
 Three per level, 12 in all. They can be earned in separate goes. **[assumed]**
 
 1. **Combo:** reach the room's target.
-2. **Bill:** reach the room's target.
+2. **Challenge:** one funny task for each room. Front shop: bring the tower down with a flying stool.
 3. **Secret:** find it and set it off.
 
 You get no star just for finishing, so the first combo target must be within reach of a first-timer.
-Targets are set from a scripted player and then checked by hand. Front shop: combo of 200, bill of $250,000.
+Targets are set from a scripted player and then checked by hand. Front shop: combo of 200.
 
-**Known weakness:** with scripted players nobody got the bill star without the combo star. As it stands, the bill star is
-a harder combo star.
+The second star used to be a bill target. Scripted players never got it without the combo star, so it was dropped.
 
 ## Endless: deliveries
 
@@ -235,9 +234,9 @@ TypeScript, Three.js and Vite, like the arcade's other 3D games. Full window (`f
 
 - Every room can reach a ready tower from any order of smashing, and every piece can be broken.
 - Every secret works with the three moves alone.
-- A scripted player earns each combo and bill star. A clumsy one earns at least one star in the first go in
+- A scripted player earns the combo star, and the challenge and secret can be done. A clumsy one earns at least one star in the first go in
   most tries.
-- The combo and bill stars don't always arrive together (see Risks).
+- No star may always arrive together with another.
 
 ### Speed targets
 
@@ -273,8 +272,8 @@ Each step ends with something to play on a computer and an iPhone.
 1. **It may get dull.** With no pressure, the combo has to supply all the tension. The proof tests this
    before anything else.
 2. **Wreckage on phones.** Loose pieces that never disappear are the most expensive thing in the game.
-3. **Two stars for one skill.** The combo multiplies the bill, so a big combo may bring both stars. If tests
-   show that, the bill star has to reward something else, such as smashing the priciest pieces last.
+3. **Two stars for one skill.** It happened with a bill target, which is why the second star is now a challenge. Check
+   every new room's challenge the same way.
 4. **The last few pieces.** A nearly empty room can't keep a combo going. The tower must be worth going to
    before that.
 
