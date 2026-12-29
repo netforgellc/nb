@@ -1,0 +1,273 @@
+# Nice Things: design
+
+This is why we can't have them. A dainty, well-meaning bull takes a stroll through a very expensive
+china shop, and at the end somebody gets the bill.
+
+**Status:** design only, nothing built yet. The music is still to be picked by ear.
+
+Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
+starting points to tune by playing, and speeds are targets to measure, not facts.
+
+## The rules behind the rules
+
+1. **Nothing pushes back.** No clock, no chaser, no way to lose. You stop when you want to.
+2. **One smash should lead to the next.** Rooms are laid out so that a good line keeps going.
+3. **The mess stays.** By the end the room looks like you were there.
+4. **The bull has no idea.** He is polite, careful and proud of his manners. The joke is the gap between
+   that and the room behind him.
+5. **You can always see him, his face, and what will fall next.**
+
+## One go
+
+1. The bull trots along the street and you walk him in through a door.
+2. The room is perfect. In the middle stands a giant tower of china. The owner watches through the window.
+3. You smash. Keep going without a gap and the prices climb.
+4. Hit the tower early and it wobbles, sheds a few pieces and rocks back upright, further each time.
+5. Once enough is broken, the tower sparkles and a drum roll starts. It waits for you: carry on smashing,
+   or finish.
+6. You bring it down. The room slows, the camera swings in low, and the tower takes whatever is left near
+   it along.
+7. The owner faints in the window. The bill prints, line by line, and the stars are stamped on it.
+
+About 2 to 3 minutes, set by how much is in the room and never by a clock.
+
+## Moves
+
+You walk freely in any direction. Every character, now and later, has the same three moves. They differ in
+size, weight and speed.
+
+| Move | What it does | Good for |
+|---|---|---|
+| **Charge** | Hold to wind up, let go to run. The longer you hold, up to about a second, the faster and further. Nearly straight, with a skid at the end | Tipping shelves, clearing lines |
+| **Back-kick** | Launches whatever is behind him across the room | Hitting things far away |
+| **Toss** | Scoops up what is in front and flings it in a high arc | High shelves, hanging things |
+
+- Walking is on tiptoe. He nudges and wobbles things but seldom breaks them. **[assumed]**
+- While winding up he stands still and turns to where you aim. **[assumed]**
+- A charge ends at a wall with a comic bump. He is never hurt. **[assumed]**
+- Leave him standing for about 6 seconds and he admires a teacup. Then he sneezes, and the nearest shelf
+  goes. It counts as yours, once per go. **[assumed]**
+
+## Combo and bill
+
+- **Combo:** every piece that breaks adds one, whatever broke it. A gap of about 2 seconds ends it. Falling
+  shelves and flying teapots keep it alive, so a chain reaction buys you time to line up the next charge.
+- **The combo multiplies the prices.** The same teacup costs $4 or $400.
+- The multiplier goes up by one for every 4 pieces, to at most x100. **[assumed]**
+- A ring around the counter shows how much of the 2 seconds is left. **[assumed]**
+- The tower's fall counts too, at the multiplier you bring to it. Saving a long combo for the tower is the
+  expert's finish. **[assumed]**
+- **The bill** lists what you broke, how many and for how much, with a few remarks: "Teapots, 41. One was
+  only looked at." **[assumed: the wording]**
+
+## The tower
+
+- Every level has its own, built from that room's china, in the middle and visible from the start.
+- It is ready when about 60% of the room's pieces are broken. **[assumed]**
+- Until then it can't fall. Pieces it sheds count for the combo, but it runs out of loose ones after about
+  five hits, so it can't be milked. **[assumed]**
+- It falls away from the side you hit, so you choose what it lands on.
+- You can leave from the pause card at any time. You get a bill, but no new stars. **[assumed]**
+
+## Levels
+
+One building, four rooms. One star in a room opens the next, so nobody gets stuck.
+
+| Level | Its trick | Its tower | Its secret **[assumed]** |
+|---|---|---|---|
+| 1. **Front shop** | Tight aisles of tall shelves that go over like dominoes | Teapots, cups and plates | The ladder on rails: charge it, and it sweeps the top shelf along the whole wall |
+| 2. **Tea room** | Tablecloths: catch one, and the whole table comes along | Cake stands and saucers | The ceiling fan: toss a tablecloth into it, and it spins up and hurls cups in every direction |
+| 3. **Warehouse** | Stacked crates and a forklift you can charge into | Crates and soup tureens | The conveyor belt: kick its lever, and it runs backward and fires crates across the room |
+| 4. **Auction hall** | Treasures on plinths, and a stage | Priceless vases | The gong: hit it with something thrown, and its ring shakes every treasure off its plinth |
+
+- **Hints:** no text. The nearer you get to the secret, the worse the owner's panic, until he covers his
+  eyes.
+- Every room has a window or a glazed door that the camera can see, so he can always look in. **[assumed]**
+- Rooms are laid out by hand and are the same every time, so you can learn them and compare bills.
+
+### Stars
+
+Three per level, 12 in all. They can be earned in separate goes. **[assumed]**
+
+1. **Combo:** reach the room's target.
+2. **Bill:** reach the room's target.
+3. **Secret:** find it and set it off.
+
+You get no star just for finishing, so the first combo target must be within reach of a first-timer.
+Targets are set from a scripted player and then checked by hand.
+
+## Endless: deliveries
+
+- Through the yard door at the side of the building. Opens once the front shop has been finished.
+  **[assumed]**
+- New stock keeps rolling in while you smash. Each delivery is odder and more fragile than the last: a
+  trolley of teacups, a piano full of teacups, a chandelier on a trolley.
+- The bill never stops. There is no tower. You walk out when you have had enough, and get the total.
+- A delivery comes when about two thirds of the last one is broken, so you never wait. **[assumed]**
+- **Old wreckage is pushed to the edges** by each arriving trolley and settles into heaps. The mess stays,
+  but the middle keeps room for new stock and a phone keeps up. **[assumed]**
+- After about 12 hand-made deliveries they repeat in new mixes, stacked higher. **[assumed]**
+
+## The street
+
+The start screen and the level choice are one place: a small street in front of the building.
+
+- The bull trots along it, and you walk him through a door. Closed rooms have a "Closed" sign that says one
+  star is needed.
+- Each door shows its stars and best bill on a small slate. **[assumed]**
+- A tailor's shop holds the outfits. You walk in and try them on. **[assumed]**
+- Later places, such as a museum or a kitchen, become more buildings on the same street. **[assumed]**
+- Pausing gives Resume, Restart, Leave, settings, and a way back to the console.
+
+## The bull
+
+- **Dainty and oblivious.** He tiptoes between smashes, admires a teacup, dabs his nose, and looks round
+  mildly surprised at the noise.
+- A big soft body, small careful feet, a large readable face, and a gold ring in his nose.
+- **Outfits** change nothing but his looks: a tea cosy, a tutu, a monocle. There are 15: one for each of the
+  12 stars, and three for endless bills. **[assumed: the numbers]**
+
+## The owner
+
+He is never in danger and never in the way. He gasps, clutches his hair, holds up price tags, prays for a
+favorite vase, covers his eyes near a secret, and faints at the end. He is his usual self again the next
+time you come. **[assumed: the details]**
+
+## The look
+
+A warm toy world, chosen from four rendered looks, with two changes taken from the realistic one: **a darker
+floor and shinier china.** `tools/style-study.py` makes those pictures again (look E).
+
+- **Pale china on a dark floor.** Nothing else in the room may be both pale and shiny.
+- The bull has a light caramel coat, because a brown one sank into the dark floor. He must stand out from the
+  floor and the shelves in every room. **[assumed]**
+- China breaks into curved shards, wood splinters, glass bursts into small bits, cloth drags and folds.
+- Shards lie where they fall, crunch underfoot and get kicked about. Broken pieces are duller than whole
+  ones, so you can see what is left to break. **[assumed]**
+- **Camera:** above at an angle, showing most of the room. It follows gently and never turns, except for the
+  tower's fall. On an upright phone it shows less of the room and follows more closely. **[assumed]**
+- A big hit freezes the picture for a split second. **[assumed]**
+
+## Sound
+
+Its own step, once smashing feels good without it. Everything is picked by ear by the maintainer.
+
+- **Music:** still to be picked from samples. Three directions: a polite string quartet that gets frantic
+  with the combo, a quiet shop radio, or big chase music.
+- **Smashing:** real recordings, with several versions for each material and size.
+- **The drum roll** for the tower is soft enough to live with, because you may keep smashing for minutes. It
+  plays once and then returns only near the tower. **[assumed]**
+- No spoken lines. The bull and the owner act with face and body. **[assumed]**
+
+## Controls
+
+| | Walk | Charge | Toss | Back-kick | Pause |
+|---|---|---|---|---|---|
+| **Mouse** | He walks toward the pointer | Hold the left button, let go | Right button | E | Esc |
+| **Keyboard** | WASD or arrows | Hold Space, let go | Q | E | Esc |
+| **Touch** | Movement circle, bottom left | Big button, bottom right: hold, let go | Smaller button beside it | Smaller button beside it | Top corner |
+| **Arcade console** | D-pad | Hold A, let go | B | L or R | START |
+
+- With the mouse, a charge goes toward the pointer. While you walk with WASD, the pointer only aims.
+  **[assumed]**
+- With keys alone, or on touch, a charge goes where he faces, and the movement keys or circle turn him while
+  he winds up. **[assumed]**
+- Q for toss and the console buttons are **[assumed]**.
+
+## First visit
+
+- No tutorial. The first door is open and the bull stands in front of it.
+- Three short hints, one at a time, each gone once you have done it: charge, kick, toss. They name the
+  control of the device in use. **[assumed]**
+- The first aisle points straight at a row of shelves, so the first charge sets off the dominoes.
+
+## Sharing
+
+- **Send the bill:** a picture of the receipt, with a link that challenges a friend to beat it.
+- The link holds the room, total, combo, outfit and a rules version. It opens that room even if the friend
+  hasn't unlocked it. **[assumed]** The bill to beat hangs beside the counter.
+- Links are checked and limited when read, because anyone can edit one. An old rules version says so
+  instead of setting an unfair target.
+- Endless bills can be sent too, but as a picture only. **[assumed]**
+
+## Comfort and access
+
+- **Less motion:** no shaking, no freeze on big hits, and the tower falls without the camera swing. Starts
+  from the device's own setting.
+- Volume for music and for effects. Loud smashes are limited, so a chain reaction never blares.
+- **Longer combos:** a 3 second gap instead of 2. Stars count, challenge links don't. **[assumed]**
+- The tower being ready can be seen as well as heard. No fast flashing.
+
+## Saved in the browser
+
+Stars, best combos and bills, endless record, outfits, settings.
+
+## How it is built
+
+TypeScript, Three.js and Vite, like the arcade's other 3D games. Full window (`fill` in
+`site/src/games.js`), leaving through the `nb:exit` message.
+
+- **The rules never touch the drawing,** so they can be tested without a screen.
+- **Everything stands still until touched.** Whole stock costs nothing until something hits it. A shelf tips
+  by a simple rule and lets go of its pieces as it leans.
+- **Broken pieces are prepared in advance** and reused, not cut up during play. Shards stop moving once they
+  settle and are then drawn as one heap.
+- **Physics: decided by the proof.** Either simple rules of our own or a small physics package (Rapier).
+  A package adds download size, and the live site's security headers must allow it, which has to be checked
+  first.
+
+### Tests
+
+- Every room can reach a ready tower from any order of smashing, and every piece can be broken.
+- Every secret works with the three moves alone.
+- A scripted player earns each combo and bill star. A clumsy one earns at least one star in the first go in
+  most tries.
+- The combo and bill stars don't always arrive together (see Risks).
+
+### Speed targets
+
+| | Computer | iPhone |
+|---|---|---|
+| Frame rate, tower falling | 60 | 60, never under 50 |
+| Breakable pieces in a room | 400 | 400 |
+| Pieces moving at once | 400 | 150 |
+| Shards lying about | 3,000 | 1,200 |
+
+## Build order
+
+Each step ends with something to play on a computer and an iPhone.
+
+1. **The proof.** One plain room: three domino shelves, a table, a tower, and the bull as a simple shape
+   with his three moves, combo and wreckage. No sound, no menu.
+   - *Is it fun to smash for three minutes with nothing pushing back?*
+   - *Do the three moves each earn their place?*
+   - *Does an iPhone keep up with the wreckage?*
+   - **If any answer is no, we fix or rethink that before building more.**
+2. **All the rules.** Bill, stars, tower wobble and finish, the first secret, the owner's reactions.
+3. **The look.** Bull, owner, china and front shop as finished models, approved from pictures first.
+4. **The front shop, finished,** with sound and music. This sets the quality for the rest.
+5. **Tea room, warehouse, auction hall,** one at a time.
+6. **Endless deliveries.**
+7. **The street, outfits and sharing.**
+8. **Launch.** Tuning, speed, comfort options, the cartridge and its label.
+
+**Label:** the bull holds up one tiny teacup, very carefully, in front of a wall of wreckage. **[assumed]**
+
+## Risks
+
+1. **It may get dull.** With no pressure, the combo has to supply all the tension. The proof tests this
+   before anything else.
+2. **Wreckage on phones.** Loose pieces that never disappear are the most expensive thing in the game.
+3. **Two stars for one skill.** The combo multiplies the bill, so a big combo may bring both stars. If tests
+   show that, the bill star has to reward something else, such as smashing the priciest pieces last.
+4. **The last few pieces.** A nearly empty room can't keep a combo going. The tower must be worth going to
+   before that.
+
+## Later
+
+- A toddler in a museum, with a dinosaur skeleton, and a cat in a kitchen, with a wedding cake.
+
+## Not in the first release
+
+Other characters and places, a level editor, online high scores, two players, video clips, and outfits that
+make you stronger.
