@@ -20,6 +20,18 @@ export const isNew = (game, now = Date.now()) => {
 // Newest first.
 const ALL = [
   {
+    slug: 'dont-feed-freddy',
+    out: '2026-12-28',
+    no: 'NB-009',
+    name: ["Don't Feed", 'Freddy'],
+    tag: 'Feed the farm. Listen for the goat!',
+    bg: '#63432b', glow: '#ffdc75', shell: '#e9b45f', desk: '#abd47b', handheld: '#799d4e',
+    fill: true,
+    keys: { a: 'Space' },
+    pause: 'Escape',
+    help: [['Walk', 'D-pad'], ['Pause', 'Start']],
+  },
+  {
     slug: 'last-brick-standing',
     out: '2026-12-28',
     no: 'NB-008',

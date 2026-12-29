@@ -1,0 +1,4 @@
+export const TYPES=['cow','pig','chicken','horse'];
+export function tasksForDay(day){const count=Math.min(4,1+Math.floor((day-1)/2));return Object.fromEntries(TYPES.slice(0,count).map((type,i)=>[type,Math.min(5,1+Math.floor((day-1+i)/3))]));}
+export function makeHerd(day, random=Math.random){const tasks=tasksForDay(day);const herd=[];for(const [type,n] of Object.entries(tasks)){for(let i=0;i<n+1;i++)herd.push({type,freddy:false,fed:false});}const types=Object.keys(tasks);herd.push({type:types[Math.floor(random()*types.length)],freddy:true,fed:false});return herd;}
+export function feed(state, animal){if(animal.freddy)return 'freddy';if(animal.fed)return 'already';if(!state.remaining[animal.type])return 'not-needed';animal.fed=true;state.remaining[animal.type]--;return Object.values(state.remaining).every(n=>n===0)?'complete':'fed';}
