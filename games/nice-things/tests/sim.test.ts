@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { HIGH_Y, TOWER } from '../src/room';
+import { Owner } from '../src/owner';
+import { HIGH_Y, LADDER, TOWER } from '../src/room';
+import { add, clean, earned, TARGET } from '../src/stars';
 import { Shards } from '../src/shards';
 import { GAP, IDLE, multiplier, Sim, STEP, type Input } from '../src/sim';
 import { CLUMSY, play, SHARP } from './bot';
@@ -78,6 +80,16 @@ describe('kick and toss', () => {
     run(s, 2);
     expect(s.pieces.some((q) => q.home.y >= HIGH_Y && q.state === 'gone')).toBe(true);
   });
+  it('waits for the end of a skid instead of being lost', () => {
+    const s = new Sim(1);
+    run(s, 0.4, { ...IDLE, charge: true });
+    run(s, 0.55);
+    expect(s.bull.mode).not.toBe('walk');
+    s.step({ ...IDLE, kick: true });
+    expect(s.events.some((e) => e.type === 'kick')).toBe(false);
+    run(s, 0.45);
+    expect(s.events.filter((e) => e.type === 'kick')).toHaveLength(1);
+  });
   it('happens once per press', () => {
     const s = new Sim(1);
     run(s, 2, { ...IDLE, kick: true });
@@ -101,6 +113,8 @@ describe('combo', () => {
   });
   it('ends after the gap', () => {
     const s = new Sim(1);
+    // No sneeze to start a new one.
+    s.sneezed = true;
     charge(s);
     expect(s.combo).toBeGreaterThan(0);
     run(s, 6 + GAP);
@@ -148,5 +162,100 @@ describe('wreckage', () => {
     for (let k = 0; k < 20; k++) w.burst({ kind: 'vase', tint: 1, x: 0, y: 0.2, z: 0, vx: 0, vy: 0, vz: 0, bits: 7 }, 1);
     for (let k = 0; k < 300; k++) w.step(STEP);
     expect(w.scatter(0, 0, 8, 0, 0.8)).toBeGreaterThan(5);
+  });
+});
+
+describe('the ladder', () => {
+  const atLadder = (s: Sim) => place(s, LADDER.x, LADDER.z + 2.2, -Math.PI / 2);
+  it('rolls away when charged and sweeps both high shelves', () => {
+    const s = new Sim(1);
+    atLadder(s);
+    charge(s, 0.5);
+    run(s, 2);
+    expect(s.secret).toBe(true);
+    const high = s.pieces.filter((p) => p.home.y >= HIGH_Y && p.home.z < -5);
+    expect(high.filter((p) => p.state === 'gone').length / high.length).toBeGreaterThan(0.95);
+  });
+  it('can be reached from the start by walking and one charge', () => {
+    // Round the front of the tower and up beside the counter.
+    const s = new Sim(1);
+    const go = (x: number, z: number) => { for (let k = 0; k < 900 && Math.hypot(s.bull.x - x, s.bull.z - z) > 0.3; k++) { const d = Math.hypot(x - s.bull.x, z - s.bull.z); s.step({ ...IDLE, x: (x - s.bull.x) / d, z: (z - s.bull.z) / d }); } };
+    for (const [x, z] of [[-0.4, 2.3], [1.5, 0.6], [1.95, -1.4], [3.05, -2]] as const) go(x, z);
+    run(s, 0.8, { ...IDLE, charge: true, aim: { x: LADDER.x - s.bull.x, z: LADDER.z - s.bull.z } });
+    run(s, 1);
+    expect(s.secret).toBe(true);
+  });
+  it('stays put when only walked into', () => {
+    const s = new Sim(1);
+    atLadder(s);
+    run(s, 2, { ...IDLE, z: -1 });
+    expect(s.secret).toBe(false);
+  });
+});
+
+describe('left alone', () => {
+  it('he sneezes a shelf over, once, and only after the first crash', () => {
+    const s = new Sim(1);
+    run(s, 12);
+    expect(s.sneezed).toBe(false);
+    place(s, -3.4, 2.9, -Math.PI / 2);
+    charge(s, 0.3);
+    run(s, 6);
+    const down = s.shelves.filter((q) => q.down).length;
+    run(s, 8);
+    expect(s.sneezed).toBe(true);
+    expect(s.shelves.filter((q) => q.down).length).toBeGreaterThan(down);
+    const n = s.events.filter((e) => e.type === 'sneeze').length;
+    run(s, 15);
+    expect(s.events.filter((e) => e.type === 'sneeze')).toHaveLength(n);
+  });
+});
+
+describe('slow motion', () => {
+  it('ends the fall the same way', () => {
+    const fall = (dt: number) => { const s = new Sim(1); s.ready = true; place(s, TOWER.x - 3, TOWER.z, 0); charge(s, 0.5); for (let k = 0; k < 4000 && !s.over; k++) s.step(IDLE, dt); return s; };
+    const a = fall(STEP), b = fall(STEP * 0.4);
+    expect(b.over).toBe(true);
+    expect(Math.abs(a.broken - b.broken) / a.broken).toBeLessThan(0.15);
+  });
+});
+
+describe('stars', () => {
+  it('add up over several goes', () => {
+    let saved = clean(null);
+    saved = add(saved, { best: TARGET.combo, bill: 10, secret: false });
+    saved = add(saved, { best: 5, bill: 99, secret: true });
+    expect(saved).toEqual({ stars: [true, false, true], combo: TARGET.combo, bill: 99 });
+  });
+  it('survive nonsense in storage', () => {
+    for (const x of [null, 7, 'x', [], { stars: 'yes', bill: -4 }, { stars: [1, 'true', {}], combo: NaN }]) expect(clean(x)).toEqual({ stars: [false, false, false], combo: 0, bill: 0 });
+  });
+  it('a clumsy player gets at least one in most goes', () => {
+    let some = 0;
+    for (let k = 1; k <= 20; k++) { const s = new Sim(k); play(s, CLUMSY); if (earned(s).some(Boolean)) some++; }
+    expect(some).toBeGreaterThan(12);
+  });
+});
+
+describe('the owner', () => {
+  it('covers his eyes near the ladder, until it is no secret any more', () => {
+    const s = new Sim(1), o = new Owner();
+    o.step(s, STEP);
+    expect(o.mood).toBe('calm');
+    place(s, LADDER.x, LADDER.z + 1.6, 0);
+    o.step(s, STEP);
+    expect(o.mood).toBe('eyes');
+    s.secret = true;
+    for (let k = 0; k < 60; k++) o.step(s, STEP);
+    expect(o.mood).toBe('calm');
+  });
+  it('gasps at a crash and faints at the end', () => {
+    const s = new Sim(1), o = new Owner();
+    charge(s);
+    for (const e of s.events) o.hear(e, s);
+    expect(['gasp', 'hair']).toContain(o.mood);
+    s.over = true;
+    o.step(s, STEP);
+    expect(o.mood).toBe('faint');
   });
 });

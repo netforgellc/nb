@@ -17,7 +17,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2a1f2b; col
 button { font: inherit; font-weight: 800; color: #3a2233; background: #ffd34d; border: 0; border-radius: 12px; padding: 12px 20px; cursor: pointer; }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #pause { position: absolute; top: 8px; right: 12px; width: 44px; height: 44px; padding: 0; pointer-events: auto; background: #3a2233cc; color: #fff8ec; }
-#look { position: absolute; top: 8px; right: 64px; height: 44px; padding: 0 12px; font-size: 14px; pointer-events: auto; background: #3a2233cc; color: #fff8ec; }
 #stick, #moves { display: none; }
 .touch.playing #stick { display: block; position: absolute; left: 22px; bottom: 26px; width: 124px; height: 124px; border-radius: 50%; background: #fff2; border: 2px solid #fff7; }
 #stick i { position: absolute; left: 34px; top: 34px; width: 52px; height: 52px; border-radius: 50%; background: #fffc; }
@@ -35,11 +34,34 @@ h1 { margin: 0 0 4px; font-size: 30px; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 0 0 14px; text-align: left; font-size: 15px; font-weight: 500; }
 dt { font-weight: 800; } dd { margin: 0; }
 .touch .mouse, body:not(.touch) .thumb { display: none; }
-table { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
-td { padding: 2px 0; text-align: right; border-bottom: 1px dashed #3a223344; } td:first-child { text-align: left; }
-#sum { font-size: 34px; font-weight: 800; }
-#facts { margin: 0 0 12px; font-size: 15px; font-weight: 500; }
 #card nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-#test, #leave { background: #ead9c4; }
-@media (max-height: 420px) { #card > div { width: min(640px, 100%); padding: 10px 20px 12px; } h1 { font-size: 24px; } td { padding: 0; } table { font-size: 14px; } #sum { font-size: 24px; } #say { top: 116px; } }
-@media (max-width: 480px) { #money { font-size: 21px; top: 12px; } #look { top: 58px; right: 12px; } #fps { top: 108px; } #until i { width: 90px; } }
+#test, #leave, #home { background: #ead9c4; }
+@media (max-width: 480px) { #money { font-size: 21px; top: 12px; } #until i { width: 90px; } }
+#got { position: absolute; top: 88px; left: 12px; font-size: 20px; line-height: 1; letter-spacing: 2px; }
+.star { color: #0007; -webkit-text-stroke: 1px #fff9; } .star.on { color: #ffd34d; -webkit-text-stroke: 0; }
+#face { position: absolute; top: 120px; left: 12px; width: 84px; height: 84px; border-radius: 10px; box-shadow: 0 0 0 4px #fff3dc, 0 3px 8px 3px #0007; }
+#goals { list-style: none; margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: #f3e2c8; text-align: left; font-size: 16px; }
+#goals .star { color: #3a223333; -webkit-text-stroke: 0; font-size: 20px; margin-right: 8px; } #goals .star.on { color: #e09a00; }
+/* The receipt: comes up out of the till, a line at a time. */
+#bill { position: fixed; inset: 0; overflow: auto; padding: 14px 14px 24px; background: #2a1f2b66; touch-action: pan-y; }
+#paper { width: min(360px, 100%); margin: auto; padding: 16px 22px 24px; background: #fffdf6; color: #2b2430; text-align: center; font: 600 16px/1.3 ui-monospace, Menlo, Consolas, monospace; filter: drop-shadow(0 6px 14px #0008); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), 95% 100%, 90% calc(100% - 9px), 85% 100%, 80% calc(100% - 9px), 75% 100%, 70% calc(100% - 9px), 65% 100%, 60% calc(100% - 9px), 55% 100%, 50% calc(100% - 9px), 45% 100%, 40% calc(100% - 9px), 35% 100%, 30% calc(100% - 9px), 25% 100%, 20% calc(100% - 9px), 15% 100%, 10% calc(100% - 9px), 5% 100%, 0 calc(100% - 9px)); }
+#paper h2 { margin: 0; font-size: 24px; } #paper p { margin: 0 0 6px; font-size: 14px; }
+#paper table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; border-top: 2px dashed #2b243055; }
+#paper td { padding: 3px 0 0; text-align: right; } #paper td:first-child { text-align: left; }
+#paper .note td { padding: 0; font-size: 13px; font-style: italic; font-weight: 500; }
+#sum { margin-top: 6px; border-top: 2px dashed #2b243055; font-size: 32px; font-weight: 800; }
+#stamps { display: flex; justify-content: center; gap: 8px; margin: 4px 0 8px; }
+#stamps div { flex: 1; font-size: 13px; line-height: 1.2; } #stamps b { display: block; font-size: 42px; line-height: 1; color: #2b243026; } #stamps b.had { color: #e0b96a; }
+#stamps b.new { color: #d0362c; animation: stamp .35s ease-out; }
+@keyframes stamp { from { transform: scale(2.6) rotate(-25deg); opacity: 0; } 70% { transform: scale(.9); } }
+@media (prefers-reduced-motion: reduce) { #stamps b.new { animation: none; } }
+#paper .row { display: flex; justify-content: center; gap: 10px; } #paper button { font-family: system-ui, sans-serif; font-size: 17px; }
+#paper .late { visibility: hidden; }
+@media (max-height: 420px) { #card > div { width: min(700px, 100%); padding: 8px 20px 10px; } h1 { font-size: 24px; } #info { margin-bottom: 6px; } #goals { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; margin-bottom: 6px; padding: 4px 12px; } #say { top: 116px; } #face { left: 150px; top: 10px; } dl { margin-bottom: 8px; } }
+@media (max-width: 480px) { #face { left: auto; right: 12px; top: 84px; } #say { top: 182px; } }
+/* A phone on its side: what was broken on the left, what it comes to on the right. */
+@media (max-height: 420px) and (min-width: 560px) {
+  #paper { width: min(660px, 100%); padding: 10px 20px 20px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto auto 1fr; column-gap: 22px; }
+  #paper h2 { font-size: 20px; } #paper table { grid-column: 1; grid-row: 1 / 7; border-top: 0; font-size: 15px; align-self: start; }
+  #paper h2, #shop, #sum, #stamps, #facts, #paper .row { grid-column: 2; } #sum { margin: 0; font-size: 28px; }
+}

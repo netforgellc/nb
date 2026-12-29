@@ -3,8 +3,8 @@
 This is why we can't have them. A dainty, well-meaning bull takes a stroll through a very expensive
 china shop, and at the end somebody gets the bill.
 
-**Status:** the proof (build step 1) is playable: one plain room, no sound. The front shop comes after it has been
-played and approved.
+**Status:** the proof was played and is fun, and the iPhone holds 60 frames a second. All the rules (build step 2) are
+in and playable: bill, stars, tower, first secret, owner. Still in simple shapes, without sound. Next: the look.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.
@@ -30,7 +30,8 @@ starting points to tune by playing, and speeds are targets to measure, not facts
    it along.
 7. The owner faints in the window. The bill prints, line by line, and the stars are stamped on it.
 
-About 2 to 3 minutes, set by how much is in the room and never by a clock.
+About a minute and a half in the front shop, set by how much is in the room and never by a clock. The first plan was 2
+to 3 minutes; later rooms can be larger.
 
 ## Moves
 
@@ -84,7 +85,7 @@ One building, four rooms. One star in a room opens the next, so nobody gets stuc
 | 3. **Warehouse** | Stacked crates and a forklift you can charge into | Crates and soup tureens | The conveyor belt: kick its lever, and it runs backward and fires crates across the room |
 | 4. **Auction hall** | Treasures on plinths, and a stage | Priceless vases | The gong: hit it with something thrown, and its ring shakes every treasure off its plinth |
 
-- **Hints:** no text. The nearer you get to the secret, the worse the owner's panic, until he covers his
+- **Hints:** no text beyond "watch the owner" in the list of stars. The nearer you get to the secret, the worse the owner's panic, until he covers his
   eyes.
 - Every room has a window or a glazed door that the camera can see, so he can always look in. **[assumed]**
 - Rooms are laid out by hand and are the same every time, so you can learn them and compare bills.
@@ -98,7 +99,10 @@ Three per level, 12 in all. They can be earned in separate goes. **[assumed]**
 3. **Secret:** find it and set it off.
 
 You get no star just for finishing, so the first combo target must be within reach of a first-timer.
-Targets are set from a scripted player and then checked by hand.
+Targets are set from a scripted player and then checked by hand. Front shop: combo of 200, bill of $250,000.
+
+**Known weakness:** with scripted players nobody got the bill star without the combo star. As it stands, the bill star is
+a harder combo star.
 
 ## Endless: deliveries
 
@@ -133,7 +137,8 @@ The start screen and the level choice are one place: a small street in front of 
 
 ## The owner
 
-He is never in danger and never in the way. He gasps, clutches his hair, holds up price tags, prays for a
+He is never in danger and never in the way. On an upright phone, where the window is often off the screen, he also
+gets a small picture in the corner. He gasps, clutches his hair, holds up price tags, prays for a
 favorite vase, covers his eyes near a secret, and faints at the end. He is his usual self again the next
 time you come. **[assumed: the details]**
 
@@ -148,9 +153,8 @@ floor and shinier china.** `tools/style-study.py` makes those pictures again (lo
 - China breaks into curved shards, wood splinters, glass bursts into small bits, cloth drags and folds.
 - Shards lie where they fall, crunch underfoot and get kicked about. Broken pieces are duller than whole
   ones, so you can see what is left to break. **[assumed]**
-- **Camera: being chosen.** The proof has four angles to switch between while playing. In all of them the bull shows
-  through whatever hides him.
-- The plan so far: above at an angle, showing most of the room. It follows gently and never turns, except for the
+- **Camera:** fairly low at an angle, about 35 degrees down, showing most of the room. Chosen by playing with four
+  angles. The bull shows through whatever hides him. It follows gently and never turns, except for the
   tower's fall. On an upright phone it shows less of the room and follows more closely. **[assumed]**
 - A big hit freezes the picture for a split second. **[assumed]**
 
@@ -170,7 +174,7 @@ Its own step, once smashing feels good without it. Everything is picked by ear b
 
 | | Walk | Charge | Toss | Back-kick | Pause |
 |---|---|---|---|---|---|
-| **Mouse** | He walks toward the pointer | Hold the left button, let go | Right button | E | Esc |
+| **Mouse** | He walks toward the pointer | Hold the left button, let go | Left click | Right click | Esc |
 | **Keyboard** | WASD or arrows | Hold Space, let go | Q | E | Esc |
 | **Touch** | Movement circle, bottom left | Big button, bottom right: hold, let go | Smaller button beside it | Smaller button beside it | Top corner |
 | **Arcade console** | D-pad | Hold A, let go | B | L or R | START |
@@ -179,6 +183,7 @@ Its own step, once smashing feels good without it. Everything is picked by ear b
   **[assumed]**
 - With keys alone, or on touch, a charge goes where he faces, and the movement keys or circle turn him while
   he winds up. **[assumed]**
+- A left press shorter than 0.17 seconds is a click. A kick or toss pressed while he skids happens as soon as he can.
 - Once a walking key is used, he stops following the pointer until the next go. **[assumed]**
 - Q for toss and the console buttons are **[assumed]**.
 - Kicks and tosses steer a little towards whole china in roughly the right direction. With nothing whole in reach, he

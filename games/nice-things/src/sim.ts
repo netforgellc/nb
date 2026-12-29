@@ -1,9 +1,12 @@
 // The rules of the test room. Nothing in here draws anything.
-import { BOARDS, COUNTERS, HALF_D, HALF_W, HIGHS, HIGH_Y, KINDS, SHELF_D, SHELF_H, SHELF_L, SHELVES, START, STOOLS, STUFF, TABLES, TABLE_H, TOWER, type Kind } from './room';
+import { BOARDS, COUNTERS, HALF_D, HALF_W, HIGHS, HIGH_Y, KINDS, LADDER, SHELF_D, SHELF_H, SHELF_L, SHELVES, START, STOOLS, STUFF, TABLES, TABLE_H, TOWER, type Kind } from './room';
 
 export const STEP = 1 / 60;
 export const GAP = 2;
 export const READY_AT = 0.85;
+/** Seconds of standing about until he admires a teacup, and until he sneezes. */
+export const ADMIRE = 6;
+export const SNEEZE = 8.5;
 const G = 9.8;
 const BULL_R = 0.55;
 const WALK = 3.1;
@@ -50,7 +53,7 @@ export interface Shelf { x: number; z: number; free: boolean; /** Lean in radian
 export type Event =
   | { type: 'break'; kind: Kind; tint: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; bits: number }
   | { type: 'wood'; x: number; y: number; z: number; w: number; d: number; vx: number; vz: number }
-  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump'; x: number; z: number; power: number };
+  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze'; x: number; z: number; power: number };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const turnTo = (a: number, b: number, most: number) => {
@@ -60,12 +63,21 @@ export const turnTo = (a: number, b: number, most: number) => {
 export const multiplier = (combo: number) => Math.min(100, 1 + Math.floor(combo / 4));
 
 export class Sim {
+  /** Seconds in this step. Shorter ones make slow motion. */
+  private dt = STEP;
   time = 0;
   pieces: Piece[] = [];
   shelves: Shelf[] = SHELVES.map((s) => ({ ...s, lean: 0, v: 0, down: false, rubbed: 0 }));
   tables = TABLES.map((t) => ({ ...t, down: false }));
   tower = { lean: 0, v: 0, dx: 1, dz: 0, hits: 0, rest: 0, state: 'stand' as 'stand' | 'fall' | 'down' };
   bull = { x: START.x, z: START.z, /** Facing; 0 is +x, a quarter turn is +z. */ a: START.a, vx: 0, vz: 0, wind: 0, run: 0, power: 0, mode: 'walk' as 'walk' | 'wind' | 'run' | 'skid' | 'daze' | 'act', act: 0, move: '' as '' | 'kick' | 'toss' };
+  /** The ladder on rails. `v` is its speed while it rolls. */
+  ladder = { x: LADDER.x, v: 0, goal: LADDER.x };
+  /** The room's secret has been set off. */
+  secret = false;
+  /** Seconds without anything to do, and whether he has sneezed yet. */
+  idle = 0;
+  sneezed = false;
   combo = 0;
   gap = 0;
   best = 0;
@@ -81,6 +93,7 @@ export class Sim {
   /** How many things broke in each square metre: what is lying there can be kicked. */
   rubble = new Float32Array(16 * 11);
   private grid = new Map<number, Piece[]>();
+  private want: { kick: boolean; left: number } | null = null;
   private held = { charge: false, kick: false, toss: false };
   private seed: number;
 
@@ -242,13 +255,16 @@ export class Sim {
   }
 
   // ---------- one step ----------
-  step(input: Input): void {
+  step(input: Input, dt = STEP): void {
     if (this.over) return;
-    this.time += STEP;
-    if (this.combo && (this.gap -= STEP) <= 0) this.combo = 0;
+    this.dt = dt;
+    this.time += this.dt;
+    if (this.combo && (this.gap -= this.dt) <= 0) this.combo = 0;
     this.moveBull(input);
     this.moveShelves();
     this.moveTower();
+    this.moveLadder();
+    this.wait(input);
     for (const p of this.pieces) if (p.state === 'loose') this.fly(p);
     if (this.tower.state === 'down' && !this.combo && !this.pieces.some((p) => p.state === 'loose' && p.kind !== 'stool')) {
       this.over = true;
@@ -256,24 +272,61 @@ export class Sim {
     }
   }
 
+  /** Left alone after the first crash, he admires a teacup. That ends in a sneeze, and the nearest shelf goes. */
+  private wait(input: Input): void {
+    const b = this.bull, busy = b.mode !== 'walk' || input.charge || input.kick || input.toss || Math.hypot(input.x, input.z) > 0.1;
+    if (busy || this.sneezed || !this.broken || this.tower.state !== 'stand') { this.idle = 0; return; }
+    const was = this.idle;
+    this.idle += this.dt;
+    if (was < ADMIRE && this.idle >= ADMIRE) this.events.push({ type: 'admire', x: b.x, z: b.z, power: 1 });
+    if (this.idle < SNEEZE) return;
+    this.idle = 0;
+    this.sneezed = true;
+    this.events.push({ type: 'sneeze', x: b.x, z: b.z, power: 1 });
+    let near = -1, least = 1e9;
+    this.shelves.forEach((s, i) => { const d = Math.hypot(s.x - b.x, s.z - b.z); if (s.free && !s.down && d < least) { least = d; near = i; } });
+    if (near >= 0) { const s = this.shelves[near]!; this.shove(s, (Math.sign(s.x - b.x) || 1) * 2.4); }
+  }
+
+  /** Off it rolls to the other end, taking the high shelves along. */
+  private roll(): void {
+    const l = this.ladder;
+    if (l.v) return;
+    l.goal = l.goal === LADDER.x ? LADDER.to : LADDER.x;
+    l.v = Math.sign(l.goal - l.x) * 7.5;
+    this.secret = true;
+    this.events.push({ type: 'ladder', x: l.x, z: LADDER.z, power: 1 });
+  }
+
+  private moveLadder(): void {
+    const l = this.ladder;
+    if (!l.v) return;
+    l.x += l.v * this.dt;
+    for (const p of this.near(l.x, HIGHS[0]!.z, 0.35)) if (p.y >= HIGH_Y) this.loosen(p, l.v * 0.35 + (this.rnd() - 0.5), 1.2 + this.rnd(), 1.2 + this.rnd() * 1.8);
+    if ((l.goal - l.x) * l.v <= 0) { l.x = l.goal; l.v = 0; }
+  }
+
   private moveBull(input: Input): void {
     const b = this.bull;
-    const kick = input.kick && !this.held.kick, toss = input.toss && !this.held.toss;
+    // Pressed while he is still skidding or shaking his head: it happens as soon as he can.
+    if (input.kick && !this.held.kick) this.want = { kick: true, left: 0.45 };
+    else if (input.toss && !this.held.toss) this.want = { kick: false, left: 0.45 };
+    const able = b.mode === 'walk' || b.mode === 'wind', kick = able && this.want?.kick === true, toss = able && this.want?.kick === false;
+    if (able || (this.want && (this.want.left -= this.dt) <= 0)) this.want = null;
     this.held = { charge: input.charge, kick: input.kick, toss: input.toss };
     const push = Math.min(1, Math.hypot(input.x, input.z));
-    const free = b.mode === 'walk' || b.mode === 'wind';
-    if (free && (kick || toss)) {
+    if (kick || toss) {
       b.mode = 'act';
       b.move = kick ? 'kick' : 'toss';
       b.act = 0.3;
       b.vx = b.vz = b.wind = 0;
       this.fling(kick);
-    } else if (free && input.charge) {
+    } else if (able && input.charge) {
       b.mode = 'wind';
-      b.wind = Math.min(1, b.wind + STEP / 0.9);
+      b.wind = Math.min(1, b.wind + this.dt / 0.9);
       b.vx = b.vz = 0;
       const to = input.aim ?? (push > 0.1 ? input : null);
-      if (to) b.a = turnTo(b.a, Math.atan2(to.z, to.x), 9 * STEP);
+      if (to) b.a = turnTo(b.a, Math.atan2(to.z, to.x), 9 * this.dt);
     } else if (b.mode === 'wind') {
       b.power = b.wind;
       b.mode = 'run';
@@ -284,25 +337,25 @@ export class Sim {
       b.wind = 0;
       this.events.push({ type: 'charge', x: b.x, z: b.z, power: b.power });
     } else if (b.mode === 'walk') {
-      if (push > 0.1) b.a = turnTo(b.a, Math.atan2(input.z, input.x), 11 * STEP);
-      const k = 1 - Math.exp(-14 * STEP);
+      if (push > 0.1) b.a = turnTo(b.a, Math.atan2(input.z, input.x), 11 * this.dt);
+      const k = 1 - Math.exp(-14 * this.dt);
       b.vx += (input.x * WALK - b.vx) * k;
       b.vz += (input.z * WALK - b.vz) * k;
     } else if (b.mode === 'run' || b.mode === 'skid') {
       let v = Math.hypot(b.vx, b.vz);
-      if (b.mode === 'run' && (b.run -= STEP) <= 0) b.mode = 'skid';
-      if (b.mode === 'skid') v = Math.max(0, v - 26 * STEP);
-      if (push > 0.1) b.a = turnTo(b.a, Math.atan2(input.z, input.x), 0.7 * STEP);
+      if (b.mode === 'run' && (b.run -= this.dt) <= 0) b.mode = 'skid';
+      if (b.mode === 'skid') v = Math.max(0, v - 26 * this.dt);
+      if (push > 0.1) b.a = turnTo(b.a, Math.atan2(input.z, input.x), 0.7 * this.dt);
       b.vx = Math.cos(b.a) * v;
       b.vz = Math.sin(b.a) * v;
       if (v < 1.5) b.mode = 'walk';
     } else {
       b.vx *= 0.88;
       b.vz *= 0.88;
-      if ((b.act -= STEP) <= 0) { b.mode = 'walk'; b.move = ''; }
+      if ((b.act -= this.dt) <= 0) { b.mode = 'walk'; b.move = ''; }
     }
-    b.x += b.vx * STEP;
-    b.z += b.vz * STEP;
+    b.x += b.vx * this.dt;
+    b.z += b.vz * this.dt;
     this.touch();
   }
 
@@ -352,6 +405,13 @@ export class Sim {
     for (const c of COUNTERS) {
       const n = this.outOf(c.x, c.z, c.hw, c.hd);
       if (n) { if (fast && v > 4) this.bump(n, v); this.moveOut(n); }
+    }
+    if (!this.ladder.v) {
+      const d = Math.hypot(b.x - this.ladder.x, b.z - LADDER.z), gap = BULL_R + LADDER.r - d;
+      if (gap > 0) {
+        if (fast && v > 4) this.roll();
+        else this.moveOut({ x: (b.x - this.ladder.x) / (d || 1), z: (b.z - LADDER.z) / (d || 1), by: gap });
+      }
     }
     if (this.tower.state !== 'down') {
       const d = Math.hypot(b.x - TOWER.x, b.z - TOWER.z), gap = BULL_R + TOWER.r - d;
@@ -421,6 +481,7 @@ export class Sim {
       else if (kick) this.jolt(i, b.x + ux, b.z + uz, 1.2, ux * 4, uz * 4);
     });
     this.tables.forEach((t, i) => { if (!t.down && inFront(t.x, t.z, t.r * 0.45)) this.overturn(i, ux * 6, uz * 6); });
+    if (kick && inFront(this.ladder.x, LADDER.z, 0)) this.roll();
     if (inFront(TOWER.x, TOWER.z, 0.2)) this.strike(ux, uz, 0.6);
   }
 
@@ -465,8 +526,8 @@ export class Sim {
       if (s.down || !s.free || (!s.v && !s.lean)) return;
       const tip = 0.27, was = Math.abs(s.lean);
       // Up to the tipping point it rocks back, past that it goes.
-      s.v += (was < tip ? -26 * s.lean - 1.6 * s.v : Math.sign(s.lean) * 6 * Math.sin(was)) * STEP;
-      s.lean += s.v * STEP;
+      s.v += (was < tip ? -26 * s.lean - 1.6 * s.v : Math.sign(s.lean) * 6 * Math.sin(was)) * this.dt;
+      s.lean += s.v * this.dt;
       const lean = Math.abs(s.lean), side = Math.sign(s.lean);
       if (lean < 0.004 && Math.abs(s.v) < 0.02) s.lean = s.v = 0;
       for (const p of this.pieces) {
@@ -495,13 +556,13 @@ export class Sim {
 
   private moveTower(): void {
     const t = this.tower;
-    t.rest -= STEP;
+    t.rest -= this.dt;
     if (t.state === 'down' || (t.state === 'stand' && !t.v && !t.lean)) return;
     if (t.state === 'stand') {
-      t.v += (-22 * t.lean - 1.3 * t.v) * STEP;
+      t.v += (-22 * t.lean - 1.3 * t.v) * this.dt;
       if (Math.abs(t.lean) < 0.003 && Math.abs(t.v) < 0.02) t.lean = t.v = 0;
-    } else t.v += 3.2 * Math.sin(t.lean + 0.05) * STEP;
-    t.lean += t.v * STEP;
+    } else t.v += 3.2 * Math.sin(t.lean + 0.05) * this.dt;
+    t.lean += t.v * this.dt;
     const c = Math.cos(t.lean), q = Math.sin(t.lean);
     for (const p of this.pieces) {
       if (p.on !== 'tower' || p.state !== 'still') continue;
@@ -523,12 +584,12 @@ export class Sim {
   // ---------- flying china ----------
   private fly(p: Piece): void {
     const { r } = STUFF[p.kind], tough = p.kind === 'stool';
-    p.vy -= G * STEP;
+    p.vy -= G * this.dt;
     const v = Math.hypot(p.vx, p.vy, p.vz), below = p.y;
-    p.x += p.vx * STEP;
-    p.y += p.vy * STEP;
-    p.z += p.vz * STEP;
-    p.turn += p.spin * STEP;
+    p.x += p.vx * this.dt;
+    p.y += p.vy * this.dt;
+    p.z += p.vz * this.dt;
+    p.turn += p.spin * this.dt;
     if (v > 2.2) {
       for (const q of this.near(p.x, p.z, r + 0.2)) {
         const h = STUFF[q.kind].h;
@@ -558,7 +619,7 @@ export class Sim {
     for (const c of COUNTERS) if (Math.abs(p.x - c.x) < c.hw && Math.abs(p.z - c.z) < c.hd) {
       if (below >= c.h - 0.12) floor = c.h;
       else if (!tough && v > BREAK_V) return this.smash(p, -p.vx * 0.2, 0.5, -p.vz * 0.2);
-      else { p.x -= p.vx * STEP * 1.5; p.z -= p.vz * STEP * 1.5; p.vx *= -0.4; p.vz *= -0.4; }
+      else { p.x -= p.vx * this.dt * 1.5; p.z -= p.vz * this.dt * 1.5; p.vx *= -0.4; p.vz *= -0.4; }
     }
     if (p.y > floor) return;
     p.y = floor;

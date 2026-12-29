@@ -6,6 +6,8 @@ const MOVES: Record<string, 'charge' | 'kick' | 'toss'> = { Space: 'charge', Key
 /** How far the stick moves, and how much of that does nothing. In pixels. */
 const REACH = 46;
 const DEAD = 9;
+/** A left press shorter than this many milliseconds is a click (toss), a longer one winds up a charge. */
+export const HOLD = 170;
 type Move = 'charge' | 'kick' | 'toss';
 
 export class Controls {
@@ -16,7 +18,7 @@ export class Controls {
   private thumbs = new Map<number, Move>();
   private middle = { x: 0, y: 0 };
   private push = { x: 0, y: 0 };
-  private mouse = { x: 0, y: 0, seen: false, on: false, left: false, right: false };
+  private mouse = { x: 0, y: 0, seen: false, on: false, left: false, right: false, since: 0 };
   /** Walking after the pointer, until a walking key is used. */
   private follow = true;
   live = false;
@@ -77,8 +79,9 @@ export class Controls {
     [m.x, m.y, m.seen] = [e.clientX, e.clientY, true];
     if (!m.on) return;
     const left = (e.buttons & 1) > 0, right = (e.buttons & 2) > 0;
-    if (left && !m.left) this.tapped.add('charge');
-    if (right && !m.right) this.tapped.add('toss');
+    if (left && !m.left) m.since = e.timeStamp;
+    if (!left && m.left && e.timeStamp - m.since < HOLD) this.tapped.add('toss');
+    if (right && !m.right) this.tapped.add('kick');
     m.left = left;
     m.right = right;
   }
@@ -110,18 +113,17 @@ export class Controls {
   /** A new go starts by following the pointer again. */
   fresh(): void { this.clear(); this.follow = true; }
 
-  read(bull: { x: number; z: number }, ground: (x: number, y: number) => { x: number; z: number }, turned: (x: number, y: number) => { x: number; z: number }): Input {
+  read(bull: { x: number; z: number }, ground: (x: number, y: number) => { x: number; z: number }): Input {
     let [x, z] = [0, 0];
     for (const k of this.keys) { x += WAYS[k]?.[0] ?? 0; z += WAYS[k]?.[1] ?? 0; }
     const n = Math.hypot(x, z);
     if (n > 1) { x /= n; z /= n; }
     const far = Math.hypot(this.push.x, this.push.y);
-    if (n) ({ x, z } = turned(x, z));
     const m = this.mouse, touch = document.body.classList.contains('touch');
     let aim: Input['aim'];
     if (far > DEAD) {
       const k = Math.min(1, far / (REACH * 0.7)) / far;
-      ({ x, z } = turned(this.push.x * k, this.push.y * k));
+      [x, z] = [this.push.x * k, this.push.y * k];
     } else if (m.seen && !touch && (this.follow || m.left)) {
       const g = ground(m.x, m.y), dx = g.x - bull.x, dz = g.z - bull.z, d = Math.hypot(dx, dz);
       if (d > 0.2) aim = { x: dx / d, z: dz / d };
@@ -130,8 +132,8 @@ export class Controls {
     }
     const held = new Set<Move>([...this.thumbs.values(), ...this.tapped]);
     for (const k of this.keys) if (MOVES[k]) held.add(MOVES[k]!);
-    if (m.left) held.add('charge');
-    if (m.right) held.add('toss');
+    if (m.left && performance.now() - m.since >= HOLD) held.add('charge');
+    if (m.right) held.add('kick');
     this.tapped.clear();
     return { x, z, aim, charge: held.has('charge'), kick: held.has('kick'), toss: held.has('toss') };
   }

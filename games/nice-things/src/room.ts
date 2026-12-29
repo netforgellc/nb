@@ -9,7 +9,7 @@ export const TOWER = { x: 0.4, z: -1.2, r: 0.85, h: 4.1, base: 0.36 };
 /** Round tables, and small stands with a few pieces each. r is the radius of the top. */
 export const TABLES = [
   { x: -3.4, z: 0.9, r: 0.9 }, { x: 6.2, z: 0.1, r: 0.9 }, { x: 3, z: 0, r: 0.75 },
-  ...[[-7.3, 4.8], [-5.7, 4.8], [-1.7, 4.9], [-7.3, 2.6], [-5.4, 1.4], [-1.3, 0.7], [2.3, -2.7], [0.6, -3.6], [-6.9, 0.2], [7.5, 1.7]].map(([x, z]) => ({ x: x!, z: z!, r: 0.36 })),
+  ...[[-7.3, 4.8], [-5.7, 4.8], [-1.7, 4.9], [-7.3, 2.6], [-5.4, 1.4], [-1.3, 0.7], [1.9, -3.1], [0.4, -3.7], [-6.9, 0.2], [7.5, 1.7]].map(([x, z]) => ({ x: x!, z: z!, r: 0.36 })),
 ];
 export const TABLE_H = 0.85;
 /** Solid boxes: x, z, half width, half depth, height. Together they close off the corner that only kicks and throws reach. */
@@ -24,6 +24,10 @@ export const HIGHS = [
   { x: -2.3, y: 3.3, z: -5.25, len: 10.4, alongX: true },
   { x: -7.75, y: 2.7, z: 0.4, len: 7, alongX: false },
 ];
+/** The ladder on rails, at one end of the high shelves on the back wall. This room's secret. */
+export const LADDER = { x: 3.15, z: -4.7, r: 0.28, to: -7.3, h: 3.7 };
+/** The window the owner looks in through: middle and size. */
+export const WINDOW = { x: 5.9, y: 3.05, w: 2.3, h: 1.5 };
 export const START = { x: -3.6, z: 3.1, a: 0 };
 
 export interface ShelfSpot { x: number; z: number; /** Behind the counter, and shorter. */ caged?: boolean; /** Long side along z, so it can tip over sideways. */ free: boolean }
@@ -46,4 +50,4 @@ export const STUFF: Record<Kind, { price: number; r: number; h: number; bits: nu
   stool: { price: 0, r: 0.2, h: 0.4, bits: 0 },
 };
 /** Sturdy things to kick and throw. They never break. */
-export const STOOLS = [[-4.6, 3.9], [-1.6, 2], [-0.4, 4.4], [1.8, 1.3], [4.5, -0.9], [4.5, 0.9], [-7.3, 1.4], [-1.2, -3.9], [2.6, -3.7], [7.5, 4.9], [-4.2, -3.9], [-0.9, -0.2]];
+export const STOOLS = [[-4.6, 3.9], [-1.6, 2], [-0.4, 4.4], [1.8, 1.3], [4.5, -0.9], [4.5, 0.9], [-7.3, 1.4], [-1.2, -3.9], [1.5, -4.2], [7.5, 4.9], [-4.2, -3.9], [-0.9, -0.2]];

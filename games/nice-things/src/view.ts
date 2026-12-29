@@ -1,7 +1,8 @@
 // Draws the test room in simple shapes. It reads the rules and never changes them.
 import * as THREE from 'three';
-import { BOARDS, COUNTERS, HALF_D, HALF_W, HIGHS, KINDS, SHELF_D, SHELF_H, SHELF_L, TABLES, TABLE_H, TOWER, type Kind } from './room';
-import type { Event, Sim } from './sim';
+import { BOARDS, COUNTERS, HALF_D, HALF_W, HIGHS, KINDS, LADDER, SHELF_D, SHELF_H, SHELF_L, TABLES, TABLE_H, TOWER, WINDOW, type Kind } from './room';
+import { ADMIRE, type Event, type Sim } from './sim';
+import type { Owner } from './owner';
 import { Shards } from './shards';
 
 const TINTS = [0x3f7fdc, 0x3f7fdc, 0xff92ab, 0x74d3b0, 0xffcf4a, 0xe9584c].map((c) => new THREE.Color(c));
@@ -46,19 +47,10 @@ function china(base: number, rough: number): THREE.MeshStandardMaterial {
   return m;
 }
 
-/**
- * Camera angles to compare. wide and tall: metres of room across the screen when it lies or stands, back: least distance,
- * deep: how much it moves with him towards and away from the camera.
- */
-export const VIEWS = [
-  { name: 'A: whole room', pitch: 0.87, yaw: 0, wide: 16.2, tall: 9, back: 25.5, deep: 0.12 },
-  { name: 'B: lower', pitch: 0.6, yaw: 0, wide: 15.5, tall: 9, back: 23, deep: 0.25 },
-  { name: 'C: close, follows him', pitch: 0.72, yaw: 0, wide: 10, tall: 7, back: 15, deep: 0.7 },
-  { name: 'D: from the corner', pitch: 0.72, yaw: 0.6, wide: 17, tall: 9.5, back: 27, deep: 0.3 },
-];
+/** Metres of room across the screen when it lies or stands, least distance, and how much the camera moves with him in depth. */
+const PLAY = { pitch: 0.6, wide: 13.6, tall: 8, back: 20.5, deep: 0.35 };
 
 export class View {
-  angle = 0;
   readonly gl: THREE.WebGLRenderer;
   readonly shards: Shards;
   private scene = new THREE.Scene();
@@ -76,7 +68,17 @@ export class View {
   private legs: THREE.Group[] = [];
   private arrow: THREE.Mesh;
   private stride = 0;
-  private focus = new THREE.Vector3();
+  private ladder = new THREE.Group();
+  private man = new THREE.Group();
+  private parts!: { head: THREE.Group; arms: THREE.Group[]; elbows: THREE.Group[]; lids: THREE.Mesh[]; mouth: THREE.Mesh };
+  /** Where the owner's hands are (sideways from his middle, up, forward), and his face. */
+  private pose = { lx: 0.5, ly: -0.8, lz: 0.1, rx: 0.5, ry: -0.8, rz: 0.1, lid: 0, mouth: 0.2, nod: 0, sink: 0 };
+  private teacup!: THREE.Mesh;
+  private sneeze = 0;
+  /** What the camera is looking at: play, the falling tower, or the owner at the end. */
+  shot: 'play' | 'tower' | 'window' = 'play';
+  private cam = { x: 0, y: 1, z: 0, pitch: PLAY.pitch, back: PLAY.back };
+  private small = new THREE.PerspectiveCamera(24, 1, 0.5, 12);
   private shake = 0;
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
@@ -148,7 +150,31 @@ export class View {
   private room(): void {
     const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
     for (let k = 0; k < 11; k++) this.block(box(HALF_W * 2, 0.2, 0.985), k % 2 ? 0x74492f : 0x7c5034, 0, -0.1, k + 0.5 - HALF_D);
-    this.block(box(HALF_W * 2 + 0.4, 4.1, 0.2), 0xe9cfae, 0, 2.05, -HALF_D - 0.1);
+    // The back wall, with a hole for the window.
+    const W = WINDOW, left = W.x - W.w / 2, right = W.x + W.w / 2, end = HALF_W + 0.2, low = W.y - W.h / 2, top = W.y + W.h / 2, wall = (x0: number, x1: number, y0: number, y1: number) => this.block(box(x1 - x0, y1 - y0, 0.2), 0xe9cfae, (x0 + x1) / 2, (y0 + y1) / 2, -HALF_D - 0.1);
+    wall(-end, left, 0, 4.1); wall(right, end, 0, 4.1); wall(left, right, 0, low); wall(left, right, top, 4.1);
+    for (const y of [low, top]) this.block(box(W.w + 0.2, 0.12, 0.3), 0xfff3dc, W.x, y, -HALF_D - 0.03);
+    for (const x of [left, right]) this.block(box(0.12, W.h, 0.3), 0xfff3dc, x, W.y, -HALF_D - 0.03);
+    // The sky is only drawn where it is seen through the window, or it would stick out above the wall.
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(W.w + 6, W.h + 7), new THREE.ShaderMaterial({
+      uniforms: { hole: { value: new THREE.Vector4(W.x, W.y, W.w / 2, W.h / 2) }, wall: { value: -HALF_D }, tint: { value: new THREE.Color(0xa9d8f0) } },
+      vertexShader: 'varying vec3 at; void main() { vec4 p = modelMatrix * vec4(position, 1.0); at = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+      fragmentShader: `uniform vec4 hole; uniform float wall; uniform vec3 tint; varying vec3 at;
+        void main() {
+          vec3 q = mix(cameraPosition, at, (wall - cameraPosition.z) / (at.z - cameraPosition.z));
+          if (abs(q.x - hole.x) > hole.z || abs(q.y - hole.y) > hole.w) discard;
+          gl_FragColor = vec4(tint, 1.0);
+          #include <colorspace_fragment>
+        }`,
+    }));
+    sky.position.set(W.x, W.y, -HALF_D - 2.2);
+    this.scene.add(sky);
+    this.makeMan();
+    for (const e of [-1, 1]) this.block(box(0.07, LADDER.h, 0.07), 0xd9534a, e * 0.24, LADDER.h / 2, 0, this.ladder);
+    for (let y = 0.35; y < LADDER.h; y += 0.4) this.block(box(0.48, 0.06, 0.06), 0xf0c14d, 0, y, 0, this.ladder);
+    this.ladder.rotation.x = -0.1;
+    this.scene.add(this.ladder);
+    this.block(box(LADDER.x - LADDER.to + 0.8, 0.05, 0.05), 0xe0b040, (LADDER.x + LADDER.to) / 2, 3.62, -HALF_D + 0.38);
     this.block(box(HALF_W * 2 + 0.4, 0.9, 0.06), 0x6fae9f, 0, 0.45, -HALF_D + 0.03);
     for (const s of [-1, 1]) {
       this.block(box(0.2, s < 0 ? 3.7 : 1, HALF_D * 2), 0xdcbf9c, s * (HALF_W + 0.1), s < 0 ? 1.85 : 0.5, 0);
@@ -173,6 +199,94 @@ export class View {
       this.tables.push(g);
       this.scene.add(g);
     }
+  }
+
+  /** The owner, from the waist up, outside the window. */
+  private makeMan(): void {
+    const skin = 0xf0c09a, shirt = 0x4f8a5c, hair = 0x5a3c2c, m = this.man, head = new THREE.Group();
+    const ball = (r: number, sx: number, sy: number, sz: number, c: number, x: number, y: number, z: number, to: THREE.Object3D) => { const b = this.block(new THREE.SphereGeometry(r, 16, 12), c, x, y, z, to); b.scale.set(sx, sy, sz); b.castShadow = b.receiveShadow = false; const mat = b.material as THREE.MeshStandardMaterial; mat.emissive.set(c); mat.emissiveIntensity = 0.3; return b; };
+    ball(0.42, 1, 1.1, 0.7, shirt, 0, -0.45, 0, m);
+    head.position.y = 0.28;
+    ball(0.3, 0.95, 1.1, 0.95, skin, 0, 0, 0, head);
+    ball(0.07, 1, 1, 1, 0xe79c7c, 0, -0.02, 0.3, head);
+    const lids: THREE.Mesh[] = [];
+    for (const e of [-1, 1]) {
+      ball(0.09, 0.9, 1.15, 0.6, 0xffffff, e * 0.115, 0.08, 0.24, head);
+      ball(0.038, 1, 1, 0.6, 0x1c1210, e * 0.105, 0.07, 0.3, head);
+      lids.push(ball(0.1, 1, 1.15, 0.72, skin, e * 0.115, 0.08, 0.245, head));
+      ball(0.11, 0.55, 1.2, 1, hair, e * 0.28, 0.06, 0, head);
+      ball(0.08, 1.5, 0.45, 0.6, hair, e * 0.085, -0.1, 0.29, head);
+    }
+    const mouth = ball(0.075, 1, 1, 0.5, 0x7a2a2a, 0, -0.2, 0.25, head);
+    m.add(head);
+    const arms: THREE.Group[] = [], elbows: THREE.Group[] = [];
+    for (const e of [-1, 1]) {
+      const arm = new THREE.Group(), elbow = new THREE.Group();
+      arm.position.set(e * 0.4, -0.18, 0.1);
+      ball(0.1, 1, 2, 1, shirt, 0, -0.17, 0, arm);
+      elbow.position.y = -0.34;
+      ball(0.08, 1, 2, 1, skin, 0, -0.14, 0, elbow);
+      ball(0.1, 1, 1.1, 0.8, skin, 0, -0.32, 0, elbow);
+      arm.add(elbow);
+      m.add(arm);
+      arms.push(arm);
+      elbows.push(elbow);
+    }
+    this.parts = { head, arms, elbows, lids, mouth };
+    m.position.set(WINDOW.x, WINDOW.y - 0.1, -HALF_D - 0.75);
+    this.scene.add(m);
+  }
+
+  drawMan(o: Owner, dt: number): void {
+    const t = o.time, p = this.pose, wave = (f: number, a: number) => (this.calm ? 0 : Math.sin(t * f) * a);
+    const w = wave(12, 0.02), face = { lid: 0, mouth: 0.25, nod: 0, sink: 0 };
+    const both = (x: number, y: number, z: number) => ({ lx: x, ly: y, lz: z, rx: x, ry: y, rz: z });
+    const to = {
+      calm: { ...both(0.52, -0.8, 0.1), ...face, rx: 0.62 + wave(4, 0.13), ry: 0.36 },
+      gasp: { ...both(0.29, 0.14, 0.26), ...face, mouth: 1.6, nod: -0.12 },
+      hair: { ...both(0.24, 0.6 + w, 0.12), ...face, mouth: 1.8, nod: wave(14, 0.1) },
+      pray: { ...both(0.07, -0.16 + w, 0.42), ...face, mouth: 0.5, nod: 0.15 + wave(5, 0.08) },
+      peek: { ...both(0.13, 0.1 + w, 0.42), ...face, mouth: 0.9, nod: 0.1 },
+      eyes: { ...both(0.12, 0.36 + w, 0.42), ...face, lid: 1, mouth: 1.3, nod: wave(9, 0.06) },
+      faint: { ...both(0.52, -0.7, 0.1), ...face, rx: 0.08, ry: 0.5, rz: 0.36, lid: 1, mouth: 0.9, nod: -0.35, sink: t < 0.6 ? 0 : Math.min(1.9, (t - 0.6) ** 2 * 3) },
+    }[o.mood];
+    const k = 1 - Math.exp(-12 * dt);
+    for (const n of Object.keys(p) as (keyof typeof p)[]) p[n] += (to[n] - p[n]) * k;
+    const { head, arms, elbows, lids, mouth } = this.parts;
+    arms.forEach((a, i) => {
+      // Two bones of equal length from the shoulder to the hand, the elbow pointing outwards.
+      const e = i ? 1 : -1, bone = 0.34, dx = (i ? p.rx : p.lx) - 0.4, dy = (i ? p.ry : p.ly) + 0.18, d = Math.min(bone * 1.98, Math.hypot(dx, dy)), open = Math.acos(d / (2 * bone));
+      a.position.z = i ? p.rz : p.lz;
+      a.rotation.z = e * (Math.atan2(dx, -dy) + open);
+      elbows[i]!.rotation.z = -e * 2 * open;
+    });
+    for (const l of lids) { l.scale.y = 0.05 + 1.12 * p.lid; l.visible = p.lid > 0.15; }
+    mouth.scale.set(0.8 + p.mouth * 0.25, Math.max(0.15, p.mouth), 0.5);
+    head.rotation.set(p.nod, o.mood === 'calm' || o.mood === 'faint' ? 0 : Math.max(-0.6, Math.min(0.6, (this.sim.bull.x - WINDOW.x) * 0.06)), o.mood === 'faint' ? Math.min(0.5, t) : 0);
+    this.man.position.y = WINDOW.y - 0.1 - p.sink;
+  }
+
+  /** On an upright phone the window is often off the screen, so the owner also gets a small picture of his own. */
+  inset(box: { x: number; y: number; size: number } | null): void {
+    if (!box) return;
+    const { gl, small } = this, y = innerHeight - box.y - box.size;
+    small.position.set(WINDOW.x, WINDOW.y + 0.1, -HALF_D + 3.4);
+    small.lookAt(WINDOW.x, WINDOW.y - 0.02, -HALF_D - 0.7);
+    gl.setScissorTest(true);
+    gl.setScissor(box.x, y, box.size, box.size);
+    gl.setViewport(box.x, y, box.size, box.size);
+    // The shadows of this frame are drawn already.
+    gl.shadowMap.autoUpdate = false;
+    gl.render(this.scene, small);
+    gl.shadowMap.autoUpdate = true;
+    gl.setScissorTest(false);
+    gl.setViewport(0, 0, innerWidth, innerHeight);
+  }
+
+  /** Is the window well inside the picture? */
+  seesWindow(): boolean {
+    this.v.set(WINDOW.x, WINDOW.y, -HALF_D).project(this.camera);
+    return Math.abs(this.v.x) < 0.88 && Math.abs(this.v.y) < 0.95;
   }
 
   /** Simple shapes only. The real bull comes with the art. */
@@ -204,11 +318,18 @@ export class View {
     const tail = this.block(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 6), hide, -0.7, 1.2, 0, this.bull);
     tail.rotation.z = 0.8;
     ball(0.09, 1, 1, 1, dark, -0.9, 1.4, 0, this.bull);
+    this.teacup = new THREE.Mesh(SHAPES.cup().scale(1.5, 1.5, 1.5), china(0xf6f2ea, 0.25));
+    this.teacup.position.set(0.62, -0.02, 0);
+    // Not an instanced piece, so it gets its color here.
+    this.teacup.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(this.teacup.geometry.getAttribute('position').count * 3).map((_, i) => [1, 0.3, 0.42][i % 3]!), 3));
+    (this.teacup.material as THREE.MeshStandardMaterial).vertexColors = true;
+    this.teacup.visible = false;
+    this.head.add(this.teacup);
     this.bull.add(this.head);
     // His outline shows through whatever hides him. Drawn after the room and before the bull himself.
     const ghost = new THREE.MeshBasicMaterial({ color: 0xffc27a, depthFunc: THREE.GreaterDepth, depthWrite: false });
     const parts: THREE.Mesh[] = [];
-    this.bull.traverse((o) => { if (o instanceof THREE.Mesh) parts.push(o); });
+    this.bull.traverse((o) => { if (o instanceof THREE.Mesh && o !== this.teacup) parts.push(o); });
     for (const p of parts) {
       p.renderOrder = 2;
       const g = new THREE.Mesh(p.geometry, ghost);
@@ -220,7 +341,8 @@ export class View {
 
   reset(sim: Sim): void {
     this.sim = sim;
-    this.shake = 0;
+    this.shake = this.sneeze = 0;
+    this.shot = 'play';
     this.planks = [];
     this.wood.count = 0;
     Object.assign(this.shards, new Shards(this.shards.max));
@@ -249,6 +371,7 @@ export class View {
     } else if (e.type === 'clump') for (let k = 0; k < (this.phone ? 5 : 8); k++) this.shards.add(e.x, 0.2, e.z, 0, e.power ? 0.5 : 1.5, 0, 0.12, 6, 2);
     else if (e.type === 'bump') this.shake = Math.max(this.shake, 0.05);
     else if (e.type === 'fall') this.shake = 0.08;
+    else if (e.type === 'sneeze') { this.sneeze = 0.5; this.shake = 0.06; }
   }
 
   /** Where a spot on the screen lies on the floor. */
@@ -258,7 +381,8 @@ export class View {
     return { x: this.camera.position.x + this.v.x * k, z: this.camera.position.z + this.v.z * k };
   }
 
-  draw(dt: number): void {
+  /** dt runs slow with the room, real does not. */
+  draw(dt: number, owner: Owner, real = dt): void {
     const { sim } = this, b = sim.bull;
     this.shards.scatter(b.x, b.z, b.vx, b.vz, b.mode === 'run' || b.mode === 'skid' ? 0.75 : 0.5);
     this.shards.step(dt);
@@ -276,8 +400,10 @@ export class View {
     this.stand.visible = sim.tower.state !== 'down';
     this.glow.visible = sim.ready && sim.tower.state === 'stand';
     this.glow.scale.setScalar(this.calm ? 1 : 1 + Math.sin(sim.time * 5) * 0.05);
+    this.ladder.position.set(sim.ladder.x, 0, LADDER.z);
+    this.drawMan(owner, real);
     this.drawBull(dt);
-    this.follow(dt);
+    this.follow(real);
     this.gl.render(this.scene, this.camera);
   }
 
@@ -352,6 +478,11 @@ export class View {
     const act = b.mode === 'act' ? Math.sin((1 - b.act / 0.3) * Math.PI) : 0;
     this.bull.rotation.z = b.move === 'kick' ? -act * 0.45 : b.mode === 'wind' ? -b.wind * 0.12 : 0;
     this.head.rotation.z = b.move === 'toss' ? -0.5 + act * 1.3 : run ? -0.55 : b.mode === 'wind' ? -0.5 * b.wind : b.mode === 'daze' ? Math.sin(b.act * 40) * 0.2 : 0;
+    // A teacup held up to his nose, and what comes of it.
+    const idle = this.sim.idle;
+    this.teacup.visible = idle > ADMIRE;
+    if (idle > ADMIRE) this.head.rotation.z = 0.15 + Math.max(0, idle - ADMIRE - 1.2) * 0.45 + Math.sin(idle * 3) * 0.05;
+    if (this.sneeze > 0) { this.sneeze -= dt; this.head.rotation.z = -0.9 * Math.max(0, this.sneeze * 2); }
     this.legs.forEach((l, i) => {
       const back = i % 2 === 0;
       l.rotation.z = Math.sin(this.stride + (i === 1 || i === 2 ? Math.PI : 0)) * Math.min(run ? 0.8 : 0.45, v * 0.25);
@@ -366,27 +497,20 @@ export class View {
     this.arrow.scale.set(long, 1, 1 + b.wind * 0.5);
   }
 
-  /** From the screen's right and down to the floor's x and z, for sticks and keys. */
-  turned(x: number, y: number): { x: number; z: number } {
-    const a = VIEWS[this.angle]!.yaw;
-    return { x: x * Math.cos(a) + y * Math.sin(a), z: y * Math.cos(a) - x * Math.sin(a) };
-  }
-
-  look(n: number): void { this.angle = n % VIEWS.length; this.follow(99); }
-
   follow(dt: number): void {
-    const { camera } = this, b = this.sim.bull, tall = innerWidth < innerHeight, o = VIEWS[this.angle]!;
-    // The camera holds the whole room where it fits, and follows closely where it doesn't.
-    const half = Math.tan((camera.fov * Math.PI) / 360), back = tall ? o.tall / (2 * half * camera.aspect) : Math.max(o.wide / (2 * half * camera.aspect), o.back);
-    const room = Math.max(0, HALF_W + 0.4 - back * half * camera.aspect), deep = tall ? 0.55 : o.deep;
-    const fx = Math.max(-room, Math.min(room, b.x)) + (tall ? 0 : b.x * 0.06), fz = b.z * deep - 0.35;
-    const k = 1 - Math.exp(-5 * dt);
-    this.focus.x += (fx - this.focus.x) * k;
-    this.focus.z += (fz - this.focus.z) * k;
-    this.shake *= Math.exp(-9 * dt);
-    const s = this.calm ? 0 : this.shake, flat = Math.cos(o.pitch) * back;
-    camera.position.set(this.focus.x + Math.sin(o.yaw) * flat + Math.sin(this.sim.time * 71) * s, 1 + Math.sin(o.pitch) * back + Math.sin(this.sim.time * 93) * s, this.focus.z + Math.cos(o.yaw) * flat);
-    camera.rotation.set(-o.pitch, o.yaw, 0, 'YXZ');
+    const { camera, cam } = this, b = this.sim.bull, t = this.sim.tower, tall = innerWidth < innerHeight;
+    const half = Math.tan((camera.fov * Math.PI) / 360), wide = (w: number) => w / (2 * half * camera.aspect);
+    // The camera holds as much of the room as fits, and follows him for the rest.
+    const back = tall ? wide(PLAY.tall) : Math.max(wide(PLAY.wide), PLAY.back), room = Math.max(0, HALF_W + 0.4 - back * half * camera.aspect);
+    let to = { x: Math.max(-room, Math.min(room, b.x)), y: 1, z: b.z * (tall ? 0.55 : PLAY.deep) - 0.35, pitch: PLAY.pitch, back }, k = 5;
+    if (this.shot === 'tower') { to = { x: TOWER.x + t.dx * 0.9, y: 1.5, z: TOWER.z + t.dz * 0.5, pitch: 0.25, back: Math.max(wide(tall ? 6 : 9), 12) }; k = 2.6; }
+    else if (this.shot === 'window') { to = { x: WINDOW.x, y: WINDOW.y, z: -HALF_D, pitch: 0.12, back: Math.max(wide(3.6), 7) }; k = 4; }
+    const m = 1 - Math.exp(-k * dt);
+    for (const n of ['x', 'y', 'z', 'pitch', 'back'] as const) cam[n] += (to[n] - cam[n]) * m;
+    this.shake *= Math.exp(-9 * Math.min(dt, 0.1));
+    const s = this.calm ? 0 : this.shake;
+    camera.position.set(cam.x + Math.sin(this.sim.time * 71) * s, cam.y + Math.sin(cam.pitch) * cam.back + Math.sin(this.sim.time * 93) * s, cam.z + Math.cos(cam.pitch) * cam.back);
+    camera.rotation.set(-cam.pitch, 0, 0);
     camera.updateMatrixWorld();
   }
 }
