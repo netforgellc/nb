@@ -34,8 +34,9 @@ export class Player {
     /** Called when a full-window game asks to go back to the console. */
     this.onExit = () => {};
     addEventListener('message', (e) => {
-      const ours = e.origin === location.origin && e.source === this.frame?.contentWindow;
-      if (ours && e.data === 'nb:exit') this.onExit();
+      // Only our own pages have our origin. Don't compare e.source with the frame too: in the iPhone app on
+      // iOS 27 they differ even for the game on screen, and its exit button did nothing.
+      if (e.origin === location.origin && this.frame && e.data === 'nb:exit') this.onExit();
     });
     this.pad();
   }
