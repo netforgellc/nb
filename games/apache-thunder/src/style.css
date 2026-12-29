@@ -612,15 +612,35 @@ dt {
 }
 
 /* ---------- title ---------- */
+/* The same view as the live scene, there from the first moment: 2.5 times as wide as high, the helicopter 1.65 heights from the left */
+#poster {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+  background: #b98a58;
+  transition: opacity 0.9s;
+}
+#poster img {
+  position: absolute;
+  top: 0;
+  left: calc(67.5cqw - 165cqh);
+  width: 250cqh;
+  height: 100cqh;
+  max-width: none;
+}
+.live #poster {
+  opacity: 0;
+}
+.game #poster {
+  display: none;
+}
 #title {
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 5vh;
   padding: 4vh max(6vw, var(--l));
-  background: linear-gradient(#141a2c, #4a3340 52%, #a85a38 74%, #2a1c16 75%);
-}
-#title.live {
   background: linear-gradient(90deg, rgba(12, 14, 8, 0.72), rgba(12, 14, 8, 0.34) 38%, transparent 58%);
 }
 #title h1 {
@@ -647,16 +667,31 @@ dt {
 }
 
 /* ---------- campaign map ---------- */
-#world {
-  display: flex;
-  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 3px), #34372f;
+#world,
+#ops,
+#settings,
+#end {
+  display: grid;
+  place-items: center;
+  background: rgba(8, 10, 5, 0.6);
+}
+#world .panel {
+  width: auto;
+  min-height: 0;
+}
+#world .glass,
+#ops .glass {
+  flex-direction: row;
+  gap: 16px;
 }
 #country {
   position: relative;
   flex: none;
   align-self: center;
-  width: min(calc(100vw - 350px), 160vh);
+  width: min(calc(100vw - 460px), calc((100vh - 136px) * 1.6), 1500px);
   aspect-ratio: 1.6;
+  overflow: hidden;
+  border-radius: 4px;
   container-type: inline-size;
 }
 #country img,
@@ -746,13 +781,12 @@ dt {
   flex: 1;
 }
 #about {
-  position: relative;
   display: flex;
-  flex: 1;
+  flex: none;
   flex-direction: column;
   gap: 9px;
-  min-width: 0;
-  padding: 18px max(18px, env(safe-area-inset-right)) var(--b) 18px;
+  width: 300px;
+  padding-top: 8px;
   overflow-y: auto;
   touch-action: pan-y;
 }
@@ -847,15 +881,15 @@ dt {
 }
 
 /* ---------- operations map ---------- */
-#ops {
-  display: flex;
-  background: rgba(14, 16, 9, 0.93);
+#ops .panel {
+  width: min(1500px, calc(100vw - 48px));
+  height: calc(100vh - 40px);
+  max-height: 1000px;
 }
 #chart {
   flex: none;
   align-self: center;
-  width: min(100vh, 54vw);
-  padding: 10px 0 10px max(10px, env(safe-area-inset-left));
+  width: min(calc(100vh - 130px), 890px, 52vw);
 }
 #big {
   display: block;
@@ -872,10 +906,6 @@ dt {
   flex-direction: column;
   gap: 9px;
   min-width: 0;
-  max-width: 720px;
-  margin: 10px max(10px, env(safe-area-inset-right)) 10px 10px;
-  padding: 14px 16px;
-  border-radius: 7px;
 }
 #side header {
   display: flex;
@@ -1049,7 +1079,7 @@ dt {
   display: flex;
   width: min(1120px, calc(100vw - 60px));
   min-height: min(620px, calc(100vh - 48px));
-  max-height: calc(100vh - var(--top) - 20px);
+  max-height: calc(100vh - 40px);
   padding: var(--rim);
   border-radius: 16px;
   background: linear-gradient(115deg, rgba(255, 255, 255, 0.07), transparent 30%, rgba(0, 0, 0, 0.22) 78%), repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 3px), #34372f;
@@ -1111,9 +1141,14 @@ dt {
   top: 8px;
 }
 .panel::after {
-  content: 'Bay 2';
   bottom: 8px;
   opacity: 0.55;
+}
+#bay .panel::after {
+  content: 'Bay 2';
+}
+#bay .panel {
+  max-height: calc(100vh - var(--top) - 20px);
 }
 #bay {
   /* It grows downwards when the list opens, so that nothing moves under the pointer */
@@ -1128,16 +1163,9 @@ dt {
   align-items: center;
   gap: 18px;
 }
-#settings {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px max(22px, env(safe-area-inset-right)) var(--b) max(22px, env(safe-area-inset-left));
-}
-#settings > * {
-  width: 100%;
-  max-width: 1180px;
-  margin-inline: auto;
+#settings .panel {
+  width: min(960px, calc(100vw - 60px));
+  min-height: 0;
 }
 #settings header {
   display: flex;
@@ -1399,19 +1427,14 @@ dl.thumbs,
 }
 
 /* ---------- the end of a zone ---------- */
-#end {
-  display: grid;
-  place-items: center;
-  background: rgba(14, 16, 9, 0.5);
+#end .panel {
+  width: min(540px, 92vw);
+  min-height: 0;
 }
-#end > div {
-  display: grid;
+#end .glass {
   gap: 12px;
-  width: min(480px, 92vw);
-  max-height: 96vh;
-  padding: 22px 26px;
+  padding: 18px 22px;
   overflow-y: auto;
-  border-radius: 8px;
 }
 #endName {
   color: var(--amber);
@@ -1572,11 +1595,14 @@ dl.thumbs,
     gap: 8px;
   }
   #country {
-    width: min(calc(100vw - 268px), 160vh);
+    width: min(calc(100vw - 262px), calc((100dvh - 40px) * 1.6));
   }
   #about {
+    flex: 1;
     gap: 5px;
-    padding: 10px max(12px, env(safe-area-inset-right)) 10px 12px;
+    width: auto;
+    min-width: 0;
+    padding-top: 0;
   }
   #about h2 {
     font-size: 20px;
@@ -1615,12 +1641,9 @@ dl.thumbs,
   }
   #side {
     gap: 5px;
-    margin-block: 6px;
-    padding: 8px 11px;
   }
   #chart {
-    width: min(100vh, 50vw);
-    padding-block: 6px;
+    width: min(calc(100dvh - 40px), 48vw);
   }
   #big {
     border-width: 3px;
@@ -1670,7 +1693,15 @@ dl.thumbs,
     padding: 0 9px;
     font-size: 12.5px;
   }
-  .panel {
+  #world .glass,
+  #ops .glass {
+    gap: 11px;
+    padding: 6px 9px;
+  }
+  #world .panel,
+  #ops .panel,
+  #bay .panel,
+  #settings .panel {
     --rim: 13px;
     width: 100vw;
     height: 100vh;
@@ -1693,10 +1724,6 @@ dl.thumbs,
     height: 9px;
     margin: -5px;
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
-  }
-  #settings {
-    gap: 6px;
-    padding-top: 7px;
   }
   #bay header .tabs button {
     font-size: 18px;
@@ -1724,8 +1751,22 @@ dl.thumbs,
   .two {
     font-size: 13.5px;
   }
-  #end > div {
-    gap: 8px;
-    padding: 14px 20px;
+  #end .panel {
+    width: min(680px, 96vw);
+    max-height: calc(100dvh - 12px);
+  }
+  /* The buttons side by side, and the numbers in two columns */
+  #end .glass {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+    padding: 10px 18px;
+  }
+  #endName,
+  #result {
+    grid-column: 1 / -1;
+  }
+  #result dl {
+    grid-template-columns: max-content 1fr max-content 1fr;
   }
 }

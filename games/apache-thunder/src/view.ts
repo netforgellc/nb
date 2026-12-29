@@ -133,6 +133,7 @@ export class View {
     this.scene.add(this.ground.group);
     const { green, night } = sim.zone;
     this.staged = false;
+    this.camera.clearViewOffset();
     this.lit(!!night);
     this.morning = 0;
     const fog = this.scene.fog as THREE.Fog;
@@ -169,12 +170,16 @@ export class View {
 
   /** The title: your base through the game's own camera, a little closer, with the helicopter to the right of the name. */
   staged = false;
+  /** How far right of the middle the helicopter is, as a part of the width. The lens shifts and the camera stays, so that the still
+   *  picture (`title.webp`, see the README) shows exactly the same on any shape of screen. */
+  lens = 0.175;
   private title(at: THREE.Vector3): void {
     const cam = this.camera;
-    const wide = cam.aspect > 1.2;
-    const d = wide ? 66 : 90;
-    cam.position.set(at.x - (wide ? 7.5 * cam.aspect : 0), at.y + Math.sin(PITCH) * d, at.z - 3 + Math.cos(PITCH) * d);
+    const d = 66;
+    cam.position.set(at.x, at.y + Math.sin(PITCH) * d, at.z - 3 + Math.cos(PITCH) * d);
     cam.updateMatrixWorld();
+    const w = 1000 * cam.aspect;
+    cam.setViewOffset(w, 1000, -w * this.lens, 0, w, 1000);
   }
 
   private morning = 0;

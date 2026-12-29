@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <link rel="icon" href="data:," />
     <title>Apache Thunder</title>
+    <link rel="preload" href="/fonts/saira-stencil.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -53,6 +54,7 @@
     </div>
 
     <main id="card">
+      <div id="poster"><img src="/src/title.webp" alt="" fetchpriority="high" /></div>
       <section id="title" class="page" aria-labelledby="name">
         <h1 id="name">Apache <span>Thunder</span></h1>
         <nav>
@@ -63,12 +65,15 @@
       </section>
 
       <section id="world" class="page" aria-labelledby="where" hidden>
+        <div class="panel" data-plate="War zones">
+          <i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i>
+          <div class="glass">
         <div id="country">
           <img alt="" />
           <svg viewBox="0 0 1600 1000" aria-hidden="true"></svg>
           <div id="zones" role="radiogroup" aria-label="War zone"></div>
         </div>
-        <div id="about" class="plate">
+        <div id="about">
           <div id="zoneCard">
             <div class="photo"><img id="zonePic" alt="" /></div>
             <h2 id="where"></h2>
@@ -92,11 +97,16 @@
             <button id="more" type="button" aria-expanded="false">Other maps</button>
           </div>
         </div>
+          </div>
+        </div>
       </section>
 
       <section id="ops" class="page" aria-labelledby="opsName" hidden>
+        <div class="panel" data-plate="Operations">
+          <i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i>
+          <div class="glass">
         <div id="chart"><canvas id="big" width="400" height="400" aria-label="Map of the zone. Pick a job here or in the list."></canvas></div>
-        <div id="side" class="plate">
+        <div id="side">
           <header>
             <h2 id="opsName"></h2>
             <p id="opsFacts"></p>
@@ -119,6 +129,8 @@
             </div>
           </footer>
         </div>
+          </div>
+        </div>
       </section>
 
       <section id="bay" class="page" hidden>
@@ -138,7 +150,10 @@
         </div>
       </section>
 
-      <section id="settings" class="page plate" aria-labelledby="setName" hidden>
+      <section id="settings" class="page" aria-labelledby="setName" hidden>
+        <div class="panel" data-plate="Systems">
+          <i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i>
+          <div class="glass">
         <header>
           <h2 id="setName">Settings and controls</h2>
           <button id="setBack" class="main" type="button">Done</button>
@@ -177,14 +192,19 @@
             </dl>
           </div>
         </div>
+          </div>
+        </div>
       </section>
 
       <section id="end" class="page" aria-labelledby="endName" hidden>
-        <div class="plate">
+        <div class="panel" data-plate="After action">
+          <i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i>
+          <div class="glass">
           <h2 id="endName"></h2>
           <div id="result"></div>
           <button id="retry" class="main" type="button">Play again</button>
           <button id="endWorld" type="button">War zones</button>
+          </div>
         </div>
       </section>
     </main>

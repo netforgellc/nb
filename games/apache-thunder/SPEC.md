@@ -441,11 +441,12 @@ town's defense and in the warship's chase; it has its own volume control.
 - **Style of every screen:** military field kit. Dark olive panels, stenciled headings, amber highlights, grease-pencil marks on maps,
   a few rivets and bits of tape. Readable first.
 - **Title:** your real base through the game's own camera, a little closer in, by daylight. The camera stands still; the rotor, guards
-  and trees move. The name and Start are over the sand on the left. A close-up at dawn was tried first and looked cheap. [assumed]
-  Settings and Controls are here and on pause.
-- **Windows:** weapons and upgrades are a window over the dimmed game on larger screens, framed like a cockpit instrument panel: dark
-  metal, screws, small engraved labels. On phones a slimmer frame runs round the edge of the screen. Settings is to get the same. The
-  operations map stays full screen.
+  and trees move. The name and Start are over the sand on the left. A close-up at dawn was tried first and looked cheap. A still
+  picture of the same view stands in until the live one is ready, then fades. [assumed] Settings and Controls are here and on pause.
+- **Order of screens:** title, Start, campaign map, Deploy, then in the game with the operations map open over your base.
+- **Windows:** the campaign map, weapons, upgrades and settings are windows over the dimmed base on larger screens, framed like a
+  cockpit instrument panel: dark metal, screws, small engraved labels. On phones a slimmer frame runs round the edge of the screen.
+  [assumed] The operations map has the same frame but nearly fills the screen. The end screen has it too.
 - **Difficulty** is named on the campaign map and in the zone's description, with one to four pips. `Zone.guns` sets how hard guns hit:
   -0.35 in the canyon, 2.4 in the delta. Measured without upgrades on 24 maps each (the coast 12), average restarts: coast 0.5, canyon
   1.0, oil fields 2.4, delta 3.6.
