@@ -4,7 +4,7 @@ This is why we can't have them. A dainty, well-meaning bull takes a stroll throu
 china shop, and at the end somebody gets the bill.
 
 **Status:** the front shop has its rules (build step 2) and its look (step 3): bull, owner, china, furniture, tower and
-wreckage. Juggling and tougher tables came from playing it. Next: sound.
+wreckage. Juggling and tougher tables came from playing it. Sound and music are in (step 4). Next: play it with sound, then the tea room.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.
@@ -183,11 +183,13 @@ The models come from `tools/models.py`, and `src/shop.ts` furnishes the room.
 Its own step, once smashing feels good without it. Everything is picked by ear by the maintainer.
 
 - **Music:** Haydn's "Lark" quartet, played by the Musopen String Quartet (public domain,
-  https://archive.org/details/MusopenCollectionAsFlac). The minuet plays while you are polite, the racing finale
-  takes over at the end of a bar once the combo is high, and the minuet returns when it ends.
-- **Smashing:** real recordings, with several versions for each material and size.
+  https://archive.org/details/MusopenCollectionAsFlac). The minuet plays while you are polite. The racing finale
+  takes over at the end of a bar once a combo of 60 has lasted 6 seconds, and the minuet returns when the combo is lost.
+  Silence while the tower falls, then the minuet again under the bill.
+- **Smashing:** real recordings, with several versions for each material and size. The picks and their sources are in
+  `assets/sounds/CREDITS.md`. `src/sound.ts` says what plays when, `src/music.ts` is the quartet.
 - **The drum roll** for the tower is soft enough to live with, because you may keep smashing for minutes. It
-  plays once and then returns only near the tower. **[assumed]**
+  plays once and then returns only near the tower, every 8 seconds at most. **[assumed]**
 - No spoken lines. The bull and the owner act with face and body. **[assumed]**
 
 ## Controls

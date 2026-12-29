@@ -4,6 +4,8 @@ import { loadModels } from './models';
 import { lines, money } from './receipt';
 import { STUFF, type Kind } from './room';
 import { GAP, IDLE, multiplier, READY_AT, Sim, STEP } from './sim';
+import { frantic, type Mood } from './music';
+import { Sound } from './sound';
 import { add, clean, earned, NAMES, type Saved } from './stars';
 import './style.css';
 import { View } from './view';
@@ -17,6 +19,15 @@ const FAINT = 1.9;
 
 let saved: Saved = clean(null);
 try { saved = clean(JSON.parse(localStorage.getItem(KEY) ?? 'null')); } catch { /* nothing usable was kept */ }
+
+// Kept apart from the stars, so that neither can spoil the other.
+let levels = { effects: 0.7, tunes: 0.7 };
+try {
+  const l = JSON.parse(localStorage.getItem(`${KEY}-sound`) ?? 'null') as Partial<typeof levels> | null, ok = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
+  if (l) levels = { effects: ok(l.effects) ? l.effects : 0.7, tunes: ok(l.tunes) ? l.tunes : 0.7 };
+} catch { /* nothing usable was kept */ }
+const sound = new Sound(levels.effects, levels.tunes);
+let racing = false, woken = false, streak = 0;
 
 let sim = new Sim(1);
 let owner = new Owner();
@@ -35,6 +46,9 @@ function begin(test = false): void {
   sim = new Sim(1 + Math.floor(Math.random() * 1e6));
   owner = new Owner();
   view.reset(sim);
+  sound.fresh();
+  racing = false;
+  streak = 0;
   controls.fresh();
   stress = test;
   spare = freeze = news = stuck = lastBroken = after = 0;
@@ -109,7 +123,7 @@ function bill(left: boolean): void {
   if (counts) { saved = add(saved, sim); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* full or forbidden: play on */ } }
 
   // A line at a time, then the total, then the stamps. A tap or a key shows the rest at once.
-  const steps: { el: HTMLElement; wait: number; then?: () => void }[] = [...rows.map((el) => ({ el, wait: 150 })), { el: $('sum'), wait: 450 }, ...marks.map((m) => ({ el: m.d, wait: m.fresh ? 420 : 120, then: () => { if (m.fresh) m.b.className = 'new'; } })), { el: $('facts'), wait: 0 }];
+  const steps: { el: HTMLElement; wait: number; then?: () => unknown }[] = [...rows.map((el) => ({ el, wait: 150, then: () => sound.play('tick', { loud: el.className ? 0.6 : 1 }) })), { el: $('sum'), wait: 450, then: () => sound.play('ching') }, ...marks.map((m) => ({ el: m.d, wait: m.fresh ? 420 : 120, then: () => { if (m.fresh) { m.b.className = 'new'; sound.play('stamp', { wait: 0.2 }); } } })), { el: $('facts'), wait: 0 }];
   for (const s of steps) s.el.classList.add('late');
   let i = 0;
   const next = (): void => {
@@ -160,6 +174,7 @@ function events(): void {
   for (const e of sim.events) {
     view.take(e);
     owner.hear(e, sim);
+    sound.hear(e, sim);
     if (e.type === 'charge' && hint === 0) hint = 1;
     else if (e.type === 'toss' && hint === 1) hint = 2;
     else if (e.type === 'kick' && hint === 2) hint = 3;
@@ -176,6 +191,7 @@ function events(): void {
     if (!v || told[i]) return;
     told[i] = true;
     stars($('got'), told);
+    if (i === 2) sound.play('secret');
     if (sim.tower.state === 'stand') { say(`★ ${i === 2 ? 'You found the secret!' : NAMES[i]}`); news = 2.5; }
   });
 }
@@ -233,6 +249,8 @@ function advance(dt: number): number {
   }
   // Nothing was stepped, so a short press must wait for the next frame.
   if (first && !falling) controls.again(input);
+  streak = sim.combo ? streak + dt : 0;
+  racing = frantic(racing, sim.combo, streak);
   owner.step(sim, dt);
   hints(dt);
   hud();
@@ -257,7 +275,13 @@ function frame(now: number): void {
     view.draw(advance(dt), owner, dt);
     face();
   }
+  sound.update(sim, mood(), state === 'play' ? view.crunched : 0);
   requestAnimationFrame(frame);
+}
+/** The quartet falls silent for the tower, and comes back for the bill. */
+function mood(): Mood {
+  if (state === 'finale' || (state === 'play' && sim.tower.state !== 'stand')) return 'off';
+  return state !== 'play' ? 'quiet' : racing ? 'frantic' : 'polite';
 }
 let held = false;
 
@@ -287,7 +311,17 @@ addEventListener('keydown', (e) => {
   else if (state === 'pause') show('play');
 });
 addEventListener('blur', () => { if (state === 'play') show('pause'); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') show('pause'); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') show('pause'); if (document.hidden) sound.rest(); else if (woken) sound.wake(); });
+for (const n of ['pointerup', 'keydown'] as const) addEventListener(n, () => { woken = true; sound.wake(); }, true);
+for (const id of ['effects', 'tunes'] as const) {
+  const el = $<HTMLInputElement>(id);
+  el.value = String(levels[id]);
+  el.oninput = () => { levels[id] = +el.value; sound.volume(levels.effects, levels.tunes); };
+  el.onchange = () => {
+    if (id === 'effects') sound.play('small_break');
+    try { localStorage.setItem(`${KEY}-sound`, JSON.stringify(levels)); } catch { /* full or forbidden: play on */ }
+  };
+}
 
 // For the scripted checks: hold the clock, step the room, and draw only the frames that are looked at.
 if (new URLSearchParams(location.search).has('test'))
@@ -297,7 +331,7 @@ if (new URLSearchParams(location.search).has('test'))
       get state() { return state; },
       get owner() { return owner; },
       get slow() { return slow; },
-      view, controls, begin,
+      view, controls, begin, sound,
       hold: (on: boolean) => (held = on),
       run: (seconds: number) => { for (let t = 0; t < seconds; t += STEP) { const d = advance(STEP); view.shards.scatter(sim.bull.x, sim.bull.z, sim.bull.vx, sim.bull.vz, 0.6); view.shards.step(d); view.drawMan(owner, STEP); view.follow(STEP); } },
       draw: () => { view.draw(0, owner, 0); face(); },

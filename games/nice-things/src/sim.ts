@@ -82,7 +82,7 @@ export interface Shelf { x: number; z: number; free: boolean; /** Lean in radian
 export type Event =
   | { type: 'break'; kind: Kind; tint: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; bits: number }
   | { type: 'wood'; x: number; y: number; z: number; w: number; d: number; vx: number; vz: number }
-  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip'; x: number; z: number; power: number };
+  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip' | 'knock'; x: number; z: number; power: number };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const turnTo = (a: number, b: number, most: number) => {
@@ -637,6 +637,7 @@ export class Sim {
     x = clamp(o.x + (x - o.x) * k, 0.7 - HALF_W, HALF_W - 0.7);
     z = clamp(o.z + (z - o.z) * k, 0.7 - HALF_D, HALF_D - 0.7);
     Object.assign(o, { back: true, flung: false, thrown: false, land: { x, z }, vx: (x - o.x) / t, vz: (z - o.z) / t, vy: (0.1 - o.y) / t + (G * t) / 2, spin: 8 });
+    this.events.push({ type: 'knock', x: o.x, z: o.z, power: o.jug });
   }
 
   // ---------- kicking and throwing ----------
@@ -652,6 +653,8 @@ export class Sim {
       this.pieces.push(p);
       load.push(p);
     }
+    const hit = load.find((p) => p.kind === 'stool' && p.tint >= 0);
+    if (hit) this.events.push({ type: 'knock', x: hit.x, z: hit.z, power: 0 });
     const goals = this.goals(b.x, b.z, ux, uz, kick);
     load.forEach((p, k) => {
       const g = goals[k % Math.max(1, goals.length)];

@@ -47,6 +47,8 @@ export class View {
   /** What the camera is looking at: play, the falling tower, or the owner at the end. `bull` is for close-up pictures. */
   shot: 'play' | 'tower' | 'window' | 'bull' = 'play';
   private cam = { x: 0, y: 1, z: 0, pitch: PLAY.pitch, back: PLAY.back };
+  /** Shards he stepped on since the last look. */
+  crunched = 0;
   calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(host: HTMLElement, private sim: Sim, readonly phone: boolean) {
@@ -243,7 +245,7 @@ export class View {
   /** dt runs slow with the room, real does not. */
   draw(dt: number, owner: Owner, real = dt): void {
     const { sim } = this, b = sim.bull;
-    this.shards.scatter(b.x, b.z, b.vx, b.vz, b.mode === 'run' || b.mode === 'skid' ? 0.75 : 0.5);
+    this.crunched = this.shards.scatter(b.x, b.z, b.vx, b.vz, b.mode === 'run' || b.mode === 'skid' ? 0.75 : 0.5);
     this.shards.step(dt);
     this.drawPieces();
     this.drawShards();
