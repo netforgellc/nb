@@ -21,6 +21,7 @@
       <div id="stick"><i></i></div>
       <div id="moves"><button id="charge">Charge</button><button id="kick">Kick</button><button id="toss">Toss</button></div>
     </div>
+    <div id="pointer" hidden></div>
     <div id="card">
       <div>
         <h1 id="title">Nice Things</h1>
@@ -28,13 +29,13 @@
         <div id="rooms"></div>
         <ul id="goals"></ul>
         <dl id="how">
-          <dt>Walk</dt><dd class="mouse">He follows the mouse, or W A S D</dd><dd class="thumb">Circle at the bottom left</dd>
+          <dt>Walk</dt><dd class="mouse">He follows the mouse, or W A S D</dd><dd class="thumb">Tap or hold a spot, or use the circle</dd>
           <dt>Charge</dt><dd class="mouse">Hold left button or Space, let go</dd><dd class="thumb">Hold the big button, let go</dd>
           <dt>Toss</dt><dd class="mouse">Left click or Q, throws what is in front</dd><dd class="thumb">Throws what is in front</dd>
           <dt>Kick</dt><dd class="mouse">Right click or E, hits what is behind</dd><dd class="thumb">Hits what is behind him</dd>
         </dl>
         <div id="levels"><label>Sounds <input id="effects" type="range" min="0" max="1" step="0.05" /></label><label>Music <input id="tunes" type="range" min="0" max="1" step="0.05" /></label></div>
-        <label id="still"><input id="calm" type="checkbox" /> Less motion</label>
+        <div id="still"><label><input id="calm" type="checkbox" /> Less motion</label><label class="mouse"><input id="hold" type="checkbox" checked /> Keep mouse in window</label></div>
         <nav><button id="go" disabled>Loading</button><button id="leave" hidden>Finish now</button><button id="test" hidden>Speed test</button><button id="exit" hidden>Back to the console</button></nav>
       </div>
     </div>
