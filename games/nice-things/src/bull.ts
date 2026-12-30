@@ -88,15 +88,18 @@ export class Bull {
     const act = b.mode === 'act' ? Math.sin((1 - b.act / 0.3) * Math.PI) : 0, kick = b.move === 'kick' ? act : 0, toss = b.move === 'toss';
     const go = Math.min(1, v / 2.5), blow = Math.max(0, this.sneeze) / 0.6;
 
-    this.all.position.set(b.x, 0, b.z);
+    // Spread out in the air, flat on the floor, and up again.
+    const fly = b.leap ? 1 : 0, flat = Math.max(0, Math.min(1, b.flat / 0.22));
+    this.all.position.set(b.x, b.y - flat * 0.5, b.z);
     this.all.rotation.y = -b.a;
     this.body.position.y = run ? Math.abs(Math.sin(this.stride)) * 0.13 : Math.abs(Math.sin(this.stride)) * 0.05 * go + (v < 0.1 && !calm ? Math.sin(t * 2.4) * 0.008 : 0);
     // Squash and stretch, just a little.
     const pull = run ? 0.05 : b.mode === 'wind' ? -0.07 * b.wind : blow * 0.08;
-    this.body.scale.set(1 + pull, 1 - pull * 0.6, 1);
+    this.body.scale.set(1 + pull + flat * 0.1, (1 - pull * 0.6) * (1 - flat * 0.18), 1 + flat * 0.16);
 
     let face: Face = { lid: 0.06, brow: 0.015, tilt: 0.12, oh: false }, head = 0.12, turn = 0, tip = 0, ear = 0;
-    if (b.mode === 'wind') { face = { lid: 0.08, brow: -0.01, tilt: -0.35, oh: false }; head = -0.62 * b.wind; tip = -0.1 * b.wind; ear = -0.5; }
+    if (fly) { face = { lid: 0, brow: 0.06, tilt: 0.4, oh: true }; head = 0.25; ear = 0.9; tip = Math.max(-0.35, Math.min(0.2, b.vy * 0.06)); }
+    else if (b.mode === 'wind') { face = { lid: 0.08, brow: -0.01, tilt: -0.35, oh: false }; head = -0.62 * b.wind; tip = -0.1 * b.wind; ear = -0.5; }
     else if (run) { face = { lid: 0, brow: 0.04, tilt: 0.1, oh: false }; head = -0.5; ear = -0.9; }
     else if (b.mode === 'daze') { face = { lid: 0.1, brow: 0.04, tilt: 0.5, oh: true }; head = 0.1 + Math.sin(b.act * 38) * 0.18; }
     else if (toss) { face = { lid: 0.1, brow: 0.04, tilt: 0, oh: false }; head = -0.55 + act * 1.35; }
@@ -135,6 +138,9 @@ export class Bull {
       if (kick && l.front) thigh = kick * 0.45;
       if (b.mode === 'wind' && v < 0.6 && l.front && l.side > 0) { const paw = calm ? 0 : Math.sin(t * 15); thigh = 0.35 + paw * 0.4; shin = -0.9 + paw * 0.35; }
       if (admire && l.front && l.side === near) { thigh = 1.35; shin = 0.8; }
+      // Like a rug: front legs forward, hind legs back.
+      const spread = Math.max(fly, flat);
+      if (spread) { thigh = (l.front ? 1.45 : -1.45) * spread; shin = (l.front ? 0.15 : -0.1) * spread; }
       l.thigh.rotation.z += (thigh - l.thigh.rotation.z) * (run || kick ? 1 : Math.min(1, dt * 18));
       l.shin.rotation.z += (shin - l.shin.rotation.z) * (run || kick ? 1 : Math.min(1, dt * 18));
       if (l.front && l.side === near) {

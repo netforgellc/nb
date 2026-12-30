@@ -19,7 +19,7 @@ export class Shards {
   changed: number[] = [];
 
   /** w and d: half the width and depth of the room. */
-  constructor(readonly max: number, private w = 8, private d = 5.5) {
+  constructor(readonly max: number, private w = 8, private d = 5.5, private floor: (x: number, z: number) => number = () => 0) {
     this.cells = Array.from({ length: w * 4 * d * 4 }, () => new Set());
     this.pos = new Float32Array(max * 3);
     this.vel = new Float32Array(max * 3);
@@ -67,7 +67,7 @@ export class Shards {
         if (i < 0 || j < 0 || i >= this.w * 4 || j >= this.d * 4) continue;
         for (const s of this.cells[i * this.d * 4 + j]!) {
           const dx = this.pos[s * 3]! - x, dz = this.pos[s * 3 + 2]! - z, d = Math.hypot(dx, dz);
-          if (d > reach || this.pos[s * 3 + 1]! > 0.5) continue;
+          if (d > reach || this.pos[s * 3 + 1]! - this.floor(x, z) > 0.5) continue;
           // Leave half of it lying, or he sweeps the floor clean.
           if (Math.random() < 0.75) continue;
           this.cells[i * this.d * 4 + j]!.delete(s);
@@ -94,12 +94,17 @@ export class Shards {
       if (Math.abs(pos[a + 2]!) > this.d - 0.05) { pos[a + 2] = Math.sign(pos[a + 2]!) * (this.d - 0.06); vel[a + 2]! *= -0.3; }
       this.changed.push(i);
       let rest = false;
-      if (pos[a + 1]! < 0.03 && vel[a + 1]! < 0) {
-        if (vel[a + 1]! < -1.5) { vel[a + 1]! *= -0.25; vel[a]! *= 0.6; vel[a + 2]! *= 0.6; this.spin[i]! *= 0.5; pos[a + 1] = 0.03; }
+      const floor = this.floor(pos[a]!, pos[a + 2]!);
+      if (floor && pos[a + 1]! < floor - 0.3) {
+        // Against the side of the stage.
+        for (const k of [0, 2]) { pos[a + k]! -= vel[a + k]! * dt * 1.5; vel[a + k]! *= -0.3; }
+        if (this.floor(pos[a]!, pos[a + 2]!)) pos[a + 1] = floor;
+      } else if (pos[a + 1]! < floor + 0.03 && vel[a + 1]! < 0) {
+        if (vel[a + 1]! < -1.5) { vel[a + 1]! *= -0.25; vel[a]! *= 0.6; vel[a + 2]! *= 0.6; this.spin[i]! *= 0.5; pos[a + 1] = floor + 0.03; }
         else {
           // It comes to rest on whatever already lies there.
           const c = this.cells[this.cell(i)]!;
-          pos[a + 1] = 0.02 + Math.min(0.3, c.size * 0.004) * Math.random();
+          pos[a + 1] = floor + 0.02 + Math.min(0.3, c.size * 0.004) * Math.random();
           look[a] = (Math.random() - 0.5) * 0.7;
           c.add(i);
           this.live[i] = 0;

@@ -9,6 +9,7 @@ const THEMES: Record<Room['id'], Theme> = {
   front: { paper: ['#ecd6b2', '#e3c89d', '#d8b585'], panel: 0x4f8f86, pale: 0x67a89d, rug: ['#c99a55', '#6e2433', '#7d2b3a'], floor: 'boards', shelf: 'shelf', table: 'table', stand: 'stand' },
   tea: { paper: ['#efcfc0', '#e6bcae', '#d79c90'], panel: 0x5f4670, pale: 0x7a5e8c, rug: ['#d8a95c', '#23504d', '#2d625d'], floor: 'tiles', shelf: 'shelf', table: 'teatable', stand: 'stand' },
   store: { paper: ['#9c6a52', '#8c5b46', '#a97a60'], panel: 0x3d5a63, pale: 0x4c6f79, rug: ['#e0a92e', '#2b2f36', '#3a4048'], floor: 'concrete', shelf: 'rack', table: 'drum', stand: 'post' },
+  hall: { paper: ['#7d8f78', '#72856d', '#8c9d84'], panel: 0x5a2630, pale: 0x6d323c, rug: ['#d8a94a', '#27305a', '#333e70'], floor: 'boards', shelf: 'shelf', table: 'table', stand: 'plinth' },
 };
 function drawn(w: number, h: number, paint: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const el = document.createElement('canvas');
@@ -207,6 +208,50 @@ export function buildShop(scene: THREE.Scene, room: Room): { shelf: (long: numbe
   if (room.belt) for (let u = 0; u < room.belt.len; u += 0.95) {
     const b = model('belt', scene, room.belt.x - 0.475 - u, 0, room.belt.z);
     b.scale.x = 0.95;
+  }
+
+  if (room.stage) {
+    const { x, z, hw, hd, h, ramp } = room.stage, deck = boards();
+    deck.repeat.set(hw / 2, hd / 2);
+    const top = slab(hw * 2, 0.08, hd * 2, x, h - 0.04, z, new THREE.MeshStandardMaterial({ map: deck, color: 0xffc890, roughness: 0.45, envMapIntensity: 0.5 }));
+    top.castShadow = false;
+    const front = z + hd, velvet = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, envMapIntensity: 0.25, side: THREE.DoubleSide }), gilt = new THREE.MeshStandardMaterial({ color: 0xe0a030, roughness: 0.25, metalness: 0.55, envMapIntensity: 1.6 });
+    /** Cloth in folds, hanging from y. */
+    const drape = (w: number, tall: number, at: number, y: number, deep: number, folds: number, color: number) => {
+      const g = new THREE.PlaneGeometry(w, tall, Math.ceil(folds * 8), 1), p = g.getAttribute('position');
+      for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin((p.getX(i) / w) * folds * 6.2832) * (p.getY(i) < 0 ? 0.075 : 0.04));
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, velvet(color));
+      m.position.set(at, y - tall / 2, deep);
+      m.castShadow = m.receiveShadow = true;
+      scene.add(m);
+    };
+    drape(hw * 2, h - 0.1, x, h - 0.06, front - 0.06, 26, 0x9c2434);
+    slab(hw * 2 + 0.1, 0.09, 0.09, x, h - 0.03, front, gilt);
+    // The curtain behind it, and its rail.
+    drape(hw * 2 + 0.6, 2.9, x, 3.85, back + 0.2, 17, 0x8a1f30);
+    drape(hw * 2 + 0.9, 0.55, x, 3.98, back + 0.32, 9, 0xa92c3c);
+    slab(hw * 2 + 1, 0.08, 0.1, x, 4, back + 0.32, gilt);
+    // A carpet up each ramp, across the stage and down again.
+    const carpet = velvet(0xa52c3a);
+    slab(hw * 2, 0.02, 1.5, x, h + 0.01, z + 0.15, carpet);
+    for (const e of [-1, 1]) {
+      const shape = new THREE.Shape([[0, 0], [ramp, 0], [0, h]].map(([u, v]) => new THREE.Vector2(u, v))), g = new THREE.ExtrudeGeometry(shape, { depth: hd * 2, bevelEnabled: false });
+      g.translate(0, 0, -hd);
+      if (e < 0) g.rotateY(Math.PI);
+      const m = new THREE.Mesh(g, plain(0x6b3a24, 0.6));
+      m.position.set(x + e * hw, 0, z);
+      m.castShadow = m.receiveShadow = true;
+      scene.add(m);
+      const strip = slab(Math.hypot(ramp, h), 0.02, 1.5, x + e * (hw + ramp / 2), h / 2 + 0.012, z + 0.15, carpet);
+      strip.rotation.z = -e * Math.atan2(h, ramp);
+    }
+    // Footlights
+    for (let k = 0; k < 9; k++) {
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe2a0 }));
+      lamp.position.set(x - hw + 0.5 + (k * (hw * 2 - 1)) / 8, h + 0.04, front - 0.1);
+      scene.add(lamp);
+    }
   }
 
   const shapes = new Map<string, THREE.Group>();

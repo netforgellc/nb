@@ -22,7 +22,7 @@ export function clean(raw: unknown): Saved {
   };
   // Before there was a second room, the front shop had it all to itself. In the first version its second star was for the bill.
   const old = !('front' in all);
-  return { no: STARS_NO, front: old ? one(all, all.no === 2) : one(all.front), tea: one(all.tea), store: one(all.store) };
+  return { no: STARS_NO, front: old ? one(all, all.no === 2) : one(all.front), tea: one(all.tea), store: one(all.store), hall: one(all.hall) };
 }
 /** A finished go added to what was there. Stars from different goes add up. */
 export function add(old: Saved, s: Pick<Sim, 'best' | 'bill' | 'feat' | 'secret' | 'room'>): Saved {

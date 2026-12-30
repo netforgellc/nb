@@ -1,7 +1,7 @@
 // What the bill says. The lines, apart from the page that prints them.
 import type { Sim } from './sim';
 
-const NAMES: Record<string, string> = { cup: 'Teacups', plate: 'Plates', bowl: 'Bowls', teapot: 'Teapots', vase: 'Vases', table: 'Tables', shelf: 'Shelves', platter: 'Platters', tureen: 'Tureens', bigpot: 'Giant teapots', urn: 'Urns', jug: 'Jugs', swan: 'Swans', piggy: 'Piggy banks', cakestand: 'Cake stands', bust: 'Busts of the owner', poodle: 'Porcelain poodles', floorvase: 'Floor vases', teaset: 'Cups with saucers', caddy: 'Tea caddies', samovar: 'Samovars', cake: 'Porcelain cakes', flamingo: 'Porcelain flamingos', gnome: 'Porcelain gnomes', throne: 'Porcelain thrones', bath: 'Bathtubs', elephant: 'Porcelain elephants', crate: 'Crates, unopened' };
+const NAMES: Record<string, string> = { cup: 'Teacups', plate: 'Plates', bowl: 'Bowls', teapot: 'Teapots', vase: 'Vases', table: 'Tables', shelf: 'Shelves', platter: 'Platters', tureen: 'Tureens', bigpot: 'Giant teapots', urn: 'Urns', jug: 'Jugs', swan: 'Swans', piggy: 'Piggy banks', cakestand: 'Cake stands', bust: 'Busts of the owner', poodle: 'Porcelain poodles', floorvase: 'Floor vases', teaset: 'Cups with saucers', caddy: 'Tea caddies', samovar: 'Samovars', cake: 'Porcelain cakes', flamingo: 'Porcelain flamingos', gnome: 'Porcelain gnomes', throne: 'Porcelain thrones', bath: 'Bathtubs', elephant: 'Porcelain elephants', egg: 'Jeweled eggs', clock: 'Mantel clocks', lion: 'Guardian lions', likeness: 'Statues of a bull', crate: 'Crates, unopened' };
 const NOTES: Record<string, string[]> = {
   cup: ['One was only looked at.', 'The saucers are heartbroken.'],
   plate: ['Dinner is cancelled.', 'It was a set. Was.'],
@@ -29,6 +29,10 @@ const NOTES: Record<string, string[]> = {
   throne: ['Out of order.', 'Please use the one upstairs.'],
   bath: ['The plug survived.', 'It held water until noon.'],
   elephant: ['It would have remembered this.', 'Everybody had been talking about it.'],
+  egg: ['Nobody could put it together again.', 'Made for an empress. Over easy.'],
+  clock: ['Right twice a day, until today.', 'Time of breakage: approximately now.'],
+  lion: ['Guarded the hall for 300 years. Not from bulls.', 'Neither of them moved.'],
+  likeness: ['A striking resemblance.', 'He did not recognize himself.'],
   crate: ['Marked FRAGILE on six sides.', 'This way up, it said.'],
   shelf: ['They leaned on each other.', 'Some assembly required.'],
 };

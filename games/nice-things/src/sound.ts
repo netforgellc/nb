@@ -69,6 +69,11 @@ export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }): [Cl
     // Out of fuel: the switch clicks, and that is all.
     case 'dead': return [['lever', { loud: 0.6, pitch: 1.3 }]];
     case 'lever': return [['lever']];
+    // The auction hall makes do until it has sounds of its own.
+    case 'leap': return [['cloth', { pitch: 0.7, loud: 0.8 }]];
+    case 'flop': return [['bump', { pitch: 0.75, loud: 1.2 }], ['barrel', { pitch: 0.7, loud: 1.2 }]];
+    case 'sold': return [['stamp', { pitch: 1.1 }]];
+    case 'gong': return [['ching', { pitch: 0.35, loud: 1.4 }], ['tower_wobble', { loud: 1.2, pitch: 0.8 }]];
     case 'fire': return [['toss_kick', { pitch: 0.8 }], ['table_hit', { loud: 0.7 }]];
     case 'bump': return [['bump']];
     case 'charge': return [['charge']];

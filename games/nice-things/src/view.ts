@@ -12,7 +12,7 @@ import type { Event, Sim } from './sim';
 
 const TINTS = [0x2f6fd6, 0x2f6fd6, 0xff86a4, 0x58c9a2, 0xffc736, 0xe64a3e, 0x8f5fd0, 0x1f3f8f, 0xff9a4d].map((c) => new THREE.Color(c));
 /** Animals and people look into the room, more or less. */
-const FACING: ReadonlySet<Kind> = new Set<Kind>(['bust', 'poodle', 'swan', 'piggy', 'samovar', 'flamingo']);
+const FACING: ReadonlySet<Kind> = new Set<Kind>(['bust', 'poodle', 'swan', 'piggy', 'samovar', 'flamingo', 'clock', 'lion', 'likeness']);
 const UP = new THREE.Vector3(0, 1, 0);
 /** Metres of room across the screen when it lies or stands, least distance, and how much the camera moves with him in depth. */
 const PLAY = { pitch: 0.6, wide: 13.6, tall: 8, back: 20.5, deep: 0.35 };
@@ -47,6 +47,10 @@ export class View {
   private lever: THREE.Group | null = null;
   /** The strip that moves over the rollers. */
   private band: THREE.Mesh | null = null;
+  /** The disc of the gong, and how hard it swings. */
+  private gong: THREE.Group | null = null;
+  private swing = 0;
+  private spot: THREE.Group | null = null;
   private ghost!: THREE.MeshBasicMaterial;
   private hero = new Bull();
   private owner = new Man();
@@ -98,7 +102,7 @@ export class View {
     this.shelves = [];
     this.tables = [];
     this.marks = [];
-    this.ladder = this.fan = this.lift = this.lever = null;
+    this.ladder = this.fan = this.lift = this.lever = this.gong = this.spot = null;
     this.band = null;
     this.scene.background = new THREE.Color(0x2a1f2b);
     this.scene.environment = this.glints;
@@ -160,6 +164,20 @@ export class View {
       model('lever_box', this.scene, lever.x, 0, lever.z);
       this.lever = model('lever', this.scene, lever.x, 0.7, lever.z);
     }
+    if (room.gong && room.stage) {
+      const { x, z, y } = room.gong;
+      model('gong_stand', this.scene, x, room.stage.h, z);
+      this.gong = model('gong_disc', this.scene, x, y + 0.83, z);
+      // The light on the lot: a soft cone, and a bright ring where it lands.
+      const cone = new THREE.CylinderGeometry(0.16, 0.72, 5, 32, 1, true).translate(0, 2.5, 0), fade = cone.getAttribute('position'), tint = new Float32Array(fade.count * 3);
+      for (let i = 0; i < fade.count; i++) tint.fill(fade.getY(i) > 2.5 ? 0.03 : 0.42, i * 3, i * 3 + 3);
+      cone.setAttribute('color', new THREE.BufferAttribute(tint, 3));
+      const glow = { color: 0xffdf8a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
+      this.spot = new THREE.Group();
+      this.spot.add(new THREE.Mesh(cone, new THREE.MeshBasicMaterial({ ...glow, vertexColors: true, opacity: 0.3, side: THREE.DoubleSide })), new THREE.Mesh(new THREE.RingGeometry(0.52, 0.68, 36).rotateX(-Math.PI / 2).translate(0, 0.04, 0), new THREE.MeshBasicMaterial({ ...glow, opacity: 0.9 })));
+      this.spot.children.forEach((o) => (o.renderOrder = 4));
+      this.scene.add(this.spot);
+    }
     this.window();
 
     // ---------- china, whole and broken ----------
@@ -171,7 +189,7 @@ export class View {
       this.kinds.set(k, mesh);
       this.scene.add(mesh);
     }
-    this.shards = new Shards(phone ? 2400 : 4000, room.w, room.d);
+    this.shards = new Shards(phone ? 2400 : 4000, room.w, room.d, (x, z) => this.sim.ground(x, z));
     const dull = chinaLook(), board = chinaLook();
     dull.roughness = 0.42;
     this.bits = new THREE.InstancedMesh(chinaShape('shard'), dull, this.shards.max);
@@ -273,12 +291,13 @@ export class View {
     if (sim.room !== this.room) { this.sim = sim; this.build(sim); this.warm(); }
     this.sim = sim;
     this.whirl = 0.7;
+    this.swing = 0;
     this.shake = 0;
     this.shot = 'play';
     this.hero.reset();
     this.planks = [];
     this.wood.count = 0;
-    Object.assign(this.shards, new Shards(this.shards.max, this.room.w, this.room.d));
+    Object.assign(this.shards, new Shards(this.shards.max, this.room.w, this.room.d, (x, z) => this.sim.ground(x, z)));
     this.bits.count = 0;
     // Straight to where it belongs, without gliding in.
     this.follow(99);
@@ -304,13 +323,15 @@ export class View {
     } else if (e.type === 'clump') for (let k = 0; k < (this.phone ? 5 : 8); k++) this.shards.add(e.x, 0.2, e.z, 0, e.power ? 0.5 : 1.5, 0, 0.12, k % 6, 2);
     else if (e.type === 'bump' || e.type === 'flip' || e.type === 'drive') this.shake = Math.max(this.shake, 0.04);
     else if (e.type === 'fall' || e.type === 'spin' || e.type === 'ram' || e.type === 'lever') this.shake = 0.08;
+    else if (e.type === 'flop') this.shake = 0.07 + e.power * 0.05;
+    else if (e.type === 'gong') { this.shake = 0.1; this.swing = 1; }
     else if (e.type === 'sneeze') { this.hero.blow(); this.shake = 0.06; }
   }
 
   /** Where a spot on the screen lies on the floor. */
   ground(x: number, y: number): { x: number; z: number } {
     this.v.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(this.camera).sub(this.camera.position);
-    const k = -(this.camera.position.y - 0.6) / this.v.y;
+    const k = -(this.camera.position.y - 0.6 - this.sim.bull.y) / this.v.y;
     return { x: this.camera.position.x + this.v.x * k, z: this.camera.position.z + this.v.z * k };
   }
 
@@ -353,6 +374,15 @@ export class View {
     }
     if (this.lever) this.lever.rotation.z += ((sim.secret ? -0.75 : 0.55) - this.lever.rotation.z) * (1 - Math.exp(-14 * dt));
     if (this.band) (this.band.material as THREE.MeshStandardMaterial).map!.offset.x = -(sim.belt.run * 2) % 1;
+    if (this.gong) {
+      this.swing *= Math.exp(-0.7 * dt);
+      this.gong.rotation.x = this.calm ? 0 : Math.sin(sim.time * 7) * this.swing * 0.5;
+    }
+    if (this.spot) {
+      this.spot.visible = !!sim.lot && sim.tower.state === 'stand';
+      // It follows the lot, gliding from one to the next.
+      if (sim.lot) { const { x, z } = sim.lot, k = 1 - Math.exp(-9 * dt), p = this.spot.position; p.x += (x - p.x) * k; p.z += (z - p.z) * k; p.y += (Math.max(sim.ground(x, z), sim.lot.home.y - TABLE_H) - p.y) * k; }
+    }
     this.drawMarks();
     this.drawMan(owner, real);
     // Only a help while playing. Up close, at the end, it looks odd.
@@ -372,7 +402,7 @@ export class View {
       if (!at) return;
       const { o, r } = at, high = Math.min(1, Math.max(0, o.y) / 3);
       // Just above the rubble, or the shards would hide it.
-      m.position.set(o.land.x, 0.2, o.land.z);
+      m.position.set(o.land.x, this.sim.ground(o.land.x, o.land.z) + 0.2, o.land.z);
       m.scale.setScalar(r * (1 + high * 0.5));
       (m.material as THREE.MeshBasicMaterial).opacity = 0.85 - high * 0.55;
     });
@@ -425,9 +455,10 @@ export class View {
       k.p.x = Math.max(-this.room.w + 0.3, Math.min(this.room.w - 0.3, k.p.x));
       k.p.z = Math.max(-this.room.d + 0.3, Math.min(this.room.d - 0.3, k.p.z));
       k.q.premultiply(this.q2.setFromAxisAngle(k.axis, k.spin * dt));
-      if (k.p.y < 0.05 && k.v.y < 0) {
+      const floor = this.sim.ground(k.p.x, k.p.z);
+      if (k.p.y < floor + 0.05 && k.v.y < 0) {
         // Down it goes flat, with a slight tilt so that a heap looks like one.
-        k.p.y = 0.05 + (i % 5) * 0.035;
+        k.p.y = floor + 0.05 + (i % 5) * 0.035;
         this.v.set(1, 0, 0).applyQuaternion(k.q);
         k.q.setFromAxisAngle(UP, Math.atan2(-this.v.z, this.v.x)).multiply(this.q2.setFromAxisAngle(this.v.set(0, 0, 1), ((i % 7) - 3) * 0.03));
         k.v.set(0, 0, 0);
@@ -443,7 +474,7 @@ export class View {
     const b = this.sim.bull;
     this.arrow.visible = b.mode === 'wind';
     const long = 1 + b.wind * 5;
-    this.arrow.position.set(b.x + Math.cos(b.a) * 0.8, 0.08, b.z + Math.sin(b.a) * 0.8);
+    this.arrow.position.set(b.x + Math.cos(b.a) * 0.8, b.y + 0.08, b.z + Math.sin(b.a) * 0.8);
     this.arrow.rotation.y = -b.a;
     this.arrow.scale.set(long, 1, 1 + b.wind * 0.5);
   }

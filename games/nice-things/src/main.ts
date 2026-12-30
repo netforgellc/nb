@@ -137,7 +137,7 @@ function bill(left: boolean): void {
   });
   $('stamps').replaceChildren(...marks.map((m) => m.d));
   $('stamps').hidden = stress;
-  const t = Math.round(sim.time), facts = [`Best combo ${sim.best}`, ...(sim.juggle > 1 ? [`Best juggle ${sim.juggle}`] : []), `Time ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, `Lowest frame rate ${rate.low || rate.now || '?'}`];
+  const t = Math.round(sim.time), facts = [`Best combo ${sim.best}`, ...(sim.juggle > 1 ? [`Best juggle ${sim.juggle}`] : []), ...(sim.sold ? [`Lots sold ${sim.sold}`] : []), `Time ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, `Lowest frame rate ${rate.low || rate.now || '?'}`];
   if (left) facts.push('Left early: no stars');
   else if (counts && was.bill) facts.push(sim.bill > was.bill ? 'Your biggest bill yet' : `Your biggest: ${money(was.bill)}`);
   if (counts) { saved = add(saved, sim); for (const r of shut) if (open(saved, r.id)) facts.push(`The ${r.name.toLowerCase()} is open now`); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* full or forbidden: play on */ } }
@@ -176,6 +176,7 @@ function hints(dt: number): void {
   else if (hint === 3 && (sim.pieces.some((p) => p.back) || sim.tables.some((t) => t.back))) say(touch ? 'It comes back! Get under it and toss or kick it again' : 'It comes back! Get under it and click again');
   else if (hint === 5) say(room.hint!);
   else if (hint === 6 && sim.tow) say('It came along! Turn him to aim, and off it flies');
+  else if (hint === 7 && sim.lot) say('Under the spotlight: it sells for five times its price');
   else if (sim.ready) say(stuck > 6 ? 'The tower is ready when you are' : '');
   else if (stuck > 9 && !sim.idle) say('Toss or kick stools, china or wreckage at what is left');
   else say('');
@@ -203,6 +204,8 @@ function events(): void {
     else if (e.type === 'kick' && hint === 2) hint = 3;
     else if (e.type === 'cloth' && hint === 5) hint = 6;
     else if (e.type === 'drive' && hint === 5) hint = 9;
+    else if (e.type === 'leap' && hint === 5) hint = 7;
+    else if (e.type === 'sold' && !stress) { if (sim.tower.state === 'stand') { say(`Sold for ${money(e.power)}!`); news = 1.3; } if (hint === 7) hint = 9; }
     else if (e.type === 'dead' && !stress) { say('Out of fuel'); news = 1.5; }
     else if (e.type === 'juggle') pop(e.power);
     else if (e.type === 'ready' && !stress) { say(saved[room.id].stars[1] ? 'The tower is ready!' : `The tower is ready! Now, where is ${room.need}?`); news = 3; }
@@ -232,6 +235,8 @@ function finish(): void {
 
 function hud(): void {
   $('money').textContent = money(sim.bill);
+  // Millions have to fit beside the counter on a phone.
+  $('money').classList.toggle('long', sim.bill >= 1e6);
   const c = $('combo');
   c.classList.toggle('on', sim.combo > 1);
   if (sim.combo > 1) {

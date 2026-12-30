@@ -14,9 +14,11 @@ describe('every room', () => {
   it('has nothing standing inside something else', () => {
     for (const r of Object.values(ROOMS)) {
       const boxes = [...r.counters, ...r.shelves.map((s) => ({ x: s.x, z: s.z, hw: s.free ? 0.25 : s.caged ? 0.75 : 1.2, hd: s.free ? 1.2 : 0.25 }))];
+      const { stage } = r, on = (t: { x: number; z: number }) => !!stage && Math.abs(t.x - stage.x) < stage.hw && Math.abs(t.z - stage.z) < stage.hd;
       if (r.belt) boxes.push({ x: r.belt.x - r.belt.len / 2, z: r.belt.z, hw: r.belt.len / 2, hd: 0.45 });
+      if (r.stage) boxes.push({ x: r.stage.x, z: r.stage.z, hw: r.stage.hw + r.stage.ramp, hd: r.stage.hd });
       const lift = r.lift ? [{ x: r.lift.x, z: r.lift.z, r: 0.75 }, { x: r.lift.x + 1.15, z: r.lift.z, r: 0.5 }] : [], stacks = (r.stacks ?? []).map(([x, z]) => ({ x, z, r: 0.42 }));
-      const round = [...stacks, ...r.tables, { ...r.tower }, ...r.floor.map(([k, x, z]) => ({ x, z, r: STUFF[k].r })), ...r.sturdy.map(([k, x, z]) => ({ x, z, r: STUFF[k].r }))];
+      const round = [...stacks, ...r.tables.filter((t) => !on(t)), { ...r.tower }, ...r.floor.map(([k, x, z]) => ({ x, z, r: STUFF[k].r })), ...r.sturdy.map(([k, x, z]) => ({ x, z, r: STUFF[k].r }))];
       round.forEach((a, i) => {
         expect([r.id, a.x, a.z, Math.abs(a.x) + a.r <= r.w + 0.01 && Math.abs(a.z) + a.r <= r.d + 0.01]).toEqual([r.id, a.x, a.z, true]);
         for (const b of round.slice(i + 1)) expect([r.id, a, b, Math.hypot(a.x - b.x, a.z - b.z) > a.r + b.r - 0.02]).toEqual([r.id, a, b, true]);

@@ -228,7 +228,7 @@ describe('stars', () => {
     saved = add(saved, { room: FRONT, best: FRONT.combo, bill: 10, feat: false, secret: false });
     saved = add(saved, { room: FRONT, best: 5, bill: 99, feat: false, secret: true });
     saved = add(saved, { room: TEA, best: 5, bill: 7, feat: true, secret: false });
-    expect(saved).toEqual({ no: 3, store: { stars: [false, false, false], combo: 0, bill: 0 }, front: { stars: [true, false, true], combo: FRONT.combo, bill: 99 }, tea: { stars: [false, true, false], combo: 5, bill: 7 } });
+    expect(saved).toEqual({ no: 3, hall: { stars: [false, false, false], combo: 0, bill: 0 }, store: { stars: [false, false, false], combo: 0, bill: 0 }, front: { stars: [true, false, true], combo: FRONT.combo, bill: 99 }, tea: { stars: [false, true, false], combo: 5, bill: 7 } });
     expect(clean(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
   });
   it('from before the tea room go to the front shop, and the old bill star does not count for the challenge', () => {
@@ -260,7 +260,7 @@ describe('stars', () => {
     expect(s.feat).toBe(false);
   });
   it('survive nonsense in storage', () => {
-    for (const x of [null, 7, 'x', [], { stars: 'yes', bill: -4 }, { stars: [1, 'true', {}], combo: NaN }]) { const none = { stars: [false, false, false], combo: 0, bill: 0 }; expect(clean(x)).toEqual({ no: 3, front: none, tea: none, store: none }); }
+    for (const x of [null, 7, 'x', [], { stars: 'yes', bill: -4 }, { stars: [1, 'true', {}], combo: NaN }]) { const none = { stars: [false, false, false], combo: 0, bill: 0 }; expect(clean(x)).toEqual({ no: 3, front: none, tea: none, store: none, hall: none }); }
   });
   it('a clumsy player gets at least one in most goes', () => {
     let some = 0;

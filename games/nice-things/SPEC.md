@@ -3,8 +3,8 @@
 This is why we can't have them. A dainty, well-meaning bull takes a stroll through a very expensive
 china shop, and at the end somebody gets the bill.
 
-**Status:** the front shop is finished with its look, sound and music. The tea room and the warehouse can be played (step 5),
-with their own sounds. Next: the auction hall.
+**Status:** the front shop is finished with its look, sound and music. The tea room, the warehouse and the auction hall can be
+played (step 5), the last one with borrowed sounds. Next: its own sounds, then the endless deliveries.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.
@@ -33,7 +33,7 @@ starting points to tune by playing, and speeds are targets to measure, not facts
 About a minute in the front shop, once you know it, set by how much is in the room and never by a clock. The first plan was 2
 to 3 minutes; later rooms are larger, because
 the front shop felt small at 16 by 11 metres. It is now 20 by 13, the tea room is 24 by 14, and
-the warehouse 26 by 15.
+the warehouse 26 by 15, and the auction hall 28 by 16.
 
 ## Moves
 
@@ -99,6 +99,18 @@ size, weight and speed.
 - **Challenge:** bring the tower down with the forklift.
 - Barrels work like stools. New china: gnome, throne, bathtub, elephant.
 
+## Stage, spotlight and gong (auction hall)
+
+- **The stage** is 0.9 metres high, with a ramp at each end. Walking off its edge is a hop. Charging off it is a leap that ends
+  in a **belly flop**: what is close breaks, what is a little further off is thrown up, tables flip and shelves go over. A longer
+  charge carries him further, and he can be steered in the air. He is up again at once.
+- **The lot:** one treasure at a time stands in a spotlight and sells for five times its price. Then the light moves to another
+  one some way off, with a little longer to keep the combo going. The bill counts the lots sold.
+- **Treasures** stand on plinths, one each. Plinths work like small stands. New china: egg, clock, lion, and a flattering bull.
+- **The gong** on the stage is the secret. Hit it with something tossed or kicked, and its ring crosses the room: every treasure
+  hops off its plinth. Running into it does nothing, and neither does a plinth he only ran into.
+- **Challenge:** bring the tower down with a belly flop.
+
 ## Combo and bill
 
 - **Combo:** every piece that breaks adds one, whatever broke it. A gap of about 2 seconds ends it. Falling
@@ -146,12 +158,12 @@ Three per level, 12 in all. They can be earned in separate goes. **[assumed]**
 
 1. **Combo:** reach the room's target.
 2. **Challenge:** one funny task for each room. Front shop: bring the tower down with a flying stool. Tea room:
-   sling a table into it by its cloth. Warehouse: bring it down with the forklift.
+   sling a table into it by its cloth. Warehouse: bring it down with the forklift. Auction hall: with a belly flop.
 3. **Secret:** find it and set it off.
 
 You get no star just for finishing, so the first combo target must be within reach of a first-timer.
 Targets are set from a scripted player and then checked by hand. Front shop and tea room: combo of 250. Warehouse: 350, because crates
-are full. The front shop asked for 200 until it grew.
+are full. Auction hall: 450. The front shop asked for 200 until it grew.
 
 The second star used to be a bill target. Scripted players never got it without the combo star, so it was dropped.
 
@@ -338,7 +350,7 @@ Each step ends with something to play on a computer and an iPhone.
 
 - More kinds of china, with larger and more elaborate pieces. In so far: cup, plate, bowl,
   teapot, vase, jug, swan, piggy bank, cake stand, platter, tureen, giant teapot, urn, bust of the owner, poodle, floor vase,
-  cup with saucer, tea caddy, samovar, porcelain cake, flamingo, gnome, throne, bathtub, elephant.
+  cup with saucer, tea caddy, samovar, porcelain cake, flamingo, gnome, throne, bathtub, elephant, egg, clock, lion, bull.
 - A toddler in a museum, with a dinosaur skeleton, and a cat in a kitchen, with a wedding cake.
 
 ## Not in the first release
