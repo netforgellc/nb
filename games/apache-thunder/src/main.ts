@@ -16,7 +16,7 @@ import type { Zone } from './zone';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const KEY = 'apache-thunder.next';
-const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { soft?: boolean; rate?: boolean; vol?: number; music?: number; quiet?: boolean; free?: boolean; seed?: string; zone?: ZoneId; won?: ZoneId[] };
+const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { soft?: boolean; rate?: boolean; hold?: boolean; vol?: number; music?: number; quiet?: boolean; free?: boolean; seed?: string; zone?: ZoneId; won?: ZoneId[] };
 const query = new URLSearchParams(location.search);
 /** With ?test the page can be driven step by step, for pictures and checks on machines without a graphics card. */
 const test = query.has('test');
@@ -75,6 +75,8 @@ function react(e: Happening): void {
   else if (e.k === 'end') setTimeout(finish, sim.over === 'won' ? 2600 : 1800);
 }
 
+/** Pictures of the title scene so far. */
+let drawn = 0;
 function tick(dt: number): void {
   if (page === 'title' && view.staged) {
     // The camp goes about its business behind the name
@@ -84,10 +86,12 @@ function tick(dt: number): void {
       view.stepped(sim);
     }
     view.draw(sim, dt, bank / STEP, null);
+    // The first pictures take a while. The still one covers for them
+    if (++drawn === 4) document.body.classList.add('live');
     return;
   }
   // Nothing to be seen behind a full screen
-  if (!playing && !test && ['world', 'bay', 'settings', 'title'].includes(page)) return;
+  if (!playing && !test && ['world', 'settings', 'title'].includes(page)) return;
   if (playing) {
     bank = Math.min(bank + dt * slow, 0.1);
     slow = Math.min(1, slow + dt * 0.7);
@@ -111,7 +115,8 @@ function tick(dt: number): void {
     }
     record();
   }
-  view.draw(sim, playing ? dt * slow : 0, bank / STEP, playing ? under : null);
+  // Before takeoff the camp is alive behind the map. Paused in the air, everything stands still
+  view.draw(sim, playing ? dt * slow : page === 'ops' && !started ? dt : 0, bank / STEP, playing ? under : null);
   if (playing) hud.draw(sim, dt, input.touch, input.mouse);
   const m = sim.me;
   const lock = sim.foes.reduce((a, f) => (f.kind === 'sam' && f.alive ? Math.max(a, f.lock) : a), sim.far.lock);
@@ -177,6 +182,7 @@ function halt(): void {
   playing = false;
   input.live = false;
   input.clear();
+  input.release();
   document.body.classList.remove('flying');
   $('hud').hidden = true;
 }
@@ -260,6 +266,7 @@ function shop(to: Bay): void {
   which = to;
   $('tabWeapons').ariaSelected = String(to === 'weapons');
   $('tabUpgrades').ariaSelected = String(to === 'upgrades');
+  document.querySelector<HTMLElement>('#bay .panel')!.dataset.plate = to === 'weapons' ? 'Stores and pylons' : 'Workshop';
   turn('bay');
   $('hangar').scrollTop = 0;
   hangar($('hangar'), $('purse'), which, sim, save, refitted);
@@ -352,8 +359,8 @@ async function backdrop(): Promise<void> {
     s.peace = true;
     await put(s);
     if (sim !== s) return;
-    view.stage(true);
-    $('title').classList.add('live');
+    drawn = 0;
+    view.staged = true;
   } catch (e) {
     // The name stands on its own
     console.error(e);
@@ -364,7 +371,7 @@ async function enter(words: string): Promise<void> {
   const wait = $('wait');
   wait.textContent = 'Drawing the map';
   busy = b.disabled = true;
-  $('title').classList.remove('live');
+  document.body.classList.remove('live');
   try {
     const t = performance.now();
     const mission = query.has('proof');
@@ -390,6 +397,7 @@ async function enter(words: string): Promise<void> {
     }
     busy = false;
     wait.textContent = '';
+    document.body.classList.add('game');
     pause();
     tick(0.001);
   } catch (e) {
@@ -410,10 +418,14 @@ function go(): void {
   $('hud').hidden = false;
   delete document.body.dataset.page;
   document.body.classList.add('flying');
+  // On Esc the browser would let go again at once, so that waits until the key is up
+  if (!esc && !document.body.classList.contains('touch')) input.grab();
   (document.activeElement as HTMLElement | null)?.blur();
 }
 /** Leaves for the campaign map. What happened since the last landing is lost, as when the page is closed. */
 function leave(): void {
+  document.body.classList.remove('game');
+  if (!view.staged) document.body.classList.remove('live');
   others(false);
   world();
   turn('world');
@@ -526,9 +538,29 @@ $('big').onclick = (e) => {
 // Inside the arcade the game fills the window and has to offer the way out itself
 $('exit').hidden = parent === window;
 $('exit').onclick = () => parent.postMessage('nb:exit', location.origin);
+let esc = false;
+let lostAt = -1e9;
+input.lost = () => {
+  lostAt = performance.now();
+  if (playing) pause();
+};
+addEventListener('keyup', (e) => {
+  if (e.code !== 'Escape' || !esc) return;
+  esc = false;
+  if (e.isTrusted && !document.body.classList.contains('touch')) setTimeout(() => playing && input.grab(), 120);
+});
 addEventListener('keydown', (e) => {
+  esc = e.code === 'Escape';
   if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
-  if (e.code === 'Escape' || e.code === 'KeyP' || e.code === 'KeyM') {
+  // Some browsers let go of the mouse on Esc and then report the key too. That is one press, not two
+  if (esc && performance.now() - lostAt < 300) return;
+  // Tab opens the map and puts it away. Everywhere else, and with Shift, it still walks through the buttons
+  if (e.code === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey && (playing || (page === 'ops' && started && !sim.over && !e.shiftKey))) {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (playing) pause();
+    else go();
+  } else if (e.code === 'Escape' || e.code === 'KeyP' || e.code === 'KeyM') {
     if (playing) pause();
     else if (page === 'settings') $('setBack').click();
     else if (page === 'bay' || (page === 'ops' && started && !sim.over)) go();
@@ -552,9 +584,10 @@ addEventListener('resize', () => {
 });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-const keep = () => localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, vol: +$<HTMLInputElement>('vol').value, music: +$<HTMLInputElement>('music').value, quiet: $<HTMLInputElement>('quiet').checked, free: $<HTMLInputElement>('free').checked, zone: zoneId, won: wins }));
+const keep = () => localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, hold: $<HTMLInputElement>('hold').checked, vol: +$<HTMLInputElement>('vol').value, music: +$<HTMLInputElement>('music').value, quiet: $<HTMLInputElement>('quiet').checked, free: $<HTMLInputElement>('free').checked, zone: zoneId, won: wins }));
 function options(): void {
   if (sim) sim.peace = !sim.zone.mission && !save && $<HTMLInputElement>('quiet').checked;
+  input.keep = $<HTMLInputElement>('hold').checked;
   view.calm = $<HTMLInputElement>('soft').checked;
   document.body.classList.toggle('soft', view.calm);
   $('fps').hidden = !$<HTMLInputElement>('rate').checked;
@@ -562,11 +595,12 @@ function options(): void {
 }
 $<HTMLInputElement>('soft').checked = saved.soft ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
 $<HTMLInputElement>('rate').checked = saved.rate ?? false;
+$<HTMLInputElement>('hold').checked = saved.hold ?? true;
 $<HTMLInputElement>('quiet').checked = saved.quiet ?? false;
 $<HTMLInputElement>('free').checked = query.has('free') || (saved.free ?? false);
 $<HTMLInputElement>('vol').value = String(clamp(saved.vol ?? 0.8));
 $<HTMLInputElement>('music').value = String(clamp(saved.music ?? 0.5));
-for (const id of ['soft', 'rate', 'vol', 'music', 'quiet']) $(id).oninput = () => (options(), keep());
+for (const id of ['soft', 'rate', 'hold', 'vol', 'music', 'quiet']) $(id).oninput = () => (options(), keep());
 
 options();
 // Checks and the old mission go straight to a map

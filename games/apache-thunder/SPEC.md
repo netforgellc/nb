@@ -253,6 +253,10 @@ noon, orange canyon evening, humid green morning, black night with fire, blue sn
 | Map | M or Tab | Tap the small map | From pause |
 | Pause | Esc | Button | START |
 
+**The mouse stays in the window** while you fly, so it can't wander off to another screen. Any menu, Esc or switching to another
+program frees it, and pauses the game. A setting turns this off. [assumed] It is on by default. Tab also closes the map again; before
+takeoff and with Shift it walks through the buttons as usual.
+
 **Two thumbs, never three.** On a phone, flying and aiming take both thumbs, so nothing that is needed in a fight may be a
 button to hold. Weapon buttons change what the aiming thumb fires. Flares and dropping a load are single taps.
 
@@ -381,7 +385,7 @@ town's defense and in the warship's chase; it has its own volume control.
 - **Every zone is open from the start.** There is one hangar for everything: money and upgrades follow you to every zone and every
   new map. This replaces "one campaign per map, a new map starts with no upgrades" (step 4) and "beat it to reach the next
   zone" (section 3).
-- **Difficulty is fixed per zone:** the coast is easiest and each later zone is harder. The map says so, and the player chooses.
+- **Difficulty is fixed per zone:** the coast is easy, the canyon medium, the oil fields hard and the delta very hard. The map says so, and the player chooses.
 - **Losing the last helicopter** restarts the zone and costs what was earned there since it began, never upgrades.
 - **Heights in the canyon:** you can fly over the mesas, but up there radar and missiles see you from far away. Down in the
   canyons you are hidden.
@@ -397,7 +401,8 @@ town's defense and in the warship's chase; it has its own volume control.
   - About 190 clusters of **tall rocks** on the plateau, and one beside each radar and the mast, as cover.
   - The **track to break** is lit ahead of the train, with a label.
 - **As built, difficulty:** `Zone.hard` is 0 on the coast and 1 in the canyon. There the enemy starts at alert level 2, guns hit
-  30% harder and spread 20% less, and up to seven gun posts watch the loop. Measured on maps 1 to 6 with upgrades: a scripted
+  10% softer and spread 7% more than on the coast (they hit 30% harder until the zones were put in the order easy, medium, hard, very
+  hard), and up to seven gun posts watch the loop. Measured before that change, on maps 1 to 6 with upgrades: a scripted
   player who stays low and hides averages 3 crashes and always wins. One who ignores the launcher averages 9 and gives up on 2 of 6.
 
 **Zone 3, the river delta, agreed with the maintainer before building**
@@ -415,7 +420,7 @@ town's defense and in the warship's chase; it has its own volume control.
   first. The zone can still be finished. (Agreed)
 - The dam has smaller overflow chutes beside the main gates, with water running down them. (Asked for after seeing the first dam)
 - [assumed] Villages and the home base stand on ground above the flood. Only fields, low roads and the enemy's main base go under.
-- [assumed] `Zone.hard` is 2, but guns only get 1.6 of it, and guns that shoot from the reeds hit 40% softer. Mist shortens how far
+- [assumed] `Zone.hard` is 2, guns get 2.4 (`Zone.guns`), and guns that shoot from the reeds hit 40% softer. Mist shortens how far
   enemies see by up to a quarter.
 - [assumed] Flooding the town costs $1,500. The hospital boat pays $1,200, the patrol boat $1,500.
 - [assumed] About 9 in 10 clumps of reeds are only reeds. Fishermen stand up in their boats; armed longboats show nobody.
@@ -439,8 +444,16 @@ town's defense and in the warship's chase; it has its own volume control.
 
 - **Style of every screen:** military field kit. Dark olive panels, stenciled headings, amber highlights, grease-pencil marks on maps,
   a few rivets and bits of tape. Readable first.
-- **Title:** a live scene of the helicopter on its pad at the field camp at dawn, rotor turning, guards about, the camera drifting
-  slowly. The name and Start over it. [assumed] Settings and Controls are here and on pause.
+- **Title:** your real base through the game's own camera, a little closer in, by daylight. The camera stands still; the rotor, guards
+  and trees move. The name and Start are over the sand on the left. A close-up at dawn was tried first and looked cheap. A still
+  picture of the same view stands in until the live one is ready, then fades. [assumed] Settings and Controls are here and on pause.
+- **Order of screens:** title, Start, campaign map, Deploy, then in the game with the operations map open over your base.
+- **Windows:** the campaign map, weapons, upgrades and settings are windows over the dimmed base on larger screens, framed like a
+  cockpit instrument panel: dark metal, screws, small engraved labels. On phones a slimmer frame runs round the edge of the screen.
+  [assumed] The operations map has the same frame but nearly fills the screen. The end screen has it too.
+- **Difficulty** is named on the campaign map and in the zone's description, with one to four pips. `Zone.guns` sets how hard guns hit:
+  -0.35 in the canyon, 2.4 in the delta. Measured without upgrades on 24 maps each (the coast 12), average restarts: coast 0.5, canyon
+  1.0, oil fields 2.4, delta 3.6.
 - **Campaign map** after Start: a satellite photo of the country with a glowing outline round each zone. Tap one for its picture,
   difficulty, last target and your progress, then Deploy. Map number, random map and saved maps sit behind "Other maps".
   [assumed] Zone 5 shows as not open yet; free flight sits under "Other maps" too.
@@ -456,6 +469,12 @@ town's defense and in the warship's chase; it has its own volume control.
 - **In flight:** one strip at the top center with the job's icon, name, the one thing to do now, progress and distance. A marker floats
   over the target. Armor and fuel are bars with an icon (shield, fuel pump) and a number (%, minutes); low turns red and the icon
   blinks. Weapons have small icons.
+- **Small map:** round, in a compass ring. North is always at the top, because the camera never turns; a white pointer on the ring shows
+  where the nose points. Your base is a landing pad sign: on the map when near, on the ring in its direction when far, with the
+  distance below. Away from base an arrow at the edge of the screen points home too. Far-off jobs show only if you picked them.
+- **Radio picture:** snow, screen lines and a rolling bar, worst as somebody comes on and goes off the air. Lines stay up for 2.8
+  seconds plus 0.05 for every letter. "Less screen shake and flashing" keeps the snow light and steady.
+- **People brought home** step out one after another, walk to their own spot in front of the tents and stay until you have left.
 - **Weapons and Upgrades** are two screens with two buttons when parked at base, and a tab from one to the other. Weapons shows the
   helicopter: tap a wing and pick from a list with pictures. Upgrades are cards with three bars, what you have, what comes next and
   the price.
@@ -481,7 +500,7 @@ town's defense and in the warship's chase; it has its own volume control.
 - **Special jobs:** blow out a burning well by dropping a big charge from the winch right on the flame; lift workers off a burning
   platform before it collapses; steal a fuel tanker truck and carry it home without letting it get hit; fly to a spy and back
   without a searchlight catching you.
-- [assumed] `Zone.hard` is 3; guns get 1.6 of it, as in the delta.
+- [assumed] `Zone.hard` is 3; guns get 1.6 of it.
 - One patrol helicopter, on the maintainer's word: two were too much together with the hunters. While Viper is out no hunter comes, and
   the patrol goes home for the duel.
 - Armed boats circle the platforms: a gunboat and a longboat at the one that burns, one gunboat at the others. The workers have three

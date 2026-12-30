@@ -50,7 +50,8 @@ export function country(at: Country, saves: Save[], won: ZoneId[], pick: (id: Zo
       b.ariaChecked = String(id === at.zone);
       Object.assign(b.style, { left: `${x / 16}%`, top: `${y / 10}%`, width: `${SIDE / 16}%`, height: `${Math.min(SIDE, 990 - y) / 10}%` });
       const under = saves.some((s) => s.zone === id && s.time > 0);
-      b.append(make('b', ZONES[id].name), make('span', won.includes(id) ? 'Won' : under ? 'Under way' : ZONES[id].hard));
+      b.append(make('b', ZONES[id].name), pips(ZONES[id].level, 4, ZONES[id].hard));
+      if (won.includes(id) || under) b.append(make('em', won.includes(id) ? 'Won' : 'Under way'));
       b.onclick = () => pick(id);
       return b;
     }),
@@ -66,7 +67,7 @@ function about({ zone, seed, save, won }: Country): void {
   const done = save?.jobs.filter((j) => j.state === 'done' && j.id !== 'final').length ?? 0;
   const facts: [string, string | HTMLElement][] = [
     ['Land', z.land],
-    ['Difficulty', pips(z.level, 3, z.hard)],
+    ['Difficulty', pips(z.level, 4, z.hard)],
     ['Last target', z.last],
     ['Progress', save?.time ? `${done} ${done === 1 ? 'job' : 'jobs'} done, ${save.lives} ${save.lives === 1 ? 'helicopter' : 'helicopters'} left` : won ? 'Won. A new map is waiting' : 'Not started'],
     ['Map', seed],

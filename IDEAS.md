@@ -11,6 +11,8 @@ add an idea.
 | [Bull in a china shop](#bull-in-a-china-shop) | Charge around a place where everything can be broken, and enjoy breaking it | Rough |
 | [House builder](#house-builder) | Build a house for real, block by block, and the simulation decides whether it stands | Rough |
 | [Horse trainer](#horse-trainer) | Train horses and see the work show in how they move and perform | Rough |
+| [Dirt bike game](#dirt-bike-game) | A game about riding dirt bikes | Rough |
+| [Outdoors game](#outdoors-game) | A game about spending time outdoors | Rough |
 
 **Status:** *Rough* (a feeling or a theme) → *Needs fleshing out* (we know roughly what it is) →
 *Ready to design* (the big questions are answered) → *Being made* (it has a folder in `games/` with a
@@ -208,6 +210,29 @@ Started as "Arkanoid and Breakout with modern graphics". The design is in
 - Horses moving believably (walk, trot, canter, gallop, jumping, and the steps between them) is
   difficult to animate and the whole game depends on it.
 - Making progress visible in movement, not just in numbers.
+## Dirt bike game
+
+**What we know**
+
+- It's a game about riding dirt bikes.
+
+**To decide**
+
+- Where do you ride, and what do you do on the bike?
+- Is it about racing, tricks, exploring, or something else?
+
+---
+
+## Outdoors game
+
+**What we know**
+
+- It's a game with an outdoors theme.
+
+**To decide**
+
+- Where is it set, and what do you do outdoors?
+- Is it about exploring, camping, wildlife, survival, or something else?
 
 ---
 

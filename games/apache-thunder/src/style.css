@@ -342,14 +342,34 @@ h2 {
   right: var(--r);
   top: 12px;
 }
+#hud .lit {
+  outline: 2px solid var(--amber, #e8b04a);
+  outline-offset: 2px;
+}
 #map {
   display: block;
-  width: 156px;
-  height: 156px;
-  border: 3px solid var(--olive);
-  border-radius: 7px;
+  width: 186px;
+  height: 186px;
+  border-radius: 50%;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.45));
   pointer-events: auto;
   cursor: pointer;
+}
+#homeward {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 3px;
+  color: var(--teal);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+#homeward[hidden] {
+  display: none;
+}
+#homeward .ico {
+  font-size: 17px;
 }
 #menu {
   position: absolute;
@@ -402,12 +422,35 @@ h2 {
   background: rgba(20, 23, 14, 0.8);
   border-radius: 8px;
 }
-#radio img {
+#tube {
+  position: relative;
   flex: none;
   width: 64px;
   height: 64px;
+  overflow: hidden;
   border-radius: 5px;
   background: linear-gradient(#8a6a44, #4b3826);
+}
+#tube img,
+#snow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#tube img {
+  filter: saturate(0.6) contrast(1.12);
+}
+#snow {
+  image-rendering: pixelated;
+  mix-blend-mode: hard-light;
+}
+/* The lines of an old screen, darker towards the corners */
+#tube::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(rgba(0, 0, 0, 0.3) 0 1px, transparent 1px 3px), radial-gradient(circle, transparent 55%, rgba(0, 0, 0, 0.55));
 }
 #radio b {
   display: block;
@@ -423,7 +466,7 @@ h2 {
   background: rgba(38, 44, 24, 0.93);
   box-shadow: inset 0 0 0 2px var(--amber);
 }
-#radio.actual img {
+#radio.actual #tube {
   width: 76px;
   height: 76px;
   background: linear-gradient(#8c9468, #3c4428);
@@ -436,7 +479,7 @@ h2 {
   padding-left: 16px;
   background: rgba(58, 8, 6, 0.85);
 }
-#radio.enemy img {
+#radio.enemy #tube {
   display: none;
 }
 #radio.enemy b {
@@ -612,16 +655,36 @@ dt {
 }
 
 /* ---------- title ---------- */
+/* The same view as the live scene, there from the first moment: 2.5 times as wide as high, the helicopter 1.65 heights from the left */
+#poster {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+  background: #b98a58;
+  transition: opacity 0.9s;
+}
+#poster img {
+  position: absolute;
+  top: 0;
+  left: calc(67.5cqw - 165cqh);
+  width: 250cqh;
+  height: 100cqh;
+  max-width: none;
+}
+.live #poster {
+  opacity: 0;
+}
+.game #poster {
+  display: none;
+}
 #title {
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 5vh;
   padding: 4vh max(6vw, var(--l));
-  background: linear-gradient(#141a2c, #4a3340 52%, #a85a38 74%, #2a1c16 75%);
-}
-#title.live {
-  background: linear-gradient(90deg, rgba(12, 14, 14, 0.62), rgba(12, 14, 14, 0.22) 46%, transparent 62%);
+  background: linear-gradient(90deg, rgba(12, 14, 8, 0.72), rgba(12, 14, 8, 0.34) 38%, transparent 58%);
 }
 #title h1 {
   font-size: min(15vw, 25vh, 150px);
@@ -647,16 +710,31 @@ dt {
 }
 
 /* ---------- campaign map ---------- */
-#world {
-  display: flex;
-  background: var(--deep);
+#world,
+#ops,
+#settings,
+#end {
+  display: grid;
+  place-items: center;
+  background: rgba(8, 10, 5, 0.6);
+}
+#world .panel {
+  width: auto;
+  min-height: 0;
+}
+#world .glass,
+#ops .glass {
+  flex-direction: row;
+  gap: 16px;
 }
 #country {
   position: relative;
   flex: none;
   align-self: center;
-  width: min(calc(100vw - 350px), 160vh);
+  width: min(calc(100vw - 460px), calc((100vh - 136px) * 1.6), 1500px);
   aspect-ratio: 1.6;
+  overflow: hidden;
+  border-radius: 4px;
   container-type: inline-size;
 }
 #country img,
@@ -705,6 +783,25 @@ dt {
 #zones span {
   font-size: max(11.5px, 1.25cqw);
 }
+#zones .pips {
+  gap: 2px 3px;
+}
+#zones .pips i {
+  width: max(9px, 1.15cqw);
+  height: max(9px, 1.15cqw);
+  margin-right: 1px;
+  background: rgba(20, 23, 14, 0.75);
+  filter: drop-shadow(0 0 1px #000);
+}
+#zones .pips .on {
+  background: var(--amber);
+}
+#zones em {
+  color: var(--teal);
+  font-size: max(11.5px, 1.2cqw);
+  font-style: normal;
+  font-weight: 700;
+}
 #shut {
   position: absolute;
   left: 78.5%;
@@ -727,13 +824,12 @@ dt {
   flex: 1;
 }
 #about {
-  position: relative;
   display: flex;
-  flex: 1;
+  flex: none;
   flex-direction: column;
   gap: 9px;
-  min-width: 0;
-  padding: 18px max(18px, env(safe-area-inset-right)) var(--b) 18px;
+  width: 300px;
+  padding-top: 8px;
   overflow-y: auto;
   touch-action: pan-y;
 }
@@ -828,15 +924,15 @@ dt {
 }
 
 /* ---------- operations map ---------- */
-#ops {
-  display: flex;
-  background: rgba(14, 16, 9, 0.93);
+#ops .panel {
+  width: min(1500px, calc(100vw - 48px));
+  height: calc(100vh - 40px);
+  max-height: 1000px;
 }
 #chart {
   flex: none;
   align-self: center;
-  width: min(100vh, 54vw);
-  padding: 10px 0 10px max(10px, env(safe-area-inset-left));
+  width: min(calc(100vh - 130px), 890px, 52vw);
 }
 #big {
   display: block;
@@ -853,10 +949,6 @@ dt {
   flex-direction: column;
   gap: 9px;
   min-width: 0;
-  max-width: 720px;
-  margin: 10px max(10px, env(safe-area-inset-right)) 10px 10px;
-  padding: 14px 16px;
-  border-radius: 7px;
 }
 #side header {
   display: flex;
@@ -1023,20 +1115,101 @@ dt {
 }
 
 /* ---------- weapons, upgrades, settings ---------- */
-#bay,
-#settings {
+/* An instrument panel: a dark metal bezel with a screw in each corner, a small engraved plate, and the screen set into it */
+.panel {
+  --rim: 30px;
+  position: relative;
   display: flex;
+  width: min(1120px, calc(100vw - 60px));
+  min-height: min(620px, calc(100vh - 48px));
+  max-height: calc(100vh - 40px);
+  padding: var(--rim);
+  border-radius: 16px;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.07), transparent 30%, rgba(0, 0, 0, 0.22) 78%), repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 3px), #34372f;
+  box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.24), inset 0 -3px 2px rgba(0, 0, 0, 0.6), inset 2px 0 1px rgba(255, 255, 255, 0.08), 0 0 0 2px #0b0c09, 0 26px 70px rgba(0, 0, 0, 0.65);
+}
+.glass {
+  display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 10px;
-  padding: 14px max(22px, env(safe-area-inset-right)) var(--b) max(22px, env(safe-area-inset-left));
+  min-width: 0;
+  padding: 12px 16px;
+  border-radius: 7px;
+  background: #1a1e13;
+  box-shadow: 0 0 0 2px #0a0b08, 0 0 0 5px #23251f, 0 1px 0 6px rgba(255, 255, 255, 0.13), inset 0 6px 16px rgba(0, 0, 0, 0.75);
 }
-#bay > *,
-#settings > * {
-  width: 100%;
-  max-width: 1180px;
-  margin-inline: auto;
+.screw {
+  --turn: 24deg;
+  position: absolute;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: linear-gradient(var(--turn), transparent 43%, #11120e 43% 57%, transparent 57%), radial-gradient(circle at 36% 30%, #a9ab9f, #5b5d54 58%, #35372f);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5), 0 1px 0 2.5px rgba(255, 255, 255, 0.12);
 }
-#bay header,
+.screw:nth-child(1) {
+  left: 7px;
+  top: 7px;
+}
+.screw:nth-child(2) {
+  --turn: 78deg;
+  right: 7px;
+  top: 7px;
+}
+.screw:nth-child(3) {
+  --turn: 141deg;
+  left: 7px;
+  bottom: 7px;
+}
+.screw:nth-child(4) {
+  --turn: 52deg;
+  right: 7px;
+  bottom: 7px;
+}
+/* Engraved labels in the rim */
+.panel::before,
+.panel::after {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #c9c8b4;
+  font: 400 12.5px/1 var(--stencil);
+  letter-spacing: 1.2px;
+  text-shadow: 0 -1px 0 #000, 0 1px 0 rgba(255, 255, 255, 0.1);
+  white-space: nowrap;
+}
+.panel::before {
+  content: attr(data-plate);
+  top: 8px;
+}
+.panel::after {
+  bottom: 8px;
+  opacity: 0.55;
+}
+#bay .panel::after {
+  content: 'Bay 2';
+}
+#bay .panel {
+  max-height: calc(100vh - var(--top) - 20px);
+}
+#bay {
+  /* It grows downwards when the list opens, so that nothing moves under the pointer */
+  --top: max(20px, calc(50vh - 340px));
+  display: grid;
+  place-items: start center;
+  padding-top: var(--top);
+  background: rgba(8, 10, 5, 0.6);
+}
+#bay > .panel header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+#settings .panel {
+  width: min(960px, calc(100vw - 60px));
+  min-height: 0;
+}
 #settings header {
   display: flex;
   align-items: center;
@@ -1289,6 +1462,7 @@ dt {
   gap: 10px 44px;
 }
 dl.thumbs,
+.touch label.mouse,
 .touch dl.keys {
   display: none;
 }
@@ -1297,19 +1471,14 @@ dl.thumbs,
 }
 
 /* ---------- the end of a zone ---------- */
-#end {
-  display: grid;
-  place-items: center;
-  background: rgba(14, 16, 9, 0.5);
+#end .panel {
+  width: min(540px, 92vw);
+  min-height: 0;
 }
-#end > div {
-  display: grid;
+#end .glass {
   gap: 12px;
-  width: min(480px, 92vw);
-  max-height: 96vh;
-  padding: 22px 26px;
+  padding: 18px 22px;
   overflow-y: auto;
-  border-radius: 8px;
 }
 #endName {
   color: var(--amber);
@@ -1332,6 +1501,9 @@ dl.thumbs,
 
 /* ---------- a phone on its side ---------- */
 @media (max-height: 500px) {
+  #bay {
+    --top: 0px;
+  }
   #state {
     top: 8px;
     width: 192px;
@@ -1419,8 +1591,15 @@ dl.thumbs,
     top: 8px;
   }
   #map {
-    width: 108px;
-    height: 108px;
+    width: 124px;
+    height: 124px;
+  }
+  #homeward {
+    margin-top: 1px;
+    font-size: 12.5px;
+  }
+  #homeward .ico {
+    font-size: 14px;
   }
   #fps {
     top: 136px;
@@ -1439,11 +1618,11 @@ dl.thumbs,
     max-width: 40vw;
     padding: 4px 10px 4px 4px;
   }
-  #radio img {
+  #tube {
     width: 44px;
     height: 44px;
   }
-  #radio.actual img {
+  #radio.actual #tube {
     width: 58px;
     height: 58px;
   }
@@ -1467,11 +1646,14 @@ dl.thumbs,
     gap: 8px;
   }
   #country {
-    width: min(calc(100vw - 268px), 160vh);
+    width: min(calc(100vw - 262px), calc((100dvh - 40px) * 1.6));
   }
   #about {
+    flex: 1;
     gap: 5px;
-    padding: 10px max(12px, env(safe-area-inset-right)) 10px 12px;
+    width: auto;
+    min-width: 0;
+    padding-top: 0;
   }
   #about h2 {
     font-size: 20px;
@@ -1510,12 +1692,9 @@ dl.thumbs,
   }
   #side {
     gap: 5px;
-    margin-block: 6px;
-    padding: 8px 11px;
   }
   #chart {
-    width: min(100vh, 50vw);
-    padding-block: 6px;
+    width: min(calc(100dvh - 40px), 48vw);
   }
   #big {
     border-width: 3px;
@@ -1565,10 +1744,37 @@ dl.thumbs,
     padding: 0 9px;
     font-size: 12.5px;
   }
-  #bay,
-  #settings {
+  #world .glass,
+  #ops .glass {
+    gap: 11px;
+    padding: 6px 9px;
+  }
+  #world .panel,
+  #ops .panel,
+  #bay .panel,
+  #settings .panel {
+    --rim: 13px;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    max-height: none;
+    padding: var(--rim) max(var(--rim), env(safe-area-inset-right)) max(var(--rim), env(safe-area-inset-bottom)) max(var(--rim), env(safe-area-inset-left));
+    border-radius: 0;
+  }
+  .panel::before,
+  .panel::after {
+    display: none;
+  }
+  .glass {
     gap: 6px;
-    padding-top: 7px;
+    padding: 6px 12px;
+  }
+  .screw {
+    width: 9px;
+    height: 9px;
+    margin: -5px;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
   }
   #bay header .tabs button {
     font-size: 18px;
@@ -1596,8 +1802,22 @@ dl.thumbs,
   .two {
     font-size: 13.5px;
   }
-  #end > div {
-    gap: 8px;
-    padding: 14px 20px;
+  #end .panel {
+    width: min(680px, 96vw);
+    max-height: calc(100dvh - 12px);
+  }
+  /* The buttons side by side, and the numbers in two columns */
+  #end .glass {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+    padding: 10px 18px;
+  }
+  #endName,
+  #result {
+    grid-column: 1 / -1;
+  }
+  #result dl {
+    grid-template-columns: max-content 1fr max-content 1fr;
   }
 }
