@@ -17,6 +17,8 @@ export interface UserSettings {
   handedness: Handedness;
   inputSensitivity: number;
   invertVertical: boolean;
+  /** Keep the mouse in the window during a round. */
+  holdMouse: boolean;
   onboardingDone: boolean;
 }
 
@@ -37,6 +39,7 @@ export function defaultSettings(prefersReducedMotion = false): UserSettings {
     handedness: 'left',
     inputSensitivity: 1,
     invertVertical: false,
+    holdMouse: true,
     onboardingDone: false,
   };
 }
@@ -70,6 +73,7 @@ export function parseSettings(
         : defaults.handedness,
     inputSensitivity: finiteRange(source.inputSensitivity, 0.6, 1.6, defaults.inputSensitivity),
     invertVertical: booleanOr(source.invertVertical, defaults.invertVertical),
+    holdMouse: booleanOr(source.holdMouse, defaults.holdMouse),
     onboardingDone: booleanOr(source.onboardingDone, defaults.onboardingDone),
   };
 }

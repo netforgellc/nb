@@ -20,6 +20,11 @@ describe('settings parsing', () => {
     expect(defaultSettings(true).reduceMotion).toBe(true);
   });
 
+  it('keeps the mouse in the window unless that was turned off', () => {
+    expect(parseSettings({}).holdMouse).toBe(true);
+    expect(parseSettings({ holdMouse: false }).holdMouse).toBe(false);
+  });
+
   it('accepts a complete valid profile', () => {
     const parsed = parseSettings({
       playerName: 'Relish',

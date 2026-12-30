@@ -428,6 +428,12 @@ input[type='radio'] {
   }
 }
 
+@media (pointer: coarse) {
+  .mouse-only {
+    display: none !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dog-preview-body,
   .dog-preview-head,

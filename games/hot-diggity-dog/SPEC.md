@@ -475,6 +475,8 @@ texture atlas. Cap particles with pooled emitter. Target < 4 ms/frame render on 
 
 - **Mouse/trackpad (desktop):** `targetHeading` = angle from screen-center (player head) to
   cursor. **Left-click / Space** = boost.
+  The mouse stays in the window during a round and the game draws its own pointer; Esc or any menu
+  frees it. A setting turns this off.
 - **Touch (mobile):** floating **virtual joystick** (drag anywhere on left/lower area) sets
   heading; a dedicated right-side **BOOST** button (or a second finger) = boost.
 - **Keyboard (optional):** WASD/arrows set a discrete heading (smoothed), Shift = boost.

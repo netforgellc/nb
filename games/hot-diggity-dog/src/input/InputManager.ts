@@ -60,6 +60,8 @@ export class InputManager {
   private boostTouchId: number | null = null;
   /** False while a menu is up, so gameplay keys leave focused buttons alone. */
   private active = false;
+  /** Where the mouse is while it is locked in the window: its events don't say then. */
+  pointer: { readonly x: number; readonly y: number } | null = null;
 
   private settings: InputSettings = { sensitivity: 1, invertVertical: false };
   private touchKnob: HTMLElement | undefined;
@@ -114,9 +116,7 @@ export class InputManager {
         this.touchY = event.clientY;
         return;
       }
-      this.pointerX = event.clientX;
-      this.pointerY = event.clientY;
-      this.pointerSeen = true;
+      this.pointAt(event);
       this.pointerBoost = true;
     });
     on('contextmenu', (event) => event.preventDefault());
@@ -136,9 +136,7 @@ export class InputManager {
 
     onWindow('pointermove', (event) => {
       if (event.pointerType !== 'touch') {
-        this.pointerX = event.clientX;
-        this.pointerY = event.clientY;
-        this.pointerSeen = true;
+        this.pointAt(event);
         // The button can be released outside the browser window, where no event reaches us.
         if (event.buttons === 0) this.pointerBoost = false;
         return;
@@ -244,6 +242,12 @@ export class InputManager {
     const length = Math.hypot(dx, dy);
     const scale = length > maxRadius ? maxRadius / length : 1;
     this.touchKnob.style.transform = `translate(${(dx * scale).toFixed(1)}px, ${(dy * scale).toFixed(1)}px)`;
+  }
+
+  private pointAt(event: PointerEvent): void {
+    this.pointerX = this.pointer?.x ?? event.clientX;
+    this.pointerY = this.pointer?.y ?? event.clientY;
+    this.pointerSeen = true;
   }
 
   detach(): void {

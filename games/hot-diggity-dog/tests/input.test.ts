@@ -57,6 +57,17 @@ describe('mouse', () => {
     expect(input.sample(0, 0).boostHeld).toBe(false);
   });
 
+  it('steers by the locked pointer, whose events keep reporting the same place', () => {
+    const pointer = { x: 0, y: 80 };
+    input.pointer = pointer;
+    fire(win, 'pointermove', mouse(100, 0));
+    expect(input.sample(0, 0).targetHeading).toBeCloseTo(Math.PI / 2, 9);
+    pointer.y = -80;
+    fire(canvas, 'pointerdown', mouse(100, 0, 1));
+    expect(input.sample(0, 0)).toMatchObject({ boostHeld: true });
+    expect(input.sample(0, 0).targetHeading).toBeCloseTo(-Math.PI / 2, 9);
+  });
+
   it('stops boosting when a menu opens, and does not resume by itself', () => {
     fire(canvas, 'pointerdown', mouse(100, 0, 1));
     input.setActive(false);
