@@ -253,6 +253,10 @@ noon, orange canyon evening, humid green morning, black night with fire, blue sn
 | Map | M or Tab | Tap the small map | From pause |
 | Pause | Esc | Button | START |
 
+**The mouse stays in the window** while you fly, so it can't wander off to another screen. Any menu, Esc or switching to another
+program frees it, and pauses the game. A setting turns this off. [assumed] It is on by default. Tab also closes the map again; before
+takeoff and with Shift it walks through the buttons as usual.
+
 **Two thumbs, never three.** On a phone, flying and aiming take both thumbs, so nothing that is needed in a fight may be a
 button to hold. Weapon buttons change what the aiming thumb fires. Flares and dropping a load are single taps.
 

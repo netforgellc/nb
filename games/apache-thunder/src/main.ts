@@ -16,7 +16,7 @@ import type { Zone } from './zone';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const KEY = 'apache-thunder.next';
-const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { soft?: boolean; rate?: boolean; vol?: number; music?: number; quiet?: boolean; free?: boolean; seed?: string; zone?: ZoneId; won?: ZoneId[] };
+const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { soft?: boolean; rate?: boolean; hold?: boolean; vol?: number; music?: number; quiet?: boolean; free?: boolean; seed?: string; zone?: ZoneId; won?: ZoneId[] };
 const query = new URLSearchParams(location.search);
 /** With ?test the page can be driven step by step, for pictures and checks on machines without a graphics card. */
 const test = query.has('test');
@@ -182,6 +182,7 @@ function halt(): void {
   playing = false;
   input.live = false;
   input.clear();
+  input.release();
   document.body.classList.remove('flying');
   $('hud').hidden = true;
 }
@@ -417,6 +418,8 @@ function go(): void {
   $('hud').hidden = false;
   delete document.body.dataset.page;
   document.body.classList.add('flying');
+  // On Esc the browser would let go again at once, so that waits until the key is up
+  if (!esc && !document.body.classList.contains('touch')) input.grab();
   (document.activeElement as HTMLElement | null)?.blur();
 }
 /** Leaves for the campaign map. What happened since the last landing is lost, as when the page is closed. */
@@ -535,9 +538,29 @@ $('big').onclick = (e) => {
 // Inside the arcade the game fills the window and has to offer the way out itself
 $('exit').hidden = parent === window;
 $('exit').onclick = () => parent.postMessage('nb:exit', location.origin);
+let esc = false;
+let lostAt = -1e9;
+input.lost = () => {
+  lostAt = performance.now();
+  if (playing) pause();
+};
+addEventListener('keyup', (e) => {
+  if (e.code !== 'Escape' || !esc) return;
+  esc = false;
+  if (e.isTrusted && !document.body.classList.contains('touch')) setTimeout(() => playing && input.grab(), 120);
+});
 addEventListener('keydown', (e) => {
+  esc = e.code === 'Escape';
   if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
-  if (e.code === 'Escape' || e.code === 'KeyP' || e.code === 'KeyM') {
+  // Some browsers let go of the mouse on Esc and then report the key too. That is one press, not two
+  if (esc && performance.now() - lostAt < 300) return;
+  // Tab opens the map and puts it away. Everywhere else, and with Shift, it still walks through the buttons
+  if (e.code === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey && (playing || (page === 'ops' && started && !sim.over && !e.shiftKey))) {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (playing) pause();
+    else go();
+  } else if (e.code === 'Escape' || e.code === 'KeyP' || e.code === 'KeyM') {
     if (playing) pause();
     else if (page === 'settings') $('setBack').click();
     else if (page === 'bay' || (page === 'ops' && started && !sim.over)) go();
@@ -561,9 +584,10 @@ addEventListener('resize', () => {
 });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-const keep = () => localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, vol: +$<HTMLInputElement>('vol').value, music: +$<HTMLInputElement>('music').value, quiet: $<HTMLInputElement>('quiet').checked, free: $<HTMLInputElement>('free').checked, zone: zoneId, won: wins }));
+const keep = () => localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, hold: $<HTMLInputElement>('hold').checked, vol: +$<HTMLInputElement>('vol').value, music: +$<HTMLInputElement>('music').value, quiet: $<HTMLInputElement>('quiet').checked, free: $<HTMLInputElement>('free').checked, zone: zoneId, won: wins }));
 function options(): void {
   if (sim) sim.peace = !sim.zone.mission && !save && $<HTMLInputElement>('quiet').checked;
+  input.keep = $<HTMLInputElement>('hold').checked;
   view.calm = $<HTMLInputElement>('soft').checked;
   document.body.classList.toggle('soft', view.calm);
   $('fps').hidden = !$<HTMLInputElement>('rate').checked;
@@ -571,11 +595,12 @@ function options(): void {
 }
 $<HTMLInputElement>('soft').checked = saved.soft ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
 $<HTMLInputElement>('rate').checked = saved.rate ?? false;
+$<HTMLInputElement>('hold').checked = saved.hold ?? true;
 $<HTMLInputElement>('quiet').checked = saved.quiet ?? false;
 $<HTMLInputElement>('free').checked = query.has('free') || (saved.free ?? false);
 $<HTMLInputElement>('vol').value = String(clamp(saved.vol ?? 0.8));
 $<HTMLInputElement>('music').value = String(clamp(saved.music ?? 0.5));
-for (const id of ['soft', 'rate', 'vol', 'music', 'quiet']) $(id).oninput = () => (options(), keep());
+for (const id of ['soft', 'rate', 'hold', 'vol', 'music', 'quiet']) $(id).oninput = () => (options(), keep());
 
 options();
 // Checks and the old mission go straight to a map

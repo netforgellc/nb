@@ -342,6 +342,10 @@ h2 {
   right: var(--r);
   top: 12px;
 }
+#hud .lit {
+  outline: 2px solid var(--amber, #e8b04a);
+  outline-offset: 2px;
+}
 #map {
   display: block;
   width: 156px;
@@ -1419,6 +1423,7 @@ dt {
   gap: 10px 44px;
 }
 dl.thumbs,
+.touch label.mouse,
 .touch dl.keys {
   display: none;
 }
