@@ -11,6 +11,7 @@ import { createRng } from '../core/rng';
 import { FIXED_STEP, advanceWorld } from '../core/step';
 import type { Dog } from '../entities/Dog';
 import { POWER_UPS } from '../entities/Effect';
+import { Grip } from '../input/Grip';
 import { InputManager, isTypingTarget } from '../input/InputManager';
 import { Renderer } from '../render/Renderer';
 import { BOT_NAMES, createBrain } from '../systems/aiSystem';
@@ -87,6 +88,9 @@ export class Game {
   private playerDeathTitle = 'Wiped out';
   private fps = 60;
   private lastSource = 'pointer';
+  private grip: Grip | undefined;
+  /** Drawn by the game while the mouse is locked, because the browser hides its own. */
+  private readonly pointer = document.createElement('div');
 
   constructor(config: GameConfig = DEFAULT_CONFIG, storage: Storage | null = safeStorage()) {
     this.config = config;
@@ -113,6 +117,11 @@ export class Game {
       mainMenu: () => this.mainMenu(),
     });
 
+    this.grip = new Grip(this.renderer.app.canvas, () => this.pause());
+    this.input.pointer = this.grip;
+    this.pointer.className = 'mouse-pointer';
+    this.pointer.hidden = true;
+    hudHost.after(this.pointer);
     this.input.attach(this.renderer.app.canvas);
     this.input.attachTouchControls(this.hud.touchJoystick, this.hud.touchBoost);
     this.hud.touchPause.addEventListener('click', () => this.pause());
@@ -264,6 +273,7 @@ export class Game {
       this.advanceSimulation(dt);
     }
 
+    this.updatePointer();
     const player = this.player;
     if (player !== undefined && player.comboMult <= 1) this.comboAnnounced = 0;
     if (this.phase === 'playing') this.emitBoostPuffs(player, dt);
@@ -273,6 +283,14 @@ export class Game {
       this.hud?.update(this.world, this.playerId, this.timeLeft(), false);
     }
   };
+
+  private updatePointer(): void {
+    const { grip } = this;
+    if (grip === undefined) return;
+    grip.want(this.phase === 'countdown' || this.phase === 'playing');
+    this.pointer.hidden = !grip.locked || this.lastSource !== 'pointer';
+    this.pointer.style.transform = `translate(${grip.x}px, ${grip.y}px)`;
+  }
 
   private updateCountdown(): void {
     if (this.countdownRemaining <= 0) {
@@ -473,6 +491,7 @@ export class Game {
       sensitivity: settings.inputSensitivity,
       invertVertical: settings.invertVertical,
     });
+    this.grip?.set(settings.holdMouse);
     this.hud?.setHandedness(settings.handedness);
     document.documentElement.style.setProperty('--hud-scale', String(settings.hudScale));
     document.body.dataset.reduceMotion = String(settings.reduceMotion);

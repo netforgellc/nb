@@ -174,6 +174,7 @@ export class Menus {
       case 'reduceMotion':
       case 'highContrast':
       case 'invertVertical':
+      case 'holdMouse':
         patch = { [key]: input.checked };
         break;
       case 'handedness':
@@ -335,6 +336,7 @@ const TEMPLATE = `
       <fieldset><legend>Controls</legend>
         <label>Sensitivity <input type="range" min="0.6" max="1.6" step="0.1" data-setting="inputSensitivity" /></label>
         <label class="toggle"><input type="checkbox" data-setting="invertVertical" /><span>Invert vertical</span></label>
+        <label class="toggle mouse-only"><input type="checkbox" data-setting="holdMouse" /><span>Keep mouse in window</span></label>
         <div class="radio-row"><span>Touch controls</span>
           <label><input type="radio" name="hand" value="left" data-setting="handedness" /> Left</label>
           <label><input type="radio" name="hand" value="right" data-setting="handedness" /> Right</label>

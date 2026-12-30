@@ -442,6 +442,30 @@
   cursor: pointer;
 }
 
+/* Where the mouse is while it is locked in the window. */
+.mouse-pointer {
+  position: fixed;
+  z-index: 3;
+  left: -13px;
+  top: -13px;
+  width: 26px;
+  height: 26px;
+  border: 4px solid var(--mustard);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px var(--cocoa),
+    inset 0 0 0 2px var(--cocoa);
+  pointer-events: none;
+}
+
+.mouse-pointer[hidden] {
+  display: none;
+}
+
+#hud .lit {
+  outline: 3px solid var(--mustard);
+}
+
 /* Visible only on coarse pointers / mobile layouts. */
 .touch-controls {
   display: none;
