@@ -7,12 +7,12 @@ export const TABLE_H = 0.85;
 /** High shelves start here, out of reach of everything but a toss. */
 export const HIGH_Y = 2.7;
 
-export const KINDS = ['cup', 'plate', 'bowl', 'teapot', 'vase', 'jug', 'swan', 'piggy', 'cakestand', 'platter', 'tureen', 'bigpot', 'urn', 'bust', 'poodle', 'floorvase', 'teaset', 'caddy', 'samovar', 'cake', 'flamingo', 'chair', 'stool'] as const;
+export const KINDS = ['cup', 'plate', 'bowl', 'teapot', 'vase', 'jug', 'swan', 'piggy', 'cakestand', 'platter', 'tureen', 'bigpot', 'urn', 'bust', 'poodle', 'floorvase', 'teaset', 'caddy', 'samovar', 'cake', 'flamingo', 'gnome', 'throne', 'bath', 'elephant', 'crate', 'barrel', 'chair', 'stool'] as const;
 export type Kind = (typeof KINDS)[number];
 /** The big showpieces. */
-export const GRAND: ReadonlySet<Kind> = new Set<Kind>(['platter', 'tureen', 'bigpot', 'urn', 'bust', 'poodle', 'floorvase', 'samovar', 'cake', 'flamingo']);
+export const GRAND: ReadonlySet<Kind> = new Set<Kind>(['platter', 'tureen', 'bigpot', 'urn', 'bust', 'poodle', 'floorvase', 'samovar', 'cake', 'flamingo', 'throne', 'bath', 'elephant']);
 /** Sturdy things to kick, throw and juggle. They never break. */
-export const TOUGH: ReadonlySet<Kind> = new Set<Kind>(['stool', 'chair']);
+export const TOUGH: ReadonlySet<Kind> = new Set<Kind>(['stool', 'chair', 'barrel']);
 /** Price in dollars, radius, height, and how many shards it makes. */
 export const STUFF: Record<Kind, { price: number; r: number; h: number; bits: number }> = {
   cup: { price: 4, r: 0.11, h: 0.18, bits: 3 },
@@ -36,13 +36,19 @@ export const STUFF: Record<Kind, { price: number; r: number; h: number; bits: nu
   samovar: { price: 320, r: 0.28, h: 0.75, bits: 14 },
   cake: { price: 280, r: 0.33, h: 0.56, bits: 14 },
   flamingo: { price: 600, r: 0.32, h: 1.55, bits: 16 },
+  gnome: { price: 28, r: 0.13, h: 0.38, bits: 6 },
+  throne: { price: 260, r: 0.3, h: 0.8, bits: 14 },
+  bath: { price: 700, r: 0.55, h: 0.7, bits: 20 },
+  elephant: { price: 900, r: 0.48, h: 1.35, bits: 20 },
+  crate: { price: 40, r: 0.4, h: 0.76, bits: 3 },
+  barrel: { price: 0, r: 0.29, h: 0.72, bits: 0 },
   chair: { price: 0, r: 0.25, h: 0.9, bits: 0 },
   stool: { price: 0, r: 0.2, h: 0.4, bits: 0 },
 };
 
 export interface ShelfSpot { x: number; z: number; /** Behind the counter, and shorter. */ caged?: boolean; /** Long side along z, so it can tip over sideways. */ free: boolean }
 export interface Room {
-  id: 'front' | 'tea';
+  id: 'front' | 'tea' | 'store';
   name: string;
   /** Half the width and half the depth. */
   w: number; d: number;
@@ -61,6 +67,8 @@ export interface Room {
   floor: [kind: Kind, x: number, z: number][];
   /** Stools and chairs. The angle is where a chair faces. */
   sturdy: [kind: Kind, x: number, z: number, face?: number][];
+  /** Stacks of crates, and how many are in each. */
+  stacks?: [x: number, z: number, n: number][];
   /** What fills the shelves: each kind up to its share, counted from 0 to 1. */
   mix: [kind: Kind, upTo: number][];
   high: Kind[];
@@ -72,9 +80,16 @@ export interface Room {
   /** The secret of this room. A ladder on rails, at one end of the high shelves on the back wall, or a ceiling fan. */
   ladder?: { x: number; z: number; r: number; to: number; h: number };
   fan?: { x: number; y: number; z: number; r: number };
+  /** Or a conveyor belt along the back wall that ends at x, with a lever beside it. */
+  belt?: { x: number; z: number; len: number; h: number; lever: { x: number; z: number } };
+  /** A parked forklift, and where it points. */
+  lift?: { x: number; z: number; a: number };
   /** The combo for the first star, and what the second one asks for. */
   combo: number;
   feat: string;
+  /** What to look for when the tower is ready, and the hint about this room's trick. */
+  need: string;
+  hint?: string;
 }
 
 export const FRONT: Room = {
@@ -115,6 +130,7 @@ export const FRONT: Room = {
   ladder: { x: 4.2, z: -5.7, r: 0.28, to: -9.2, h: 3.7 },
   combo: 250,
   feat: 'Bring the tower down with a flying stool',
+  need: 'a stool',
 };
 
 /** Tables with cloths that hang low. Wide lanes to swing a table through. */
@@ -160,5 +176,49 @@ export const TEA: Room = {
   fan: { x: -7.4, y: 3.35, z: 0.9, r: 1.3 },
   combo: 250,
   feat: 'Sling a table into the tower by its cloth',
+  need: 'a tablecloth',
+  hint: 'Charge a table with a cloth on it',
 };
-export const ROOMS: Record<Room['id'], Room> = { front: FRONT, tea: TEA };
+/** The loading bay behind the tea room. Little is unpacked: most of the china is still in its crates. */
+export const STORE: Room = {
+  id: 'store', name: 'Warehouse', w: 13, d: 7.5,
+  start: { x: -11, z: 4.7, a: 0 },
+  tower: { x: 0.8, z: -0.9, r: 1.05, h: 4.6, base: 0.36 },
+  tiers: [
+    [1, 0, 'crate', 0.36, 1.35], [6, 0.86, 'gnome', 0.36, 1],
+    [1, 0, 'platter', 1.39, 1.8], [1, 0, 'tureen', 1.5, 1.35], [8, 0.62, 'bowl', 1.5, 1.2],
+    [4, 0.62, 'crate', 2.31, 1.05], [1, 0, 'crate', 2.31, 0.5],
+    [5, 0.72, 'tureen', 3.11, 0.8], [1, 0, 'crate', 3.11, 0.95],
+    [1, 0, 'platter', 3.84, 2.1], [1, 0, 'throne', 3.98, 1], [8, 0.68, 'gnome', 3.98, 1.05],
+  ],
+  tables: [
+    ...[[-4.4, 1.7], [9.4, 1.6], [4.9, -4.4], [-10.6, -3.6], [-3.6, -4.2]].map(([x, z]) => ({ x: x!, z: z!, r: 0.9 })),
+    ...[[-7.8, 1.6], [-1.4, 2.2], [3.2, 1.9], [12.2, -1.2], [-12.4, 6.9], [9.2, 5], [2.4, -4.6], [-8.8, 6.9], [6.7, -1.4]].map(([x, z]) => ({ x: x!, z: z!, r: 0.36 })),
+  ],
+  counters: [{ x: 10.3, z: -3.9, hw: 2.7, hd: 0.3, h: 1 }, { x: 7.8, z: -5.85, hw: 0.2, hd: 1.65, h: 1 }],
+  highs: [
+    { x: -3, y: 2.7, z: -7.25, len: 19.4, alongX: true },
+    { x: -3, y: 3.3, z: -7.25, len: 19.4, alongX: true },
+  ],
+  shelves: [
+    ...[-3.4, -1.9, -0.4, 1.1, 2.6, 4.1].map((x) => ({ x, z: 4.9, free: true })),
+    ...[-9, -7.5, -6].map((x) => ({ x, z: -1.6, free: true })),
+    ...[-1.9, 0.7, 3.3, 5.9].map((x) => ({ x, z: -7.2, free: false })),
+    ...[9.4, 11.3].map((x) => ({ x, z: -7.2, free: false, caged: true })),
+  ],
+  floor: [['elephant', -12.3, -0.4], ['elephant', 9, -2.6], ['bath', 6.6, 1], ['bath', -0.4, -4.7], ['throne', 12.4, 1], ['throne', 11.6, 1.2], ['throne', -12.5, 2.2]],
+  stacks: [[6.2, 6.2, 3], [7.2, 6.4, 4], [8.2, 6.2, 3], [6.8, 5.2, 2], [11.8, 6.8, 4], [12.5, 5.9, 3], [11.4, 5.8, 2], [4.4, 0.4, 3], [4.7, 1.4, 4], [-5.6, 6.9, 3], [-4.6, 7, 2], [-10.4, 0.6, 3], [-10.2, 1.6, 2], [11.8, 3.4, 3], [-3.3, -1.8, 3], [-2.4, -2.3, 2]],
+  sturdy: [[-10.6, 6.5], [-9.4, 2.9], [-5.9, 3], [-2.6, 0.2], [7.7, 3.2], [10.4, 4], [1.2, -5.2], [3.4, -2.4], [-6.6, -4.2], [5.6, -2.8], [1, 2.5], [-0.8, 7]].map(([x, z]) => ['barrel', x!, z!]),
+  mix: [['bowl', 0.2], ['cup', 0.38], ['plate', 0.52], ['gnome', 0.68], ['teapot', 0.79], ['jug', 0.88], ['vase', 0.95], ['piggy', 1]],
+  high: ['gnome', 'vase', 'teapot', 'jug'],
+  big: { edge: ['bowl', 'plate'], inner: ['teapot', 'gnome', 'jug'], middle: ['throne', 'tureen', 'bigpot'] },
+  small: { edge: ['cup', 'bowl'], middle: ['tureen', 'urn', 'bust'] },
+  window: { x: 10.3, y: 3.05, w: 2.3, h: 1.5 },
+  belt: { x: -5.2, z: -6.7, len: 7.6, h: 0.8, lever: { x: -4.75, z: -6.2 } },
+  lift: { x: -7.4, z: 4.7, a: 0 },
+  combo: 400,
+  feat: 'Bring the tower down with the forklift',
+  need: 'a forklift',
+  hint: 'Charge the forklift',
+};
+export const ROOMS: Record<Room['id'], Room> = { front: FRONT, tea: TEA, store: STORE };

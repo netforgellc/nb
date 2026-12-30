@@ -43,6 +43,10 @@ export class View {
   private turn = 0;
   private whirl = 0.7;
   private cloths!: Cloths;
+  private lift: THREE.Group | null = null;
+  private lever: THREE.Group | null = null;
+  /** The strip that moves over the rollers. */
+  private band: THREE.Mesh | null = null;
   private ghost!: THREE.MeshBasicMaterial;
   private hero = new Bull();
   private owner = new Man();
@@ -94,7 +98,8 @@ export class View {
     this.shelves = [];
     this.tables = [];
     this.marks = [];
-    this.ladder = this.fan = null;
+    this.ladder = this.fan = this.lift = this.lever = null;
+    this.band = null;
     this.scene.background = new THREE.Color(0x2a1f2b);
     this.scene.environment = this.glints;
     this.scene.environmentIntensity = 0.6;
@@ -111,9 +116,9 @@ export class View {
     // ---------- the shop ----------
     const shop = buildShop(this.scene, room);
     sim.shelves.forEach((s, i) => { const g = new THREE.Group(); g.add(shop.shelf(sim.half(i) * 2, s.free)); this.shelves.push(g); this.scene.add(g); });
-    sim.tables.forEach((t, i) => {
+    sim.tables.forEach((t) => {
       // Turned round its middle, so that it flips like a table.
-      const g = new THREE.Group(), inner = shop.table(t.r, !!room.tables[i]!.cloth);
+      const g = new THREE.Group(), inner = shop.table(t.r);
       inner.position.y = -TABLE_H / 2;
       g.add(inner);
       this.tables.push(g);
@@ -136,11 +141,30 @@ export class View {
       rod.position.set(f.x, f.y + 3.1, f.z);
       this.scene.add(rod);
     }
+    if (sim.lift) this.lift = model('forklift', this.scene);
+    if (room.belt) {
+      const { x, z, len, h, lever } = room.belt, stripes = document.createElement('canvas');
+      stripes.width = stripes.height = 64;
+      const c = stripes.getContext('2d')!;
+      c.fillStyle = '#23272e';
+      c.fillRect(0, 0, 64, 64);
+      c.fillStyle = '#3b424c';
+      c.fillRect(0, 0, 10, 64);
+      const map = new THREE.CanvasTexture(stripes);
+      map.wrapS = THREE.RepeatWrapping;
+      map.repeat.x = len * 2;
+      this.band = new THREE.Mesh(new THREE.BoxGeometry(len, 0.03, 0.7), new THREE.MeshStandardMaterial({ map, roughness: 0.9, envMapIntensity: 0.3 }));
+      this.band.position.set(x - len / 2, h - 0.015, z);
+      this.band.receiveShadow = true;
+      this.scene.add(this.band);
+      model('lever_box', this.scene, lever.x, 0, lever.z);
+      this.lever = model('lever', this.scene, lever.x, 0.7, lever.z);
+    }
     this.window();
 
     // ---------- china, whole and broken ----------
     for (const k of KINDS) {
-      const mesh = new THREE.InstancedMesh(chinaShape(k), chinaLook(), TOUGH.has(k) ? 60 : sim.pieces.filter((p) => p.kind === k).length + 150);
+      const mesh = new THREE.InstancedMesh(chinaShape(k), chinaLook(), TOUGH.has(k) ? 60 : sim.pieces.filter((p) => p.kind === k).length + (k === 'crate' ? 30 : 150));
       mesh.castShadow = true;
       mesh.receiveShadow = !phone;
       mesh.frustumCulled = false;
@@ -152,7 +176,7 @@ export class View {
     dull.roughness = 0.42;
     this.bits = new THREE.InstancedMesh(chinaShape('shard'), dull, this.shards.max);
     this.bits.setColorAt(0, TINTS[0]!);
-    this.wood = new THREE.InstancedMesh(chinaShape('plank'), board, 220);
+    this.wood = new THREE.InstancedMesh(chinaShape('plank'), board, 320);
     for (const x of [this.bits, this.wood]) { x.count = 0; x.frustumCulled = false; x.receiveShadow = true; this.scene.add(x); }
     this.wood.castShadow = true;
 
@@ -272,14 +296,14 @@ export class View {
   take(e: Event): void {
     if (e.type === 'break') this.shards.burst(e, this.phone ? 0.65 : 1);
     else if (e.type === 'wood') {
-      for (let k = 0; k < (e.w > 1 ? 7 : 3) && this.planks.length < 220; k++) {
+      for (let k = 0; k < (e.w > 1 ? 7 : 3) && this.planks.length < 320; k++) {
         const r = () => Math.random() - 0.5;
         this.planks.push({ p: new THREE.Vector3(e.x + r() * e.w, Math.max(0.1, e.y), e.z + r() * e.d), v: new THREE.Vector3(e.vx + r() * 3, 1.5 + Math.random() * 2, e.vz + r() * 3), q: new THREE.Quaternion().setFromAxisAngle(UP, r() * 3), s: new THREE.Vector3(0.5 + Math.random() * 0.8, 0.06, 0.16), axis: new THREE.Vector3(r(), r(), r()).normalize(), spin: 6 * r() });
       }
       this.shake = Math.max(this.shake, 0.05);
     } else if (e.type === 'clump') for (let k = 0; k < (this.phone ? 5 : 8); k++) this.shards.add(e.x, 0.2, e.z, 0, e.power ? 0.5 : 1.5, 0, 0.12, k % 6, 2);
-    else if (e.type === 'bump' || e.type === 'flip') this.shake = Math.max(this.shake, 0.04);
-    else if (e.type === 'fall' || e.type === 'spin') this.shake = 0.08;
+    else if (e.type === 'bump' || e.type === 'flip' || e.type === 'drive') this.shake = Math.max(this.shake, 0.04);
+    else if (e.type === 'fall' || e.type === 'spin' || e.type === 'ram' || e.type === 'lever') this.shake = 0.08;
     else if (e.type === 'sneeze') { this.hero.blow(); this.shake = 0.06; }
   }
 
@@ -322,6 +346,13 @@ export class View {
       this.fan.rotation.y = -this.turn;
     }
     this.cloths.draw(sim, this.turn, this.calm);
+    if (this.lift && sim.lift) {
+      const l = sim.lift, shaky = l.v > 0 && !this.calm ? Math.sin(sim.time * 60) * 0.012 : 0;
+      this.lift.position.set(l.x, shaky, l.z);
+      this.lift.rotation.set(0, -l.a, 0);
+    }
+    if (this.lever) this.lever.rotation.z += ((sim.secret ? -0.75 : 0.55) - this.lever.rotation.z) * (1 - Math.exp(-14 * dt));
+    if (this.band) (this.band.material as THREE.MeshStandardMaterial).map!.offset.x = -(sim.belt.run * 2) % 1;
     this.drawMarks();
     this.drawMan(owner, real);
     // Only a help while playing. Up close, at the end, it looks odd.
@@ -354,7 +385,7 @@ export class View {
       const mesh = this.kinds.get(p.kind)!, k = (n[p.kind] = (n[p.kind] ?? -1) + 1);
       if (k >= mesh.instanceMatrix.count) continue;
       // Each piece is turned a little differently on its shelf.
-      this.q.setFromAxisAngle(UP, p.face !== undefined ? -p.face : p.kind === 'plate' ? 0 : FACING.has(p.kind) ? -0.9 + Math.sin(p.slip * 90) * 0.5 : Math.sin(p.slip * 90) * 1.2);
+      this.q.setFromAxisAngle(UP, p.face !== undefined ? -p.face : p.kind === 'crate' ? Math.sin(p.slip * 90) * (p.on === 'tower' ? 0.06 : 0.12) - (p.on === 'tower' && p.size > 1 && p.size < 1.2 ? Math.atan2(p.home.z - this.room.tower.z, p.home.x - this.room.tower.x) : 0) : p.kind === 'plate' ? 0 : FACING.has(p.kind) ? -0.9 + Math.sin(p.slip * 90) * 0.5 : Math.sin(p.slip * 90) * 1.2);
       if (p.turn) this.q.premultiply(this.q2.setFromAxisAngle(this.v.set(Math.cos(p.axis), 0, Math.sin(p.axis)), p.turn));
       else if (typeof p.on === 'number') this.q.premultiply(this.q2.setFromAxisAngle(this.v.set(0, 0, 1), -sim.shelves[p.on]!.lean));
       else if (p.on === 'tower' && sim.tower.lean) this.q.premultiply(this.q2.setFromAxisAngle(this.v.set(sim.tower.dz, 0, -sim.tower.dx), sim.bend(p.home.y)));

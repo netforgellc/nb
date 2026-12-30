@@ -31,7 +31,7 @@ let racing = false, woken = false, streak = 0;
 
 const asked = new URLSearchParams(location.search).get('room');
 /** The room chosen on the start card. The address can name one, for testing. */
-let room: Room = asked === 'tea' ? ROOMS.tea : ROOMS.front;
+let room: Room = ROOMS[asked as Room['id']] ?? ROOMS.front;
 let sim = new Sim(1, room);
 let owner = new Owner();
 await loadModels();
@@ -58,7 +58,7 @@ function begin(test = false): void {
   slow = 1;
   told = [false, false, false];
   // The three moves are explained in the front shop. Later rooms only name what is new.
-  hint = test ? 9 : room.id === 'tea' ? (saved.tea.bill ? 9 : 5) : saved.front.bill ? 3 : 0;
+  hint = test ? 9 : room.hint ? (saved[room.id].bill ? 9 : 5) : saved.front.bill ? 3 : 0;
   Object.assign(rate, { frames: 0, since: 0, low: 0, skip: 2 });
   show('play');
   say('');
@@ -127,7 +127,7 @@ function bill(left: boolean): void {
   }
   $('rows').replaceChildren(...rows);
   $('sum').textContent = money(sim.bill);
-  const counts = !left && !stress, now = earned(sim), was = saved[room.id], had = was.stars, shut = !open(saved, 'tea');
+  const counts = !left && !stress, now = earned(sim), was = saved[room.id], had = was.stars, shut = Object.values(ROOMS).filter((r) => !open(saved, r.id));
   const marks = names(room).map((name, i) => {
     const d = document.createElement('div'), b = document.createElement('b');
     b.textContent = '★';
@@ -140,7 +140,7 @@ function bill(left: boolean): void {
   const t = Math.round(sim.time), facts = [`Best combo ${sim.best}`, ...(sim.juggle > 1 ? [`Best juggle ${sim.juggle}`] : []), `Time ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, `Lowest frame rate ${rate.low || rate.now || '?'}`];
   if (left) facts.push('Left early: no stars');
   else if (counts && was.bill) facts.push(sim.bill > was.bill ? 'Your biggest bill yet' : `Your biggest: ${money(was.bill)}`);
-  if (counts) { saved = add(saved, sim); if (shut && open(saved, 'tea')) facts.push('The tea room is open now'); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* full or forbidden: play on */ } }
+  if (counts) { saved = add(saved, sim); for (const r of shut) if (open(saved, r.id)) facts.push(`The ${r.name.toLowerCase()} is open now`); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* full or forbidden: play on */ } }
   $('facts').textContent = facts.join(' · ');
 
   // A line at a time, then the total, then the stamps. A tap or a key shows the rest at once.
@@ -174,7 +174,7 @@ function hints(dt: number): void {
   else if (hint === 1) say(touch ? 'Toss: throw what is in front up to the high shelves' : 'Left click or Q: toss what is in front up high');
   else if (hint === 2) say(touch ? 'Kick: things behind you fly across the room' : 'Right click or E: kick what is behind you across the room');
   else if (hint === 3 && (sim.pieces.some((p) => p.back) || sim.tables.some((t) => t.back))) say(touch ? 'It comes back! Get under it and toss or kick it again' : 'It comes back! Get under it and click again');
-  else if (hint === 5) say('Charge a table with a cloth on it');
+  else if (hint === 5) say(room.hint!);
   else if (hint === 6 && sim.tow) say('It came along! Turn him to aim, and off it flies');
   else if (sim.ready) say(stuck > 6 ? 'The tower is ready when you are' : '');
   else if (stuck > 9 && !sim.idle) say('Toss or kick stools, china or wreckage at what is left');
@@ -202,8 +202,10 @@ function events(): void {
     else if (e.type === 'toss' && hint === 1) hint = 2;
     else if (e.type === 'kick' && hint === 2) hint = 3;
     else if (e.type === 'cloth' && hint === 5) hint = 6;
+    else if (e.type === 'drive' && hint === 5) hint = 9;
+    else if (e.type === 'dead' && !stress) { say('Out of fuel'); news = 1.5; }
     else if (e.type === 'juggle') pop(e.power);
-    else if (e.type === 'ready' && !stress) { say(saved[room.id].stars[1] ? 'The tower is ready!' : `The tower is ready! Now, where is a ${room.id === 'tea' ? 'tablecloth' : 'stool'}?`); news = 3; }
+    else if (e.type === 'ready' && !stress) { say(saved[room.id].stars[1] ? 'The tower is ready!' : `The tower is ready! Now, where is ${room.need}?`); news = 3; }
     else if (e.type === 'fall' && !stress) { document.body.classList.remove('playing'); if (!view.calm) view.shot = 'tower'; }
     else if (e.type === 'done') finish();
     // A split second of stillness on a big hit.

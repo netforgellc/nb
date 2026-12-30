@@ -4,10 +4,11 @@ import { model } from './models';
 import type { Room } from './room';
 
 const HIGH = 4.1;
-interface Theme { paper: [ground: string, stripe: string, sprig: string]; panel: number; pale: number; rug: [string, string, string]; tiles: boolean }
+interface Theme { paper: [ground: string, stripe: string, sprig: string]; panel: number; pale: number; rug: [string, string, string]; floor: 'boards' | 'tiles' | 'concrete'; /** Names of the models. */ shelf: string; table: string; stand: string }
 const THEMES: Record<Room['id'], Theme> = {
-  front: { paper: ['#ecd6b2', '#e3c89d', '#d8b585'], panel: 0x4f8f86, pale: 0x67a89d, rug: ['#c99a55', '#6e2433', '#7d2b3a'], tiles: false },
-  tea: { paper: ['#efcfc0', '#e6bcae', '#d79c90'], panel: 0x5f4670, pale: 0x7a5e8c, rug: ['#d8a95c', '#23504d', '#2d625d'], tiles: true },
+  front: { paper: ['#ecd6b2', '#e3c89d', '#d8b585'], panel: 0x4f8f86, pale: 0x67a89d, rug: ['#c99a55', '#6e2433', '#7d2b3a'], floor: 'boards', shelf: 'shelf', table: 'table', stand: 'stand' },
+  tea: { paper: ['#efcfc0', '#e6bcae', '#d79c90'], panel: 0x5f4670, pale: 0x7a5e8c, rug: ['#d8a95c', '#23504d', '#2d625d'], floor: 'tiles', shelf: 'shelf', table: 'teatable', stand: 'stand' },
+  store: { paper: ['#9c6a52', '#8c5b46', '#a97a60'], panel: 0x3d5a63, pale: 0x4c6f79, rug: ['#e0a92e', '#2b2f36', '#3a4048'], floor: 'concrete', shelf: 'rack', table: 'drum', stand: 'post' },
 };
 function drawn(w: number, h: number, paint: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const el = document.createElement('canvas');
@@ -58,6 +59,38 @@ const tiles = () => drawn(512, 512, (c) => {
     c.fillRect(i * s + 2, j * s + 2, s - 4, s - 4);
   }
 });
+/** Worn concrete in slabs, 4 metres by 4. */
+const concrete = () => drawn(1024, 1024, (c) => {
+  const r = dice(23);
+  c.fillStyle = '#343a43';
+  c.fillRect(0, 0, 1024, 1024);
+  for (let k = 0; k < 90; k++) {
+    const x = r() * 1024, y = r() * 1024, big = 50 + r() * 130, light = r() < 0.5;
+    // Stains that run over the edge go on at the other side.
+    for (const dx of [-1024, 0, 1024]) for (const dy of [-1024, 0, 1024]) {
+      const g = c.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, big);
+      g.addColorStop(0, light ? '#46505a30' : '#1f242b38');
+      g.addColorStop(1, '#0000');
+      c.fillStyle = g;
+      c.fillRect(x + dx - big, y + dy - big, big * 2, big * 2);
+    }
+  }
+  c.fillStyle = '#22262d';
+  for (const at of [0, 512]) { c.fillRect(at, 0, 5, 1024); c.fillRect(0, at, 1024, 5); }
+});
+/** Brick, 1 metre by 1. */
+const brick = ([ground, dark, light]: Theme['paper']) => drawn(256, 256, (c) => {
+  const r = dice(9);
+  c.fillStyle = '#6d4a3c';
+  c.fillRect(0, 0, 256, 256);
+  for (let j = 0; j < 8; j++) for (let i = -1; i < 4; i++) {
+    c.fillStyle = [ground, dark, light, ground][(i * 3 + j * 5 + 8) % 4]!;
+    c.globalAlpha = 0.8 + r() * 0.2;
+    c.fillRect(i * 64 + (j % 2) * 32 + 2, j * 32 + 2, 60, 28);
+    // The half brick at one edge goes on at the other.
+    if (i === 3 && j % 2) c.fillRect(-32 + 2, j * 32 + 2, 60, 28);
+  }
+});
 /** Soft damask, 1 metre by 1. Quieter than the china in front of it. */
 const paper = ([ground, stripe, leaf]: Theme['paper']) => drawn(256, 256, (c) => {
   c.fillStyle = ground;
@@ -74,7 +107,7 @@ const paper = ([ground, stripe, leaf]: Theme['paper']) => drawn(256, 256, (c) =>
   sprig(64, 70, 1); sprig(192, 198, 1);
 });
 
-export function buildShop(scene: THREE.Scene, room: Room): { shelf: (long: number, free: boolean) => THREE.Group; table: (r: number, bare: boolean) => THREE.Group } {
+export function buildShop(scene: THREE.Scene, room: Room): { shelf: (long: number, free: boolean) => THREE.Group; table: (r: number) => THREE.Group } {
   const theme = THEMES[room.id], { w: W, d: D } = room;
   const slab = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material) => {
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
@@ -85,7 +118,7 @@ export function buildShop(scene: THREE.Scene, room: Room): { shelf: (long: numbe
   };
   const plain = (color: number, roughness = 0.8) => new THREE.MeshStandardMaterial({ color, roughness, envMapIntensity: 0.4 });
   // ---------- floor and rug ----------
-  const wood = theme.tiles ? tiles() : boards(), size = theme.tiles ? 2 : 4;
+  const wood = { boards, tiles, concrete }[theme.floor](), size = theme.floor === 'tiles' ? 2 : 4;
   wood.repeat.set((W * 2) / size, (D * 2) / size);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, D * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: wood, roughness: 0.55, envMapIntensity: 0.35 }));
   floor.receiveShadow = true;
@@ -95,6 +128,15 @@ export function buildShop(scene: THREE.Scene, room: Room): { shelf: (long: numbe
     const ring = (r: number, color: string) => { c.fillStyle = color; c.beginPath(); c.arc(256, 256, r, 0, 6.3); c.fill(); };
     const [gold, rim, middle] = theme.rug;
     ring(256, gold); ring(244, rim); ring(200, gold); ring(193, middle);
+    if (room.id === 'store') {
+      // Keep clear: black and yellow, painted on the floor.
+      c.save();
+      c.beginPath(); c.arc(256, 256, 256, 0, 6.3); c.arc(256, 256, 206, 0, 6.3, true); c.clip();
+      c.fillStyle = rim;
+      for (let k = 0; k < 24; k++) { c.save(); c.translate(256, 256); c.rotate((k / 24) * 6.2832); c.transform(1, 0, 0.6, 1, 0, 0); c.fillRect(-16, 190, 32, 80); c.restore(); }
+      c.restore();
+      return;
+    }
     c.fillStyle = gold;
     for (let k = 0; k < 28; k++) { const a = (k / 28) * 6.2832; c.beginPath(); c.arc(256 + Math.cos(a) * 222, 256 + Math.sin(a) * 222, k % 2 ? 6 : 11, 0, 6.3); c.fill(); }
   }) }));
@@ -113,7 +155,7 @@ export function buildShop(scene: THREE.Scene, room: Room): { shelf: (long: numbe
     m.receiveShadow = true;
     scene.add(m);
   };
-  const covering = new THREE.MeshStandardMaterial({ map: paper(theme.paper), roughness: 0.9, envMapIntensity: 0.3 });
+  const covering = new THREE.MeshStandardMaterial({ map: (room.id === 'store' ? brick : paper)(theme.paper), roughness: 0.9, envMapIntensity: 0.3 });
   const { x, y, w, h } = room.window, back = -D, left = x - w / 2, right = x + w / 2, low = y - h / 2, top = y + h / 2;
   const part = (x0: number, x1: number, y0: number, y1: number) => wall(x1 - x0, y1 - y0, (x0 + x1) / 2, (y0 + y1) / 2, back);
   part(-W, left, 0, HIGH); part(right, W, 0, HIGH); part(left, right, 0, low); part(left, right, top, HIGH);
@@ -162,16 +204,21 @@ export function buildShop(scene: THREE.Scene, room: Room): { shelf: (long: numbe
   const front = room.counters[0]!;
   model('till', scene, front.x + front.hw - 0.9, 1, front.z - 0.02);
 
+  if (room.belt) for (let u = 0; u < room.belt.len; u += 0.95) {
+    const b = model('belt', scene, room.belt.x - 0.475 - u, 0, room.belt.z);
+    b.scale.x = 0.95;
+  }
+
   const shapes = new Map<string, THREE.Group>();
   /** Several of the same share their shapes. */
   const copy = (name: string) => { if (!shapes.has(name)) shapes.set(name, model(name)); return shapes.get(name)!.clone(); };
   return {
     shelf: (long, free) => {
-      const g = copy(free ? 'shelf' : long < 2 ? 'shelf_short' : 'shelf_wall');
+      const g = copy(theme.shelf + (free ? '' : long < 2 ? '_short' : '_wall'));
       // Wall shelves face the room.
       if (!free) g.rotation.y = -Math.PI / 2;
       return g;
     },
-    table: (r, bare) => { const g = copy(r > 0.5 ? (bare ? 'teatable' : 'table') : 'stand'); if (r > 0.5) g.scale.set(r / 0.95, 1, r / 0.95); return g; },
+    table: (r) => { const g = copy(r > 0.5 ? theme.table : theme.stand); if (r > 0.5) g.scale.set(r / 0.95, 1, r / 0.95); return g; },
   };
 }

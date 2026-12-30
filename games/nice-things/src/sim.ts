@@ -21,6 +21,16 @@ export const TOW = 2;
 /** It holds at least this long, even when he has braked already. */
 const HOLD = 1.4;
 const ROPE = 1.95;
+/** The forklift takes this many shoves. How it slows down, and how fast it leaves. */
+export const FUEL = 5;
+const ROLL = 7;
+/** Its body and its forks, seen from above: how far in front of its middle, and how wide. */
+const LIFT = [[0, 0.75], [1.15, 0.5]] as const;
+/** What is in a crate. */
+const PACKED = 4;
+/** The belt runs this long once the lever is kicked, and shoots a crate this often. */
+const BELT = 5;
+const SHOT = 0.42;
 /** The fan spins this long, and throws so many pieces a second. */
 const SPIN = 5.5;
 const HURLS = 15;
@@ -53,8 +63,10 @@ export interface Piece {
   turn: number; spin: number; axis: number;
   /** Where it stood when the room was built. */
   home: { x: number; y: number; z: number };
-  /** What it stands on: a shelf number, 't0' and so on for a table, 'tower', or null. */
-  on: number | 'tower' | `t${number}` | null;
+  /** What it stands on: a shelf number, 't0' and so on for a table, 's0' for a stack of crates, 'belt', 'tower', or null. */
+  on: number | 'tower' | 'belt' | `t${number}` | `s${number}` | null;
+  /** Came out of a crate: worth its price, but not counted towards the tower being ready. */
+  extra?: boolean;
   /** Belongs to the tower, wherever it is now. */
   tower: boolean;
   /** The lean at which it slides off. */
@@ -98,7 +110,7 @@ export interface Cloth { table: number; state: 'on' | 'tow' | 'air' | 'floor' | 
 export type Event =
   | { type: 'break'; kind: Kind; tint: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; bits: number }
   | { type: 'wood'; x: number; y: number; z: number; w: number; d: number; vx: number; vz: number }
-  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip' | 'knock' | 'cloth' | 'drag' | 'spin' | 'whirl'; x: number; z: number; power: number };
+  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip' | 'knock' | 'cloth' | 'drag' | 'spin' | 'whirl' | 'drive' | 'ram' | 'dead' | 'lever' | 'fire'; x: number; z: number; power: number };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const turnTo = (a: number, b: number, most: number) => {
@@ -119,6 +131,11 @@ export class Sim {
   tow: { table: number; left: number; run: number; /** His best speed since he caught it. */ top: number } | null = null;
   /** Seconds the fan goes on spinning, and how much of the next throw has passed. */
   fan = { left: 0, next: 0 };
+  /** The forklift: facing `a`, driving at speed v. `hit` marks the shelves of this drive. */
+  lift: { x: number; z: number; a: number; to: number; v: number; fuel: number; hit: number; rest: number } | null = null;
+  belt = { left: 0, next: 0, run: 0 };
+  /** What just pushed a crate, for the ones above it. */
+  private push = { x: 0, z: 0 };
   /** The longest juggle of this go. */
   juggle = 0;
   tower = { lean: 0, v: 0, dx: 1, dz: 0, hits: 0, rest: 0, state: 'stand' as 'stand' | 'fall' | 'down' };
@@ -157,6 +174,7 @@ export class Sim {
     this.tables = room.tables.map((t) => ({ ...t, y: 0, vx: 0, vy: 0, vz: 0, turn: 0, spin: 0, axis: 0, hits: t.r > 0.5 ? BIG_HITS : SMALL_HITS, air: false, down: false, rest: 0, hit: 0, flung: false, struck: 0, back: false, jug: 0, land: { x: t.x, z: t.z } }));
     this.cloths = room.tables.flatMap((t, i) => (t.cloth ? [{ table: i, state: 'on' as const, x: t.x, y: TABLE_H, z: t.z, vx: 0, vy: 0, vz: 0, up: false }] : []));
     Object.assign(this.bull, room.start);
+    if (room.lift) this.lift = { ...room.lift, to: room.lift.a, v: 0, fuel: FUEL, hit: 0, rest: 0 };
     if (room.ladder) this.ladder.x = this.ladder.goal = room.ladder.x;
     this.rubble = new Float32Array(room.w * 2 * Math.ceil(room.d * 2));
     this.fill();
@@ -209,6 +227,9 @@ export class Sim {
       const slip = 1.2 - y * 0.08;
       for (let k = 0; k < n; k++) this.put(kind, this.room.tower.x + Math.cos((k / n) * 6.283 + y) * r, y, this.room.tower.z + Math.sin((k / n) * 6.283 + y) * r, 'tower', slip + this.rnd() * 0.12, size);
     }
+    this.room.stacks?.forEach(([x, z, n], i) => { for (let k = 0; k < n; k++) this.put('crate', x + (this.rnd() - 0.5) * 0.08 * k, k * STUFF.crate.h, z + (this.rnd() - 0.5) * 0.08 * k, `s${i}`); });
+    const { belt } = this.room;
+    if (belt) for (let u = 0.5; u < belt.len; u += 0.95) this.put('crate', belt.x - u, belt.h, belt.z + 0.12, 'belt', undefined, 0.9);
     for (const [kind, x, z] of this.room.floor) this.put(kind, x, 0, z, null);
     for (const [kind, x, z, face] of this.room.sturdy) { this.put(kind, x, 0, z, null); this.pieces.at(-1)!.face = face; }
   }
@@ -222,6 +243,11 @@ export class Sim {
   private leave(p: Piece): void {
     const l = this.grid.get(this.cell(p.home.x, p.home.z)), i = l ? l.indexOf(p) : -1;
     if (i >= 0) l!.splice(i, 1);
+    if (typeof p.on !== 'string' || p.on[0] !== 's') return;
+    // A crate goes, and those on top of it come down, pushed the same way.
+    const stack = p.on, { x, z } = this.push;
+    p.on = null;
+    for (const q of this.pieces) if (q.on === stack && q.state === 'still' && q.y > p.y) this.loosen(q, x * (0.3 + 0.12 * q.y) + this.rnd() - 0.5, 0.5, z * (0.3 + 0.12 * q.y) + this.rnd() - 0.5, true);
   }
   /** Pieces standing within r of a spot, seen from above. */
   near(x: number, z: number, r: number): Piece[] {
@@ -237,7 +263,7 @@ export class Sim {
   // ---------- breaking ----------
   private loosen(p: Piece, vx: number, vy: number, vz: number, thrown = false): void {
     if (p.state === 'gone') return;
-    if (p.state === 'still') this.leave(p);
+    if (p.state === 'still') { this.push = { x: vx, z: vz }; this.leave(p); }
     Object.assign(p, { state: 'loose', vx, vy, vz, thrown, hit: 0, on: null, flung: false, back: false, struck: 0, axis: Math.atan2(vx, -vz), spin: 3 + this.rnd() * 7 });
   }
 
@@ -254,8 +280,8 @@ export class Sim {
 
   private smash(p: Piece, vx = p.vx, vy = p.vy, vz = p.vz): void {
     if (p.state === 'gone' || TOUGH.has(p.kind)) return;
-    if (p.state === 'still') this.leave(p);
-    if (!p.tower) this.spoiled++;
+    if (p.state === 'still') { this.push = { x: vx, z: vz }; this.leave(p); }
+    if (!p.tower && !p.extra) this.spoiled++;
     p.state = 'gone';
     p.x = clamp(p.x, -this.room.w, this.room.w);
     p.y = Math.max(0, p.y);
@@ -264,9 +290,22 @@ export class Sim {
     this.rubble[this.patch(p.x, p.z)]!++;
     this.count(p.kind, STUFF[p.kind].price);
     this.events.push({ type: 'break', kind: p.kind, tint: p.tint, x: p.x, y: p.y, z: p.z, vx, vy, vz, bits: STUFF[p.kind].bits });
+    if (p.kind === 'crate') this.spill(p, vx, vy, vz);
     if (!this.ready && this.spoiled >= this.stock * READY_AT) {
       this.ready = true;
       this.events.push({ type: 'ready', x: this.room.tower.x, z: this.room.tower.z, power: 1 });
+    }
+  }
+
+  /** Out comes what was in the crate. */
+  private spill(c: Piece, vx: number, vy: number, vz: number): void {
+    this.events.push({ type: 'wood', x: c.x, y: c.y + 0.3, z: c.z, w: 0.7, d: 0.7, vx: vx * 0.5, vz: vz * 0.5 });
+    for (let k = 0; k < PACKED; k++) {
+      const a = this.rnd() * 6.283, x = clamp(c.x + Math.cos(a) * 0.25, 0.3 - this.room.w, this.room.w - 0.3), z = clamp(c.z + Math.sin(a) * 0.25, 0.3 - this.room.d, this.room.d - 0.3);
+      this.put(this.any(), x, c.y + 0.2 + this.rnd() * 0.3, z, null);
+      const p = this.pieces.at(-1)!;
+      p.extra = true;
+      this.loosen(p, vx * 0.5 + Math.cos(a) * 2.5, Math.max(1, vy) + 1.5 + this.rnd() * 2, vz * 0.5 + Math.sin(a) * 2.5);
     }
   }
 
@@ -350,6 +389,112 @@ export class Sim {
       t.vx = t.vy = t.vz = t.spin = 0;
       this.settle(t);
     }
+  }
+
+  // ---------- the forklift ----------
+  /** Shoved from behind or from the side, it turns that way and off it goes. */
+  private drive(ux: number, uz: number, v: number): void {
+    const l = this.lift;
+    if (!l || l.rest > 0) return;
+    l.rest = 0.6;
+    if (l.fuel <= 0) return void this.events.push({ type: 'dead', x: l.x, z: l.z, power: 0 });
+    l.fuel--;
+    Object.assign(l, { to: Math.atan2(uz, ux), v, hit: 0 });
+    if (this.combo) this.gap = GAP;
+    this.events.push({ type: 'drive', x: l.x, z: l.z, power: v });
+  }
+
+  private moveLift(): void {
+    const l = this.lift;
+    if (!l) return;
+    l.rest -= this.dt;
+    if (l.v <= 0) return;
+    l.v = Math.max(0, l.v - ROLL * this.dt);
+    l.a = turnTo(l.a, l.to, 11 * this.dt);
+    const ux = Math.cos(l.to), uz = Math.sin(l.to), vx = ux * l.v, vz = uz * l.v;
+    l.x += vx * this.dt;
+    l.z += vz * this.dt;
+    const stop = () => { if (l.v > 2) this.events.push({ type: 'ram', x: l.x, z: l.z, power: l.v }); l.v = 0; };
+    for (const [far, r] of LIFT) {
+      const x = l.x + Math.cos(l.a) * far, z = l.z + Math.sin(l.a) * far;
+      for (const p of this.near(x, z, r + 0.3)) {
+        if (p.y > 1.9 || Math.hypot(p.x - x, p.z - z) > r + STUFF[p.kind].r * 0.8) continue;
+        if (p.on === 'tower') continue;
+        if (TOUGH.has(p.kind)) this.loosen(p, vx * 1.1 + this.rnd() - 0.5, 2 + this.rnd() * 2, vz * 1.1 + this.rnd() - 0.5, true);
+        else if (l.v > 1) this.smash(p, vx * 0.7, 2, vz * 0.7);
+      }
+      this.tables.forEach((t, i) => { if (!t.down && t.y < 1 && Math.hypot(t.x - x, t.z - z) < t.r + r) { this.overturn(i, vx * 0.9, vz * 0.9); l.v *= 0.96; } });
+      this.shelves.forEach((s, i) => {
+        const hw = s.free ? SHELF_D / 2 : this.half(i), hd = s.free ? SHELF_L / 2 : SHELF_D / 2;
+        if (s.down || Math.hypot(x - clamp(x, s.x - hw, s.x + hw), z - clamp(z, s.z - hd, s.z + hd)) > r) return;
+        const side = s.free && Math.abs(ux) > 0.45;
+        if (!(l.hit & (1 << i))) {
+          l.hit |= 1 << i;
+          if (side) { this.shove(s, Math.sign(ux) * 2.4); l.v *= 0.85; }
+          this.jolt(i, x, z, 1.3, vx, vz);
+        }
+        // It drives on through what falls over ahead of it.
+        if (!side) stop();
+      });
+      const { tower } = this.room;
+      if (this.tower.state !== 'down' && Math.hypot(x - tower.x, z - tower.z) < tower.r + r - 0.1) {
+        const stood = this.tower.state === 'stand';
+        if (l.v > 2) this.strike(vx, vz, 0.8);
+        if (stood && this.tower.state === 'fall' && this.room.id === 'store') this.feat = true;
+        stop();
+      }
+      if (this.solid(x, z, r)) stop();
+    }
+    this.unstick(l);
+  }
+
+  /** Does something here never move: a wall, the counter or the belt? */
+  private solid(x: number, z: number, r: number): boolean {
+    return Math.abs(x) > this.room.w - r || Math.abs(z) > this.room.d - r || this.boxes().some((c) => Math.hypot(x - clamp(x, c.x - c.hw, c.x + c.hw), z - clamp(z, c.z - c.hd, c.z + c.hd)) < r);
+  }
+  /** Standing still, neither end of the forklift may be inside a wall or the tower. */
+  private unstick(l: { x: number; z: number; a: number }): void {
+    for (const [far, r] of LIFT) {
+      const x = l.x + Math.cos(l.a) * far, z = l.z + Math.sin(l.a) * far;
+      l.x += clamp(x, r - this.room.w, this.room.w - r) - x;
+      l.z += clamp(z, r - this.room.d, this.room.d - r) - z;
+      const { tower } = this.room, off = (ax: number, az: number, by: number) => { const d = Math.hypot(x - ax, z - az) || 1; if (by > d) { l.x += ((x - ax) / d) * (by - d); l.z += ((z - az) / d) * (by - d); } };
+      if (this.tower.state !== 'down') off(tower.x, tower.z, tower.r + r - 0.12);
+      for (const c of this.boxes()) off(clamp(x, c.x - c.hw, c.x + c.hw), clamp(z, c.z - c.hd, c.z + c.hd), r);
+    }
+  }
+  /** The counter, and the belt if there is one. */
+  private boxes(): Room['counters'] {
+    const { belt, counters } = this.room;
+    return belt ? [...counters, { x: belt.x - belt.len / 2, z: belt.z, hw: belt.len / 2, hd: 0.45, h: belt.h }] : counters;
+  }
+
+  // ---------- the conveyor belt ----------
+  private pullLever(): void {
+    const { belt } = this.room;
+    if (!belt || this.secret) return;
+    this.secret = true;
+    this.belt.left = BELT;
+    this.events.push({ type: 'lever', x: belt.lever.x, z: belt.lever.z, power: 1 });
+  }
+
+  /** It runs backward, and shoots its crates across the room one by one. New ones keep coming through the hatch. */
+  private moveBelt(): void {
+    const { belt: at } = this.room, b = this.belt;
+    if (b.left <= 0 || !at) return;
+    b.left -= this.dt;
+    b.run += 2.2 * this.dt;
+    b.next -= this.dt;
+    const here = this.pieces.filter((p) => p.on === 'belt' && p.state === 'still');
+    for (const p of here) { this.leave(p); p.x = p.home.x = Math.min(at.x - 0.35, p.x + 2.2 * this.dt); this.enter(p); }
+    if (b.next > 0) return;
+    b.next = SHOT;
+    let p = here.sort((q, r) => r.x - q.x)[0];
+    if (!p || p.x < at.x - 1.6) { this.put('crate', at.x - 0.4, at.h, at.z + 0.12, 'belt', undefined, 0.9); p = this.pieces.at(-1)!; p.extra = true; }
+    const goals = this.pieces.filter((q) => q.state === 'still' && !TOUGH.has(q.kind) && q.on !== 'tower' && q.on !== 'belt' && q.y < 2.4 && q.x > at.x - 3 && Math.hypot(q.x - at.x, q.z - at.z) > 3.5);
+    const g = goals[Math.floor(this.rnd() * goals.length)] ?? { x: at.x + 4 + this.rnd() * 8, y: 0.3, z: at.z + 3 + this.rnd() * 7 }, far = Math.hypot(g.x - p.x, g.z - p.z), t = 0.35 + far / 15;
+    this.loosen(p, (g.x - p.x) / t, (g.y + 0.2 - p.y) / t + (G * t) / 2, (g.z - p.z) / t, true);
+    this.events.push({ type: 'fire', x: at.x, z: at.z, power: 1 });
   }
 
   // ---------- tablecloths ----------
@@ -506,7 +651,9 @@ export class Sim {
       t.z += (dz / d) * by;
     };
     for (let k = 0; k < 6; k++) {
-      for (const c of this.room.counters) off(c.x, c.z, c.hw, c.hd);
+      for (const c of this.boxes()) off(c.x, c.z, c.hw, c.hd);
+      const l = this.lift;
+      if (l) for (const [far, r] of LIFT) off(l.x + Math.cos(l.a) * far, l.z + Math.sin(l.a) * far, 0, 0, r);
       this.shelves.forEach((s, i) => { if (!s.down) off(s.x, s.z, s.free ? SHELF_D / 2 : this.half(i), s.free ? SHELF_L / 2 : SHELF_D / 2); });
       if (this.tower.state !== 'down') off(this.room.tower.x, this.room.tower.z, 0, 0, this.room.tower.r);
       const rail = this.room.ladder;
@@ -554,13 +701,15 @@ export class Sim {
     this.moveTow();
     this.moveCloths();
     this.whirl();
+    this.moveLift();
+    this.moveBelt();
     this.moveShelves();
     this.moveTower();
     this.moveTables();
     this.moveLadder();
     this.wait(input);
     for (const p of this.pieces) if (p.state === 'loose') this.fly(p);
-    if (this.tower.state === 'down' && !this.combo && !this.pieces.some((p) => p.state === 'loose' && !TOUGH.has(p.kind)) && !this.tables.some((t) => t.air) && !this.tow && this.fan.left <= 0) {
+    if (this.tower.state === 'down' && !this.combo && !this.pieces.some((p) => p.state === 'loose' && !TOUGH.has(p.kind)) && !this.tables.some((t) => t.air) && !this.tow && this.fan.left <= 0 && this.belt.left <= 0 && !this.lift?.v) {
       this.over = true;
       this.events.push({ type: 'done', x: 0, z: 0, power: 1 });
     }
@@ -678,8 +827,29 @@ export class Sim {
           this.loosen(p, ((p.x - b.x) / d) * k * 0.4 + b.vx * (fast ? 0.9 : 0.4), fast ? 2.2 : 0, ((p.z - b.z) / d) * k * 0.4 + b.vz * (fast ? 0.9 : 0.4), fast);
           if (!fast) p.spin = 0;
         }
+        else if (p.kind === 'crate' && p.y < 1) {
+          // Crates are too heavy to nudge.
+          const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz) || 1, by = BULL_R + STUFF.crate.r * 0.9 - d;
+          if (by > 0) this.moveOut({ x: dx / d, z: dz / d, by });
+        }
       } else this.smash(p, b.vx * 0.8, 2.5, b.vz * 0.8);
     }
+    const l = this.lift;
+    if (l) for (const [far, r] of LIFT) {
+      const dx = b.x - (l.x + Math.cos(l.a) * far), dz = b.z - (l.z + Math.sin(l.a) * far), d = Math.hypot(dx, dz) || 1, by = BULL_R + r - d;
+      if (by <= 0) continue;
+      if (fast && v > 4 && l.v < v) {
+        // It takes his speed, and he skids to a stop.
+        const f = Math.hypot(b.vx, b.vz) || 1;
+        this.drive(b.vx / f, b.vz / f, v * 0.95);
+        b.mode = 'skid';
+        b.vx *= 0.45;
+        b.vz *= 0.45;
+      }
+      this.moveOut({ x: dx / d, z: dz / d, by });
+    }
+    const lever = this.room.belt?.lever;
+    if (lever) { const d = Math.hypot(b.x - lever.x, b.z - lever.z) || 1; if (d < BULL_R + 0.15) this.moveOut({ x: (b.x - lever.x) / d, z: (b.z - lever.z) / d, by: BULL_R + 0.15 - d }); }
     this.shelves.forEach((s, i) => {
       if (s.down || Math.abs(s.lean) > 0.35) return;
       const hw = s.free ? SHELF_D / 2 : this.half(i), hd = s.free ? SHELF_L / 2 : SHELF_D / 2;
@@ -711,7 +881,7 @@ export class Sim {
       if (fast && v > 4) this.overturn(i, b.vx, b.vz, undefined, true);
       else if (!t.air) this.moveOut({ x: (b.x - t.x) / (d || 1), z: (b.z - t.z) / (d || 1), by: gap });
     });
-    for (const c of this.room.counters) {
+    for (const c of this.boxes()) {
       const n = this.outOf(c.x, c.z, c.hw, c.hd);
       if (n) { if (fast && v > 4) this.bump(n, v); this.moveOut(n); }
     }
@@ -861,6 +1031,9 @@ export class Sim {
       else if (kick) this.jolt(i, b.x + ux, b.z + uz, 1.2, ux * 4, uz * 4);
     });
     this.tables.forEach((t, i) => { if (!t.down && inFront(t.x, t.z, t.r * 0.45)) this.overturn(i, ux * (kick ? 8 : 4.5), uz * (kick ? 8 : 4.5), kick ? 3.4 : 6.2, true); });
+    const l = this.lift, lever = this.room.belt?.lever;
+    if (kick && l && LIFT.some(([far, r]) => inFront(l.x + Math.cos(l.a) * far, l.z + Math.sin(l.a) * far, r * 0.6))) this.drive(ux, uz, 9);
+    if (kick && lever && inFront(lever.x, lever.z, 0)) this.pullLever();
     if (kick && this.room.ladder && inFront(this.ladder.x, this.room.ladder.z, 0)) this.roll();
     if (inFront(this.room.tower.x, this.room.tower.z, 0.2)) this.strike(ux, uz, 0.6);
   }
@@ -1006,7 +1179,7 @@ export class Sim {
       p.z = clamp(p.z, r - this.room.d, this.room.d - r);
     }
     let floor = 0;
-    for (const c of this.room.counters) if (Math.abs(p.x - c.x) < c.hw && Math.abs(p.z - c.z) < c.hd) {
+    for (const c of this.boxes()) if (Math.abs(p.x - c.x) < c.hw && Math.abs(p.z - c.z) < c.hd) {
       if (p.back) continue;
       if (below >= c.h - 0.12) floor = c.h;
       else if (!tough && v > BREAK_V) return this.smash(p, -p.vx * 0.2, 0.5, -p.vz * 0.2);
@@ -1043,6 +1216,8 @@ export class Sim {
     this.shelves.forEach((s, i) => { if (s.free) this.shove(s, i < 5 ? 3 : -3); else this.jolt(i, s.x, s.z, 9, 0, 3); });
     this.tables.forEach((_, i) => this.overturn(i, 3, 2));
     for (const p of this.pieces) if (p.home.y >= HIGH_Y) this.loosen(p, 0, 1, 2);
+    for (const p of this.pieces.filter((q) => q.kind === 'crate' && q.y === 0)) this.smash(p, 3, 2, 1);
+    this.drive(1, 0, 11);
     this.ready = true;
     this.strike(1, 0.4, 1);
   }

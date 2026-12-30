@@ -46,6 +46,12 @@ export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }): [Cl
     case 'cloth': return e.power ? [['toss_kick', { pitch: 0.75 }], ['table_hit']] : [['toss_kick', { pitch: 0.75 }]];
     case 'drag': return [['table_hit', { loud: Math.min(0.5, 0.15 + e.power * 0.04), pitch: 0.8 }]];
     case 'spin': case 'whirl': return [['toss_kick', { loud: 0.7 + e.power * 0.5, pitch: 0.55 + e.power * 0.3 }]];
+    // The warehouse makes do as well, until it has sounds of its own.
+    case 'drive': return [['shelf_crash', { loud: 0.5, pitch: 0.7 }], ['charge', { loud: 0.7, pitch: 0.7 }]];
+    case 'ram': return [['shelf_crash', { loud: Math.min(1, 0.4 + e.power * 0.06), pitch: 0.8 }]];
+    case 'dead': return [['bump', { pitch: 0.8 }]];
+    case 'lever': return [['stamp', { pitch: 0.8 }]];
+    case 'fire': return [['toss_kick', { pitch: 0.8 }], ['table_hit', { loud: 0.7 }]];
     case 'bump': return [['bump']];
     case 'charge': return [['charge']];
     case 'wobble': return [['tower_wobble', { loud: Math.min(1.2, 0.7 + e.power * 0.1) }]];

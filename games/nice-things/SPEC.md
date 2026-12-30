@@ -3,8 +3,8 @@
 This is why we can't have them. A dainty, well-meaning bull takes a stroll through a very expensive
 china shop, and at the end somebody gets the bill.
 
-**Status:** the front shop is finished with its look, sound and music. The tea room can be played (step 5). Next: tune it from
-playing, then the warehouse.
+**Status:** the front shop is finished with its look, sound and music. The tea room and the warehouse can be played (step 5)
+with borrowed sounds. Next: their own sounds, then the auction hall.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.
@@ -32,7 +32,8 @@ starting points to tune by playing, and speeds are targets to measure, not facts
 
 About a minute in the front shop, once you know it, set by how much is in the room and never by a clock. The first plan was 2
 to 3 minutes; later rooms are larger, because
-the front shop felt small at 16 by 11 metres. It is now 20 by 13, and the tea room is 24 by 14.
+the front shop felt small at 16 by 11 metres. It is now 20 by 13, the tea room is 24 by 14, and
+the warehouse 26 by 15.
 
 ## Moves
 
@@ -86,6 +87,18 @@ size, weight and speed.
   does it. With a full one he gets there first himself, and that doesn't count.
 - Chairs work like stools. New china: cup with saucer, tea caddy, samovar, porcelain cake, flamingo.
 
+## Crates and forklift (warehouse)
+
+- **Crates** stand in stacks of 2 to 4. Break or throw one, and those above it come down the same way. Each holds four pieces
+  that fly out and break. These count for the combo and the bill, but not towards the tower being ready. He can't walk
+  through crates, and can kick and toss them.
+- **The forklift** goes the way it is shoved, forks first. A charge gives it his speed, and a kick a middling one. It rolls up to
+  about 10 metres, breaks what it meets, pushes racks over, and stops at walls, counters and the tower. It has fuel for 5 shoves.
+- **The conveyor belt** is the secret: kick its lever, and for 5 seconds it runs backward and shoots a crate across the room
+  every 0.4 seconds. A toss or a charge does nothing.
+- **Challenge:** bring the tower down with the forklift.
+- Barrels work like stools. New china: gnome, throne, bathtub, elephant.
+
 ## Combo and bill
 
 - **Combo:** every piece that breaks adds one, whatever broke it. A gap of about 2 seconds ends it. Falling
@@ -133,11 +146,12 @@ Three per level, 12 in all. They can be earned in separate goes. **[assumed]**
 
 1. **Combo:** reach the room's target.
 2. **Challenge:** one funny task for each room. Front shop: bring the tower down with a flying stool. Tea room:
-   sling a table into it by its cloth.
+   sling a table into it by its cloth. Warehouse: bring it down with the forklift.
 3. **Secret:** find it and set it off.
 
 You get no star just for finishing, so the first combo target must be within reach of a first-timer.
-Targets are set from a scripted player and then checked by hand. Both rooms: combo of 250. The front shop asked for 200 until it grew.
+Targets are set from a scripted player and then checked by hand. Front shop and tea room: combo of 250. Warehouse: 400, because crates
+are full. The front shop asked for 200 until it grew.
 
 The second star used to be a bill target. Scripted players never got it without the combo star, so it was dropped.
 
@@ -157,7 +171,7 @@ The second star used to be a bill target. Scripted players never got it without 
 
 The start screen and the level choice are one place: a small street in front of the building.
 
-- Until the street is built, the rooms are two buttons on the start card.
+- Until the street is built, the rooms are buttons on the start card.
 - The bull trots along it, and you walk him through a door. Closed rooms have a "Closed" sign that says one
   star is needed.
 - Each door shows its stars and best bill on a small slate. **[assumed]**
@@ -324,7 +338,7 @@ Each step ends with something to play on a computer and an iPhone.
 
 - More kinds of china, with larger and more elaborate pieces. In so far: cup, plate, bowl,
   teapot, vase, jug, swan, piggy bank, cake stand, platter, tureen, giant teapot, urn, bust of the owner, poodle, floor vase,
-  cup with saucer, tea caddy, samovar, porcelain cake, flamingo.
+  cup with saucer, tea caddy, samovar, porcelain cake, flamingo, gnome, throne, bathtub, elephant.
 - A toddler in a museum, with a dinosaur skeleton, and a cat in a kitchen, with a wedding cake.
 
 ## Not in the first release
