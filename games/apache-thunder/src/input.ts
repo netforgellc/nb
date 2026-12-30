@@ -31,8 +31,12 @@ export class Controls {
   private dash = false;
   touch = false;
   live = false;
+  /** Called when the browser lets go of the mouse without being asked: Esc, or another window. */
+  lost = () => {};
+  /** Whether to keep the mouse in the window at all. */
+  keep = true;
 
-  constructor(pad: HTMLElement, private el: { fly: HTMLElement; aim: HTMLElement; rocket: HTMLElement; missile: HTMLElement }, buttons: Record<'flare' | 'drop', HTMLElement>) {
+  constructor(private pad: HTMLElement, private el: { fly: HTMLElement; aim: HTMLElement; rocket: HTMLElement; missile: HTMLElement }, buttons: Record<'flare' | 'drop', HTMLElement>) {
     for (const [name, b] of Object.entries(buttons)) {
       const off = () => (this.held.delete(name), b.classList.remove('on'));
       b.addEventListener('pointerdown', (e) => {
@@ -59,7 +63,15 @@ export class Controls {
     pad.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (e.pointerType === 'mouse') {
-        Object.assign(this.mouse, { x: e.clientX, y: e.clientY, on: true });
+        if (this.locked) {
+          // A locked mouse clicks nothing but this pad, so pass it on to the button under the crosshair
+          const b = this.button();
+          if (b) return b.click();
+          this.mouse.on = true;
+        } else {
+          Object.assign(this.mouse, { x: e.clientX, y: e.clientY, on: true });
+          this.grab();
+        }
         if (e.button === 0) this.mouse.left = true;
         if (e.button === 1) this.mouse.middle = true;
         if (e.button === 2) this.mouse.right = true;
@@ -95,12 +107,21 @@ export class Controls {
     });
     addEventListener('pointermove', (e) => {
       if (e.pointerType === 'mouse') {
+        // A second button pressed or let go while another is held comes as a move, not as a press
+        if (e.button !== -1 && this.live) Object.assign(this.mouse, { left: !!(e.buttons & 1), right: !!(e.buttons & 2), middle: !!(e.buttons & 4) });
+        if (this.locked) return this.step(e);
         const far = Math.hypot(e.clientX - this.mouse.x, e.clientY - this.mouse.y);
         if (far > 3 && !this.touch) this.mouse.on = true;
         Object.assign(this.mouse, { x: e.clientX, y: e.clientY });
         return;
       }
       for (const w of ['fly', 'aim'] as const) if (this[w].id === e.pointerId) this.push(w, e);
+    });
+    document.addEventListener('pointerlockchange', () => {
+      this.point(null);
+      // The lock can arrive after you have already paused again
+      if (this.locked) this.live || document.exitPointerLock();
+      else if (this.live) this.lost();
     });
     for (const n of ['pointerup', 'pointercancel'] as const)
       addEventListener(n, (e) => {
@@ -112,6 +133,42 @@ export class Controls {
         }
         for (const w of ['fly', 'aim'] as const) if (this[w].id === e.pointerId) this.drop(w);
       });
+  }
+  get locked(): boolean {
+    return document.pointerLockElement === this.pad;
+  }
+  /** Keeps the mouse in the window, so that it can't wander off to another screen. */
+  grab(): void {
+    if (!this.keep || this.locked || !this.pad.requestPointerLock) return;
+    // Browsers refuse for a second after Esc. Then the mouse stays free until the next click
+    const p = this.pad.requestPointerLock() as unknown as Promise<void> | undefined;
+    p?.catch(() => {});
+  }
+  release(): void {
+    if (this.locked) document.exitPointerLock();
+  }
+  /**
+   * Locked, the mouse has no place of its own any more, only steps. Call it for `pointermove`, never `mousemove`: Firefox sends
+   * none of those while a button is held, because the pad cancels the press.
+   */
+  private step(e: PointerEvent): void {
+    const { mouse } = this;
+    if (Math.hypot(e.movementX, e.movementY) > 3 && !this.touch) mouse.on = true;
+    mouse.x = Math.min(innerWidth - 1, Math.max(0, mouse.x + e.movementX));
+    mouse.y = Math.min(innerHeight - 1, Math.max(0, mouse.y + e.movementY));
+    this.point(this.button());
+  }
+  /** The button under the crosshair, if any. */
+  private button(): HTMLElement | null {
+    const el = document.elementFromPoint(this.mouse.x, this.mouse.y);
+    return el?.closest<HTMLElement>('#hud button, #map') ?? null;
+  }
+  private lit: HTMLElement | null = null;
+  private point(at: HTMLElement | null): void {
+    if (at === this.lit) return;
+    this.lit?.classList.remove('lit');
+    at?.classList.add('lit');
+    this.lit = at;
   }
   private push(which: 'fly' | 'aim', e: PointerEvent): void {
     const s = this[which];

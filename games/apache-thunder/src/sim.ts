@@ -14,6 +14,7 @@ import { Viper } from './viper';
 import { Sea } from './sea';
 import { Camp } from './camp';
 import { Network, type Trip } from './network';
+import { turned } from './sites';
 import { clamp, ease, flat, mix, rng, towards, turn, type Point, type Spot } from './util';
 import type { Thing } from './scenery';
 import { launcher, type Block, type Zone } from './zone';
@@ -218,7 +219,11 @@ export interface Cargo extends Point {
   /** Seconds before it can be hooked again. */
   rest: number;
 }
-export type Airman = Point & { state: 'held' | 'riding' | 'wait' | 'run' | 'lift' | 'aboard' | 'home' | 'lost'; t: number; yaw: number; moving: number; deck?: Point };
+/** Two loose rows between the tents and the path at your base, on the layout's own map, the middle first. */
+const YARD: [number, number][] = [0, 1].flatMap((row) => [3, 4, 2, 5, 1, 6, 0, 7].map((i): [number, number] => [1.5 + i * 2.3 + row * 1.15 + Math.sin(i * 4 + row) * 0.3, -19.3 + row * 1.7 + Math.cos(i * 5 + row) * 0.25]));
+/** Seconds after which those brought home are out of sight, once you have left. */
+export const STAY = 14;
+export type Airman = Point & { state: 'held' | 'riding' | 'wait' | 'run' | 'lift' | 'aboard' | 'home' | 'lost'; t: number; yaw: number; moving: number; deck?: Point; /** Where he lines up at the base. */ slot?: number };
 export type Happening =
   | { k: 'boom'; x: number; y: number; z: number; size: number; what?: Kind | 'me' | 'rocket' | 'shell' | 'sam' }
   /** Something that only stood there is gone. */
@@ -570,7 +575,11 @@ export class Sim {
         me.dry = 0;
         for (const a of this.crew)
           if (a.state === 'aboard') {
-            Object.assign(a, { state: 'home', x: me.x + 2.5, z: me.z + 1, t: 0 });
+            const l = this.crew.filter((q) => q.state === 'home' && q.slot !== undefined && q.t <= STAY);
+            const free = YARD.findIndex((_, i) => !l.some((q) => q.slot === i));
+            // They step out one after another: below zero he is still inside
+            const t = Math.min(0, ...l.map((q) => q.t)) - (l.some((q) => q.t < 0) ? 0.85 : 0.01);
+            Object.assign(a, { state: 'home', x: me.x, z: me.z, t, slot: free < 0 ? l.length % YARD.length : free });
             this.events.push({ k: 'home' });
           }
         return;
@@ -869,8 +878,7 @@ export class Sim {
       // Some stand on a deck high above the water
       const ground = a.deck && a.state !== 'home' ? a.deck.y : this.land.floor(a.x, a.z);
       if (a.state === 'home') {
-        const to = { x: this.home.x + 18, z: this.home.z - 14 };
-        if (flat(a, to) > 2) this.walk(a, to, 3.5, dt);
+        if (a.t >= 0 && a.slot !== undefined) this.ashore(a, dt);
         a.y = this.land.floor(a.x, a.z);
         continue;
       }
@@ -1072,6 +1080,20 @@ export class Sim {
     a.yaw = Math.atan2(to.x - a.x, to.z - a.z);
     const p = { x: a.x + ((to.x - a.x) / d) * 4 * dt, z: a.z + ((to.z - a.z) / d) * 4 * dt };
     if (flat(p, a.deck!) < 3.9) [a.x, a.z, a.moving] = [p.x, p.z, 1];
+  }
+  /** Out of the door, over to his own spot in front of the tents, and there he stays until you have gone. */
+  private ashore(a: Airman, dt: number): void {
+    const { me } = this;
+    const [x, z] = YARD[a.slot!];
+    const to = turned(this.zone.sites.find((s) => s.kind === 'home') ?? { ...this.home, yaw: 0 }, x, z);
+    if (a.t < dt) {
+      const [sx, sz] = [Math.cos(me.yaw), -Math.sin(me.yaw)];
+      const side = (to.x - me.x) * sx + (to.z - me.z) * sz < 0 ? -2.4 : 2.4;
+      [a.x, a.z, a.yaw] = [me.x + sx * side, me.z + sz * side, Math.atan2(sx * side, sz * side)];
+    }
+    if (flat(a, to) > 0.5) this.walk(a, to, 3.5, dt);
+    else a.yaw = towards(a.yaw, Math.atan2(this.home.x - a.x, this.home.z - a.z) + Math.sin(a.slot! * 2.6) * 0.5, 4 * dt);
+    if (a.t > STAY && a.t - dt <= STAY && flat(me, this.home) < 110) a.t = STAY;
   }
   private walk(a: Spot & { yaw: number; moving: number }, to: Spot, speed: number, dt: number): boolean {
     const w = Math.atan2(to.x - a.x, to.z - a.z);

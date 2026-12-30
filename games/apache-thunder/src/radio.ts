@@ -9,11 +9,14 @@ export interface Line {
   wait?: boolean;
 }
 /** Seconds after which a remark is no longer news. Orders wait as long as they have to. */
-const STALE = 4;
+const STALE = 6;
+/** Long enough to read while you fly and shoot. */
+const reading = (words: string) => 2.8 + words.length * 0.05;
 
 export class Radio {
   now: Line | null = null;
-  private left = 0;
+  /** Seconds left of the line on the air. */
+  left = 0;
   private queue: (Line & { old: number })[] = [];
   private orders: Line[] = [];
 
@@ -27,13 +30,13 @@ export class Radio {
       this.now = null;
       this.left = 0;
     }
-    const line = { words, keep, who, wait, old: 0 };
+    const line = { words, keep: Math.max(keep + 1, reading(words)), who, wait, old: 0 };
     if (now) this.queue.unshift(line);
     else this.queue.push(line);
   }
   /** The commander, a few lines in a row. New orders take the place of the old ones. */
   command(lines: string[]): void {
-    this.orders = lines.map((words) => ({ words, keep: 2.2 + words.length * 0.036, who: ACTUAL }));
+    this.orders = lines.map((words) => ({ words, keep: reading(words), who: ACTUAL }));
     if (this.now?.who === ACTUAL) this.left = 0;
   }
   /** Returns true when somebody starts to speak. */

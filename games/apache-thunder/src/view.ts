@@ -8,7 +8,7 @@ import { Night } from './night';
 import { Works } from './works';
 import { fittings, WINGS } from './booth';
 import { LAMP } from './lights';
-import { flies, type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim, SPECS } from './sim';
+import { flies, type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim, SPECS, STAY } from './sim';
 import type { Guard } from './camp';
 import type { Ship } from './ship';
 import { clamp, ease, flat, mix, type Point } from './util';
@@ -889,7 +889,7 @@ export class View {
   }
 
   private stand(b: Body, m: Airman, t: number): void {
-    b.root.visible = m.state !== 'aboard' && m.state !== 'riding' && m.state !== 'lost' && !(m.state === 'home' && m.t > 14);
+    b.root.visible = m.state !== 'aboard' && m.state !== 'riding' && m.state !== 'lost' && !(m.state === 'home' && (m.t < 0 || m.t > STAY));
     b.root.position.set(m.x, m.y, m.z);
     b.root.rotation.y = m.yaw;
     this.stride(b, m.moving, t);

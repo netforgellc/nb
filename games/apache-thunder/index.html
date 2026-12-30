@@ -31,10 +31,11 @@
       <button id="pick" type="button" hidden>Pick your next job</button>
       <div id="right">
         <button id="menu" aria-label="Pause">II</button>
-        <canvas id="map" width="300" height="300"></canvas>
+        <canvas id="map" width="400" height="400"></canvas>
+        <div id="homeward" hidden><span class="ico"></span><b></b></div>
       </div>
       <div id="radio" hidden>
-        <img id="face" alt="" width="64" height="64" />
+        <div id="tube"><img id="face" alt="" width="64" height="64" /><canvas id="snow" width="48" height="48"></canvas></div>
         <div><b id="pal"></b><p id="say" aria-live="polite"></p></div>
       </div>
       <div id="news" role="status" hidden></div>
@@ -164,6 +165,7 @@
             <label class="vol">Music <input type="range" id="music" min="0" max="1" step="0.05" value="0.5" /></label>
             <label><input type="checkbox" id="soft" /> Less screen shake and flashing</label>
             <label><input type="checkbox" id="rate" /> Show frame rate</label>
+            <label class="mouse"><input type="checkbox" id="hold" /> Keep the mouse in the window while flying</label>
           </div>
           <div>
             <dl class="keys">
@@ -178,7 +180,8 @@
               <dt>Boost</dt><dd>Shift, once you own it</dd>
               <dt>Weapons</dt><dd>Land at base, then R</dd>
               <dt>Upgrades</dt><dd>Land at base, then U</dd>
-              <dt>Map, jobs</dt><dd>M</dd>
+              <dt>Map, jobs</dt><dd>Tab or M</dd>
+              <dt>Pause, free the mouse</dt><dd>Esc</dd>
             </dl>
             <dl class="thumbs">
               <dt>Left side</dt><dd>Fly</dd>
