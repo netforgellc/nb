@@ -10,6 +10,9 @@ export const SNEEZE = 8.5;
 const G = 9.8;
 const BULL_R = 0.55;
 const WALK = 3.1;
+/** How fast he turns, in radians a second: on foot, and at most while he charges. */
+const TURN = 11;
+const STEER = 2.6;
 /** China breaks when it hits something faster than this. */
 const BREAK_V = 2;
 const REACH = 1.9;
@@ -787,22 +790,29 @@ export class Sim {
       b.wind = 0;
       this.events.push({ type: 'charge', x: b.x, z: b.z, power: b.power });
     } else if (b.mode === 'walk') {
-      if (push > 0.1) b.a = turnTo(b.a, Math.atan2(input.z, input.x), 11 * this.dt);
-      this.walk(input, 1);
+      this.stroll(input);
     } else if (b.mode === 'run' || b.mode === 'skid') {
       let v = Math.hypot(b.vx, b.vz);
       if (b.mode === 'run' && (b.run -= this.dt) <= 0) b.mode = 'skid';
       if (b.mode === 'skid') v = Math.max(0, v - 26 * this.dt);
-      if (push > 0.1) b.a = turnTo(b.a, Math.atan2(input.z, input.x), 0.7 * this.dt);
+      // He can be steered, slowly. The pointer stops counting once he has run past it, or he would double back.
+      if (push > 0.1) {
+        const to = Math.atan2(input.z, input.x), off = Math.atan2(Math.sin(to - b.a), Math.cos(to - b.a));
+        if (!input.aim || Math.abs(off) < 1.2) b.a = turnTo(b.a, to, STEER * push * this.dt);
+      }
       b.vx = Math.cos(b.a) * v;
       b.vz = Math.sin(b.a) * v;
-      if (v < 1.5) b.mode = 'walk';
+      // Out of the skid straight into a walk, without standing still in between.
+      if (v < (push > 0.1 ? WALK : 1.5)) b.mode = 'walk';
     } else {
       if (b.mode === 'act') {
-        this.walk(input, 0.9);
+        // He walks and turns on, whatever his head or his heels are doing.
+        this.stroll(input);
         // The swing is still under way: whatever comes down into it is hit too.
         if (b.act > 0.06) this.volley(b.move === 'kick');
-      } else { b.vx *= 0.88; b.vz *= 0.88; }
+      } else if (b.act > 0.23) { b.vx *= 0.88; b.vz *= 0.88; }
+      // Seeing stars, he can totter off already.
+      else this.stroll(input, 0.7);
       if ((b.act -= this.dt) <= 0) { b.mode = 'walk'; b.move = ''; }
     }
     b.x += b.vx * this.dt;
@@ -810,6 +820,10 @@ export class Sim {
     this.touch();
   }
 
+  private stroll(input: Input, share = 1): void {
+    if (Math.hypot(input.x, input.z) > 0.1) this.bull.a = turnTo(this.bull.a, Math.atan2(input.z, input.x), TURN * share * this.dt);
+    this.walk(input, share);
+  }
   private walk(input: Input, share: number): void {
     const b = this.bull, k = 1 - Math.exp(-14 * this.dt);
     b.vx += (input.x * WALK * share - b.vx) * k;

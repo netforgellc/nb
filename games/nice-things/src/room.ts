@@ -216,7 +216,7 @@ export const STORE: Room = {
   window: { x: 10.3, y: 3.05, w: 2.3, h: 1.5 },
   belt: { x: -5.2, z: -6.7, len: 7.6, h: 0.8, lever: { x: -4.75, z: -6.2 } },
   lift: { x: -7.4, z: 4.7, a: 0 },
-  combo: 400,
+  combo: 350,
   feat: 'Bring the tower down with the forklift',
   need: 'a forklift',
   hint: 'Charge the forklift',

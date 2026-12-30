@@ -42,12 +42,12 @@ size, weight and speed.
 
 | Move | What it does | Good for |
 |---|---|---|
-| **Charge** | Hold to wind up, let go to run. The longer you hold, up to about a second, the faster and further. Nearly straight, with a skid at the end | Tipping shelves, clearing lines |
+| **Charge** | Hold to wind up, let go to run. The longer you hold, up to about a second, the faster and further. It can be steered a little, with a skid at the end | Tipping shelves, clearing lines |
 | **Back-kick** | Launches whatever is behind him across the room | Hitting things far away |
 | **Toss** | Scoops up what is in front and flings it in a high arc | High shelves, hanging things |
 
 - Walking is on tiptoe. He nudges and wobbles things but seldom breaks them. **[assumed]**
-- He keeps moving while he tosses and kicks. He can wind up from a walk, and slows down the longer he winds up.
+- He walks and turns as usual while he tosses and kicks, and a moment after a bump. In a charge he turns about four times slower. He can wind up from a walk, and slows down the longer he winds up.
 - A charge ends at a wall with a comic bump. He is never hurt. **[assumed]**
 - Leave him standing for about 6 seconds and he admires a teacup. Then he sneezes, and the nearest shelf
   goes. It counts as yours, once per go. **[assumed]**
@@ -150,7 +150,7 @@ Three per level, 12 in all. They can be earned in separate goes. **[assumed]**
 3. **Secret:** find it and set it off.
 
 You get no star just for finishing, so the first combo target must be within reach of a first-timer.
-Targets are set from a scripted player and then checked by hand. Front shop and tea room: combo of 250. Warehouse: 400, because crates
+Targets are set from a scripted player and then checked by hand. Front shop and tea room: combo of 250. Warehouse: 350, because crates
 are full. The front shop asked for 200 until it grew.
 
 The second star used to be a bill target. Scripted players never got it without the combo star, so it was dropped.

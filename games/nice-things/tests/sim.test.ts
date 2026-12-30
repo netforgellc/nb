@@ -305,6 +305,36 @@ describe('moving while busy', () => {
       expect(s.bull.x - from).toBeGreaterThan(0.4);
     }
   });
+  /** An empty floor, so that nothing gets in his way. */
+  const bare = () => { const s = new Sim(1); s.shelves.forEach((q) => (q.down = true)); s.tables.forEach((q) => (q.down = true)); s.pieces.length = 0; place(s, -6, 3, 0); return s; };
+  it('he turns while he tosses and kicks', () => {
+    for (const move of ['toss', 'kick'] as const) {
+      const s = bare();
+      s.step({ ...IDLE, [move]: true });
+      run(s, 0.2, { ...IDLE, z: -1 });
+      expect([move, s.bull.mode]).toEqual([move, 'act']);
+      expect(Math.cos(s.bull.a)).toBeLessThan(0.1);
+      expect(s.bull.vz).toBeLessThan(-2);
+    }
+  });
+  it('a charge can be steered, but slowly', () => {
+    const end = (turn: number, aim?: Input['aim']) => { const s = bare(); run(s, 0.6, { ...IDLE, charge: true }); let k = 0; while (s.bull.mode !== 'walk' || !k) { s.step({ ...IDLE, x: turn < 0 ? -1 : 0, z: turn > 0 ? -1 : 0, aim }); k++; } return { ...s.bull, k }; };
+    const a = end(1);
+    expect(-a.a).toBeGreaterThan(0.5);
+    expect(-a.a).toBeLessThan(2.8 * a.k * STEP);
+    expect(a.z).toBeLessThan(2);
+    // The pointer, once he is past it, doesn't turn him round.
+    expect(end(-1, { x: -1, z: 0 }).a).toBeCloseTo(0);
+  });
+  it('after a bump he walks off again at once', () => {
+    const s = bare();
+    place(s, 7, 3, 0);
+    run(s, 0.5, { ...IDLE, charge: true });
+    for (let k = 0; k < 90 && s.bull.mode !== 'daze'; k++) s.step(IDLE);
+    expect(s.bull.mode).toBe('daze');
+    run(s, 0.3, { ...IDLE, x: -1 });
+    expect(s.bull.vx).toBeLessThan(-1.5);
+  });
 });
 
 describe('juggling', () => {
