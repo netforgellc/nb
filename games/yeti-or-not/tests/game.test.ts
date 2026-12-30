@@ -181,6 +181,9 @@ test('damaged or edited saves are repaired', () => {
   expect(parse('not json').best).toBe(0);
   expect(parse('null').best).toBe(0);
   expect(parse('{"best":-5,"total":"lots","combo":1e99,"muted":1}')).toMatchObject({ best: 0, total: 0, combo: 1e9 });
+  // Saves from before this setting existed have it on
+  expect(parse('{}').hold).toBe(true);
+  expect(parse('{"hold":false}').hold).toBe(false);
   expect(parse('{"muted":true}')).toMatchObject({ effects: 0, music: 0 });
   expect(parse('{"music":7,"effects":"x"}')).toMatchObject({ music: 1, effects: 0.8 });
   // Only what has been earned can be worn.

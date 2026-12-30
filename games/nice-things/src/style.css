@@ -1,0 +1,86 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #2a1f2b; color: #fff8ec; font: 600 17px/1.35 system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+[hidden] { display: none !important; }
+#view, #view canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#hud { position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); pointer-events: none; text-shadow: 0 2px 4px #0009, 0 0 2px #000; }
+#money { position: absolute; top: 8px; left: 14px; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#until { position: absolute; top: 48px; left: 14px; font-size: 14px; }
+#until i { display: block; width: 110px; height: 8px; border-radius: 4px; margin-bottom: 2px; background: linear-gradient(90deg, #ffd34d calc(var(--k, 0) * 100%), #0008 0); }
+#until.full { color: #ffd34d; }
+#fps { position: absolute; top: 58px; right: 14px; font-size: 13px; }
+#combo { position: absolute; top: 8px; left: 50%; width: 84px; height: 84px; margin-left: -42px; border-radius: 50%; opacity: 0; transition: opacity .25s; text-align: center; background: conic-gradient(#ffd34d calc(var(--k, 0) * 360deg), #0007 0); }
+#combo::before { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: #3a2233; }
+#combo.on { opacity: 1; }
+#count { position: absolute; inset: 0; line-height: 84px; font-size: 32px; font-weight: 800; }
+#times { position: absolute; top: 86px; left: -30px; right: -30px; font-size: 15px; }
+#say { position: absolute; top: 132px; left: 50%; transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100% - 28px); padding: 7px 15px; border-radius: 10px; background: #3a2233e6; text-align: center; }
+button { font: inherit; font-weight: 800; color: #3a2233; background: #ffd34d; border: 0; border-radius: 12px; padding: 12px 20px; cursor: pointer; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#pause { position: absolute; top: 8px; right: 12px; width: 44px; height: 44px; padding: 0; pointer-events: auto; background: #3a2233cc; color: #fff8ec; }
+#stick, #moves { display: none; }
+.touch.playing #stick { display: block; position: absolute; left: 22px; bottom: 26px; width: 124px; height: 124px; border-radius: 50%; background: #fff2; border: 2px solid #fff7; }
+#stick i { position: absolute; left: 34px; top: 34px; width: 52px; height: 52px; border-radius: 50%; background: #fffc; }
+.touch.playing #moves { display: block; }
+#moves button { position: absolute; padding: 0; border-radius: 50%; pointer-events: auto; touch-action: none; color: #fff; text-shadow: none; border: 2px solid #fff8; }
+#charge { right: 18px; bottom: 26px; width: 104px; height: 104px; background: #d9483bd9; font-size: 19px; }
+#kick { right: 128px; bottom: 22px; width: 72px; height: 72px; background: #2f7fa8d9; }
+#toss { right: 26px; bottom: 140px; width: 72px; height: 72px; background: #3d9468d9; }
+#moves .on { filter: brightness(1.35); transform: scale(.94); }
+#card { position: fixed; inset: 0; display: grid; place-items: center; overflow: auto; padding: 14px; background: #2a1f2b99; touch-action: pan-y; }
+#card > div { width: min(430px, 100%); padding: 18px 22px 20px; border-radius: 18px; background: #fff8ec; color: #3a2233; text-align: center; }
+h1 { margin: 0 0 4px; font-size: 30px; }
+#info { margin: 0 0 10px; font-weight: 500; }
+#info:empty { display: none; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 0 0 14px; text-align: left; font-size: 15px; font-weight: 500; }
+dt { font-weight: 800; } dd { margin: 0; }
+.touch .mouse, body:not(.touch) .thumb { display: none; }
+#card nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+#test, #leave, #home { background: #ead9c4; }
+@media (max-width: 480px) { #money { font-size: 21px; top: 12px; } #until i { width: 90px; } }
+#got { position: absolute; top: 86px; left: 10px; padding: 3px 5px 4px 7px; border-radius: 8px; background: #3a2233cc; font-size: 20px; line-height: 1; letter-spacing: 2px; }
+.star { color: #fffb; } .star.on { color: #ffd34d; }
+#face { position: absolute; top: 120px; left: 12px; width: 84px; height: 84px; border-radius: 10px; box-shadow: 0 0 0 4px #fff3dc, 0 3px 8px 3px #0007; }
+#goals { list-style: none; margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: #f3e2c8; text-align: left; font-size: 16px; }
+#goals .star { color: #3a223333; font-size: 20px; margin-right: 8px; } #goals .star.on { color: #e09a00; }
+/* The receipt: comes up out of the till, a line at a time. */
+#bill { position: fixed; inset: 0; overflow: auto; padding: 14px 14px 24px; background: #2a1f2b66; touch-action: pan-y; }
+#paper { width: min(360px, 100%); margin: auto; padding: 16px 22px 24px; background: #fffdf6; color: #2b2430; text-align: center; font: 600 16px/1.3 ui-monospace, Menlo, Consolas, monospace; filter: drop-shadow(0 6px 14px #0008); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), 95% 100%, 90% calc(100% - 9px), 85% 100%, 80% calc(100% - 9px), 75% 100%, 70% calc(100% - 9px), 65% 100%, 60% calc(100% - 9px), 55% 100%, 50% calc(100% - 9px), 45% 100%, 40% calc(100% - 9px), 35% 100%, 30% calc(100% - 9px), 25% 100%, 20% calc(100% - 9px), 15% 100%, 10% calc(100% - 9px), 5% 100%, 0 calc(100% - 9px)); }
+#paper h2 { margin: 0; font-size: 24px; } #paper p { margin: 0 0 6px; font-size: 14px; }
+#paper table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; border-top: 2px dashed #2b243055; }
+#paper td { padding: 3px 0 0; text-align: right; } #paper td:first-child { text-align: left; }
+#paper .note td { padding: 0; font-size: 13px; font-style: italic; font-weight: 500; }
+#sum { margin-top: 6px; border-top: 2px dashed #2b243055; font-size: 32px; font-weight: 800; }
+#stamps { display: flex; justify-content: center; gap: 8px; margin: 4px 0 8px; }
+#stamps div { flex: 1; font-size: 13px; line-height: 1.2; } #stamps b { display: block; font-size: 42px; line-height: 1; color: #2b243026; } #stamps b.had { color: #e0b96a; }
+#stamps b.new { color: #d0362c; animation: stamp .35s ease-out; }
+@keyframes stamp { from { transform: scale(2.6) rotate(-25deg); opacity: 0; } 70% { transform: scale(.9); } }
+@media (prefers-reduced-motion: reduce) { #stamps b.new { animation: none; } }
+#paper .row { display: flex; justify-content: center; gap: 10px; } #paper button { font-family: system-ui, sans-serif; font-size: 17px; }
+#paper .late { visibility: hidden; }
+@media (max-height: 420px) { #card > div { width: min(700px, 100%); padding: 8px 20px 10px; } h1 { font-size: 24px; } #info { margin-bottom: 6px; } #goals { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; margin-bottom: 6px; padding: 4px 12px; } #say { top: 116px; } #face { left: 150px; top: 10px; } dl { margin-bottom: 8px; } }
+@media (max-width: 480px) { #face { left: auto; right: 12px; top: 84px; } #say { top: 182px; } }
+/* A phone on its side: what was broken on the left, what it comes to on the right. */
+@media (max-height: 420px) and (min-width: 560px) {
+  #paper { width: min(660px, 100%); padding: 10px 20px 20px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto auto 1fr; column-gap: 22px; }
+  #paper h2 { font-size: 20px; } #paper table { grid-column: 1; grid-row: 1 / 7; border-top: 0; font-size: 15px; align-self: start; }
+  #paper h2, #shop, #sum, #stamps, #facts, #paper .row { grid-column: 2; } #sum { margin: 0; font-size: 28px; }
+}
+#juggle { position: absolute; top: 22px; left: calc(50% + 56px); font-size: 24px; color: #7df0ff; white-space: nowrap; }
+@media (max-width: 480px) { #juggle { top: 116px; left: 0; right: 0; text-align: center; font-size: 26px; } }
+#levels { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0 0 12px; font-size: 15px; text-align: left; } #levels input { display: block; width: 100%; height: 30px; margin: 0; accent-color: #d9483b; touch-action: none; }
+@media (max-height: 420px) { #levels { margin-bottom: 4px; } #levels label { display: flex; align-items: center; gap: 8px; } }
+#rooms { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 10px; } #rooms button { padding: 8px 3px; font-size: 16px; background: #ead9c4; line-height: 1.2; } #rooms button[aria-pressed=true] { background: #d9483b; color: #fff; } #rooms button:disabled { opacity: .55; cursor: default; }
+#rooms span { display: block; font-size: 14px; } #rooms .star { display: inline; font-size: 17px; color: inherit; } #rooms .star.on { color: #ffc21a; } #rooms button:not([aria-pressed=true]) .star.on { color: #c97e00; }
+@media (max-height: 420px) { #rooms { margin-bottom: 6px; } #rooms button { padding: 4px 6px; } #rooms span { display: inline; margin-left: 8px; } }
+@media (max-height: 420px) { #info { display: none; } }
+@media (max-height: 420px) and (min-width: 560px) { #rooms { grid-template-columns: repeat(4, 1fr); } #rooms button { padding: 4px 2px; font-size: 14px; line-height: 1.15; } #rooms span { display: block; margin: 0; font-size: 12px; } #rooms .star { display: inline; font-size: 14px; } }
+@media (max-width: 500px) { #money.long { font-size: 17px; } }
+/* On a small phone the hints in the game explain the moves, so that Start stays in view. */
+@media (max-width: 500px) and (max-height: 700px) { #how, [data-ready] #info { display: none; } #card > div { padding: 12px 18px 14px; } #goals { margin-bottom: 8px; } #levels, #still { margin-bottom: 6px; } }
+@media (max-height: 420px) { #goals { margin-bottom: 4px; } #levels { margin: 4px 0; } }
+#still { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 12px; font-size: 15px; } #still input { width: 22px; height: 22px; margin: 0; accent-color: #d9483b; }
+#exit { background: #ead9c4; } button:disabled { opacity: .55; cursor: default; }
+#card button:focus-visible, #card input:focus-visible, #paper button:focus-visible { outline: 3px solid #3a2233; outline-offset: 2px; }
+.keys #card button:focus, .keys #card input:focus, .keys #paper button:focus { outline: 3px solid #3a2233; outline-offset: 2px; }
+/* On its side, the settings share a line. */
+@media (max-height: 420px) and (min-width: 560px) { #card > div { display: grid; grid-template-columns: 2fr 1fr; column-gap: 14px; } #card > div > * { grid-column: 1 / 3; } #card #levels { grid-column: 1; } #card #still { grid-column: 2; margin: 0; } #how { grid-template-columns: auto 1fr auto 1fr; font-size: 13px; margin-bottom: 4px; } #card nav button { padding: 8px 18px; } }

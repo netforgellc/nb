@@ -37,12 +37,14 @@ export interface Save extends Record<Count, number> {
   steady: boolean;
   big: boolean;
   lefty: boolean;
+  /** Keep the mouse in the window. On unless it was turned off. */
+  hold: boolean;
   fps: boolean;
 }
 const KEY = 'yeti-or-not.save';
 const EMPTY: Save = { best: 0, furthest: 0, total: 0, combo: 1, escapes: 0, runs: 0, jumpBest: 0, jumpFar: 0, rounds: 0, stages: [], mapped: 0,
   trees: 0, lamps: 0, snowmen: 0, saves: 0, crashes: 0, caught: 0, out: 0, flight: 0, spills: 0, glide: 0, shown: [], tried: [],
-  wear: { who: 'girl', coat: 'own', hat: 'own', ski: 'own', neck: 'own' }, effects: 0.8, music: 0.6, steady: false, big: false, lefty: false, fps: false,
+  wear: { who: 'girl', coat: 'own', hat: 'own', ski: 'own', neck: 'own' }, effects: 0.8, music: 0.6, steady: false, big: false, lefty: false, fps: false, hold: true,
 };
 
 export function parse(text: string | null): Save {
@@ -61,6 +63,7 @@ export function parse(text: string | null): Save {
     for (const k of ['effects', 'music'] as const) if (Number.isFinite(d?.[k])) out[k] = Math.min(1, Math.max(0, d[k]));
     if (d?.muted === true) out.effects = out.music = 0; // from before there were two volumes
     for (const k of ['steady', 'big', 'lefty', 'fps'] as const) out[k] = d?.[k] === true;
+    out.hold = d?.hold !== false;
     if (d?.who === 'boy') out.wear.who = 'boy'; // from before there was a wardrobe
     for (const slot of SLOTS) {
       const item = find(slot, String(d?.wear?.[slot]));
