@@ -17,7 +17,9 @@ const REACH = 1.9;
 export const BIG_HITS = 6;
 export const SMALL_HITS = 4;
 /** How long a caught tablecloth holds, in seconds, and how far behind him the table is. */
-export const TOW = 1.5;
+export const TOW = 2;
+/** It holds at least this long, even when he has braked already. */
+const HOLD = 1.4;
 const ROPE = 1.95;
 /** The fan spins this long, and throws so many pieces a second. */
 const SPIN = 5.5;
@@ -394,10 +396,10 @@ export class Sim {
   private moveTow(): void {
     const { tow, bull: b } = this;
     if (!tow) return;
-    // When he brakes, the table doesn't: off it flies past him.
+    // Once he has braked and the table has had its swing, off it flies past him.
     const pace = Math.hypot(b.vx, b.vz);
     tow.top = Math.max(tow.top, pace);
-    if ((tow.left -= this.dt) <= 0 || (tow.left < TOW - 0.7 && b.mode !== 'run' && pace < tow.top * 0.65)) return this.letGo();
+    if ((tow.left -= this.dt) <= 0 || (tow.left < TOW - HOLD && b.mode !== 'run' && pace < tow.top * 0.65)) return this.letGo();
     const t = this.tables[tow.table]!, was = { x: t.x, z: t.z }, slow = Math.exp(-1.6 * this.dt);
     t.rest -= this.dt;
     t.x += t.vx * slow * this.dt;

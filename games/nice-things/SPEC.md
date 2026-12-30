@@ -74,9 +74,10 @@ size, weight and speed.
 
 - **Charge a table with a cloth** and the cloth catches on his tail. The china flies off, and the table is dragged along and
   swings round behind him.
-- **It holds 0.7 to 1.5 seconds.** When he brakes the table doesn't: it flies on past him, with half the speed of its own swing
-  and most of his best speed. So the aim and strength of the charge decide where it goes. It ploughs through more than a
-  kicked table, then comes back and can be juggled. (6 seconds on the rope was tried: far too strong.)
+- **It holds 1.4 to 2 seconds,** the longer time only while he is still running. Then it flies on past him, the way he faces,
+  with half the speed of its own swing and most of his best speed. So the charge decides how hard it goes, and turning him
+  decides where. It ploughs through more than a kicked table, then comes back and can be juggled. (6 seconds was far too
+  strong, and 0.7 a little too short.)
 - A kick or a toss lets it go early.
 - One at a time. Any other table he hits meanwhile just flips.
 - **Toss a table near the ceiling fan towards it,** and its cloth gets caught. The fan races for 5.5 seconds and hurls the china

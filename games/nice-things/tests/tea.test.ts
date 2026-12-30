@@ -61,7 +61,7 @@ describe('tablecloths', () => {
     run(s, 4, { ...IDLE, x: 1 });
     expect(s.cloths[0]!.state).toBe('on');
   });
-  it('holds for a second or so, then slings the table on past him the way he was going', () => {
+  it('holds for a second or so, then slings the table on past him the way he faces', () => {
     for (const wind of [0.4, 1]) for (const turn of [-1, 0]) {
       const s = tea(), t = s.tables[0]!;
       place(s, t.x - 2.6, t.z, 0);
@@ -71,9 +71,9 @@ describe('tablecloths', () => {
         const was = s.tow;
         s.step({ ...IDLE, x: turn ? 0 : 1, z: turn });
         if (s.tow) { held += STEP; expect(Math.hypot(t.x - s.bull.x, t.z - s.bull.z)).toBeLessThan(2.9); }
-        if (was && !s.tow) { v = Math.hypot(t.vx, t.vz); expect(t.vx).toBeGreaterThan(1.5); }
+        if (was && !s.tow) { v = Math.hypot(t.vx, t.vz); expect(t.vx * Math.cos(s.bull.a) + t.vz * Math.sin(s.bull.a)).toBeGreaterThan(3); }
       }
-      expect(held).toBeGreaterThan(0.6);
+      expect(held).toBeGreaterThan(1.3);
       expect(held).toBeLessThanOrEqual(TOW + 0.02);
       expect(v).toBeGreaterThan(wind > 0.5 ? 6 : 4);
       expect(s.tow).toBe(null);
