@@ -32,7 +32,7 @@ starting points to tune by playing, and speeds are targets to measure, not facts
 
 About a minute in the front shop, once you know it, set by how much is in the room and never by a clock. The first plan was 2
 to 3 minutes; later rooms are larger, because
-the front shop felt small: the tea room has about twice the floor (24 by 14 metres) and takes a scripted player 1 to 2 minutes.
+the front shop felt small at 16 by 11 metres. It is now 20 by 13, and the tea room is 24 by 14.
 
 ## Moves
 
@@ -72,13 +72,17 @@ size, weight and speed.
 
 ## Tablecloths (tea room)
 
-- **Charge a table with a cloth** and the cloth catches on his tail. The china flies off, and the table comes along like a ball
-  on a rope for 6 seconds. It whips round behind him, and breaks what it meets, even at a walk.
-- **A kick or a toss lets it go.** So does the end of the 6 seconds. A table with some speed flies on, and can be juggled.
+- **Charge a table with a cloth** and the cloth catches on his tail. The china flies off, and the table is dragged along and
+  swings round behind him.
+- **It holds 0.7 to 1.5 seconds.** When he brakes the table doesn't: it flies on past him, with half the speed of its own swing
+  and most of his best speed. So the aim and strength of the charge decide where it goes. It ploughs through more than a
+  kicked table, then comes back and can be juggled. (6 seconds on the rope was tried: far too strong.)
+- A kick or a toss lets it go early.
 - One at a time. Any other table he hits meanwhile just flips.
 - **Toss a table near the ceiling fan towards it,** and its cloth gets caught. The fan races for 5.5 seconds and hurls the china
   around it across the room. This is the room's secret, and the owner covers his eyes near it.
-- **Challenge:** pull a table into the tower when it is ready.
+- **Challenge:** sling a table into the tower when it is ready, or hit it with one still on its cloth. About half a charge from 4 to 5 metres
+  does it. With a full one he gets there first himself, and that doesn't count.
 - Chairs work like stools. New china: cup with saucer, tea caddy, samovar, porcelain cake, flamingo.
 
 ## Combo and bill
@@ -128,11 +132,11 @@ Three per level, 12 in all. They can be earned in separate goes. **[assumed]**
 
 1. **Combo:** reach the room's target.
 2. **Challenge:** one funny task for each room. Front shop: bring the tower down with a flying stool. Tea room:
-   pull a table into it.
+   sling a table into it by its cloth.
 3. **Secret:** find it and set it off.
 
 You get no star just for finishing, so the first combo target must be within reach of a first-timer.
-Targets are set from a scripted player and then checked by hand. Front shop: combo of 200. Tea room: 250.
+Targets are set from a scripted player and then checked by hand. Both rooms: combo of 250. The front shop asked for 200 until it grew.
 
 The second star used to be a bill target. Scripted players never got it without the combo star, so it was dropped.
 

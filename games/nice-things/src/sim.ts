@@ -17,7 +17,7 @@ const REACH = 1.9;
 export const BIG_HITS = 6;
 export const SMALL_HITS = 4;
 /** How long a caught tablecloth holds, in seconds, and how far behind him the table is. */
-export const TOW = 6;
+export const TOW = 1.5;
 const ROPE = 1.95;
 /** The fan spins this long, and throws so many pieces a second. */
 const SPIN = 5.5;
@@ -86,6 +86,8 @@ export interface Table {
   hit: number;
   /** The same as for pieces. */
   flung: boolean; struck: number; back: boolean; jug: number; land: { x: number; z: number };
+  /** Slung off a cloth, and still on that first flight. */
+  slung?: boolean;
 }
 type Flyer = Pick<Table, 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'spin' | 'flung' | 'back' | 'jug' | 'land'>;
 export interface Shelf { x: number; z: number; free: boolean; /** Lean in radians, to +x or -x. */ lean: number; v: number; down: boolean; rubbed: number }
@@ -112,7 +114,7 @@ export class Sim {
   tables: Table[];
   cloths: Cloth[];
   /** The table he pulls along, and for how much longer. `run` is how far it has come since it last scraped. */
-  tow: { table: number; left: number; run: number } | null = null;
+  tow: { table: number; left: number; run: number; /** His best speed since he caught it. */ top: number } | null = null;
   /** Seconds the fan goes on spinning, and how much of the next throw has passed. */
   fan = { left: 0, next: 0 };
   /** The longest juggle of this go. */
@@ -285,7 +287,7 @@ export class Sim {
     for (const p of this.pieces) if (p.on === `t${i}`) this.loosen(p, vx * (0.4 + this.rnd() * 0.5), 2 + this.rnd() * 3, vz * (0.4 + this.rnd() * 0.5));
     if (--t.hits <= 0) return this.splinter(t, vx, vz);
     const v = Math.hypot(vx, vz) || 1, k = Math.min(8.5, Math.max(4, v)) / v;
-    Object.assign(t, { air: true, rest: 0.3, hit: 0, flung: own, struck: 0, back: false, jug: 0, vx: vx * k * 0.75, vz: vz * k * 0.75, vy: lift + this.rnd(), axis: Math.atan2(vx, -vz), spin: 6.5 + this.rnd() * 3 });
+    Object.assign(t, { air: true, rest: 0.3, hit: 0, flung: own, slung: false, struck: 0, back: false, jug: 0, vx: vx * k * 0.75, vz: vz * k * 0.75, vy: lift + this.rnd(), axis: Math.atan2(vx, -vz), spin: 6.5 + this.rnd() * 3 });
     if (this.combo) this.gap = GAP;
     this.events.push({ type: 'flip', x: t.x, z: t.z, power: t.r });
   }
@@ -319,7 +321,7 @@ export class Sim {
       }
       for (const p of this.near(t.x, t.z, t.r + 0.15 + Math.min(0.5, t.jug * 0.08))) {
         if (TOUGH.has(p.kind) || p.y > t.y + 0.45 + t.r || p.y + STUFF[p.kind].h * p.size < t.y - 0.05) continue;
-        if (p.on === 'tower') this.strike(t.vx, t.vz, 0.6);
+        if (p.on === 'tower') { if (t.slung) this.pull(t); else this.strike(t.vx, t.vz, 0.6); }
         else this.smash(p, t.vx * 0.5, 1.5, t.vz * 0.5);
         t.struck++;
       }
@@ -337,12 +339,12 @@ export class Sim {
       const wall = Math.abs(t.x) > lx || Math.abs(t.z) > lz;
       if (Math.abs(t.x) > lx) { t.x = Math.sign(t.x) * lx; t.vx *= -0.5; }
       if (Math.abs(t.z) > lz) { t.z = Math.sign(t.z) * lz; t.vz *= -0.5; }
-      if (t.flung && (wall || t.struck > 5 || (t.y <= 0 && t.struck))) { t.y = Math.max(0, t.y); this.comeBack(t); continue; }
+      if (t.flung && (wall || t.struck > (t.slung ? 14 : 5) || (t.y <= 0 && t.struck))) { t.y = Math.max(0, t.y); this.comeBack(t); continue; }
       if (t.y > 0) continue;
       t.y = 0;
       t.flung = false;
       if (t.vy < -2.5) { t.vy *= -0.32; t.vx *= 0.6; t.vz *= 0.6; t.spin *= 0.55; continue; }
-      t.air = false;
+      t.air = t.slung = false;
       t.vx = t.vy = t.vz = t.spin = 0;
       this.settle(t);
     }
@@ -367,7 +369,7 @@ export class Sim {
     const b = this.bull, t = this.tables[i]!;
     for (const p of this.pieces) if (p.on === `t${i}`) this.loosen(p, b.vx * (0.1 + this.rnd() * 0.5) + this.rnd() - 0.5, 1.5 + this.rnd() * 2.5, b.vz * (0.1 + this.rnd() * 0.5) + this.rnd() - 0.5);
     this.cloths.find((q) => q.table === i)!.state = 'tow';
-    this.tow = { table: i, left: TOW, run: 0 };
+    this.tow = { table: i, left: TOW, run: 0, top: 0 };
     Object.assign(t, { vx: b.vx * 0.3, vz: b.vz * 0.3, vy: 0, y: 0 });
     if (this.combo) this.gap = GAP;
     this.events.push({ type: 'cloth', x: t.x, z: t.z, power: 1 });
@@ -378,9 +380,13 @@ export class Sim {
     const { tow } = this;
     if (!tow) return;
     this.tow = null;
-    const t = this.tables[tow.table]!, c = this.cloths.find((q) => q.table === tow.table)!, v = Math.hypot(t.vx, t.vz);
+    // Half the swing of the table and most of his best speed, the way he faces: it flies on past him, off to the side it was swinging.
+    const t = this.tables[tow.table]!, c = this.cloths.find((q) => q.table === tow.table)!, b = this.bull;
+    t.vx = t.vx * 0.5 + Math.cos(b.a) * tow.top * 0.75;
+    t.vz = t.vz * 0.5 + Math.sin(b.a) * tow.top * 0.75;
+    const v = Math.hypot(t.vx, t.vz);
     Object.assign(c, { state: 'air', x: (t.x + this.bull.x) / 2, y: 1, z: (t.z + this.bull.z) / 2, vx: t.vx * 0.3, vy: 3, vz: t.vz * 0.3 });
-    if (fly && v > 3) Object.assign(t, { air: true, rest: 0.2, hit: 0, flung: true, struck: 0, back: false, jug: 0, vy: 2.6, axis: Math.atan2(t.vx, -t.vz), spin: 6 });
+    if (fly && v > 1.5) Object.assign(t, { air: true, rest: 0.2, hit: 0, flung: true, slung: true, struck: 0, back: false, jug: 0, vy: 1.6 + Math.min(3, v * 0.25), axis: Math.atan2(t.vx, -t.vz), spin: 3 + v * 0.5 });
     else { t.vx = t.vz = 0; this.settle(t); }
   }
 
@@ -388,12 +394,15 @@ export class Sim {
   private moveTow(): void {
     const { tow, bull: b } = this;
     if (!tow) return;
-    if ((tow.left -= this.dt) <= 0) return this.letGo();
+    // When he brakes, the table doesn't: off it flies past him.
+    const pace = Math.hypot(b.vx, b.vz);
+    tow.top = Math.max(tow.top, pace);
+    if ((tow.left -= this.dt) <= 0 || (tow.left < TOW - 0.7 && b.mode !== 'run' && pace < tow.top * 0.65)) return this.letGo();
     const t = this.tables[tow.table]!, was = { x: t.x, z: t.z }, slow = Math.exp(-1.6 * this.dt);
     t.rest -= this.dt;
     t.x += t.vx * slow * this.dt;
     t.z += t.vz * slow * this.dt;
-    const dx = t.x - b.x, dz = t.z - b.z, d = Math.hypot(dx, dz), to = clamp(d, BULL_R + t.r, ROPE), go = Math.hypot(b.vx, b.vz);
+    const dx = t.x - b.x, dz = t.z - b.z, d = Math.hypot(dx, dz), to = clamp(d, BULL_R + t.r, ROPE), go = pace;
     let a = Math.atan2(dz, dx);
     // Ahead of him it whips round to his tail, on the side it is on, instead of being pushed along.
     const back = Math.atan2(-b.vz, -b.vx), off = Math.atan2(Math.sin(back - a), Math.cos(back - a));
@@ -419,7 +428,7 @@ export class Sim {
     this.crash(t, v);
   }
 
-  /** A table in tow hits the tower. Bringing it down like that is this room's challenge. */
+  /** A table in tow, or just slung off its cloth, hits the tower. Bringing it down like that is this room's challenge. */
   private pull(t: Table): void {
     const stood = this.tower.state === 'stand';
     this.strike(t.vx, t.vz, 0.7);
@@ -801,6 +810,7 @@ export class Sim {
    * quicker it is and the further off it lands, but never further than he can walk.
    */
   private comeBack(o: Flyer): void {
+    if ('slung' in o) o.slung = false;
     const b = this.bull, n = Math.min(8, o.jug), t = 1.38 - 0.06 * n, a = this.rnd() * 6.283, off = Math.min(0.3 + n * 0.22 + this.rnd() * 0.5, 0.8 + (t - 0.25) * WALK * 0.8);
     // From the nearer side when he stands at a wall.
     let x = b.x + Math.cos(a) * off, z = b.z + Math.sin(a) * off;

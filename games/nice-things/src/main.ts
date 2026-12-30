@@ -175,7 +175,7 @@ function hints(dt: number): void {
   else if (hint === 2) say(touch ? 'Kick: things behind you fly across the room' : 'Right click or E: kick what is behind you across the room');
   else if (hint === 3 && (sim.pieces.some((p) => p.back) || sim.tables.some((t) => t.back))) say(touch ? 'It comes back! Get under it and toss or kick it again' : 'It comes back! Get under it and click again');
   else if (hint === 5) say('Charge a table with a cloth on it');
-  else if (hint === 6 && sim.tow) say('It came along! Swing the table into things. A kick lets it fly');
+  else if (hint === 6 && sim.tow) say('It came along! Aim him, and it flies on when he brakes');
   else if (sim.ready) say(stuck > 6 ? 'The tower is ready when you are' : '');
   else if (stuck > 9 && !sim.idle) say('Toss or kick stools, china or wreckage at what is left');
   else say('');

@@ -46,10 +46,12 @@ describe('the tea room', () => {
 describe('tablecloths', () => {
   it('the first charge catches one, and the table comes along', () => {
     const s = tea(), t = s.tables[0]!, from = t.x;
-    charge(s, 0.9);
+    run(s, 0.9, { ...IDLE, charge: true });
+    for (let k = 0; k < 60 && !s.tow; k++) s.step(IDLE);
+    run(s, 0.35);
     expect(s.cloths[0]!.state).toBe('tow');
     expect(s.tow?.table).toBe(0);
-    expect(t.x).toBeGreaterThan(from + 1);
+    expect(t.x).toBeGreaterThan(from + 0.2);
     // Behind him, not pushed along in front.
     expect(t.x).toBeLessThan(s.bull.x);
     expect(s.pieces.filter((p) => p.on === 't0')).toHaveLength(0);
@@ -59,45 +61,54 @@ describe('tablecloths', () => {
     run(s, 4, { ...IDLE, x: 1 });
     expect(s.cloths[0]!.state).toBe('on');
   });
-  it('the table stays on its rope, and lets go in the end', () => {
-    const s = tea(), t = s.tables[0]!;
-    charge(s, 0.9);
-    for (let k = 0; k < TOW * 60 + 60 && s.tow; k++) {
-      s.step({ ...IDLE, x: Math.cos(k / 20), z: Math.sin(k / 20) });
-      if (s.tow) expect(Math.hypot(t.x - s.bull.x, t.z - s.bull.z)).toBeLessThan(2.9);
+  it('holds for a second or so, then slings the table on past him the way he was going', () => {
+    for (const wind of [0.4, 1]) for (const turn of [-1, 0]) {
+      const s = tea(), t = s.tables[0]!;
+      place(s, t.x - 2.6, t.z, 0);
+      run(s, wind, { ...IDLE, charge: true });
+      let held = 0, v = 0;
+      for (let k = 0; k < 400; k++) {
+        const was = s.tow;
+        s.step({ ...IDLE, x: turn ? 0 : 1, z: turn });
+        if (s.tow) { held += STEP; expect(Math.hypot(t.x - s.bull.x, t.z - s.bull.z)).toBeLessThan(2.9); }
+        if (was && !s.tow) { v = Math.hypot(t.vx, t.vz); expect(t.vx).toBeGreaterThan(1.5); }
+      }
+      expect(held).toBeGreaterThan(0.6);
+      expect(held).toBeLessThanOrEqual(TOW + 0.02);
+      expect(v).toBeGreaterThan(wind > 0.5 ? 6 : 4);
+      expect(s.tow).toBe(null);
+      expect(s.cloths[0]!.state).toBe('floor');
     }
-    expect(s.tow).toBe(null);
-    run(s, 4);
-    expect(s.cloths[0]!.state).toBe('floor');
-    expect(t.air).toBe(false);
   });
   it('a kick or a toss lets the table fly', () => {
     for (const move of ['kick', 'toss'] as const) {
       const s = tea();
-      charge(s, 0.9);
+      run(s, 0.9, { ...IDLE, charge: true });
+      for (let k = 0; k < 60 && !s.tow; k++) s.step(IDLE);
       expect(s.tow).not.toBe(null);
-      run(s, 0.5);
+      Object.assign(s.bull, { mode: 'walk' });
       s.step({ ...IDLE, [move]: true });
       expect([move, s.tow]).toEqual([move, null]);
     }
   });
-  it('pulling a table into the tower is the challenge, and charging it is not', () => {
-    for (const pull of [true, false]) {
-      const s = tea(), { tower } = TEA, t = s.tables[0]!;
+  it('slinging a table into the tower is the challenge, and charging it is not', () => {
+    // Half a charge from behind the table, through it, towards the tower. With a full one he gets there first himself.
+    let good = 0;
+    for (const n of [2, 6, 7, 9, 10]) for (const wind of [0.3, 0.4, 0.5]) {
+      const s = tea(), { tower } = TEA, t = s.tables[n]!, a = Math.atan2(tower.z - t.z, tower.x - t.x);
       s.ready = true;
-      for (const q of s.tables) if (q !== t) q.down = true;
-      for (const p of s.pieces) if (!p.tower) p.state = 'gone';
-      const g = (s as unknown as { grid: Map<number, { state: string }[]> }).grid;
-      for (const [k, l] of g) g.set(k, l.filter((q) => q.state !== 'gone'));
-      if (pull) {
-        // Past the tower, with the table swinging wide behind him.
-        Object.assign(t, { x: tower.x - 5, z: tower.z + 1.7 });
-        place(s, tower.x - 7.4, tower.z + 1.7, 0);
-        charge(s, 1);
-        for (let k = 0; k < 300 && s.tow && s.tower.state === 'stand'; k++) { const a = Math.atan2(s.bull.z - tower.z, s.bull.x - tower.x) + 0.8; s.step({ ...IDLE, x: tower.x + Math.cos(a) * 2 - s.bull.x, z: tower.z + Math.sin(a) * 2 - s.bull.z }); }
-      } else { t.down = true; place(s, tower.x - 3.4, tower.z, 0); charge(s, 0.6); }
-      expect([pull, s.tower.state === 'stand', s.feat]).toEqual([pull, false, pull]);
+      place(s, t.x - Math.cos(a) * 2.2, t.z - Math.sin(a) * 2.2, a);
+      run(s, wind, { ...IDLE, charge: true });
+      run(s, 2.5);
+      if (s.feat) good++;
     }
+    expect(good).toBeGreaterThanOrEqual(5);
+    const s = tea(), { tower } = TEA;
+    s.ready = true;
+    s.tables.forEach((q) => (q.down = true));
+    place(s, tower.x - 3.4, tower.z, 0);
+    charge(s, 0.6);
+    expect([s.tower.state === 'stand', s.feat]).toEqual([false, false]);
   });
 });
 

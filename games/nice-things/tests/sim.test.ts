@@ -28,9 +28,9 @@ describe('the room', () => {
     for (let k = 1; k < 9; k++) {
       const s = new Sim(k);
       play(s, k % 2 ? SHARP : CLUMSY, 90);
-      expect(Math.abs(s.bull.x)).toBeLessThan(8);
-      expect(Math.abs(s.bull.z)).toBeLessThan(5.5);
-      for (const p of s.pieces) { expect(Math.abs(p.x)).toBeLessThanOrEqual(8); expect(p.y).toBeGreaterThanOrEqual(0); expect(Number.isFinite(p.x + p.y + p.z)).toBe(true); }
+      expect(Math.abs(s.bull.x)).toBeLessThan(FRONT.w);
+      expect(Math.abs(s.bull.z)).toBeLessThan(FRONT.d);
+      for (const p of s.pieces) { expect(Math.abs(p.x)).toBeLessThanOrEqual(FRONT.w); expect(p.y).toBeGreaterThanOrEqual(0); expect(Number.isFinite(p.x + p.y + p.z)).toBe(true); }
     }
   });
 });
@@ -51,7 +51,8 @@ describe('charging', () => {
   it('does not happen by walking: shelves only wobble', () => {
     const s = new Sim(1);
     run(s, 6, { ...IDLE, x: 1 });
-    expect(s.bull.x).toBeGreaterThan(-0.5);
+    // Right up to the first shelf.
+    expect(s.bull.x).toBeGreaterThan(FRONT.shelves[0]!.x - 0.9);
     expect(s.shelves[0]!.down).toBe(false);
     expect(s.broken).toBeLessThan(3);
   });
@@ -375,7 +376,7 @@ describe('tables', () => {
         if (t.down) break;
         expect(t.air).toBe(false);
         expect(Math.hypot(t.x - TOWER.x, t.z - TOWER.z)).toBeGreaterThan(TOWER.r);
-        expect(Math.abs(t.x)).toBeLessThan(8);
+        expect(Math.abs(t.x)).toBeLessThan(FRONT.w);
       }
       expect(hits).toBe(BIG_HITS);
       expect(s.counts.table!.n).toBeGreaterThanOrEqual(1);
