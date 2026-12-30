@@ -20,6 +20,27 @@ export const isNew = (game, now = Date.now()) => {
 // Newest first.
 const ALL = [
   {
+    slug: 'nice-things',
+    out: '2026-12-29',
+    no: 'NB-009',
+    name: ['Nice', 'Things'],
+    tag: 'A dainty bull, a posh china shop, and the bill.',
+    bg: '#5e1b38',
+    glow: '#ffe0b8',
+    shell: '#e59bab',
+    desk: '#f2b9a6',
+    handheld: '#b4506a',
+    fill: true,
+    keys: { a: 'Space', b: 'KeyQ', l: 'KeyE', r: 'KeyE' },
+    pause: 'Escape',
+    help: [
+      ['Walk', 'D-pad'],
+      ['Charge', 'Hold A'],
+      ['Toss', 'B'],
+      ['Kick', 'L or R'],
+    ],
+  },
+  {
     slug: 'last-brick-standing',
     out: '2026-12-28',
     no: 'NB-008',

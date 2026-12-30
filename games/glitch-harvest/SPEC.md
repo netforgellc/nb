@@ -270,6 +270,9 @@ for 12 seconds and then leave one by one. It speeds up in the last 10 seconds.
 
 B, L and R stay unused. The first version's boost is gone: speed now depends on the line. **[assumed]**
 
+While you play, the mouse stays in the window and the game draws its own pointer, so it can't wander off to another
+screen. Esc or any menu frees it. A setting turns this off.
+
 **Comfort settings [assumed]:** calm glitches (no flashing or picture tearing, the rules stay the same), no camera
 shake, volume for music and effects, left-handed layout. Reduce motion follows the device at first. No flash is ever
 faster than three a second, with or without the setting.

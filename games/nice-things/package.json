@@ -1,0 +1,29 @@
+{
+  "name": "nice-things",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "A dainty bull wrecks a china shop, and somebody gets the bill",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "measure": "esbuild tools/measure.ts --bundle --platform=node --format=esm --log-level=error --outfile=node_modules/.cache/measure.mjs && node node_modules/.cache/measure.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true
+  }
+}

@@ -1,6 +1,7 @@
 // Puts it together: the frame loop, the numbers on the screen and the cards.
 import './trouble';
 import './style.css';
+import { Grip } from './grip';
 import { Controls } from './input';
 import { CHIPS, EVERY, TIERS, tierFor, worth, type Chip, type Offer } from './chips';
 import { Sim, T, lineBonus, type Event, type Practice } from './sim';
@@ -20,7 +21,8 @@ const query = new URLSearchParams(location.search);
 await loadModels();
 const save = loadSave();
 const view = new View($('view'), save.wear);
-const controls = new Controls($('view'), $('stick'), $('throw'));
+const grip = new Grip($('view'), () => pause());
+const controls = new Controls($('view'), $('stick'), $('throw'), grip);
 /** A friend's board and score, from a link. */
 let challenge: Challenge | null = null;
 let oldLink = false;
@@ -621,6 +623,13 @@ calm.onchange = () => {
   view.calm = calm.checked;
   try { localStorage.setItem('glitch-harvest:calm', calm.checked ? '1' : '0'); } catch { /* private window */ }
 };
+const hold = $<HTMLInputElement>('hold');
+hold.checked = saved('hold', 1) !== 0;
+grip.set(hold.checked);
+hold.onchange = () => {
+  grip.set(hold.checked);
+  try { localStorage.setItem('glitch-harvest:hold', hold.checked ? '1' : '0'); } catch { /* private window */ }
+};
 $('pause').onclick = pause;
 for (const id of ['tunes', 'effects'] as const) {
   const e = $<HTMLInputElement>(id);
@@ -755,6 +764,11 @@ const loop = (now: number) => {
     text($('fps'), `${Math.round(frames.n / frames.t)} fps`);
     frames.n = frames.t = 0;
   }
+  grip.want(controls.live);
+  // A locked mouse has no arrow, so the game draws one
+  const arrow = $('pointer');
+  arrow.hidden = !grip.locked || !controls.pointing;
+  arrow.style.transform = `translate(${grip.x}px, ${grip.y}px)`;
   if (!query.has('test')) frame(Math.min(dt, 0.1));
 };
 requestAnimationFrame(loop);
