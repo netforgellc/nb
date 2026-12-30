@@ -10,6 +10,7 @@ add an idea.
 | [Last Brick Standing](#last-brick-standing) | A brick breaker where the ball gets in behind the wall and runs wild | Released |
 | [Bull in a china shop](#bull-in-a-china-shop) | Charge around a place where everything can be broken, and enjoy breaking it | Rough |
 | [House builder](#house-builder) | Build a house for real, block by block, and the simulation decides whether it stands | Rough |
+| [Horse trainer](#horse-trainer) | Train horses and see the work show in how they move and perform | Rough |
 
 **Status:** *Rough* (a feeling or a theme) → *Needs fleshing out* (we know roughly what it is) →
 *Ready to design* (the big questions are answered) → *Being made* (it has a folder in `games/` with a
@@ -175,6 +176,38 @@ Started as "Arkanoid and Breakout with modern graphics". The design is in
   tedious fast.
 - The simulation must be believable without being an engineering course: failures need a visible
   reason the player understands.
+
+---
+
+## Horse trainer
+
+**What we know**
+
+- A simulator where you train horses.
+- The details are still to come.
+
+**Suggestions**
+
+- *Every horse is its own animal:* temperament, strengths and habits, so the same training works
+  differently on each one.
+- *Training you can see:* a horse that has been worked on moves better (smoother gaits, cleaner jumps),
+  not only a number going up.
+- *Care counts too:* feeding, grooming, rest and shoeing affect mood and form, and pushing too hard
+  leads to a tired or sore horse.
+- *Something to train for:* races, show jumping, dressage or trail rides, as optional events.
+
+**To decide**
+
+- Which kind of riding or competing is it about, or several?
+- Do you ride the horse yourself, train it from the ground, or manage a whole stable?
+- Is it a calm, caring game or a competitive one?
+- Realistic or stylized look?
+
+**Hard parts**
+
+- Horses moving believably (walk, trot, canter, gallop, jumping, and the steps between them) is
+  difficult to animate and the whole game depends on it.
+- Making progress visible in movement, not just in numbers.
 
 ---
 
