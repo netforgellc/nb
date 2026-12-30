@@ -246,6 +246,8 @@ Its own step, once smashing feels good without it. Everything is picked by ear b
 | **Touch** | Tap the floor and he walks there, or hold and he follows the finger. Or the movement circle, bottom left | Big button, bottom right: hold, let go | Smaller button beside it | Smaller button beside it | Top corner |
 | **Arcade console** | D-pad | Hold A, let go | B | L or R | START |
 
+- While you play, the mouse stays in the window and the game draws its own pointer, a yellow ring, so it can't wander
+  off to another screen. Esc or any menu frees it. A setting turns this off.
 - With the mouse, a charge goes toward the pointer. While you walk with WASD, the pointer only aims.
   **[assumed]**
 - With a finger on the floor, or on his way to a tapped spot, a charge goes toward that spot. With keys alone or the

@@ -1,4 +1,5 @@
 // Mouse, keyboard, touch and the console's buttons, turned into what the bull should do.
+import type { Grip } from './grip';
 import type { Input } from './sim';
 
 const WAYS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
@@ -37,15 +38,17 @@ export class Controls {
   private keyed = -1e9;
   /** Where the last tap was on the screen, until the next step finds that spot in the room. */
   private last = { x: 0, y: 0 };
+  /** True from the moment the mouse is used until a walking key is. */
+  pointing = false;
   live = false;
 
-  constructor(pad: HTMLElement, private base: HTMLElement, buttons: Record<Move, HTMLElement>) {
+  constructor(pad: HTMLElement, private base: HTMLElement, buttons: Record<Move, HTMLElement>, private grip: Grip) {
     const touch = (on: boolean) => document.body.classList.toggle('touch', on);
     touch(matchMedia('(pointer: coarse)').matches);
     addEventListener('keydown', (e) => {
       if (!this.live || !(WAYS[e.code] || MOVES[e.code])) return;
       e.preventDefault();
-      if (WAYS[e.code]) { this.follow = false; this.goal = null; this.keyed = performance.now(); }
+      if (WAYS[e.code]) { this.follow = this.pointing = false; this.goal = null; this.keyed = performance.now(); }
       else if (!e.repeat) this.tapped.add(MOVES[e.code]!);
       this.keys.add(e.code);
     });
@@ -106,7 +109,9 @@ export class Controls {
   /** A second mouse button pressed while the first is down only shows up as a pointermove, so read both every time. */
   private buttons(e: PointerEvent): void {
     const m = this.mouse;
-    [m.x, m.y, m.seen] = [e.clientX, e.clientY, true];
+    // Locked in the window, the mouse has no place in its events.
+    [m.x, m.y, m.seen] = [this.grip.x, this.grip.y, true];
+    this.pointing = true;
     if (!m.on) return;
     const left = (e.buttons & 1) > 0, right = (e.buttons & 2) > 0;
     if (left && !m.left) m.since = e.timeStamp;

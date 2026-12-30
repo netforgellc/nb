@@ -1,4 +1,5 @@
 import './trouble';
+import { Grip } from './grip';
 import { Controls } from './input';
 import { Owner } from './owner';
 import { loadModels } from './models';
@@ -44,7 +45,8 @@ await loadModels();
 const view = new View($('view'), sim, phone);
 $('card').dataset.ready = 'yes';
 try { const c = localStorage.getItem(`${KEY}-calm`); if (c) view.calm = c === 'yes'; } catch { /* the device's own setting it is */ }
-const controls = new Controls($('view'), $('stick'), { charge: $('charge'), kick: $('kick'), toss: $('toss') });
+const grip = new Grip($('view'), () => { if (state === 'play') show('pause'); });
+const controls = new Controls($('view'), $('stick'), { charge: $('charge'), kick: $('kick'), toss: $('toss') }, grip);
 /** finale: the tower is down and the owner is on screen. */
 let state: 'start' | 'play' | 'pause' | 'finale' | 'done' = 'start';
 let stress = false, spare = 0, last = 0, slow = 1, after = 0;
@@ -312,6 +314,10 @@ function frame(now: number): void {
     view.draw(advance(dt), owner, dt);
     face();
   }
+  grip.want(controls.live);
+  // A locked mouse has no arrow, so the game draws one.
+  $('pointer').hidden = !grip.locked || !controls.pointing;
+  $('pointer').style.transform = `translate(${grip.x}px, ${grip.y}px)`;
   sound.update(sim, mood(), state === 'play' ? view.crunched : 0);
   requestAnimationFrame(frame);
 }
@@ -342,6 +348,10 @@ $('exit').onclick = () => parent.postMessage('nb:exit', location.origin);
 const still = $<HTMLInputElement>('calm');
 still.checked = view.calm;
 still.onchange = () => { view.calm = still.checked; try { localStorage.setItem(`${KEY}-calm`, still.checked ? 'yes' : 'no'); } catch { /* full or forbidden: play on */ } };
+const hold = $<HTMLInputElement>('hold');
+try { hold.checked = localStorage.getItem(`${KEY}-hold`) !== 'no'; } catch { /* on, then */ }
+grip.set(hold.checked);
+hold.onchange = () => { grip.set(hold.checked); try { localStorage.setItem(`${KEY}-hold`, hold.checked ? 'yes' : 'no'); } catch { /* full or forbidden: play on */ } };
 $('bill').addEventListener('pointerdown', () => hurry());
 $('pause').onclick = () => { if (state === 'play') show('pause'); };
 // The end can be skipped once it has begun.
