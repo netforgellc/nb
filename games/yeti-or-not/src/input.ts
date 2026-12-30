@@ -1,4 +1,5 @@
 // Keyboard (also the console's buttons) and touch, turned into the five things the skier can do.
+import type { Grip } from './grip';
 import { NONE, type Input } from './sim';
 
 const KEYS: Record<string, Exclude<keyof Input, 'aim'>> = {
@@ -34,6 +35,7 @@ export class Controls {
     pad: HTMLElement,
     jump: HTMLElement,
     private base: HTMLElement,
+    grip: Grip,
   ) {
     addEventListener('keydown', (e) => {
       if (!KEYS[e.code] || !this.live) return;
@@ -52,7 +54,7 @@ export class Controls {
           this.mouse.right = true;
           return;
         }
-        Object.assign(this.mouse, { on: true, x: e.clientX, y: e.clientY, held: true, click: !this.flying, inAir: this.flying });
+        Object.assign(this.mouse, { on: true, x: grip.x, y: grip.y, held: true, click: !this.flying, inAir: this.flying });
         return;
       }
       this.touch = true;
@@ -68,10 +70,12 @@ export class Controls {
       if (e.pointerType === 'mouse') {
         const m = this.mouse;
         // A small nudge of the mouse doesn't take over from the keyboard.
-        m.moved += Math.hypot(e.clientX - m.x, e.clientY - m.y);
+        m.moved += Math.hypot(grip.x - m.x, grip.y - m.y);
         if (m.moved > 60 && !this.touch) m.on = true;
-        m.x = e.clientX;
-        m.y = e.clientY;
+        m.x = grip.x;
+        m.y = grip.y;
+        // The right button, pressed or let go while the left one is held, comes as a move and not as a press
+        if (e.button === 2) m.right = (e.buttons & 2) > 0;
         return;
       }
       if (e.pointerId === this.stick.id) this.push(e);

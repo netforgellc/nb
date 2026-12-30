@@ -30,6 +30,8 @@ button:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
 #stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: radial-gradient(#c98d5b, #8a5230); box-shadow: 0 2px 8px #22386060; }
 #stick.fast i { background: radial-gradient(#ffe48a, #f2ab1d); }
 .touch .jump, .touch #stick { display: block; }
+.touch label.mouse { display: none; }
+#menu.lit { outline: 3px solid #ffd23f; outline-offset: 2px; }
 .jump:active { opacity: 1; transform: scale(.94); color: #ffd23f; }
 #card { display: grid; place-items: center; padding: 14px; overflow: hidden; }
 /* A board hangs on two ropes, or stands on two posts after a run. */
