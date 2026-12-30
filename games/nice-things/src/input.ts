@@ -1,0 +1,140 @@
+// Mouse, keyboard, touch and the console's buttons, turned into what the bull should do.
+import type { Input } from './sim';
+
+const WAYS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
+const MOVES: Record<string, 'charge' | 'kick' | 'toss'> = { Space: 'charge', KeyE: 'kick', KeyQ: 'toss' };
+/** How far the stick moves, and how much of that does nothing. In pixels. */
+const REACH = 46;
+const DEAD = 9;
+/** A left press shorter than this many milliseconds is a click (toss), a longer one winds up a charge. */
+export const HOLD = 170;
+type Move = 'charge' | 'kick' | 'toss';
+
+export class Controls {
+  private keys = new Set<string>();
+  /** A press shorter than a frame still counts once. */
+  private tapped = new Set<Move>();
+  private finger: number | null = null;
+  private thumbs = new Map<number, Move>();
+  private middle = { x: 0, y: 0 };
+  private push = { x: 0, y: 0 };
+  private mouse = { x: 0, y: 0, seen: false, on: false, left: false, right: false, since: 0 };
+  /** Walking after the pointer, until a walking key is used. */
+  private follow = true;
+  live = false;
+
+  constructor(pad: HTMLElement, private base: HTMLElement, buttons: Record<Move, HTMLElement>) {
+    const touch = (on: boolean) => document.body.classList.toggle('touch', on);
+    touch(matchMedia('(pointer: coarse)').matches);
+    addEventListener('keydown', (e) => {
+      if (!this.live || !(WAYS[e.code] || MOVES[e.code])) return;
+      e.preventDefault();
+      if (WAYS[e.code]) this.follow = false;
+      else if (!e.repeat) this.tapped.add(MOVES[e.code]!);
+      this.keys.add(e.code);
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('blur', () => this.clear());
+    addEventListener('contextmenu', (e) => e.preventDefault());
+    for (const [move, el] of Object.entries(buttons) as [Move, HTMLElement][])
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.thumbs.set(e.pointerId, move);
+        this.tapped.add(move);
+        el.classList.add('on');
+      });
+    pad.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (e.pointerType === 'mouse') { touch(false); this.mouse.on = true; this.buttons(e); return; }
+      touch(true);
+      if (this.finger !== null || e.clientX > innerWidth * 0.6) return;
+      this.finger = e.pointerId;
+      base.style.transform = '';
+      const r = base.getBoundingClientRect();
+      this.middle = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      // Touched beside the circle: the circle comes to the thumb.
+      if (Math.hypot(e.clientX - this.middle.x, e.clientY - this.middle.y) > r.width / 2) {
+        base.style.transform = `translate(${e.clientX - this.middle.x}px, ${e.clientY - this.middle.y}px)`;
+        this.middle = { x: e.clientX, y: e.clientY };
+      }
+      this.slide(e);
+    });
+    addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') this.buttons(e);
+      else if (e.pointerId === this.finger) this.slide(e);
+    });
+    for (const n of ['pointerup', 'pointercancel'] as const)
+      addEventListener(n, (e) => {
+        if (e.pointerType === 'mouse') { this.buttons(e); this.mouse.on = false; }
+        const move = this.thumbs.get(e.pointerId);
+        this.thumbs.delete(e.pointerId);
+        if (move && ![...this.thumbs.values()].includes(move)) buttons[move].classList.remove('on');
+        if (e.pointerId === this.finger) this.letGo();
+      });
+  }
+
+  /** A second mouse button pressed while the first is down only shows up as a pointermove, so read both every time. */
+  private buttons(e: PointerEvent): void {
+    const m = this.mouse;
+    [m.x, m.y, m.seen] = [e.clientX, e.clientY, true];
+    if (!m.on) return;
+    const left = (e.buttons & 1) > 0, right = (e.buttons & 2) > 0;
+    if (left && !m.left) m.since = e.timeStamp;
+    if (!left && m.left && e.timeStamp - m.since < HOLD) this.tapped.add('toss');
+    if (right && !m.right) this.tapped.add('kick');
+    m.left = left;
+    m.right = right;
+  }
+
+  private slide(e: PointerEvent): void {
+    const [x, y] = [e.clientX - this.middle.x, e.clientY - this.middle.y];
+    const k = Math.min(1, REACH / Math.max(1, Math.hypot(x, y)));
+    this.push = { x: x * k, y: y * k };
+    this.knob();
+  }
+  private knob(): void { (this.base.firstElementChild as HTMLElement).style.transform = `translate(${this.push.x}px, ${this.push.y}px)`; }
+  private letGo(): void {
+    this.finger = null;
+    this.push = { x: 0, y: 0 };
+    this.base.style.transform = '';
+    this.knob();
+  }
+
+  clear(): void {
+    this.keys.clear();
+    this.tapped.clear();
+    this.thumbs.clear();
+    document.querySelectorAll('#moves .on').forEach((e) => e.classList.remove('on'));
+    this.letGo();
+    this.mouse.on = this.mouse.left = this.mouse.right = false;
+  }
+  /** Give back presses that no step has used yet. */
+  again(i: Record<Move, boolean>): void { for (const k of ['charge', 'kick', 'toss'] as const) if (i[k]) this.tapped.add(k); }
+  /** A new go starts by following the pointer again. */
+  fresh(): void { this.clear(); this.follow = true; }
+
+  read(bull: { x: number; z: number }, ground: (x: number, y: number) => { x: number; z: number }): Input {
+    let [x, z] = [0, 0];
+    for (const k of this.keys) { x += WAYS[k]?.[0] ?? 0; z += WAYS[k]?.[1] ?? 0; }
+    const n = Math.hypot(x, z);
+    if (n > 1) { x /= n; z /= n; }
+    const far = Math.hypot(this.push.x, this.push.y);
+    const m = this.mouse, touch = document.body.classList.contains('touch');
+    let aim: Input['aim'];
+    if (far > DEAD) {
+      const k = Math.min(1, far / (REACH * 0.7)) / far;
+      [x, z] = [this.push.x * k, this.push.y * k];
+    } else if (m.seen && !touch && (this.follow || m.left)) {
+      const g = ground(m.x, m.y), dx = g.x - bull.x, dz = g.z - bull.z, d = Math.hypot(dx, dz);
+      if (d > 0.2) aim = { x: dx / d, z: dz / d };
+      // He stops a little short of the pointer instead of fidgeting under it.
+      if (this.follow && !n) { const k = d < 0.7 ? 0 : Math.min(1, (d - 0.6) / 0.8) / d; [x, z] = [dx * k, dz * k]; }
+    }
+    const held = new Set<Move>([...this.thumbs.values(), ...this.tapped]);
+    for (const k of this.keys) if (MOVES[k]) held.add(MOVES[k]!);
+    if (m.left && performance.now() - m.since >= HOLD) held.add('charge');
+    if (m.right) held.add('kick');
+    this.tapped.clear();
+    return { x, z, aim, charge: held.has('charge'), kick: held.has('kick'), toss: held.has('toss') };
+  }
+}

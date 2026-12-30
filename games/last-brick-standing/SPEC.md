@@ -258,6 +258,9 @@ four blocks break at the end (a falling boss is always shown), and with "Less sh
 | **Touch** | Slide your thumb anywhere: the bat follows by the same distance | Tap | Pause button at the top |
 | **Arcade console** | D-pad | A | START |
 
+While you play, the mouse stays in the window, so it can't wander off to another screen. Esc or any menu frees it, and Esc or
+switching to another program pauses. A setting turns this off.
+
 With keys, the bat speeds up the longer you hold, so small corrections stay possible. **[assumed]**
 
 ## First visit

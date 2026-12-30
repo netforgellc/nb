@@ -1,6 +1,7 @@
 import './style.css';
 import { fromHash, fromJumpHash, toHash, toJumpHash, type Challenge } from './challenge';
 import { ENDINGS, type EndingName } from './endings';
+import { Grip } from './grip';
 import { Controls, way } from './input';
 import { ice, ZONES, type Obstacle } from './mountain';
 import { Sim, STEP, T, type Event, type Input } from './sim';
@@ -28,7 +29,8 @@ try {
   throw e;
 }
 const view = new View($('#view'));
-const controls = new Controls($('#view'), $('.jump'), $('#stick'));
+const grip = new Grip($('#view'), () => mode === 'play' && show('pause'));
+const controls = new Controls($('#view'), $('.jump'), $('#stick'), grip);
 const sound = new Sound();
 const save = load();
 const room = new Room(view.renderer, $('#room'), save, sound, () => store(save));
@@ -792,6 +794,7 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   const real = Math.max(0, (now - last) / 1000);
   last = now;
+  grip.want(mode === 'play');
   const dt = Math.min(real, 0.05);
   if (jump && mode === 'play') {
     left += dt;
@@ -846,6 +849,7 @@ function apply(): void {
   view.steady = save.steady;
   if (hall) hall.steady = view.steady;
   controls.lefty = save.lefty;
+  grip.set(save.hold);
   document.body.classList.toggle('big', save.big);
   document.body.classList.toggle('lefty', save.lefty);
 }
@@ -859,7 +863,7 @@ for (const k of ['effects', 'music'] as const) {
   };
   slider.onchange = () => k === 'effects' && sound.bark();
 }
-for (const k of ['steady', 'big', 'lefty', 'fps'] as const) {
+for (const k of ['steady', 'big', 'lefty', 'fps', 'hold'] as const) {
   const box = $<HTMLInputElement>('#' + k + 'box');
   box.checked = save[k];
   box.onchange = () => {
