@@ -3,7 +3,7 @@ import { Controls } from './input';
 import { Owner } from './owner';
 import { loadModels } from './models';
 import { lines, money } from './receipt';
-import { ROOMS, STUFF, type Kind, type Room } from './room';
+import { ROOMS, type Room } from './room';
 import { GAP, IDLE, multiplier, READY_AT, Sim, STEP } from './sim';
 import { frantic, type Mood } from './music';
 import { roam } from './roam';
@@ -47,7 +47,7 @@ try { const c = localStorage.getItem(`${KEY}-calm`); if (c) view.calm = c === 'y
 const controls = new Controls($('view'), $('stick'), { charge: $('charge'), kick: $('kick'), toss: $('toss') });
 /** finale: the tower is down and the owner is on screen. */
 let state: 'start' | 'play' | 'pause' | 'finale' | 'done' = 'start';
-let stress = false, spare = 0, last = 0, freeze = 0, slow = 1, after = 0;
+let stress = false, spare = 0, last = 0, slow = 1, after = 0;
 let hint = 0, news = 0, stuck = 0, lastBroken = 0;
 let told = [false, false, false];
 const rate = { frames: 0, since: 0, now: 0, low: 0, skip: 0 };
@@ -62,7 +62,7 @@ function begin(test = false): void {
   streak = 0;
   controls.fresh();
   stress = test;
-  spare = freeze = news = stuck = lastBroken = after = 0;
+  spare = news = stuck = lastBroken = after = 0;
   slow = 1;
   told = [false, false, false];
   // The three moves are explained in the front shop. Later rooms only name what is new.
@@ -179,7 +179,7 @@ function hints(dt: number): void {
   // Nobody should wander about wondering what is left.
   stuck = sim.broken === lastBroken ? stuck + dt : 0;
   lastBroken = sim.broken;
-  if (hint === 0) say(touch ? 'Hold Charge, turn with the circle, let go' : 'Hold the left button or Space, aim, let go');
+  if (hint === 0) say(touch ? 'Hold Charge, point with your other thumb, let go' : 'Hold the left button or Space, aim, let go');
   else if (hint === 1) say(touch ? 'Toss: throw what is in front up to the high shelves' : 'Left click or Q: toss what is in front up high');
   else if (hint === 2) say(touch ? 'Kick: things behind you fly across the room' : 'Right click or E: kick what is behind you across the room');
   else if (hint === 3 && (sim.pieces.some((p) => p.back) || sim.tables.some((t) => t.back))) say(touch ? 'It comes back! Get under it and toss or kick it again' : 'It comes back! Get under it and click again');
@@ -220,8 +220,6 @@ function events(): void {
     else if (e.type === 'ready' && !stress) { say(saved[room.id].stars[1] ? 'The tower is ready!' : `The tower is ready! Now, where is ${room.need}?`); news = 3; }
     else if (e.type === 'fall' && !stress) { document.body.classList.remove('playing'); if (!view.calm) view.shot = 'tower'; }
     else if (e.type === 'done') finish();
-    // A split second of stillness on a big hit.
-    if (!view.calm && sim.tower.state === 'stand' && ((e.type === 'break' && STUFF[e.kind as Kind].price > 30 && e.y > 1) || e.type === 'wood')) freeze = Math.max(freeze, 0.035);
   }
   sim.events.length = 0;
   if (stress) return;
@@ -273,7 +271,6 @@ function pace(dt: number): void {
 function advance(dt: number): number {
   if (state === 'finale') { owner.step(sim, dt); if ((after += dt) > FAINT) show('done'); return dt; }
   if (state !== 'play') return state === 'pause' ? 0 : dt;
-  if (freeze > 0) { freeze -= dt; return 0; }
   // Slow while the tower goes, with steps just as short, so it stays smooth.
   const want = sim.tower.state === 'fall' && !view.calm && !stress ? SLOW : 1;
   slow += (want - slow) * (1 - Math.exp(-(want < slow ? 9 : 2.5) * dt));

@@ -221,7 +221,7 @@ The models come from `tools/models.py`, and `src/shop.ts` furnishes the room.
 - **Camera:** fairly low at an angle, about 35 degrees down, showing most of the room. Chosen by playing with four
   angles. The bull shows through whatever hides him. It follows gently and never turns, except for the
   tower's fall. On an upright phone it shows less of the room and follows more closely. **[assumed]**
-- A big hit freezes the picture for a split second. **[assumed]**
+- No pause on big hits. There was one, but in a chain the pauses ran together and looked like a poor frame rate.
 
 ## Sound
 
@@ -243,15 +243,17 @@ Its own step, once smashing feels good without it. Everything is picked by ear b
 |---|---|---|---|---|---|
 | **Mouse** | He walks toward the pointer | Hold the left button, let go | Left click | Right click | Esc |
 | **Keyboard** | WASD or arrows | Hold Space, let go | Q | E | Esc |
-| **Touch** | Movement circle, bottom left | Big button, bottom right: hold, let go | Smaller button beside it | Smaller button beside it | Top corner |
+| **Touch** | Tap the floor and he walks there, or hold and he follows the finger. Or the movement circle, bottom left | Big button, bottom right: hold, let go | Smaller button beside it | Smaller button beside it | Top corner |
 | **Arcade console** | D-pad | Hold A, let go | B | L or R | START |
 
 - With the mouse, a charge goes toward the pointer. While you walk with WASD, the pointer only aims.
   **[assumed]**
-- With keys alone, or on touch, a charge goes where he faces, and the movement keys or circle turn him while
-  he winds up. **[assumed]**
+- With a finger on the floor, or on his way to a tapped spot, a charge goes toward that spot. With keys alone or the
+  circle, it goes where he faces, and the keys or circle turn him while he winds up. **[assumed]**
+- A touch on or right beside the circle uses the circle. He gives up on a tapped spot he can't reach. **[assumed]**
 - A left press shorter than 0.17 seconds is a click. A kick or toss pressed while he skids happens as soon as he can.
-- Once a walking key is used, he stops following the pointer until the next go. **[assumed]**
+- Once a walking key is used, he stops following the pointer. Moving the mouse a second after the last walking key
+  steers him again. **[assumed]**
 - Q for toss and the console buttons are **[assumed]**.
 - Kicks and tosses steer a little towards whole china in roughly the right direction. With nothing whole in reach, he
   throws a bundle of wreckage, so there is always something to throw. **[assumed]**
@@ -274,7 +276,7 @@ Its own step, once smashing feels good without it. Everything is picked by ear b
 
 ## Comfort and access
 
-- **Less motion:** no shaking, no freeze on big hits, and the tower falls without the camera swing. Starts
+- **Less motion:** no shaking, no slow motion, and the tower falls without the camera swing. Starts
   from the device's own setting.
 - Volume for music and for effects. Loud smashes are limited, so a chain reaction never blares.
 - **Longer combos:** a 3 second gap instead of 2. Not in yet. Stars count, challenge links don't. **[assumed]**
