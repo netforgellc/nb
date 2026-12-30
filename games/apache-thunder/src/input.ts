@@ -109,22 +109,13 @@ export class Controls {
       if (e.pointerType === 'mouse') {
         // A second button pressed or let go while another is held comes as a move, not as a press
         if (e.button !== -1 && this.live) Object.assign(this.mouse, { left: !!(e.buttons & 1), right: !!(e.buttons & 2), middle: !!(e.buttons & 4) });
-        if (this.locked) return;
+        if (this.locked) return this.step(e);
         const far = Math.hypot(e.clientX - this.mouse.x, e.clientY - this.mouse.y);
         if (far > 3 && !this.touch) this.mouse.on = true;
         Object.assign(this.mouse, { x: e.clientX, y: e.clientY });
         return;
       }
       for (const w of ['fly', 'aim'] as const) if (this[w].id === e.pointerId) this.push(w, e);
-    });
-    // Locked, the mouse has no place of its own any more, only steps
-    addEventListener('mousemove', (e) => {
-      if (!this.locked) return;
-      const { mouse } = this;
-      if (Math.hypot(e.movementX, e.movementY) > 3 && !this.touch) mouse.on = true;
-      mouse.x = Math.min(innerWidth - 1, Math.max(0, mouse.x + e.movementX));
-      mouse.y = Math.min(innerHeight - 1, Math.max(0, mouse.y + e.movementY));
-      this.point(this.button());
     });
     document.addEventListener('pointerlockchange', () => {
       this.point(null);
@@ -155,6 +146,17 @@ export class Controls {
   }
   release(): void {
     if (this.locked) document.exitPointerLock();
+  }
+  /**
+   * Locked, the mouse has no place of its own any more, only steps. Call it for `pointermove`, never `mousemove`: Firefox sends
+   * none of those while a button is held, because the pad cancels the press.
+   */
+  private step(e: PointerEvent): void {
+    const { mouse } = this;
+    if (Math.hypot(e.movementX, e.movementY) > 3 && !this.touch) mouse.on = true;
+    mouse.x = Math.min(innerWidth - 1, Math.max(0, mouse.x + e.movementX));
+    mouse.y = Math.min(innerHeight - 1, Math.max(0, mouse.y + e.movementY));
+    this.point(this.button());
   }
   /** The button under the crosshair, if any. */
   private button(): HTMLElement | null {
