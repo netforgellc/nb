@@ -267,6 +267,9 @@ The touch stick is a circle in the bottom left corner; it points where to ski. T
 brings it to the thumb. The right half of the screen jumps. A push still held from take-off does no tricks until it
 is let go or changes direction.
 
+The mouse stays in the window during a run, so it can't wander off to another screen. Any menu or Esc frees it, and Esc or
+switching to another program pauses. A setting turns this off.
+
 **Comfort settings [assumed]:** camera shake off, reduced flashing, larger buttons, left-handed layout.
 
 ## 13. Technical approach
