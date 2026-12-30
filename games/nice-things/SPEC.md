@@ -3,8 +3,8 @@
 This is why we can't have them. A dainty, well-meaning bull takes a stroll through a very expensive
 china shop, and at the end somebody gets the bill.
 
-**Status:** the front shop is finished with its look, sound and music. The tea room, the warehouse and the auction hall can be
-played (step 5), with their own sounds. Next: the endless deliveries.
+**Status:** the first release has the four rooms, with look, sound and music. Still to come: endless deliveries, then the street
+with outfits and sharing.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.
@@ -277,12 +277,13 @@ Its own step, once smashing feels good without it. Everything is picked by ear b
 - **Less motion:** no shaking, no freeze on big hits, and the tower falls without the camera swing. Starts
   from the device's own setting.
 - Volume for music and for effects. Loud smashes are limited, so a chain reaction never blares.
-- **Longer combos:** a 3 second gap instead of 2. Stars count, challenge links don't. **[assumed]**
+- **Longer combos:** a 3 second gap instead of 2. Not in yet. Stars count, challenge links don't. **[assumed]**
 - The tower being ready can be seen as well as heard. No fast flashing.
 
 ## Saved in the browser
 
-Stars, best combos and bills, endless record, outfits, settings.
+Stars, best combos and bills, settings. Later the endless record and outfits. With `?test` in the address the game keeps separate
+progress for scripted checks, and `?speed` shows the frame rate and a speed test.
 
 ## How it is built
 
@@ -330,11 +331,11 @@ Each step ends with something to play on a computer and an iPhone.
 3. **The look.** Bull, owner, china and front shop as finished models, approved from pictures first.
 4. **The front shop, finished,** with sound and music. This sets the quality for the rest.
 5. **Tea room, warehouse, auction hall,** one at a time.
-6. **Endless deliveries.**
-7. **The street, outfits and sharing.**
-8. **Launch.** Tuning, speed, comfort options, the cartridge and its label.
+6. **First release** with these four rooms: the cartridge, its label, menus that work with the console's buttons.
+7. **Endless deliveries.**
+8. **The street, outfits and sharing.**
 
-**Label:** the bull holds up one tiny teacup, very carefully, in front of a wall of wreckage. **[assumed]**
+**Label:** the bull holds up one tiny teacup, very proudly, in a heap of broken china.
 
 ## Risks
 

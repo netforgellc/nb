@@ -1,3 +1,4 @@
+import './trouble';
 import { Controls } from './input';
 import { Owner } from './owner';
 import { loadModels } from './models';
@@ -5,6 +6,7 @@ import { lines, money } from './receipt';
 import { ROOMS, STUFF, type Kind, type Room } from './room';
 import { GAP, IDLE, multiplier, READY_AT, Sim, STEP } from './sim';
 import { frantic, type Mood } from './music';
+import { roam } from './roam';
 import { Sound } from './sound';
 import { add, clean, earned, names, open, type Saved } from './stars';
 import './style.css';
@@ -12,7 +14,11 @@ import { View } from './view';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const phone = matchMedia('(pointer: coarse)').matches;
-const KEY = 'nice-things';
+const ask = new URLSearchParams(location.search), checking = ask.has('test');
+/** Scripted checks keep their own progress, and never touch a player's. */
+const KEY = 'nice-things' + (checking ? '-test' : '');
+/** Frame rates are only shown to someone who asked: add ?speed to the address. */
+const speed = checking || ask.has('speed');
 /** How slowly the tower falls, and how long the owner is watched at the end, in seconds. */
 const SLOW = 0.42;
 const FAINT = 1.9;
@@ -29,13 +35,15 @@ try {
 const sound = new Sound(levels.effects, levels.tunes);
 let racing = false, woken = false, streak = 0;
 
-const asked = new URLSearchParams(location.search).get('room');
-/** The room chosen on the start card. The address can name one, for testing. */
+const asked = checking ? ask.get('room') : null;
+/** The room chosen on the start card. A check can ask for one. */
 let room: Room = ROOMS[asked as Room['id']] ?? ROOMS.front;
 let sim = new Sim(1, room);
 let owner = new Owner();
 await loadModels();
 const view = new View($('view'), sim, phone);
+$('card').dataset.ready = 'yes';
+try { const c = localStorage.getItem(`${KEY}-calm`); if (c) view.calm = c === 'yes'; } catch { /* the device's own setting it is */ }
 const controls = new Controls($('view'), $('stick'), { charge: $('charge'), kick: $('kick'), toss: $('toss') });
 /** finale: the tower is down and the owner is on screen. */
 let state: 'start' | 'play' | 'pause' | 'finale' | 'done' = 'start';
@@ -81,7 +89,8 @@ function show(next: typeof state): void {
   goals();
   $('go').textContent = next === 'pause' ? 'Resume' : 'Start';
   $('leave').hidden = next !== 'pause';
-  $('test').hidden = next === 'pause';
+  $('test').hidden = next === 'pause' || !speed;
+  $('exit').hidden = parent === window;
   $('go').focus({ preventScroll: true });
 }
 
@@ -137,7 +146,7 @@ function bill(left: boolean): void {
   });
   $('stamps').replaceChildren(...marks.map((m) => m.d));
   $('stamps').hidden = stress;
-  const t = Math.round(sim.time), facts = [`Best combo ${sim.best}`, ...(sim.juggle > 1 ? [`Best juggle ${sim.juggle}`] : []), ...(sim.sold ? [`Lots sold ${sim.sold}`] : []), `Time ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, `Lowest frame rate ${rate.low || rate.now || '?'}`];
+  const t = Math.round(sim.time), facts = [`Best combo ${sim.best}`, ...(sim.juggle > 1 ? [`Best juggle ${sim.juggle}`] : []), ...(sim.sold ? [`Lots sold ${sim.sold}`] : []), `Time ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, ...(speed ? [`Lowest frame rate ${rate.low || rate.now || '?'}`] : [])];
   if (left) facts.push('Left early: no stars');
   else if (counts && was.bill) facts.push(sim.bill > was.bill ? 'Your biggest bill yet' : `Your biggest: ${money(was.bill)}`);
   if (counts) { saved = add(saved, sim); for (const r of shut) if (open(saved, r.id)) facts.push(`The ${r.name.toLowerCase()} is open now`); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* full or forbidden: play on */ } }
@@ -256,7 +265,7 @@ function pace(dt: number): void {
   rate.frames = rate.since = 0;
   if (rate.skip > 0) rate.skip--;
   else if (state === 'play' && (!rate.low || rate.now < rate.low)) rate.low = rate.now;
-  $('fps').textContent = `${rate.now} fps, low ${rate.low || '-'}`;
+  if (speed) $('fps').textContent = `${rate.now} fps, low ${rate.low || '-'}`;
 }
 
 // ---------- the loop ----------
@@ -316,7 +325,9 @@ function mood(): Mood {
 }
 let held = false;
 
-$('go').onclick = () => (state === 'pause' ? show('play') : begin());
+const go = $<HTMLButtonElement>('go');
+go.disabled = false;
+go.onclick = () => (state === 'pause' ? show('play') : begin());
 $('test').onclick = () => begin(true);
 $('leave').onclick = () => show('done');
 $('again').onclick = () => begin(stress);
@@ -330,6 +341,10 @@ function fresh(): void {
   show('start');
 }
 $('home').onclick = () => fresh();
+$('exit').onclick = () => parent.postMessage('nb:exit', location.origin);
+const still = $<HTMLInputElement>('calm');
+still.checked = view.calm;
+still.onchange = () => { view.calm = still.checked; try { localStorage.setItem(`${KEY}-calm`, still.checked ? 'yes' : 'no'); } catch { /* full or forbidden: play on */ } };
 $('bill').addEventListener('pointerdown', () => hurry());
 $('pause').onclick = () => { if (state === 'play') show('pause'); };
 // The end can be skipped once it has begun.
@@ -338,6 +353,8 @@ $('view').addEventListener('pointerdown', skip);
 addEventListener('keydown', (e) => {
   if (state === 'finale' && !e.repeat) return skip();
   if (state === 'done') hurry();
+  // Menus with the arrow keys or the console's buttons.
+  if (state !== 'play' && !e.repeat && roam(e, $(state === 'done' ? 'bill' : 'card'))) return e.preventDefault();
   if (e.code !== 'Escape' && e.code !== 'KeyP') return;
   if (state === 'play') show('pause');
   else if (state === 'pause') show('play');
@@ -356,7 +373,7 @@ for (const id of ['effects', 'tunes'] as const) {
 }
 
 // For the scripted checks: hold the clock, step the room, and draw only the frames that are looked at.
-if (new URLSearchParams(location.search).has('test'))
+if (checking)
   Object.assign(window, {
     room: {
       get sim() { return sim; },
@@ -370,8 +387,6 @@ if (new URLSearchParams(location.search).has('test'))
     },
   });
 
-localStorage.removeItem('nice-things-test');
-localStorage.removeItem('nice-things-view');
 view.warm();
 show('start');
 requestAnimationFrame((t) => { last = t; frame(t); });

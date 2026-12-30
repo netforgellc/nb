@@ -8,7 +8,7 @@ add an idea.
 | [Build it, then watch it go](#build-it-then-watch-it-go) | Build something, set it off, see what happens, change it, try again | Rough |
 | [Voxel space](#voxel-space) | Fly a retro voxel galaxy, mine planets, build bases, and get your cargo past pirates | Needs fleshing out |
 | [Last Brick Standing](#last-brick-standing) | A brick breaker where the ball gets in behind the wall and runs wild | Released |
-| [Nice Things](#nice-things) | A dainty bull in a china shop, and an itemized bill for everything he breaks | Being made |
+| [Nice Things](#nice-things) | A dainty bull in a china shop, and an itemized bill for everything he breaks | Released |
 | [Dirt bike game](#dirt-bike-game) | A game about riding dirt bikes | Rough |
 | [Outdoors game](#outdoors-game) | A game about spending time outdoors | Rough |
 

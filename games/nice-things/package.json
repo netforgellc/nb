@@ -1,7 +1,7 @@
 {
   "name": "nice-things",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "A dainty bull wrecks a china shop, and somebody gets the bill",
   "engines": {
