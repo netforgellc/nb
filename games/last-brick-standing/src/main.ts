@@ -6,6 +6,7 @@ import { CRANE, Crane, Furnace, Gatehouse } from './boss';
 import { HALF } from './fall';
 import { loading, POWER, sign } from './pieces';
 import type { Power } from './structure';
+import { Grip } from './grip';
 import { Replay, SLOW } from './replay';
 import { Sound } from './sound';
 import { View, type Quality } from './view';
@@ -45,7 +46,7 @@ let paused = false,
   owed = 0;
 /** Settings are remembered. A browser that forbids it just forgets them. */
 const SAVE = 'last-brick-standing' + (ask.has('test') ? '-test' : ''); // checks never touch a player's own save
-const saved: { sound?: number; music?: number; steady?: boolean; clear?: boolean; calm?: boolean; last?: string; tower?: { walls: number; score: number; streak: number }; earned?: unknown } = (() => {
+const saved: { sound?: number; music?: number; steady?: boolean; clear?: boolean; calm?: boolean; hold?: boolean; last?: string; tower?: { walls: number; score: number; streak: number }; earned?: unknown } = (() => {
   try {
     return JSON.parse(localStorage.getItem(SAVE) ?? '{}') ?? {};
   } catch {
@@ -56,12 +57,14 @@ const earned: Earned = read(saved.earned);
 earned.walls = Math.max(earned.walls, saved.tower?.walls ?? 0);
 const has = (t: Thing) => isOpen(earned, t);
 const nameOf = (t: Thing) => (t.kind === 'bat' ? BATS[t.id].name : t.kind === 'ball' ? BALLS[t.id].name : TAILS[t.id]().name);
+const grip = new Grip($('view'), () => (replay.on ? skip() : playing() && open('pause')));
+grip.set(saved.hold !== false);
 let watch = new Watch(earned, null);
 /** What was already open when this go began. */
 let before = new Set<Thing>();
 const keep = () => {
   try {
-    localStorage.setItem(SAVE, JSON.stringify({ ...saved, earned, sound: sound.volume, music: sound.music, steady: view.steady, clear: view.clear, calm }));
+    localStorage.setItem(SAVE, JSON.stringify({ ...saved, earned, sound: sound.volume, music: sound.music, steady: view.steady, clear: view.clear, calm, hold: grip.keep }));
   } catch {
     // Private windows may refuse
   }
@@ -456,6 +459,13 @@ slower.onchange = () => {
   if (!home) game.calm = calm ? 0.75 : 1;
   keep();
 };
+const hold = $<HTMLInputElement>('hold');
+hold.checked = grip.keep;
+hold.parentElement!.hidden = touch;
+hold.onchange = () => {
+  grip.set(hold.checked);
+  keep();
+};
 const volume = $<HTMLInputElement>('volume');
 const music = $<HTMLInputElement>('music');
 const level = (v: unknown, or: number) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : or);
@@ -488,8 +498,8 @@ screen.addEventListener('pointerdown', (e) => {
   if (replay.on) return skip();
   if (!playing()) return;
   if (e.pointerType === 'mouse') {
-    if (game.isHeld) pointAt(view.across(e.clientX));
-    else game.want = clamp(view.across(e.clientX));
+    if (game.isHeld) pointAt(view.across(grip.x));
+    else game.want = clamp(view.across(grip.x));
     game.launch();
     return hint();
   }
@@ -498,8 +508,8 @@ screen.addEventListener('pointerdown', (e) => {
 addEventListener('pointermove', (e) => {
   if (!playing()) return;
   if (e.pointerType === 'mouse') {
-    if (game.isHeld) pointAt(view.across(e.clientX));
-    else game.want = clamp(view.across(e.clientX));
+    if (game.isHeld) pointAt(view.across(grip.x));
+    else game.want = clamp(view.across(grip.x));
   } else if (finger?.id === e.pointerId) {
     finger.now = e.clientX;
     // The bat follows the thumb by the same distance, wherever the thumb is, and a little more
@@ -647,6 +657,7 @@ function frame(now: number) {
   requestAnimationFrame(frame);
   const gap = (now - last) / 1000;
   last = now;
+  grip.want(playing());
   if (gap > 0.5) return;
   const dt = Math.min(0.05, gap);
   frames++;
