@@ -16,8 +16,10 @@ const TEAL = '#8fe3dc';
 const GOLD = '#ffd062';
 /** What you carry: element, drawing, name. */
 const ARMS = [['gun', 'gun', 'Gun'], ['rockets', 'rocket', 'Rockets'], ['missiles', 'missile', 'Guided missiles'], ['air', 'air', 'Air-to-air missiles'], ['flares', 'flare', 'Flares']] as const satisfies [string, Icon, string][];
-/** The small map shows this many meters. */
-const MAP = 700;
+/** The small map shows this many meters from side to side. */
+const MAP = 620;
+/** It is drawn 300 wide: the middle, the edge of the land, and the middle of the compass ring round it. */
+const [MID, RIM, RING] = [150, 121, 135];
 const PARTS: Record<Role, string> = { radar: '#cfa4ff', fuel: '#ff9a3a', power: '#ffe04a', mast: '#9fc0ff', command: RED, barracks: '#ff9a7a', bridge: '#d9cdb4', sam: '#ff5f9a' };
 const COLORS: Record<SiteKind, string> = { home: TEAL, town: '#fff', crash: TEAL, landmark: '#d9cdb4', checkpoint: '#ffb27a', base: RED, port: RED, refinery: RED, field: '#ff9a3a', platform: '#ffb27a', prison: '#ff9a7a', depot: '#ff9a3a', power: '#ffe04a', sam: '#ff5f9a', radar: '#cfa4ff', mast: '#9fc0ff' };
 
@@ -30,6 +32,12 @@ export class Hud {
   private sting = 0;
   private from = { x: 0, z: 0 };
   private shown = '';
+  private snow: CanvasRenderingContext2D;
+  /** Seconds on the air, until the next picture of the static, and until the next disturbance. */
+  private air = 0;
+  private flick = 0;
+  private bad = 3;
+  private touch = false;
 
   /** `onair` is called whenever the co-pilot starts to talk. */
   constructor(private view: View, private onair: () => void) {
@@ -37,6 +45,8 @@ export class Hud {
     $('arms').innerHTML = ARMS.map(([id, name, words]) => `<span id="${id}" title="${words}">${icon(name)}<b></b></span>`).join('');
     this.pen = $<HTMLCanvasElement>('over').getContext('2d')!;
     this.small = $<HTMLCanvasElement>('map').getContext('2d')!;
+    this.snow = $<HTMLCanvasElement>('snow').getContext('2d')!;
+    $('homeward').firstElementChild!.innerHTML = icon('home');
   }
   private base!: HTMLCanvasElement;
   reset(base = this.base): void {
@@ -79,16 +89,20 @@ export class Hud {
 
   draw(sim: Sim, dt: number, touch: boolean, mouse: { x: number; y: number; on: boolean }): void {
     const me = sim.me;
+    this.touch = touch;
     const was = this.radio.now;
     if (this.radio.step(dt)) this.onair();
     const { now } = this.radio;
+    this.air += dt;
     if (now !== was) {
+      this.air = this.flick = 0;
       $('say').textContent = now?.words ?? '';
       $('radio').hidden = !now;
       $('radio').className = !now?.who ? '' : now.who === ACTUAL ? 'actual' : 'enemy';
       $<HTMLImageElement>('face').src = asset(now?.who === ACTUAL ? 'actual.webp' : 'portrait.webp');
       $('pal').textContent = now?.who || sim.pal;
     }
+    if (now) this.static(dt);
     this.fresh -= dt;
     if (this.fresh <= 0) {
       const n = this.news.shift();
@@ -147,6 +161,30 @@ export class Hud {
     this.map(sim);
   }
 
+  /** A bad picture on the radio: snow and a rolling bar, worst as he comes on and goes off the air. */
+  private static(dt: number): void {
+    this.bad -= dt;
+    if (this.bad < -0.22) this.bad = 1.2 + Math.random() * 2.6;
+    if ((this.flick -= dt) > 0) return;
+    this.flick = 1 / 16;
+    const ends = Math.max(1 - this.air / 0.5, 1 - this.radio.left / 0.35, 0);
+    const rough = this.view.calm ? 0 : Math.max(ends, this.bad < 0 ? 0.45 : 0);
+    const p = this.snow;
+    const S = p.canvas.width;
+    const d = p.createImageData(S, S);
+    const bar = (this.air * 21) % (S * 1.5);
+    for (let y = 0; y < S; y++) {
+      const k = 0.3 + rough * 0.65 + (Math.abs(y - bar) < 4 ? 0.3 : 0);
+      for (let x = 0; x < S; x++) {
+        const i = (y * S + x) * 4;
+        d.data[i] = d.data[i + 1] = d.data[i + 2] = Math.random() * 255;
+        d.data[i + 3] = k * (90 + Math.random() * 165);
+      }
+    }
+    p.putImageData(d, 0, 0);
+    $('face').style.transform = rough ? `translateX(${(Math.random() - 0.5) * rough * 16}%) skewX(${(Math.random() - 0.5) * rough * 14}deg)` : '';
+  }
+
   /** The strip at the top: which job, what to do now, how far along, how far away. */
   private task(sim: Sim, j: Job | undefined): void {
     const { jobs, me } = sim;
@@ -161,7 +199,7 @@ export class Hud {
     const far = goal ? flat(goal, me) : 0;
     const n = j ? jobs!.count(j) : null;
     const home = !!goal && !!j && flat(goal, sim.home) < 2 && j.kind !== 'final';
-    const words = [name, home && me.fuel < Infinity && (me.hp < 30 || me.fuel < flat(me, sim.home) / 26 + 40) ? 'Go home first: repair and refuel' : note, n ? `${n[0]} of ${n[1]}` : '', !goal || far < 25 ? '' : far < 1000 ? `${Math.round(far / 10) * 10} m` : `${(far / 1000).toFixed(1)} km`];
+    const words = [name, home && me.fuel < Infinity && (me.hp < 30 || me.fuel < flat(me, sim.home) / 26 + 40) ? 'Go home first: repair and refuel' : note, n ? `${n[0]} of ${n[1]}` : '', !goal || far < 25 ? '' : distance(far)];
     ['taskName', 'taskNote', 'taskCount', 'taskFar'].forEach((id, i) => $(id).textContent !== words[i] && ($(id).textContent = words[i]));
     const kind: Icon = j?.kind ?? 'map';
     const mark = $('task').firstElementChild as HTMLElement;
@@ -302,9 +340,12 @@ export class Hud {
       if (s.on) this.corners(s.x, s.y, 9 * k, '#9fc0ff', 0.6, k);
     }
     const goal = this.goal(sim);
+    // The way back, whenever the base is out of the picture
+    const back = !goal || flat(goal, sim.home) > 2;
+    if (back && !this.view.toScreen({ ...sim.home, y: sim.land.floor(sim.home.x, sim.home.z) + 3 }).on) this.arrow(sim.home, TEAL, k, `Base ${distance(flat(sim.home, me))}`, goal && !this.view.toScreen(goal).on ? goal : null);
     if (goal) {
       const s = this.view.toScreen(goal);
-      if (!s.on) this.arrow(goal, GOLD, k * 1.15, `${Math.round(flat(goal, me) / 10) * 10} m`);
+      if (!s.on) this.arrow(goal, GOLD, k * 1.15, distance(flat(goal, me)));
       else if (flat(goal, me) > 14) this.pin(s.x, s.y - (30 + Math.sin(sim.t * 3.5) * 4) * k, k, sim.jobs?.current && flat(goal, sim.home) > 2 ? sim.jobs.current.kind : 'heli');
     }
     // The town's flood gate, while it still has to be shut
@@ -435,16 +476,30 @@ export class Hud {
     p.closePath();
     p.stroke();
   }
-  private arrow(to: { x: number; z: number }, color: string, k: number, words = ''): void {
+  private arrow(to: { x: number; z: number }, color: string, k: number, words = '', other: Spot | null = null): void {
     const p = this.pen;
-    const a = Math.atan2((to.z - this.view.camera.position.z + 70) * 0.8, to.x - this.view.camera.position.x);
+    const way = (q: Spot) => Math.atan2((q.z - this.view.camera.position.z + 70) * 0.8, q.x - this.view.camera.position.x);
+    const turned = way(to);
+    let a = turned;
+    if (other) {
+      // Two arrows the same way stand side by side
+      const gap = Math.atan2(Math.sin(a - way(other)), Math.cos(a - way(other)));
+      if (Math.abs(gap) < 0.3) a = way(other) + (gap < 0 ? -0.3 : 0.3);
+    }
     const [w, h] = [innerWidth, innerHeight];
     const [rx, ry] = [w / 2 - 46, h / 2 - 46];
-    const t = Math.min(rx / Math.max(0.001, Math.abs(Math.cos(a))), ry / Math.max(0.001, Math.abs(Math.sin(a))), Math.max(rx, ry) * 0.8);
+    let t = Math.min(rx / Math.max(0.001, Math.abs(Math.cos(a))), ry / Math.max(0.001, Math.abs(Math.sin(a))), Math.max(rx, ry) * 0.8);
+    // Not under the map, the gauges, the strip at the top, the radio or your thumbs
+    const low = h < 500;
+    const hid = () => {
+      const [x, y] = [w / 2 + Math.cos(a) * t, h / 2 + Math.sin(a) * t];
+      return y < (low ? 78 : 100) || (x > w - (low ? 215 : 280) && y < (low ? 175 : 245)) || (x < (low ? 240 : 310) && y < (low ? 150 : 190)) || (!!this.radio.now && Math.abs(x - w / 2) < (low ? 200 : 340) && y > h - (low ? 105 : 130)) || (this.touch && ((x > w - 265 && y > h - 185) || (x < 175 && y > h - 160)));
+    };
+    while (t > 60 && hid()) t -= 6;
     const [x, y] = [w / 2 + Math.cos(a) * t, h / 2 + Math.sin(a) * t];
     p.save();
     p.translate(x, y);
-    p.rotate(a);
+    p.rotate(turned);
     p.fillStyle = color;
     p.strokeStyle = 'rgba(20,14,8,.6)';
     p.lineWidth = 2;
@@ -461,7 +516,8 @@ export class Hud {
     p.font = `600 ${Math.round(12 * Math.max(1, k))}px system-ui, sans-serif`;
     p.textAlign = 'center';
     p.fillStyle = 'rgba(20,14,8,.7)';
-    const [tx, ty] = [x - Math.cos(a) * 30 * k, y - Math.sin(a) * 24 * k + 4];
+    const room = p.measureText(words).width / 2 + 13 * k;
+    const [tx, ty] = [x - Math.cos(turned) * room, y - Math.sin(turned) * 24 * k + 4];
     p.fillText(words, tx + 1, ty + 1);
     p.fillStyle = color;
     p.fillText(words, tx, ty);
@@ -469,15 +525,22 @@ export class Hud {
 
   private map(sim: Sim): void {
     const p = this.small;
-    const S = p.canvas.width;
     const { base } = this;
+    p.setTransform(p.canvas.width / 300, 0, 0, p.canvas.width / 300, 0, 0);
+    p.clearRect(0, 0, 300, 300);
+    p.save();
+    p.beginPath();
+    p.arc(MID, MID, RIM + 1, 0, 7);
+    p.clip();
     const [me, half] = [sim.me, sim.land.half];
     const k = base.width / (half * 2);
     // Beyond the edge: more sea, or more sand
     p.fillStyle = sim.land.height(me.x * 1.4, me.z * 1.4) < 0 ? (sim.zone.night ? '#0b2350' : '#1e4a5e') : sim.zone.night ? '#0a1020' : '#8d7350';
-    p.fillRect(0, 0, S, S);
-    p.drawImage(base, (me.x - MAP / 2 + half) * k, (me.z - MAP / 2 + half) * k, MAP * k, MAP * k, 0, 0, S, S);
-    const at = (s: Spot): [number, number] => [((s.x - me.x) / MAP + 0.5) * S, ((s.z - me.z) / MAP + 0.5) * S];
+    p.fillRect(0, 0, 300, 300);
+    p.drawImage(base, (me.x - MAP / 2 + half) * k, (me.z - MAP / 2 + half) * k, MAP * k, MAP * k, MID - RIM, MID - RIM, RIM * 2, RIM * 2);
+    /** One meter. */
+    const u = (RIM * 2) / MAP;
+    const at = (s: Spot): [number, number] => [(s.x - me.x) * u + MID, (s.z - me.z) * u + MID];
     const dot = (s: { x: number; z: number }, r: number, color: string) => {
       const [x, y] = at(s);
       p.fillStyle = 'rgba(15,10,6,.75)';
@@ -496,7 +559,7 @@ export class Hud {
       p.lineWidth = 2;
       p.setLineDash([5, 5]);
       p.beginPath();
-      p.arc(x, y, (sim.reach(sam) / MAP) * S, 0, 7);
+      p.arc(x, y, sim.reach(sam) * u, 0, 7);
       p.stroke();
       p.setLineDash([]);
     }
@@ -535,7 +598,7 @@ export class Hud {
       p.fillStyle = sim.ship.stage ? RED : '#8a9296';
       p.strokeStyle = 'rgba(15,10,6,.75)';
       p.lineWidth = 2;
-      const l = (44 / MAP) * S;
+      const l = 44 * u;
       p.beginPath();
       p.moveTo(0, -l);
       p.lineTo(4, -l * 0.5);
@@ -552,7 +615,7 @@ export class Hud {
         const [x, y] = at(f);
         p.fillStyle = 'rgba(255,80,45,.13)';
         p.beginPath();
-        p.arc(x, y, (SPECS[f.kind].range / MAP) * S, 0, 7);
+        p.arc(x, y, SPECS[f.kind].range * u, 0, 7);
         p.fill();
       }
       dot(f, f.kind === 'trooper' ? 1.6 : 3.4, RED);
@@ -560,23 +623,40 @@ export class Hud {
     for (const c of sim.cargo) if (c.state === 'ground' && flat(c, me) < (sim.gear.ups.sensors ? 300 : 160)) dot(c, 3, TEAL);
     for (const j of sim.jobs?.jobs ?? []) {
       if (j.state !== 'open') continue;
-      const [x, y] = at(j.spot);
       const own = j.id === sim.jobs!.tracked;
+      // Far off, only the one you are on. All of them would pile up at the rim
+      if (!own && sim.jobs!.tracked && flat(j.spot, me) * u > RIM - 9) continue;
+      const [far, a] = [Math.min(flat(j.spot, me) * u, RIM - 9), Math.atan2(j.spot.z - me.z, j.spot.x - me.x)];
       p.strokeStyle = GOLD;
       p.lineWidth = own ? 4 : 2;
       p.beginPath();
-      p.arc(clamp(x, 9, S - 9), clamp(y, 9, S - 9), own ? 12 : 8, 0, 7);
+      p.arc(MID + Math.cos(a) * far, MID + Math.sin(a) * far, own ? 12 : 8, 0, 7);
       p.stroke();
     }
     if (sim.net) for (const f of sim.net.traffic) if (f.alive && f.trip && flat(f, me) < MAP) dot(f, 2.2, f.trip.job === 'civil' ? '#fff' : f.trip.fuel <= 0 ? '#8a7a68' : '#ffb04a');
     for (const f of sim.foes) if (flies(f.kind) && f.alive) dot(f, f.kind === 'viper' ? 7.5 : 6, RED);
     const out = (i: number) => !!sim.net && sim.net.parts.some((q) => q.site === i) && sim.net.parts.every((q) => q.site !== i || q.down);
     sim.zone.sites.forEach((s, i) => {
-      if (s.kind !== 'landmark' && flat(s, me) < MAP) dot(s, s.kind === 'home' ? 6 : 4.5, out(i) ? '#6b5a48' : COLORS[s.kind]);
+      if (s.kind !== 'landmark' && s.kind !== 'home' && flat(s, me) < MAP) dot(s, 4.5, out(i) ? '#6b5a48' : COLORS[s.kind]);
     });
-    const [x, y] = at(sim.me);
+    p.restore();
+    this.compass(p, sim);
+    // Your base: a landing pad on the map, or on the ring when it is further away
+    const far = flat(sim.home, me);
+    const a = Math.atan2(sim.home.z - me.z, sim.home.x - me.x);
+    const r = far * u < RIM - 12 ? far * u : RING;
+    const [hx, hy] = [MID + Math.cos(a) * r, MID + Math.sin(a) * r];
+    p.fillStyle = '#101309';
+    p.beginPath();
+    p.arc(hx, hy, 14.5, 0, 7);
+    p.fill();
+    p.fillStyle = TEAL;
+    stamp(p, 'home', hx, hy, 26);
+    $('homeward').hidden = far < 25;
+    const words = distance(far);
+    if ($('homeward').lastElementChild!.textContent !== words) $('homeward').lastElementChild!.textContent = words;
     p.save();
-    p.translate(x, y);
+    p.translate(MID, MID);
     p.rotate(Math.PI - sim.me.yaw);
     p.fillStyle = '#fff';
     p.strokeStyle = '#1a120b';
@@ -591,7 +671,61 @@ export class Hud {
     p.fill();
     p.restore();
   }
+  /** The ring round the small map. The map never turns, so north stays at the top and only the pointer moves. */
+  private compass(p: CanvasRenderingContext2D, sim: Sim): void {
+    const g = p.createLinearGradient(40, 10, 260, 290);
+    g.addColorStop(0, '#565c45');
+    g.addColorStop(0.45, '#2a2f20');
+    g.addColorStop(1, '#14170e');
+    p.lineWidth = 27;
+    p.strokeStyle = g;
+    p.beginPath();
+    p.arc(MID, MID, RING, 0, 7);
+    p.stroke();
+    p.lineWidth = 2;
+    for (const [r, color] of [[RIM, '#0c0e07'], [148, '#6b7357']] as const) {
+      p.strokeStyle = color;
+      p.beginPath();
+      p.arc(MID, MID, r, 0, 7);
+      p.stroke();
+    }
+    p.strokeStyle = 'rgba(236,228,205,.7)';
+    for (let i = 0; i < 24; i++) {
+      if (i % 6 === 0) continue;
+      const [x, y] = [Math.cos((i * Math.PI) / 12), Math.sin((i * Math.PI) / 12)];
+      const long = i % 3 === 0 ? 11 : 6;
+      p.lineWidth = i % 3 === 0 ? 3 : 2;
+      p.beginPath();
+      p.moveTo(MID + x * 145, MID + y * 145);
+      p.lineTo(MID + x * (145 - long), MID + y * (145 - long));
+      p.stroke();
+    }
+    p.font = "400 25px 'Saira Stencil One', system-ui, sans-serif";
+    p.textAlign = 'center';
+    p.textBaseline = 'middle';
+    ['N', 'E', 'S', 'W'].forEach((c, i) => {
+      p.fillStyle = i ? '#ece4cd' : '#ffb938';
+      p.fillText(c, MID + Math.sin((i * Math.PI) / 2) * RING, MID - Math.cos((i * Math.PI) / 2) * RING + 1.5);
+    });
+    // Where the nose points
+    p.save();
+    p.translate(MID, MID);
+    p.rotate(Math.PI - sim.me.yaw);
+    p.fillStyle = '#fff';
+    p.strokeStyle = '#101309';
+    p.lineWidth = 2.5;
+    p.beginPath();
+    p.moveTo(0, -RIM - 5);
+    p.lineTo(8, -RIM + 10);
+    p.lineTo(-8, -RIM + 10);
+    p.closePath();
+    p.stroke();
+    p.fill();
+    p.restore();
+  }
 }
+
+const distance = (m: number) => (m < 995 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
 
 /** Where you are, in words. */
 function where(sim: Sim): string {

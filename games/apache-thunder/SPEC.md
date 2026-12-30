@@ -469,6 +469,12 @@ town's defense and in the warship's chase; it has its own volume control.
 - **In flight:** one strip at the top center with the job's icon, name, the one thing to do now, progress and distance. A marker floats
   over the target. Armor and fuel are bars with an icon (shield, fuel pump) and a number (%, minutes); low turns red and the icon
   blinks. Weapons have small icons.
+- **Small map:** round, in a compass ring. North is always at the top, because the camera never turns; a white pointer on the ring shows
+  where the nose points. Your base is a landing pad sign: on the map when near, on the ring in its direction when far, with the
+  distance below. Away from base an arrow at the edge of the screen points home too. Far-off jobs show only if you picked them.
+- **Radio picture:** snow, screen lines and a rolling bar, worst as somebody comes on and goes off the air. Lines stay up for 2.8
+  seconds plus 0.05 for every letter. "Less screen shake and flashing" keeps the snow light and steady.
+- **People brought home** step out one after another, walk to their own spot in front of the tents and stay until you have left.
 - **Weapons and Upgrades** are two screens with two buttons when parked at base, and a tab from one to the other. Weapons shows the
   helicopter: tap a wing and pick from a list with pictures. Upgrades are cards with three bars, what you have, what comes next and
   the price.
