@@ -3,8 +3,8 @@
 This is why we can't have them. A dainty, well-meaning bull takes a stroll through a very expensive
 china shop, and at the end somebody gets the bill.
 
-**Status:** the front shop is finished with its look, sound and music. The tea room and the warehouse can be played (step 5)
-with borrowed sounds. Next: their own sounds, then the auction hall.
+**Status:** the front shop is finished with its look, sound and music. The tea room and the warehouse can be played (step 5),
+with their own sounds. Next: the auction hall.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.

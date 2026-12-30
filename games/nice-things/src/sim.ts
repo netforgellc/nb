@@ -109,8 +109,8 @@ export interface Shelf { x: number; z: number; free: boolean; /** Lean in radian
 export interface Cloth { table: number; state: 'on' | 'tow' | 'air' | 'floor' | 'fan'; x: number; y: number; z: number; vx: number; vy: number; vz: number; /** Sent to the fan. */ up: boolean }
 export type Event =
   | { type: 'break'; kind: Kind; tint: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; bits: number }
-  | { type: 'wood'; x: number; y: number; z: number; w: number; d: number; vx: number; vz: number }
-  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip' | 'knock' | 'cloth' | 'drag' | 'spin' | 'whirl' | 'drive' | 'ram' | 'dead' | 'lever' | 'fire'; x: number; z: number; power: number };
+  | { type: 'wood'; x: number; y: number; z: number; w: number; d: number; vx: number; vz: number; crate?: boolean }
+  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip' | 'knock' | 'cloth' | 'drag' | 'spin' | 'whirl' | 'drive' | 'ram' | 'dead' | 'lever' | 'fire'; x: number; z: number; power: number; /** What was hit, if it matters. */ kind?: Kind };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const turnTo = (a: number, b: number, most: number) => {
@@ -299,7 +299,7 @@ export class Sim {
 
   /** Out comes what was in the crate. */
   private spill(c: Piece, vx: number, vy: number, vz: number): void {
-    this.events.push({ type: 'wood', x: c.x, y: c.y + 0.3, z: c.z, w: 0.7, d: 0.7, vx: vx * 0.5, vz: vz * 0.5 });
+    this.events.push({ type: 'wood', x: c.x, y: c.y + 0.3, z: c.z, w: 0.7, d: 0.7, vx: vx * 0.5, vz: vz * 0.5, crate: true });
     for (let k = 0; k < PACKED; k++) {
       const a = this.rnd() * 6.283, x = clamp(c.x + Math.cos(a) * 0.25, 0.3 - this.room.w, this.room.w - 0.3), z = clamp(c.z + Math.sin(a) * 0.25, 0.3 - this.room.d, this.room.d - 0.3);
       this.put(this.any(), x, c.y + 0.2 + this.rnd() * 0.3, z, null);
@@ -420,7 +420,10 @@ export class Sim {
       for (const p of this.near(x, z, r + 0.3)) {
         if (p.y > 1.9 || Math.hypot(p.x - x, p.z - z) > r + STUFF[p.kind].r * 0.8) continue;
         if (p.on === 'tower') continue;
-        if (TOUGH.has(p.kind)) this.loosen(p, vx * 1.1 + this.rnd() - 0.5, 2 + this.rnd() * 2, vz * 1.1 + this.rnd() - 0.5, true);
+        if (TOUGH.has(p.kind)) {
+          this.loosen(p, vx * 1.1 + this.rnd() - 0.5, 2 + this.rnd() * 2, vz * 1.1 + this.rnd() - 0.5, true);
+          this.events.push({ type: 'knock', x: p.x, z: p.z, power: 0, kind: p.kind });
+        }
         else if (l.v > 1) this.smash(p, vx * 0.7, 2, vz * 0.7);
       }
       this.tables.forEach((t, i) => { if (!t.down && t.y < 1 && Math.hypot(t.x - x, t.z - z) < t.r + r) { this.overturn(i, vx * 0.9, vz * 0.9); l.v *= 0.96; } });
@@ -826,6 +829,7 @@ export class Sim {
           const d = Math.hypot(p.x - b.x, p.z - b.z) || 1, k = fast ? v * 1.15 : 1.6;
           this.loosen(p, ((p.x - b.x) / d) * k * 0.4 + b.vx * (fast ? 0.9 : 0.4), fast ? 2.2 : 0, ((p.z - b.z) / d) * k * 0.4 + b.vz * (fast ? 0.9 : 0.4), fast);
           if (!fast) p.spin = 0;
+          else if (p.kind === 'barrel') this.events.push({ type: 'knock', x: p.x, z: p.z, power: 0, kind: p.kind });
         }
         else if (p.kind === 'crate' && p.y < 1) {
           // Crates are too heavy to nudge.
@@ -944,7 +948,7 @@ export class Sim {
       this.gap = GAP;
       this.best = Math.max(this.best, this.combo);
       this.juggle = Math.max(this.juggle, jug);
-      this.events.push({ type: 'juggle', x: o.x, z: o.z, power: jug });
+      this.events.push({ type: 'juggle', x: o.x, z: o.z, power: jug, kind: (o as Partial<Piece>).kind });
       const table = 'hits' in o ? o : null;
       if (table && --table.hits <= 0) return this.burst(table, ux * 6, uz * 6);
       const g = goals[k] ?? this.anywhere(o);
@@ -992,7 +996,7 @@ export class Sim {
     x = clamp(o.x + (x - o.x) * k, 0.7 - this.room.w, this.room.w - 0.7);
     z = clamp(o.z + (z - o.z) * k, 0.7 - this.room.d, this.room.d - 0.7);
     Object.assign(o, { back: true, flung: false, thrown: false, land: { x, z }, vx: (x - o.x) / t, vz: (z - o.z) / t, vy: (0.1 - o.y) / t + (G * t) / 2, spin: 8 });
-    this.events.push({ type: 'knock', x: o.x, z: o.z, power: o.jug });
+    this.events.push({ type: 'knock', x: o.x, z: o.z, power: o.jug, kind: (o as Partial<Piece>).kind });
   }
 
   // ---------- kicking and throwing ----------
@@ -1009,7 +1013,7 @@ export class Sim {
       load.push(p);
     }
     const hit = load.find((p) => TOUGH.has(p.kind) && p.tint >= 0);
-    if (hit) this.events.push({ type: 'knock', x: hit.x, z: hit.z, power: 0 });
+    if (hit) this.events.push({ type: 'knock', x: hit.x, z: hit.z, power: 0, kind: hit.kind });
     const goals = this.goals(b.x, b.z, ux, uz, kick);
     load.forEach((p, k) => {
       const g = goals[k % Math.max(1, goals.length)];

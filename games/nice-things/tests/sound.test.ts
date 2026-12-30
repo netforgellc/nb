@@ -4,7 +4,7 @@ import { KINDS } from '../src/room';
 import type { Event } from '../src/sim';
 
 vi.stubGlobal('fetch', () => Promise.reject(new Error('no network in tests')));
-const { CLIPS, soundsOf } = await import('../src/sound');
+const { CLIPS, LOOPS, soundsOf } = await import('../src/sound');
 
 describe('the quartet', () => {
   it('turns frantic at a high combo and stays so until it is lost', () => {
@@ -32,7 +32,7 @@ describe('sounds', () => {
     const files = Object.keys(import.meta.glob('../assets/sounds/*.mp3', { query: '?url' })).map((f) => f.split('/').at(-1)!);
     const credits = Object.values(import.meta.glob<string>('../assets/sounds/CREDITS.md', { query: '?raw', import: 'default', eager: true }))[0]!;
     const played = Object.entries(CLIPS).flatMap(([name, { n }]) => (n > 1 ? Array.from({ length: n }, (_, k) => `${name}_${k}.mp3`) : [`${name}.mp3`]));
-    expect(files.sort()).toEqual([...played, 'menuet.mp3', 'finale.mp3'].sort());
+    expect(files.sort()).toEqual([...played, ...Object.keys(LOOPS).map((n) => `${n}.mp3`), 'menuet.mp3', 'finale.mp3'].sort());
     for (const f of files) expect(credits).toContain(`\`${f}\``);
   });
   it('gives every kind of china a crash', () => {
@@ -43,5 +43,14 @@ describe('sounds', () => {
     expect(pitch(1)).toBe(1);
     expect(pitch(3)).toBeGreaterThan(pitch(2));
     expect(pitch(50)).toBe(2);
+  });
+  it('gives crates, barrels and the forklift their own sounds', () => {
+    const at = { x: 0, y: 0, z: 0, vx: 0, vz: 0 }, clips = (e: Event) => soundsOf(e, false).map(([c]) => c);
+    expect(clips({ type: 'break', kind: 'crate', tint: 0, ...at, vy: 0, bits: 3 })).toEqual(['crate']);
+    expect(clips({ type: 'wood', ...at, w: 0.7, d: 0.7, crate: true })).toEqual([]);
+    expect(clips({ type: 'wood', ...at, w: 0.7, d: 0.7 })).toEqual(['shelf_crash']);
+    expect(clips({ type: 'knock', x: 0, z: 0, power: 0, kind: 'barrel' })).toEqual(['barrel']);
+    expect(clips({ type: 'knock', x: 0, z: 0, power: 0, kind: 'stool' })).toEqual(['table_hit']);
+    expect(clips({ type: 'drive', x: 0, z: 0, power: 9 })).toContain('forklift');
   });
 });
