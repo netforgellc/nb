@@ -51,6 +51,8 @@ describe('sounds', () => {
     expect(clips({ type: 'wood', ...at, w: 0.7, d: 0.7 })).toEqual(['shelf_crash']);
     expect(clips({ type: 'knock', x: 0, z: 0, power: 0, kind: 'barrel' })).toEqual(['barrel']);
     expect(clips({ type: 'knock', x: 0, z: 0, power: 0, kind: 'stool' })).toEqual(['table_hit']);
+    expect(clips({ type: 'knock', x: 0, z: 0, power: 0, kind: 'chair' })).toEqual(['chair']);
+    for (const [type, clip] of [['leap', 'leap'], ['flop', 'flop'], ['sold', 'gavel'], ['gong', 'gong']] as const) expect(clips({ type, x: 0, z: 0, power: 1 })).toEqual([clip]);
     expect(clips({ type: 'drive', x: 0, z: 0, power: 9 })).toContain('forklift');
   });
 });

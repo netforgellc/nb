@@ -68,3 +68,10 @@ Cut from the preview files, with short fades. Loudness matched, peaks limited.
 | `lever.mp3` | [Switch.Big.Power.wav](https://freesound.org/people/jessepash/sounds/139970/) | jessepash | from 139970: 1.35 s to 1.80 s, low rumble below 70 Hz cut |
 | `barrel_0.mp3` | [R28-55-Thumps on Large Hollow Wooden Surface.wav](https://freesound.org/people/craigsmith/sounds/481106/) | craigsmith | from 481106: 2.67 s to 3.09 s, low rumble below 150 Hz cut |
 | `barrel_1.mp3` | [R28-55-Thumps on Large Hollow Wooden Surface.wav](https://freesound.org/people/craigsmith/sounds/481106/) | craigsmith | from 481106: 3.38 s to 3.80 s, low rumble below 150 Hz cut |
+| `gong.mp3` | [Gong.wav](https://freesound.org/people/cdiupe/sounds/112507/) | cdiupe | from 112507: 0.02 s to 4.62 s, low rumble below 110 Hz cut |
+| `gavel.mp3` | [Wooden Gavel Hits](https://freesound.org/people/Stefan021/sounds/798872/) | Stefan021 | from 798872: 18.03 s to 18.62 s, low rumble below 70 Hz cut |
+| `flop.mp3` | [Bodyfall_wood surface.wav](https://freesound.org/people/speedygonzo/sounds/235702/) | speedygonzo | from 235702: 9.79 s to 10.20 s, low rumble below 70 Hz cut |
+| `chair_0.mp3` | [Furniture - Havoc Bazaar](https://freesound.org/people/Vrymaa/sounds/810890/) | Vrymaa | from 810890: 10.35 s to 10.83 s, low rumble below 110 Hz cut |
+| `chair_1.mp3` | [Furniture - Havoc Bazaar](https://freesound.org/people/Vrymaa/sounds/810890/) | Vrymaa | from 810890: 9.23 s to 9.69 s, low rumble below 110 Hz cut |
+| `chair_2.mp3` | [Furniture - Havoc Bazaar](https://freesound.org/people/Vrymaa/sounds/810890/) | Vrymaa | from 810890: 29.53 s to 30.03 s, low rumble below 110 Hz cut |
+| `leap.mp3` | [Swishes and swooshes](https://freesound.org/people/florianreichelt/sounds/447808/) | florianreichelt | from 447808: 19.90 s to 20.62 s, low rumble below 160 Hz cut |

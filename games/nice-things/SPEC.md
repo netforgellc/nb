@@ -4,7 +4,7 @@ This is why we can't have them. A dainty, well-meaning bull takes a stroll throu
 china shop, and at the end somebody gets the bill.
 
 **Status:** the front shop is finished with its look, sound and music. The tea room, the warehouse and the auction hall can be
-played (step 5), the last one with borrowed sounds. Next: its own sounds, then the endless deliveries.
+played (step 5), with their own sounds. Next: the endless deliveries.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.

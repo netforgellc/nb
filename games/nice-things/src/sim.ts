@@ -593,7 +593,10 @@ export class Sim {
       if (p.on === 'tower' || p.y > b.y + 2.2) continue;
       const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz) || 1, k = 5.5 - d;
       if (d < reach && !TOUGH.has(p.kind)) this.smash(p, (dx / d) * 4, 3, (dz / d) * 4);
-      else this.loosen(p, (dx / d) * k, 3.4 + this.rnd() * 2, (dz / d) * k, true);
+      else {
+        this.loosen(p, (dx / d) * k, 3.4 + this.rnd() * 2, (dz / d) * k, true);
+        if (TOUGH.has(p.kind)) this.events.push({ type: 'knock', x: p.x, z: p.z, power: 0, kind: p.kind });
+      }
     }
     this.tables.forEach((t, i) => { const dx = t.x - b.x, dz = t.z - b.z, d = Math.hypot(dx, dz) || 1; if (!t.down && Math.abs(t.y - b.y) < 1.2 && d < reach + t.r) this.overturn(i, (dx / d) * 6, (dz / d) * 6, 4.6, true); });
     this.shelves.forEach((s, i) => {
@@ -983,7 +986,7 @@ export class Sim {
           const d = Math.hypot(p.x - b.x, p.z - b.z) || 1, k = fast ? v * 1.15 : 1.6;
           this.loosen(p, ((p.x - b.x) / d) * k * 0.4 + b.vx * (fast ? 0.9 : 0.4), fast ? 2.2 : 0, ((p.z - b.z) / d) * k * 0.4 + b.vz * (fast ? 0.9 : 0.4), fast);
           if (!fast) p.spin = 0;
-          else if (p.kind === 'barrel') this.events.push({ type: 'knock', x: p.x, z: p.z, power: 0, kind: p.kind });
+          else if (p.kind !== 'stool') this.events.push({ type: 'knock', x: p.x, z: p.z, power: 0, kind: p.kind });
         }
         else if (p.kind === 'crate' && p.y < 1) {
           // Crates are too heavy to nudge.
@@ -1072,7 +1075,7 @@ export class Sim {
       const d = Math.hypot(b.x - this.room.tower.x, b.z - this.room.tower.z), gap = BULL_R + this.room.tower.r - d;
       if (gap > 0) {
         const n = { x: (b.x - this.room.tower.x) / (d || 1), z: (b.z - this.room.tower.z) / (d || 1), by: gap };
-        if (fast && v > 4) { if (b.leap) this.topple(b.vx, b.vz); else this.strike(b.vx, b.vz, b.power); this.bump(n, v); }
+        if (fast && v > 4) { if (b.leap) this.topple(b.vx, b.vz); else this.strike(b.vx, b.vz, b.power); this.bump(n, v, true); }
         this.moveOut(n);
       }
     }
@@ -1094,8 +1097,10 @@ export class Sim {
   }
   private moveOut(n: { x: number; z: number; by: number }): void { this.bull.x += n.x * n.by; this.bull.z += n.z * n.by; }
 
-  private bump(n: { x: number; z: number }, v: number): void {
-    const b = this.bull;
+  private bump(n: { x: number; z: number }, v: number, hard = false): void {
+    const b = this.bull, into = b.vx * n.x + b.vz * n.z;
+    // In the middle of a leap a wall only stops him: he drops down along it, and still lands on his belly.
+    if (b.leap && !hard) { if (into < 0) { b.vx -= n.x * into; b.vz -= n.z * into; } return; }
     // A glancing touch slides along.
     if (b.vx * n.x + b.vz * n.z > -v * 0.5) return;
     this.events.push({ type: 'bump', x: b.x, z: b.z, power: v });

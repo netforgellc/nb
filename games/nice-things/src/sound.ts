@@ -30,6 +30,11 @@ export const CLIPS = {
   crate: { loud: 0.85, n: 4, gap: 0.06 },
   lever: { loud: 1, n: 1, gap: 0 },
   barrel: { loud: 1, n: 2, gap: 0.07 },
+  chair: { loud: 0.75, n: 3, gap: 0.12 },
+  leap: { loud: 1.2, n: 1, gap: 0 },
+  flop: { loud: 1.2, n: 1, gap: 0 },
+  gavel: { loud: 0.95, n: 1, gap: 0.1 },
+  gong: { loud: 1.1, n: 1, gap: 1 },
 } as const;
 export type Clip = keyof typeof CLIPS;
 /** What runs on until it is told to stop, and the part of the recording that goes round, in seconds. */
@@ -56,9 +61,9 @@ export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }): [Cl
   }
   switch (e.type) {
     case 'flip': return [['table_hit', { pitch: e.power > 0.5 ? 0.92 : 1.12 }]];
-    case 'knock': return [e.kind === 'barrel' ? ['barrel'] : ['table_hit', { loud: 0.6, pitch: 1.2 }]];
+    case 'knock': return [e.kind === 'barrel' ? ['barrel'] : e.kind === 'chair' ? ['chair'] : ['table_hit', { loud: 0.6, pitch: 1.2 }]];
     case 'toss': case 'kick': return [['toss_kick', { pitch: e.type === 'kick' ? 0.9 : 1.05 }]];
-    case 'juggle': return [['juggle', { pitch: 2 ** (SCALE[Math.min(SCALE.length, e.power) - 1]! / 12) }], e.kind === 'barrel' ? ['barrel', { loud: 0.6 }] : ['toss_kick', { loud: 0.5 }]];
+    case 'juggle': return [['juggle', { pitch: 2 ** (SCALE[Math.min(SCALE.length, e.power) - 1]! / 12) }], e.kind === 'barrel' ? ['barrel', { loud: 0.6 }] : e.kind === 'chair' ? ['chair', { loud: 0.6 }] : ['toss_kick', { loud: 0.5 }]];
     // Caught on his tail it takes the table along.
     case 'cloth': return e.power ? [['cloth'], ['table_hit', { loud: 0.7 }]] : [['cloth']];
     case 'drag': return [['drag', { loud: Math.min(1, 0.35 + e.power * 0.06), pitch: 0.9 }]];
@@ -69,11 +74,10 @@ export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }): [Cl
     // Out of fuel: the switch clicks, and that is all.
     case 'dead': return [['lever', { loud: 0.6, pitch: 1.3 }]];
     case 'lever': return [['lever']];
-    // The auction hall makes do until it has sounds of its own.
-    case 'leap': return [['cloth', { pitch: 0.7, loud: 0.8 }]];
-    case 'flop': return [['bump', { pitch: 0.75, loud: 1.2 }], ['barrel', { pitch: 0.7, loud: 1.2 }]];
-    case 'sold': return [['stamp', { pitch: 1.1 }]];
-    case 'gong': return [['ching', { pitch: 0.35, loud: 1.4 }], ['tower_wobble', { loud: 1.2, pitch: 0.8 }]];
+    case 'leap': return [['leap']];
+    case 'flop': return [['flop', { pitch: 1.05 - e.power * 0.15 }]];
+    case 'sold': return [['gavel']];
+    case 'gong': return [['gong']];
     case 'fire': return [['toss_kick', { pitch: 0.8 }], ['table_hit', { loud: 0.7 }]];
     case 'bump': return [['bump']];
     case 'charge': return [['charge']];

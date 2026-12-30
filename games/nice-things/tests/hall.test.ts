@@ -85,6 +85,13 @@ describe('the stage', () => {
     run(s, 0.4, { ...IDLE, x: 1 });
     expect(s.bull.vx).toBeGreaterThan(2);
   });
+  it('every charge off the stage ends in a flop, even one that reaches the far wall', () => {
+    for (const x of [S.x - 3, S.x + 2, S.x + 3.5]) for (const t of [0.1, 0.3, 0.6, 1]) {
+      const s = hall();
+      dive(s, t, x);
+      expect([x, t, s.events.filter((e) => e.type === 'flop').length]).toEqual([x, t, 1]);
+    }
+  });
   it('sends flying what is around the spot', () => {
     const s = hall();
     dive(s, 0.1, S.x + 4.4);
