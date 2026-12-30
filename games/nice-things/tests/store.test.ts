@@ -32,9 +32,9 @@ describe('the warehouse', () => {
   });
   it('can be finished by scripted players on most tries, and a clumsy one mostly gets a star', () => {
     let done = 0, star = 0;
-    for (let k = 1; k <= 16; k++) { const s = store(k); play(s, k % 2 ? SHARP : CLUMSY); if (s.over) done++; if (k % 2 === 0 && earned(s).some(Boolean)) star++; }
-    expect(done).toBeGreaterThan(12);
-    expect(star).toBeGreaterThan(4);
+    for (let k = 1; k <= 48; k++) { const s = store(k); play(s, k % 2 ? SHARP : CLUMSY); if (s.over) done++; if (k % 2 === 0 && earned(s).some(Boolean)) star++; }
+    expect(done).toBeGreaterThan(36);
+    expect(star).toBeGreaterThan(14);
   });
 });
 

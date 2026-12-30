@@ -1242,9 +1242,8 @@ export class Sim {
     const l = this.jobs && !flies(f.kind) ? this.net!.level : 0;
     if (l) Object.assign(gun, { harm: gun.harm * (f.kind === 'pickup' || f.kind === 'junk' ? 1.25 : TOUGH), off: gun.off * (1.05 - l * 0.09), rest: gun.rest * (1.05 - l * 0.11) });
     const hard = this.jobs && !flies(f.kind) ? (this.zone.hard ?? 0) : 0;
-    // The third zone is harder by its water and its alarms, more than by its guns
     // Gun trucks drive about in twice the numbers they used to, so each hits less hard
-    const up = f.kind === 'pickup' ? Math.min(hard, 1) * 0.5 : Math.min(hard, 1.6);
+    const up = f.kind === 'pickup' ? Math.min(hard, 1) * 0.5 : hard && (this.zone.guns ?? Math.min(hard, 1.6));
     if (up) Object.assign(gun, { harm: gun.harm * (1 + 0.3 * up), off: gun.off * (1 - 0.2 * up) });
     // By night they shoot at a noise, unless a searchlight has you
     const lit = this.lights?.lit ?? 0;

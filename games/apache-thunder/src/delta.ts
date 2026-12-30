@@ -670,7 +670,7 @@ export function attempt(seed: number, tries: number): { zone: Zone; finish: () =
   const get = (k: SiteKind) => sites.find((s) => s.kind === k);
   const zone: Zone = {
     seed, tries, name: 'River delta', half: HALF, cell: CELL, side: SIDE, edge: EDGE, h, paint, more, roads, bridges, sites, blocks, units, crew, props: {},
-    lake: { ...dam, y: LAKE, flood: FLOOD }, green: true, home: { x: home.x, z: home.z }, anchorage: null, objectives, canals, round, floodgate, ...(moored ? { moored: { x: moored.x, z: moored.z, yaw: moored.yaw } } : {}), hard: 2, mission: false, faults: [],
+    lake: { ...dam, y: LAKE, flood: FLOOD }, green: true, home: { x: home.x, z: home.z }, anchorage: null, objectives, canals, round, floodgate, ...(moored ? { moored: { x: moored.x, z: moored.z, yaw: moored.yaw } } : {}), hard: 2, guns: 2.4, mission: false, faults: [],
   };
   const trip = convoy(zone);
   add('destroy', 'Knock out a radar', get('radar'));

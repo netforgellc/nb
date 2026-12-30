@@ -3,7 +3,7 @@ import { asset } from './asset';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-type Look = 'plain' | 'metal' | 'glass' | 'glow';
+type Look = 'plain' | 'metal' | 'glass' | 'glow' | 'leaf';
 interface Part {
   geometry: THREE.BufferGeometry;
   look: Look;
@@ -15,7 +15,7 @@ export const looks = {} as Record<Look, THREE.Material>;
 /** Trees, bushes and reeds bend in the wind, and away from the helicopter: where it is, and how hard its rotor blows. */
 export const wind = { time: { value: 0 }, wash: { value: new THREE.Vector4() } };
 const PLANT = /^(palm|tree|bush|reeds)/;
-let leaf: { look: THREE.Material; shade: THREE.Material };
+let leaf: { look: THREE.Material; shade: THREE.Material; card: THREE.Material };
 /** Each copy brings the place of its foot along where three.js expects a color. */
 function bending(s: { vertexShader: string; uniforms: Record<string, THREE.IUniform> }): void {
   Object.assign(s.uniforms, { uBlow: wind.time, uWash: wind.wash });
@@ -75,6 +75,30 @@ function painted(m: THREE.MeshStandardMaterial, dirt: THREE.Texture, much: numbe
   return m;
 }
 
+/** Cards of leaves (tools/leaves.py). Both sides are lit as the round cluster they belong to, never as the flat card they are. */
+function sprigs(pic: THREE.Texture): THREE.Material {
+  pic.anisotropy = 4;
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, envMapIntensity: 0.5, side: THREE.DoubleSide, alphaMap: pic, alphaTest: 0.5, alphaToCoverage: true });
+  m.onBeforeCompile = (s) => {
+    bending(s);
+    s.vertexShader = s.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(color.rgb * color.rgb, 1.);');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = nonPerturbedNormal = normalize(vNormal);')
+      .replace(
+        '#include <alphamap_fragment>',
+        `vec4 sprig = texture2D(alphaMap, vAlphaMapUv);
+        // Small pictures blur the gaps and the leaves into one gray. Far off, that must count as more leaf, or trees go bald
+        vec2 px = vAlphaMapUv * 512.;
+        float small = max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
+        diffuseColor.a = sprig.g * (1. + small * .25);
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), diffuseColor.rgb, .86);
+        diffuseColor.rgb *= (.02 + sprig.r * sprig.r * 1.15) * mix(vec3(.85, 1., .95), vec3(1.25, 1.05, .8), sprig.b);`,
+      );
+  };
+  m.customProgramCacheKey = () => 'sprigs';
+  return m;
+}
+
 export async function loadModels(dirt: THREE.Texture): Promise<void> {
   const file = await new GLTFLoader().loadAsync(asset('models.glb'));
   const std = (rough: number, metal: number, env: number, much: number) => painted(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal, envMapIntensity: env }), dirt, much);
@@ -93,8 +117,12 @@ export async function loadModels(dirt: THREE.Texture): Promise<void> {
   green.customProgramCacheKey = () => 'leaf';
   const shade = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   shade.onBeforeCompile = bending;
-  leaf = { look: green, shade };
   Object.values(looks).forEach((m, i) => (m.customProgramCacheKey = () => `painted${i}`));
+  looks.leaf = sprigs(await new THREE.TextureLoader().loadAsync(asset('leaves.webp')));
+  // The shadow of a card has holes too, so it can't share with the solid plants
+  const card = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  card.onBeforeCompile = bending;
+  leaf = { look: green, shade, card };
   file.scene.updateMatrixWorld(true);
   for (const o of file.scene.children) {
     const parts: Part[] = [];
@@ -138,7 +166,7 @@ export function many(name: string, at: THREE.Matrix4[], shadow = true, square = 
       list.forEach((a, i) => m.setMatrixAt(i, a.clone().multiply(p.matrix)));
       if (sways) {
         list.forEach((a, i) => m.setColorAt(i, foot.setRGB(a.elements[12], a.elements[13], a.elements[14])));
-        m.customDepthMaterial = leaf.shade;
+        m.customDepthMaterial = p.look === 'leaf' ? leaf.card : leaf.shade;
       } else if (tint) for (let i = 0; i < list.length; i++) m.setColorAt(i, tint);
       m.computeBoundingSphere();
       m.castShadow = shadow;
