@@ -56,8 +56,9 @@ jobs:
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd" && mkdir -p "$ANDROID_AVD_HOME"
           yes | "$TOOLS/sdkmanager" emulator platform-tools 'system-images;android-36;google_apis;x86_64' > /dev/null
           echo no | "$TOOLS/avdmanager" create avd -n phone -k 'system-images;android-36;google_apis;x86_64' -d pixel_7
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect -feature -Vulkan -memory 3072 > emulator.log 2>&1 &
+          # Not swiftshader_indirect: that old renderer crashes the emulator ("device offline") when some games start
+          nohup sh -c '"$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swangle_indirect -feature -Vulkan -memory 3072; echo "The emulator stopped with code $?"' > emulator.log 2>&1 &
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           timeout 400 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell \
             'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'

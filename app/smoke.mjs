@@ -25,7 +25,14 @@ if (phone === 'android') {
   run('adb', 'logcat', '-c');
   log = spawn('adb', ['logcat', '-v', 'brief']);
   run('adb', 'shell', 'am', 'start', '-n', `${ID}/.MainActivity`);
+  const shell = (cmd) => execFileSync('adb', ['shell', cmd], { encoding: 'utf8', timeout: 60_000 });
   picture = (path) => {
+    // A phone that has only just started can miss the setting above. It takes the tip away when the setting changes
+    if (/Window\{[^}]*ImmersiveModeConfirmation/.test(shell('dumpsys window windows'))) {
+      console.log('Closing the full-screen tip');
+      const setting = 'secure immersive_mode_confirmations';
+      shell(`settings delete ${setting}; sleep 1; settings put ${setting} confirmed; sleep 2`);
+    }
     const fd = openSync(path, 'w');
     execFileSync('adb', ['exec-out', 'screencap', '-p'], { stdio: ['ignore', fd, 'inherit'], timeout: 60_000 });
     closeSync(fd);
