@@ -1,4 +1,5 @@
 // Keyboard (also the console's buttons), mouse and touch, turned into a direction and a throw.
+import type { Grip } from './grip';
 import type { Input } from './sim';
 
 const WAYS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
@@ -16,10 +17,12 @@ export class Controls {
   private push = { x: 0, y: 0 };
   /** `on` while a press that began on the board lasts. */
   private mouse = { x: 0, y: 0, on: false, drive: false, toss: false };
+  /** True from the moment the mouse is used until a key is. */
+  pointing = false;
   /** Off while a card is open. */
   live = false;
 
-  constructor(pad: HTMLElement, private base: HTMLElement, button: HTMLElement) {
+  constructor(pad: HTMLElement, private base: HTMLElement, button: HTMLElement, private grip: Grip) {
     const touch = (on: boolean) => document.body.classList.toggle('touch', on);
     touch(matchMedia('(pointer: coarse)').matches);
     addEventListener('keydown', (e) => {
@@ -27,6 +30,7 @@ export class Controls {
       e.preventDefault();
       if (e.code === 'Space' && !e.repeat) this.tapped = true;
       this.keys.add(e.code);
+      this.pointing = false;
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.clear());
@@ -82,7 +86,9 @@ export class Controls {
    */
   private buttons(e: PointerEvent): void {
     const m = this.mouse;
-    [m.x, m.y] = [e.clientX, e.clientY];
+    // Locked in the window, the mouse has no place in its events
+    [m.x, m.y] = [this.grip.x, this.grip.y];
+    this.pointing = true;
     if (!m.on) return;
     m.drive = (e.buttons & 1) > 0;
     const toss = (e.buttons & 2) > 0;
