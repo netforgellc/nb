@@ -8,7 +8,7 @@ export const READY_AT = 0.85;
 export const ADMIRE = 6;
 export const SNEEZE = 8.5;
 const G = 9.8;
-const BULL_R = 0.55;
+export const BULL_R = 0.55;
 const WALK = 3.1;
 /** How fast he turns, in radians a second: on foot, and at most while he charges. */
 const TURN = 11;
@@ -76,6 +76,8 @@ export interface Piece {
   on: number | 'tower' | 'belt' | `t${number}` | `s${number}` | null;
   /** Came out of a crate: worth its price, but not counted towards the tower being ready. */
   extra?: boolean;
+  /** Later deliveries cost more: times its price. */
+  worth?: number;
   /** Belongs to the tower, wherever it is now. */
   tower: boolean;
   /** The lean at which it slides off. */
@@ -119,10 +121,13 @@ type Flyer = Pick<Table, 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'spin' | 'flung'
 export interface Shelf { x: number; z: number; free: boolean; /** Lean in radians, to +x or -x. */ lean: number; v: number; down: boolean; rubbed: number }
 /** A loose tablecloth. on: lying on its table. tow: caught on his tail, with the table at the other end. */
 export interface Cloth { table: number; state: 'on' | 'tow' | 'air' | 'floor' | 'fan'; x: number; y: number; z: number; vx: number; vy: number; vz: number; /** Sent to the fan. */ up: boolean }
+/** The showpieces of the endless deliveries. */
+export type Showpiece = 'piano' | 'chandelier' | 'roller' | 'dominoes';
+export type Counted = Kind | 'shelf' | 'table' | 'piano' | 'chandelier' | 'roller' | 'giantplate';
 export type Event =
   | { type: 'break'; kind: Kind; tint: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; bits: number }
   | { type: 'wood'; x: number; y: number; z: number; w: number; d: number; vx: number; vz: number; crate?: boolean }
-  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip' | 'knock' | 'cloth' | 'drag' | 'spin' | 'whirl' | 'drive' | 'ram' | 'dead' | 'lever' | 'fire' | 'leap' | 'flop' | 'sold' | 'gong'; x: number; z: number; power: number; /** What was hit, if it matters. */ kind?: Kind };
+  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip' | 'knock' | 'cloth' | 'drag' | 'spin' | 'whirl' | 'drive' | 'ram' | 'dead' | 'lever' | 'fire' | 'leap' | 'flop' | 'sold' | 'gong' | 'delivery' | 'bell' | 'full' | 'notes' | 'swing' | 'roll' | 'crash'; x: number; z: number; power: number; /** What was hit, if it matters. */ kind?: Kind };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const turnTo = (a: number, b: number, most: number) => {
@@ -133,7 +138,7 @@ export const multiplier = (combo: number) => Math.min(100, 1 + Math.floor(combo 
 
 export class Sim {
   /** Seconds in this step. Shorter ones make slow motion. */
-  private dt = STEP;
+  protected dt = STEP;
   time = 0;
   pieces: Piece[] = [];
   shelves: Shelf[];
@@ -152,7 +157,7 @@ export class Sim {
   /** How far the ring of the gong has got. */
   wave = 0;
   /** What just pushed a crate, for the ones above it. */
-  private push = { x: 0, z: 0 };
+  protected push = { x: 0, z: 0 };
   /** The longest juggle of this go. */
   juggle = 0;
   tower = { lean: 0, v: 0, dx: 1, dz: 0, hits: 0, rest: 0, state: 'stand' as 'stand' | 'fall' | 'down' };
@@ -176,11 +181,11 @@ export class Sim {
   spoiled = 0;
   ready = false;
   over = false;
-  counts: Partial<Record<Kind | 'shelf' | 'table', { n: number; cost: number }>> = {};
+  counts: Partial<Record<Counted, { n: number; cost: number }>> = {};
   events: Event[] = [];
   /** How many things broke in each square metre: what is lying there can be kicked. */
   rubble: Float32Array;
-  private grid = new Map<number, Piece[]>();
+  protected grid = new Map<number, Piece[]>();
   private want: { kick: boolean; left: number } | null = null;
   private held = { charge: false, kick: false, toss: false };
   private seed: number;
@@ -199,7 +204,7 @@ export class Sim {
     this.light();
   }
 
-  private rnd(): number {
+  protected rnd(): number {
     this.seed = (this.seed + 0x6d2b79f5) | 0;
     let t = Math.imul(this.seed ^ (this.seed >>> 15), 1 | this.seed);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
@@ -215,18 +220,18 @@ export class Sim {
   }
 
   // ---------- setting out the shop ----------
-  private put(kind: Kind, x: number, y: number, z: number, on: Piece['on'], slip = 0.13 + this.rnd() * 0.4, size = 1): void {
+  protected put(kind: Kind, x: number, y: number, z: number, on: Piece['on'], slip = 0.13 + this.rnd() * 0.4, size = 1): void {
     const p: Piece = { kind, tint: Math.floor(this.rnd() * 9), state: 'still', x, y, z, vx: 0, vy: 0, vz: 0, turn: 0, spin: 0, axis: 0, home: { x, y, z }, on, tower: on === 'tower', slip, thrown: false, hit: 0, size, flung: false, struck: 0, force: 3, back: false, jug: 0, land: { x, z } };
     this.pieces.push(p);
     this.enter(p);
   }
 
-  private any(): Kind {
+  protected any(): Kind {
     const r = this.rnd();
     return this.room.mix.find(([, upTo]) => r < upTo)![0];
   }
 
-  private fill(): void {
+  protected fill(): void {
     this.shelves.forEach((s, i) => {
       const n = s.free ? 8 : this.room.shelves[i]!.caged ? 5 : 7;
       const len = this.half(i) * 2;
@@ -261,8 +266,8 @@ export class Sim {
   }
 
   // ---------- finding what is near ----------
-  private cell(x: number, z: number): number { return Math.floor((x + 16) * 2) * 64 + Math.floor((z + 16) * 2); }
-  private enter(p: Piece): void {
+  protected cell(x: number, z: number): number { return Math.floor((x + 16) * 2) * 64 + Math.floor((z + 16) * 2); }
+  protected enter(p: Piece): void {
     const c = this.cell(p.x, p.z), l = this.grid.get(c);
     if (l) l.push(p); else this.grid.set(c, [p]);
   }
@@ -287,13 +292,13 @@ export class Sim {
   private patch(x: number, z: number): number { return clamp(Math.floor(x + this.room.w), 0, this.room.w * 2 - 1) * Math.ceil(this.room.d * 2) + clamp(Math.floor(z + this.room.d), 0, Math.ceil(this.room.d * 2) - 1); }
 
   // ---------- breaking ----------
-  private loosen(p: Piece, vx: number, vy: number, vz: number, thrown = false): void {
+  protected loosen(p: Piece, vx: number, vy: number, vz: number, thrown = false): void {
     if (p.state === 'gone') return;
     if (p.state === 'still') { this.push = { x: vx, z: vz }; this.leave(p); }
     Object.assign(p, { state: 'loose', vx, vy, vz, thrown, hit: 0, on: null, flung: false, back: false, struck: 0, axis: Math.atan2(vx, -vz), spin: 3 + this.rnd() * 7 });
   }
 
-  private count(what: Kind | 'shelf' | 'table', price: number): number {
+  protected count(what: Counted, price: number): number {
     this.combo++;
     this.gap = GAP;
     this.best = Math.max(this.best, this.combo);
@@ -305,7 +310,7 @@ export class Sim {
     return cost;
   }
 
-  private smash(p: Piece, vx = p.vx, vy = p.vy, vz = p.vz): void {
+  protected smash(p: Piece, vx = p.vx, vy = p.vy, vz = p.vz): void {
     if (p.state === 'gone' || TOUGH.has(p.kind)) return;
     if (p.state === 'still') { this.push = { x: vx, z: vz }; this.leave(p); }
     if (!p.tower && !p.extra) this.spoiled++;
@@ -315,7 +320,7 @@ export class Sim {
     p.z = clamp(p.z, -this.room.d, this.room.d);
     this.broken++;
     this.rubble[this.patch(p.x, p.z)]!++;
-    const lot = p === this.lot, paid = this.count(p.kind, STUFF[p.kind].price * (lot ? LOT : 1));
+    const lot = p === this.lot, paid = this.count(p.kind, STUFF[p.kind].price * (lot ? LOT : 1) * (p.worth ?? 1));
     if (lot) {
       this.sold++;
       // Time to get to the next one.
@@ -325,7 +330,7 @@ export class Sim {
     }
     this.events.push({ type: 'break', kind: p.kind, tint: p.tint, x: p.x, y: p.y, z: p.z, vx, vy, vz, bits: STUFF[p.kind].bits });
     if (p.kind === 'crate') this.spill(p, vx, vy, vz);
-    if (!this.ready && this.spoiled >= this.stock * READY_AT) {
+    if (!this.ready && !this.room.yard && this.spoiled >= this.stock * READY_AT) {
       this.ready = true;
       this.events.push({ type: 'ready', x: this.room.tower.x, z: this.room.tower.z, power: 1 });
     }
@@ -347,22 +352,23 @@ export class Sim {
       this.put(this.any(), x, c.y + 0.2 + this.rnd() * 0.3, z, null);
       const p = this.pieces.at(-1)!;
       p.extra = true;
+      p.worth = c.worth;
       this.loosen(p, vx * 0.5 + Math.cos(a) * 2.5, Math.max(1, vy) + 1.5 + this.rnd() * 2, vz * 0.5 + Math.sin(a) * 2.5);
     }
   }
 
   /** Shake things off a shelf, close to where it was hit. */
-  private jolt(i: number, x: number, z: number, reach: number, vx: number, vz: number): void {
+  protected jolt(i: number, x: number, z: number, reach: number, vx: number, vz: number): void {
     for (const p of this.pieces)
       if (p.on === i && p.state === 'still' && Math.hypot(p.x - x, p.z - z) < reach) this.loosen(p, vx * 0.25 + (this.rnd() - 0.5) * 2, 1 + this.rnd() * 1.5, vz * 0.25 + (this.room.shelves[i]!.free ? (this.rnd() - 0.5) * 2 : 1 + this.rnd() * 1.5));
   }
 
-  private shove(s: Shelf, v: number): void {
+  protected shove(s: Shelf, v: number): void {
     if (s.free && !s.down && Math.abs(v) > Math.abs(s.v)) s.v = v;
   }
 
   /** A hit on a table: off goes the china, and the table flips away. The last hit breaks it. */
-  private overturn(i: number, vx: number, vz: number, lift = 4.2, own = false): void {
+  protected overturn(i: number, vx: number, vz: number, lift = 4.2, own = false): void {
     const t = this.tables[i]!;
     if (t.down || t.rest > 0) return;
     if (this.tow?.table === i) this.letGo(false);
@@ -615,7 +621,7 @@ export class Sim {
   }
 
   /** Did something flung just hit the gong? */
-  private strikes(o: Spot & { vx: number; vz: number }, r: number): boolean {
+  protected strikes(o: Spot & { vx: number; vz: number }, r: number): boolean {
     const g = this.room.gong;
     if (!g || this.secret || Math.hypot(o.vx, o.vz) < 1.2 || Math.hypot(o.x - g.x, o.y - g.y) > g.r + r || Math.abs(o.z - g.z) > 0.25 + r) return false;
     this.secret = true;
@@ -855,12 +861,18 @@ export class Sim {
     this.moveTables();
     this.moveLadder();
     this.wait(input);
+    this.more(input);
     for (const p of this.pieces) if (p.state === 'loose') this.fly(p);
     if (this.tower.state === 'down' && !this.combo && !this.pieces.some((p) => p.state === 'loose' && !TOUGH.has(p.kind)) && !this.tables.some((t) => t.air) && !this.tow && this.fan.left <= 0 && this.belt.left <= 0 && !this.lift?.v && !this.wave && !this.bull.leap) {
       this.over = true;
       this.events.push({ type: 'done', x: 0, z: 0, power: 1 });
     }
   }
+
+  // What the yard adds, see yard.ts.
+  protected more(_input: Input): void {}
+  protected meet(_fast: boolean, _v: number): void {}
+  protected swat(_reached: (x: number, z: number, wide: number) => boolean, _ux: number, _uz: number, _kick: boolean): void {}
 
   /** Left alone after the first crash, he admires a teacup. That ends in a sneeze, and the nearest shelf goes. */
   private wait(input: Input): void {
@@ -1042,6 +1054,8 @@ export class Sim {
           return;
         }
         this.jolt(i, b.x, b.z, 1.1 + v * 0.06, b.vx, b.vz);
+        // Racks on wheels go over from their narrow end too.
+        if (this.room.yard) this.shove(s, (Math.sign(s.x - b.x) || 1) * 2.4);
         this.bump(n, v);
       } else if (this.time > s.rubbed && v > 1) {
         s.rubbed = this.time + 0.8;
@@ -1079,6 +1093,7 @@ export class Sim {
         this.moveOut(n);
       }
     }
+    this.meet(fast, v);
     const [lx, lz] = [this.room.w - BULL_R, this.room.d - BULL_R];
     if (Math.abs(b.x) > lx) { const n = { x: -Math.sign(b.x), z: 0, by: Math.abs(b.x) - lx }; if (fast && Math.abs(b.vx) > 4) this.bump(n, v); this.moveOut(n); }
     if (Math.abs(b.z) > lz) { const n = { x: 0, z: -Math.sign(b.z), by: Math.abs(b.z) - lz }; if (fast && Math.abs(b.vz) > 4) this.bump(n, v); this.moveOut(n); }
@@ -1095,9 +1110,9 @@ export class Sim {
     const px = hw + BULL_R - Math.abs(b.x - x), pz = hd + BULL_R - Math.abs(b.z - z);
     return px < pz ? { x: Math.sign(b.x - x) || 1, z: 0, by: px } : { x: 0, z: Math.sign(b.z - z) || 1, by: pz };
   }
-  private moveOut(n: { x: number; z: number; by: number }): void { this.bull.x += n.x * n.by; this.bull.z += n.z * n.by; }
+  protected moveOut(n: { x: number; z: number; by: number }): void { this.bull.x += n.x * n.by; this.bull.z += n.z * n.by; }
 
-  private bump(n: { x: number; z: number }, v: number, hard = false): void {
+  protected bump(n: { x: number; z: number }, v: number, hard = false): void {
     const b = this.bull, into = b.vx * n.x + b.vz * n.z;
     // In the middle of a leap a wall only stops him: he drops down along it, and still lands on his belly.
     if (b.leap && !hard) { if (into < 0) { b.vx -= n.x * into; b.vz -= n.z * into; } return; }
@@ -1217,6 +1232,7 @@ export class Sim {
     if (kick && lever && inFront(lever.x, lever.z, 0)) this.pullLever();
     if (kick && this.room.ladder && inFront(this.ladder.x, this.room.ladder.z, 0)) this.roll();
     if (inFront(this.room.tower.x, this.room.tower.z, 0.2)) this.strike(ux, uz, 0.6);
+    this.swat(inFront, ux, uz, kick);
   }
 
   /** A little help with aiming: whole china roughly in the right direction. Throws look up high first, kicks straight ahead. */

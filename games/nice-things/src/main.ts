@@ -4,14 +4,15 @@ import { Controls } from './input';
 import { Owner } from './owner';
 import { loadModels } from './models';
 import { lines, money } from './receipt';
-import { ROOMS, type Room } from './room';
+import { ROOMS, YARD, type Level, type Room } from './room';
 import { GAP, IDLE, multiplier, READY_AT, Sim, STEP } from './sim';
 import { frantic, type Mood } from './music';
 import { roam } from './roam';
 import { Sound } from './sound';
-import { add, clean, earned, names, open, type Saved } from './stars';
+import { add, clean, earned, names, open, visited, type Saved } from './stars';
 import './style.css';
 import { View } from './view';
+import { Yard } from './yard';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const phone = matchMedia('(pointer: coarse)').matches;
@@ -38,8 +39,10 @@ let racing = false, woken = false, streak = 0;
 
 const asked = checking ? ask.get('room') : null;
 /** The room chosen on the start card. A check can ask for one. */
-let room: Room = ROOMS[asked as Room['id']] ?? ROOMS.front;
-let sim = new Sim(1, room);
+const PLACES: Room[] = [...Object.values(ROOMS), YARD];
+let room = PLACES.find((r) => r.id === asked) ?? ROOMS.front;
+const make = (seed: number): Sim => (room.yard ? new Yard(seed) : new Sim(seed, room));
+let sim = make(1);
 let owner = new Owner();
 await loadModels();
 const view = new View($('view'), sim, phone);
@@ -56,7 +59,7 @@ const rate = { frames: 0, since: 0, now: 0, low: 0, skip: 0 };
 
 // ---------- one go ----------
 function begin(test = false): void {
-  sim = new Sim(1 + Math.floor(Math.random() * 1e6), room);
+  sim = make(1 + Math.floor(Math.random() * 1e6));
   owner = new Owner();
   view.reset(sim);
   sound.fresh();
@@ -68,7 +71,7 @@ function begin(test = false): void {
   slow = 1;
   told = [false, false, false];
   // The three moves are explained in the front shop. Later rooms only name what is new.
-  hint = test ? 9 : room.hint ? (saved[room.id].bill ? 9 : 5) : saved.front.bill ? 3 : 0;
+  hint = test ? 9 : room.yard ? (saved.yard.bill ? 9 : 10) : room.hint ? (saved[room.id as Level].bill ? 9 : 5) : saved.front.bill ? 3 : 0;
   Object.assign(rate, { frames: 0, since: 0, low: 0, skip: 2 });
   show('play');
   say('');
@@ -87,7 +90,7 @@ function show(next: typeof state): void {
   if (next === 'done') return bill(!sim.over);
   if ($('card').hidden) return;
   $('title').textContent = next === 'pause' ? 'Paused' : 'Nice Things';
-  $('info').textContent = next === 'start' ? 'Wreck the place. When the ring under the tower glows, bring it down.' : '';
+  $('info').textContent = next === 'start' && room.yard ? 'New stock keeps coming, each load dearer than the last. Leave through the gate when you have had enough.' : next === 'start' ? 'Wreck the place. When the ring under the tower glows, bring it down.' : '';
   goals();
   $('go').textContent = next === 'pause' ? 'Resume' : 'Start';
   $('leave').hidden = next !== 'pause';
@@ -99,19 +102,24 @@ function show(next: typeof state): void {
 /** The doors to choose from, and what there is to do behind this one. */
 function goals(): void {
   $('rooms').hidden = state === 'pause';
-  $('rooms').replaceChildren(...Object.values(ROOMS).map((r) => {
+  $('rooms').replaceChildren(...PLACES.map((r) => {
     const b = document.createElement('button'), row = document.createElement('span'), shut = !open(saved, r.id) && asked !== r.id;
     b.textContent = r.name;
     b.disabled = shut;
     b.setAttribute('aria-pressed', String(r === room));
-    if (shut) row.textContent = 'Needs 1 star';
-    else stars(row, saved[r.id].stars);
+    if (r.yard) row.textContent = shut ? 'Needs a bill from the front shop' : saved.yard.bill ? `Best ${money(saved.yard.bill)}` : 'New';
+    else if (shut) row.textContent = 'Needs 1 star';
+    else stars(row, saved[r.id as Level].stars);
     b.append(row);
     b.onclick = () => { if (r !== room) { room = r; fresh(); } };
     return b;
   }));
+  if (room.yard) {
+    const y = saved.yard;
+    return $('goals').replaceChildren(...(y.bill ? [`Biggest bill ${money(y.bill)}`, `Longest combo ${y.combo}`, `Most deliveries ${y.deliveries}`] : ['There is no end and there are no stars, only the bill']).map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
+  }
   $('goals').replaceChildren(...names(room).map((name, i) => {
-    const li = document.createElement('li'), star = document.createElement('span'), have = saved[room.id].stars[i];
+    const li = document.createElement('li'), star = document.createElement('span'), have = saved[room.id as Level].stars[i];
     star.className = 'star' + (have ? ' on' : '');
     star.textContent = '★';
     li.append(star, name + (i === 2 && !have ? ': watch the owner' : ''));
@@ -138,8 +146,9 @@ function bill(left: boolean): void {
   }
   $('rows').replaceChildren(...rows);
   $('sum').textContent = money(sim.bill);
-  const counts = !left && !stress, now = earned(sim), was = saved[room.id], had = was.stars, shut = Object.values(ROOMS).filter((r) => !open(saved, r.id));
-  const marks = names(room).map((name, i) => {
+  // Nobody leaves the yard too early.
+  const counts = (!left || !!room.yard) && !stress, yard = sim instanceof Yard ? sim : null, now = earned(sim), was = saved[room.id], had = yard ? [] : saved[room.id as Level].stars, shut = PLACES.filter((r) => !open(saved, r.id));
+  const marks = (yard ? [] : names(room)).map((name, i) => {
     const d = document.createElement('div'), b = document.createElement('b');
     b.textContent = '★';
     b.className = had[i] ? 'had' : '';
@@ -147,11 +156,11 @@ function bill(left: boolean): void {
     return { d, b, fresh: counts && now[i]! };
   });
   $('stamps').replaceChildren(...marks.map((m) => m.d));
-  $('stamps').hidden = stress;
-  const t = Math.round(sim.time), facts = [`Best combo ${sim.best}`, ...(sim.juggle > 1 ? [`Best juggle ${sim.juggle}`] : []), ...(sim.sold ? [`Lots sold ${sim.sold}`] : []), `Time ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, ...(speed ? [`Lowest frame rate ${rate.low || rate.now || '?'}`] : [])];
-  if (left) facts.push('Left early: no stars');
+  $('stamps').hidden = stress || !!yard;
+  const t = Math.round(sim.time), facts = [...(yard ? [`Deliveries ${yard.deliveries}`] : []), `Best combo ${sim.best}`, ...(sim.juggle > 1 ? [`Best juggle ${sim.juggle}`] : []), ...(sim.sold ? [`Lots sold ${sim.sold}`] : []), `Time ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, ...(speed ? [`Lowest frame rate ${rate.low || rate.now || '?'}`] : [])];
+  if (left && !yard) facts.push('Left early: no stars');
   else if (counts && was.bill) facts.push(sim.bill > was.bill ? 'Your biggest bill yet' : `Your biggest: ${money(was.bill)}`);
-  if (counts) { saved = add(saved, sim); for (const r of shut) if (open(saved, r.id)) facts.push(`The ${r.name.toLowerCase()} is open now`); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* full or forbidden: play on */ } }
+  if (counts) { saved = yard ? visited(saved, yard) : add(saved, sim); for (const r of shut) if (open(saved, r.id)) facts.push(r.yard ? 'Deliveries have started in the yard: see the start screen' : `The ${r.name.toLowerCase()} is open now`); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* full or forbidden: play on */ } }
   $('facts').textContent = facts.join(' · ');
 
   // A line at a time, then the total, then the stamps. A tap or a key shows the rest at once.
@@ -181,6 +190,13 @@ function hints(dt: number): void {
   // Nobody should wander about wondering what is left.
   stuck = sim.broken === lastBroken ? stuck + dt : 0;
   lastBroken = sim.broken;
+  if (sim instanceof Yard) {
+    if (sim.leaving > 0.1) say('Keep walking to go home');
+    else if (hint === 10 && sim.deliveries > 1) say(touch ? 'Toss something at the balloons: ten times the price' : 'Left click or Q: toss something at the balloons. Ten times the price');
+    else if (hint === 11 && sim.progress() > 0.35) say('In a hurry? Ring the bell beside the gate');
+    else say('');
+    return;
+  }
   if (hint === 0) say(touch ? 'Hold Charge, point with your other thumb, let go' : 'Hold the left button or Space, aim, let go');
   else if (hint === 1) say(touch ? 'Toss: throw what is in front up to the high shelves' : 'Left click or Q: toss what is in front up high');
   else if (hint === 2) say(touch ? 'Kick: things behind you fly across the room' : 'Right click or E: kick what is behind you across the room');
@@ -218,13 +234,17 @@ function events(): void {
     else if (e.type === 'leap' && hint === 5) hint = 7;
     else if (e.type === 'sold' && !stress) { if (sim.tower.state === 'stand') { say(`Sold for ${money(e.power)}!`); news = 1.3; } if (hint === 7) hint = 9; }
     else if (e.type === 'dead' && !stress) { say('Out of fuel'); news = 1.5; }
+    else if (e.type === 'delivery' && sim instanceof Yard && !stress) { say(`Delivery ${sim.deliveries}: ${sim.title}`); news = 3; }
+    else if (e.type === 'full') { say('The yard is full enough'); news = 1.5; }
+    else if (e.type === 'bell' && hint >= 10) hint = 12;
+    else if (e.type === 'break' && hint === 10 && e.kind === 'crate' && e.y > 2) hint = 11;
     else if (e.type === 'juggle') pop(e.power);
-    else if (e.type === 'ready' && !stress) { say(saved[room.id].stars[1] ? 'The tower is ready!' : `The tower is ready! Now, where is ${room.need}?`); news = 3; }
+    else if (e.type === 'ready' && !stress) { say(saved[room.id as Level].stars[1] ? 'The tower is ready!' : `The tower is ready! Now, where is ${room.need}?`); news = 3; }
     else if (e.type === 'fall' && !stress) { document.body.classList.remove('playing'); if (!view.calm) view.shot = 'tower'; }
     else if (e.type === 'done') finish();
   }
   sim.events.length = 0;
-  if (stress) return;
+  if (stress || room.yard) return;
   earned(sim).forEach((v, i) => {
     if (!v || told[i]) return;
     told[i] = true;
@@ -245,7 +265,8 @@ function finish(): void {
 function hud(): void {
   $('money').textContent = money(sim.bill);
   // Millions have to fit beside the counter on a phone.
-  $('money').classList.toggle('long', sim.bill >= 1e6);
+  $('money').classList.toggle('long', sim.bill >= 1e6 || (!!room.yard && sim.bill >= 1e5));
+  $('money').classList.toggle('huge', sim.bill >= 1e7);
   const c = $('combo');
   c.classList.toggle('on', sim.combo > 1);
   if (sim.combo > 1) {
@@ -253,7 +274,10 @@ function hud(): void {
     $('times').textContent = `prices x${multiplier(sim.combo)}`;
     c.style.setProperty('--k', String(sim.gap / GAP));
   }
-  $('until').style.setProperty('--k', String(Math.min(1, sim.spoiled / (sim.stock * READY_AT))));
+  const next = sim instanceof Yard;
+  $('until').lastChild!.textContent = next ? 'Next delivery' : 'Tower';
+  $('got').hidden = next;
+  $('until').style.setProperty('--k', String(sim instanceof Yard ? sim.progress() : Math.min(1, sim.spoiled / (sim.stock * READY_AT))));
   $('until').classList.toggle('full', sim.ready);
 }
 
@@ -336,7 +360,7 @@ $('leave').onclick = () => show('done');
 $('again').onclick = () => begin(stress);
 /** Back to a whole room, and the start card. */
 function fresh(): void {
-  sim = new Sim(1, room);
+  sim = make(1);
   owner = new Owner();
   view.reset(sim);
   stars($('got'), [false, false, false]);

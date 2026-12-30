@@ -78,6 +78,14 @@ export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }): [Cl
     case 'flop': return [['flop', { pitch: 1.05 - e.power * 0.15 }]];
     case 'sold': return [['gavel']];
     case 'gong': return [['gong']];
+    // The yard makes do with what is there, until it gets sounds of its own.
+    case 'delivery': return [['drag', { loud: 0.9, pitch: 0.75 }], ['lever', { pitch: 0.7 }]];
+    case 'bell': return [['gong', { loud: 0.6, pitch: 2.4 }]];
+    case 'full': return [['lever', { pitch: 0.8 }]];
+    case 'notes': return [['juggle', { loud: 1.2, pitch: 0.5 * 2 ** (SCALE[(e.power * 2) % 6]! / 12) }], ['table_hit', { pitch: 0.7 }]];
+    case 'swing': return [['leap', { pitch: 0.8 }]];
+    case 'roll': return [['barrel', { pitch: 0.7 }]];
+    case 'crash': return [['big_break', { loud: 1.3, pitch: 0.85 }], ['tower_wobble', { loud: 1.1 }]];
     case 'fire': return [['toss_kick', { pitch: 0.8 }], ['table_hit', { loud: 0.7 }]];
     case 'bump': return [['bump']];
     case 'charge': return [['charge']];

@@ -1,5 +1,5 @@
 // The three stars of each room, and what is kept between goes.
-import { ROOMS, type Room } from './room';
+import { ROOMS, type Level, type Room } from './room';
 import type { Sim } from './sim';
 
 export type Stars = [combo: boolean, challenge: boolean, secret: boolean];
@@ -10,7 +10,9 @@ export const earned = (s: Pick<Sim, 'best' | 'feat' | 'secret' | 'room'>): Stars
 export interface Best { stars: Stars; combo: number; bill: number }
 /** `no` is raised when a star comes to mean something else, so that the old one isn't counted for it. */
 const STARS_NO = 3;
-export type Saved = { no: number } & Record<Room['id'], Best>;
+export type Saved = { no: number } & Record<Level, Best> & { yard: Visit };
+/** The best visits to the yard. Each number is the best there has been, maybe on different days. */
+export interface Visit { bill: number; combo: number; deliveries: number }
 
 const thing = (v: unknown) => (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
 /** Whatever is in the browser's storage, made safe to use. */
@@ -20,17 +22,24 @@ export function clean(raw: unknown): Saved {
     const r = thing(v), stars = Array.isArray(r.stars) ? (r.stars as unknown[]) : [];
     return { stars: [stars[0] === true, challenge && stars[1] === true, stars[2] === true], combo: num(r.combo), bill: num(r.bill) };
   };
+  const visit = (v: unknown): Visit => { const r = thing(v); return { bill: num(r.bill), combo: num(r.combo), deliveries: num(r.deliveries) }; };
   // Before there was a second room, the front shop had it all to itself. In the first version its second star was for the bill.
   const old = !('front' in all);
-  return { no: STARS_NO, front: old ? one(all, all.no === 2) : one(all.front), tea: one(all.tea), store: one(all.store), hall: one(all.hall) };
+  return { no: STARS_NO, front: old ? one(all, all.no === 2) : one(all.front), tea: one(all.tea), store: one(all.store), hall: one(all.hall), yard: visit(all.yard) };
 }
 /** A finished go added to what was there. Stars from different goes add up. */
 export function add(old: Saved, s: Pick<Sim, 'best' | 'bill' | 'feat' | 'secret' | 'room'>): Saved {
-  const now = earned(s), was = old[s.room.id];
-  return { ...old, [s.room.id]: { stars: was.stars.map((v, i) => v || now[i]) as Stars, combo: Math.max(was.combo, s.best), bill: Math.max(was.bill, s.bill) } };
+  const now = earned(s), id = s.room.id as Level, was = old[id];
+  return { ...old, [id]: { stars: was.stars.map((v, i) => v || now[i]) as Stars, combo: Math.max(was.combo, s.best), bill: Math.max(was.bill, s.bill) } };
 }
-/** One star in a room opens the next. */
+/** A visit to the yard added to the records. */
+export function visited(old: Saved, s: { best: number; bill: number; deliveries: number }): Saved {
+  const was = old.yard;
+  return { ...old, yard: { bill: Math.max(was.bill, Math.floor(s.bill)), combo: Math.max(was.combo, s.best), deliveries: Math.max(was.deliveries, s.deliveries) } };
+}
+/** One star in a room opens the next. The yard opens with the first bill from the front shop. */
 export function open(saved: Saved, id: Room['id']): boolean {
-  const order = Object.keys(ROOMS) as Room['id'][], before = order[order.indexOf(id) - 1];
+  if (id === 'yard') return saved.front.bill > 0;
+  const order = Object.keys(ROOMS) as Level[], before = order[order.indexOf(id) - 1];
   return !before || saved[before].stars.some(Boolean);
 }

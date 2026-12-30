@@ -1,5 +1,6 @@
 // Scripted players, for measuring the rules. They see what a person sees, and take time to decide.
 import { HIGH_Y, TOUGH } from '../src/room';
+import { Yard } from '../src/yard';
 import { IDLE, Sim, STEP, type Input, type Piece } from '../src/sim';
 
 export interface Style {
@@ -44,7 +45,7 @@ function think(sim: Sim, style: Style, rnd: () => number): { do: 'charge' | 'kic
   const to = (p: { x: number; z: number }) => Math.atan2(p.z - b.z, p.x - b.x);
   const far = (p: { x: number; z: number }) => Math.hypot(p.x - b.x, p.z - b.z);
   const left = sim.pieces.filter((p) => p.state === 'still' && !TOUGH.has(p.kind) && !p.tower);
-  const caged = (p: Piece) => sim.room.counters[1]!.x - 0.2 < p.x && p.z < sim.room.counters[0]!.z + 0.3, high = (p: Piece) => p.home.y >= HIGH_Y;
+  const caged = (p: Piece) => sim.room.counters.length > 1 && sim.room.counters[1]!.x - 0.2 < p.x && p.z < sim.room.counters[0]!.z + 0.3, high = (p: Piece) => p.home.y >= (sim.room.yard ? 2.2 : HIGH_Y);
   const low = left.filter((p) => !caged(p) && !high(p));
   if (sim.ready && (low.length < 12 || sim.combo > 60)) {
     if (style.charge) return { do: 'charge', a: to(sim.room.tower), t: 0.9 };
@@ -56,10 +57,16 @@ function think(sim: Sim, style: Style, rnd: () => number): { do: 'charge' | 'kic
   const best = (list: Piece[]) => list.reduce<Piece | null>((m, p) => (!m || far(p) < far(m) ? p : m), null);
   if (style.toss && load && up.length && (sim.combo > 0 || !low.length || rnd() < 0.3)) { const p = best(up)!; if (far(p) > 2.3 && far(p) < 8) return { do: 'toss', a: to(p), t: 0.18 }; }
   if (style.kick && load && away.length && (sim.combo > 0 || !low.length || rnd() < 0.3)) { const p = best(away)!; if (far(p) > 2.3 && far(p) < 12) return { do: 'kick', a: to(p), t: 0.25 }; }
+  if (sim instanceof Yard) {
+    // Now and then he goes for a showpiece. And whoever only walks has to hit what is in his way.
+    const s = sim.shows[0];
+    if (s && rnd() < 0.2) return far(s) < s.r + 1.7 && !style.charge ? { do: style.kick ? 'kick' : 'toss', a: to(s), t: 0.32 } : { do: style.charge ? 'charge' : 'walk', a: to(s), t: 0.6 };
+    if (!style.charge && rnd() < 0.2) return { do: style.kick ? 'kick' : 'toss', a: rnd() * 6.283, t: 0.32 };
+  }
   if (!style.charge) {
     const p = best(low);
     if (!p) return { do: 'walk', a: rnd() * 6.28, t: 0.6 };
-    if (far(p) < 1.8) return { do: style.kick ? 'kick' : 'toss', a: to(p), t: 0.2 };
+    if (far(p) < 1.8) return { do: style.kick ? 'kick' : 'toss', a: to(p), t: sim.room.yard ? 0.32 : 0.2 };
     return { do: 'walk', a: to(p) + (rnd() - 0.5), t: 0.3 };
   }
   // Charge along the line with the most china on it.
