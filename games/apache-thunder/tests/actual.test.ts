@@ -86,6 +86,15 @@ describe('the radio', () => {
     expect(l[0]).toBe('Missile!');
     expect(l.slice().sort()).toEqual(['I am new here', 'Missile!', 'One.', 'Two.']);
   });
+  it('leaves every line up long enough to read', () => {
+    const words = 'x'.repeat(100);
+    for (const speak of [(r: Radio) => r.say(words, 3, false), (r: Radio) => r.command([words])]) {
+      const r = new Radio();
+      speak(r);
+      r.step(0.1);
+      expect(r.left).toBeGreaterThan(7);
+    }
+  });
   it('drops old remarks but never orders, and new orders replace old ones', () => {
     const r = new Radio();
     r.say('Long story', 6, false);
