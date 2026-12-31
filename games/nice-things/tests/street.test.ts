@@ -132,12 +132,13 @@ describe('sending people flying', () => {
   it('walls hold them, wherever they are sent', () => {
     for (let seed = 1; seed < 40; seed++) {
       const s = new Street(seed, 'front', 0.5, ALL);
-      let out = 0, front = 0;
+      let out = 0, front = 0, lost = 0;
       for (let k = 0; k < 900; k++) {
         const b = s.bull, p = s.people[Math.floor(k / 150) % s.people.length]!, dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz) || 1;
         go(s, dx / d, dz / d, { kick: k % 40 === 0, toss: k % 40 === 20, charge: k % 200 > 150 });
-        for (const q of s.people) { if (q.keeper?.inside) continue; out = Math.max(out, Math.hypot(q.x - MID.x, q.z - MID.z)); front = Math.max(front, q.z); expect(q.points.every(Number.isFinite)).toBe(true); }
+        for (const q of s.people) { if (q.keeper?.inside) continue; out = Math.max(out, Math.hypot(q.x - MID.x, q.z - MID.z)); front = Math.max(front, q.z); for (let i = 0; i < q.points.length; i++) if (!Number.isFinite(q.points[i])) lost++; }
       }
+      expect(lost).toBe(0);
       expect(out).toBeLessThan(RING - 0.2);
       expect(front).toBeLessThan(9);
     }
