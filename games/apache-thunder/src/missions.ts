@@ -51,6 +51,7 @@ export class Missions {
   cash: number;
   private clock = 0;
   private r: () => number;
+  private luck: () => number;
   /** Something worth saving has happened. */
   dirty = false;
 
@@ -60,6 +61,7 @@ export class Missions {
     this.base = { ...save };
     this.cash = save.cash;
     this.r = rng(sim.zone.seed ^ 0x3a7);
+    this.luck = rng((sim.zone.seed ^ 0x51d) + save.kills * 7);
     const { zone } = sim;
     sim.net!.restore(save.dead, save.level);
     zone.objectives.forEach((o, i) => {
@@ -102,6 +104,11 @@ export class Missions {
       sim.load(i % 2 ? 'ammo' : 'fuel', this.firm({ x: s.x + Math.sin(a) * d, z: s.z + Math.cos(a) * d }), id);
     });
     for (const q of save.jobs) this.recall(q);
+    if (zone.mercy) {
+      zone.sites.forEach((_, i) => this.cleared(i));
+      const { left = [] } = save;
+      for (let i = 0; i + 1 < left.length; i += 2) sim.load('repair', { x: left[i], z: left[i + 1] }, 'r');
+    }
     this.tracked = this.jobs.some((j) => j.id === save.tracked && j.state === 'open') ? save.tracked : '';
     // The last target is all that is left to do
     if (!this.tracked && this.get('final')?.state === 'open') this.tracked = 'final';
@@ -193,6 +200,7 @@ export class Missions {
       time: base.time + sim.t, kills: base.kills + score.kills, civilians: base.civilians + score.civilians, crashes: base.crashes + score.deaths.length, won: sim.over === 'won',
       cash: this.cash, lives: sim.me.lives, dead: sim.net!.fallen(), level: sim.net!.level, tracked: this.tracked, when: Date.now(),
       used: [...new Set([...save.used, ...sim.cargo.filter((c) => c.state === 'gone' && c.id[0] === 's').map((c) => c.id)])],
+      left: sim.cargo.filter((c) => c.id === 'r' && c.state === 'ground').flatMap((c) => [Math.round(c.x), Math.round(c.z)]),
       felled: sim.land.things.store(),
       jobs: this.jobs.map((j) => ({ ...(j.kind === 'final' ? { gone: sim.last!.parts.flatMap((f, i) => (f.alive ? [] : [i])), at: sim.last!.s } : j.id === 'well' && j.state === 'done' ? { at: sim.oil!.blown } : {}), id: j.id, state: j.state, freed: j.freed, home: j.people.filter((a) => a.state === 'home').length, lost: j.people.filter((a) => a.state === 'lost').length })),
     });
@@ -260,6 +268,20 @@ export class Missions {
   killed(f: Foe): void {
     if (civil(f)) this.earn(-FINE, 'civilian hit');
     else this.earn(BOUNTY[f.kind] ?? 0, '');
+    const { sim } = this;
+    if (!sim.zone.mercy) return;
+    if (f.site >= 0) this.cleared(f.site);
+    // One truck in five carried something useful
+    const { land } = sim;
+    if (['lorry', 'tanker', 'pickup'].includes(f.kind) && this.luck() < 0.2 && !land.wet(f.x, f.z)) sim.load('repair', this.firm(f), 'r');
+  }
+  /** An outpost without any guns left has a repair crate for you, once. */
+  private cleared(i: number): void {
+    const { sim } = this;
+    const id = `sr${i}`;
+    if (this.save.used.includes(id) || sim.cargo.some((c) => c.id === id)) return;
+    const guns = sim.foes.filter((f) => f.site === i && SPECS[f.kind].range && f.kind !== 'trooper' && !f.mount && f.car === undefined);
+    if (guns.length && !guns.some((f) => f.alive)) sim.load('repair', this.firm(sim.zone.sites[i]), id);
   }
 
   // ---------- every step ----------

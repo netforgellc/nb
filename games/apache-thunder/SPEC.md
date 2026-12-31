@@ -58,7 +58,7 @@ objectives **[assumed]**; doing them all makes the finale easier.
 
 **Helicopters.** Three per zone **[assumed]**. Losing one costs its cargo and passengers; destroyed targets stay
 destroyed. A finished side rescue of a downed pilot earns one back, up to three **[assumed]**. Losing the last restarts the zone on
-the same map: you keep your upgrades and lose the cash you earned there.
+the same map: you keep your upgrades and half the cash you earned there.
 
 **Saving.** The zone saves on every landing and every finished objective, so closing the browser is safe.
 
@@ -386,7 +386,7 @@ town's defense and in the warship's chase; it has its own volume control.
   new map. This replaces "one campaign per map, a new map starts with no upgrades" (step 4) and "beat it to reach the next
   zone" (section 3).
 - **Difficulty is fixed per zone:** the coast is easy, the canyon medium, the oil fields hard and the delta very hard. The map says so, and the player chooses.
-- **Losing the last helicopter** restarts the zone and costs what was earned there since it began, never upgrades.
+- **Losing the last helicopter** restarts the zone and costs half of what was earned there since it began, never upgrades.
 - **Heights in the canyon:** you can fly over the mesas, but up there radar and missiles see you from far away. Down in the
   canyons you are hidden.
 - **The armored train** circles the map on its railway from the start, too tough to kill, and you learn to dodge it.
@@ -509,6 +509,26 @@ town's defense and in the warship's chase; it has its own volume control.
   health, 940 with the stolen codes; a tank blown up within 25 m of him takes 170 and more. Landing for repairs doesn't heal him.
 - Measured on maps 1 to 5: without upgrades the scripted player wins in 14 to 26 minutes with 1 or 2 restarts, about like the delta
   measured the same way. With a few upgrades it wins in 7 to 9 minutes with one crash. It skips the special jobs.
+
+**An easier start** (`Zone.mercy`, tests in `tests/mercy.test.ts`). Playtesters died within minutes of starting and only had an easier
+time with top upgrades. The goal: most first-timers finish the coast and lose 1 or 2 of their 3 helicopters.
+
+- **Guns have to find their aim:** 5 seconds on the coast, 3 in the canyon, counted from when a gun has you in sight and in range. Its
+  first rounds pass on one side and walk closer; nothing else shows it. About 3 seconds out of its sight and it starts over. The harm of a
+  hit is unchanged, on purpose: that is the next thing to tune if this isn't enough.
+- **Missiles** take 4 seconds to lock on at the coast instead of 2, and a bit longer than before in the canyon. A hit costs the same.
+- **Repair crates** (coast and canyon) give back 60 armor. Hover for about 2 seconds to winch one up. There is one at each outpost once
+  its guns and vehicles are gone, and about 1 in 5 wrecked trucks leaves one. Both maps show them, and they stay in a saved game.
+- **Upgrades** cost $400, $1,800 and $4,300, still $6,500 for all three levels.
+- **Losing the last helicopter** costs half the money earned in the zone, not all of it.
+- Hunter helicopters, the launcher off the map, the oil fields and the delta are as they were. Prices and the money rule count everywhere.
+- Measured on maps 1 to 12 with the scripted players, before and after:
+
+| Player and zone | Won at the first try | Helicopters lost, median |
+|---|---|---|
+| Clumsy, coast | 1 of 12, now 7 of 12 | 6, now 1 |
+| Clumsy, canyon | 0 of 12, now 3 of 12 | 18, now 5 |
+| Sharp, coast | 7 of 12, now 12 of 12 | 1, now 0 |
 
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.

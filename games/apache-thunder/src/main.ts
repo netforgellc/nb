@@ -226,7 +226,7 @@ function ended(s: Save): void {
   const t = Math.round(s.time);
   report(
     [['Time', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`], ['Jobs done', `${l.filter((j) => j.state === 'done').length} of ${l.length}`], ['Destroyed', s.kills], ['People home', l.reduce((a, j) => a + j.people.filter((p) => p.state === 'home').length, 0)], ['Helicopters lost', s.crashes], ['Civilians hit', s.civilians]],
-    won ? `Your $${s.cash} and every upgrade go with you to the next war zone.` : 'The zone starts over on the same map. You keep your upgrades, but not the money earned here.',
+    won ? `Your $${s.cash} and every upgrade go with you to the next war zone.` : 'The zone starts over on the same map. You keep your upgrades and half the money earned here.',
   );
   if (won && !wins.includes(zoneId)) wins.push(zoneId);
   keep();

@@ -134,6 +134,7 @@ export const LINES = {
   lastHeli: ['This here\u2019s the last helicopter. No pressure.', 'Last one, hoss. After this it\u2019s a mule.'],
   noRockets: ['Outta rockets. Home\u2019s that way.', 'Rockets are gone. I got half a sandwich I could throw. Home\u2019s that way.', 'Cupboard\u2019s bare. No more rockets.'],
   refuel: ['Free gas. Now that\u2019s Southern hospitality.', 'Fuel. Somebody else paid for it, so it burns sweeter.'],
+  patched: ['Patch kit! Slapped it on. She\u2019s holdin\u2019 together.', 'That\u2019ll plug the worst of it.', 'Good as new. Well. Good as used.'],
   rearm: ['Racks are full again.', 'Full racks. I\u2019m grinnin\u2019 like a possum eatin\u2019 a sweet tater.'],
   // ---------- the winch ----------
   hover: ['I see \u2019em. Hover right over and I\u2019ll drop the winch.', 'There they are. Hold her still up top and I\u2019ll do the fishin\u2019.'],

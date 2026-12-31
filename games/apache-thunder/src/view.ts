@@ -11,6 +11,7 @@ import { LAMP } from './lights';
 import { flies, type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim, SPECS, STAY } from './sim';
 import type { Guard } from './camp';
 import type { Ship } from './ship';
+import { stamp } from './icons';
 import { clamp, ease, flat, mix, type Point } from './util';
 
 /** Where the sunlight comes from: low, from the upper left. */
@@ -34,7 +35,27 @@ interface Body {
 const WRECKS: Partial<Record<Kind, [string, number]>> = {
   tank: ['tank_wreck', 1.4], pickup: ['pickup_wreck', 1.1], lorry: ['lorry_wreck', 1.4], sam: ['sam_wreck', 1.5], flak: ['flak_wreck', 0.8], fuel: ['fuel_wreck', 2.4], radar: ['rubble', 1.8], command: ['rubble', 2.6], barracks: ['rubble', 1.9], power: ['rubble', 2.6], warehouse: ['rubble', 2.4], mast: ['rubble', 1.2], tanker: ['lorry_wreck', 2], car: ['pickup_wreck', 0.8], hind: ['hind_wreck', 1.6], staff: ['pickup_wreck', 1.2], gunboat: ['gunboat_wreck', 1.8], junk: ['gunboat_wreck', 0.9], fisher: ['gunboat_wreck', 0], cage: ['cage_wreck', 0], light: ['rubble', 0.4], viper: ['viper_wreck', 1.8],
 };
-const LOADS: Record<Cargo['kind'], string> = { codes: 'crate_codes', cache: 'crate_cache', fuel: 'crate_fuel', ammo: 'crate_ammo', truck: 'lorry', skiff: 'skiff', charge: 'charge', tanker: 'tanker' };
+const LOADS: Record<Cargo['kind'], string> = { codes: 'crate_codes', cache: 'crate_cache', fuel: 'crate_fuel', ammo: 'crate_ammo', truck: 'lorry', skiff: 'skiff', charge: 'charge', tanker: 'tanker', repair: '' };
+/** The repair crate: teal, so that it can't be taken for fuel or ammunition, with a white wrench on every side. */
+function repairCrate(): THREE.Group {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const p = c.getContext('2d')!;
+  p.fillStyle = '#1f7f76';
+  p.fillRect(0, 0, 128, 128);
+  p.strokeStyle = '#12423e';
+  p.lineWidth = 12;
+  p.strokeRect(6, 6, 116, 116);
+  p.fillStyle = '#f4efe0';
+  stamp(p, 'repair', 64, 64, 82);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const o = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.6, 2.4), new THREE.MeshStandardMaterial({ map, roughness: 0.75 }));
+  o.position.y = 0.85;
+  o.castShadow = o.receiveShadow = true;
+  const g = new THREE.Group();
+  return g.add(o);
+}
 const SHIP = { gun: 'ship_gun', aa: 'ship_aa', sam: 'ship_sam', radar: 'ship_radar', stack: 'ship_stack', hatch: 'ship_hatch' };
 const RUBBLE: Partial<Record<Kind, [number, number, number]>> = { radar: [0.85, 1.2, 1], command: [1.5, 1.5, 1.35], barracks: [1.25, 1, 0.85], power: [1.35, 1.3, 1.15], warehouse: [1.85, 1.1, 1.5], mast: [0.6, 0.8, 0.6], junk: [0.5, 0.6, 0.6], fisher: [0.4, 0.4, 0.4], light: [0.24, 0.5, 0.24] };
 
@@ -656,7 +677,7 @@ export class View {
       let o = this.loads.get(c);
       const here = c.state !== 'gone' && flat(c, me) < 185;
       if (!o && here) {
-        o = model(LOADS[c.kind]);
+        o = c.kind === 'repair' ? repairCrate() : model(LOADS[c.kind]);
         this.loads.set(c, o);
         this.scene.add(o);
       }

@@ -132,6 +132,8 @@ export interface Foe extends Point {
   burst: number;
   /** The SAM's grip on you, 0 to 1. */
   lock: number;
+  /** Where `mercy` applies: 0 shoots wide, 1 has found its aim. */
+  aimed?: number;
   moving: number;
   home: Spot;
   /** Vehicles: the line they follow, how far along they are, and the stretch they patrol. */
@@ -209,7 +211,7 @@ export interface Shot extends Point {
 /** Something the winch can lift. Fuel and ammunition are pulled in; the rest hangs underneath. */
 export interface Cargo extends Point {
   id: string;
-  kind: 'codes' | 'cache' | 'fuel' | 'ammo' | 'truck' | 'skiff' | 'charge' | 'tanker';
+  kind: 'codes' | 'cache' | 'fuel' | 'ammo' | 'truck' | 'skiff' | 'charge' | 'tanker' | 'repair';
   state: 'ground' | 'hook' | 'slung' | 'fall' | 'home' | 'gone';
   hp: number;
   t: number;
@@ -219,6 +221,12 @@ export interface Cargo extends Point {
   /** Seconds before it can be hooked again. */
   rest: number;
 }
+/** Armor in a repair crate. */
+export const PATCH = 60;
+/** How far off a gun shoots when it first sees you, in meters. */
+const WIDE = 15;
+/** Seconds out of its sight until it has to start over. */
+const LOSES = 3;
 /** Two loose rows between the tents and the path at your base, on the layout's own map, the middle first. */
 const YARD: [number, number][] = [0, 1].flatMap((row) => [3, 4, 2, 5, 1, 6, 0, 7].map((i): [number, number] => [1.5 + i * 2.3 + row * 1.15 + Math.sin(i * 4 + row) * 0.3, -19.3 + row * 1.7 + Math.cos(i * 5 + row) * 0.25]));
 /** Seconds after which those brought home are out of sight, once you have left. */
@@ -952,7 +960,7 @@ export class Sim {
       const ground = land.floor(q.x, q.z);
       if (q.state === 'ground') {
         q.y = ground;
-        if (taken || !flying || speed > 8 || q.rest > 0 || flat(q, me) > 11) continue;
+        if (taken || !flying || speed > 8 || q.rest > 0 || flat(q, me) > 11 || (q.kind === 'repair' && me.hp > 95)) continue;
         [q.state, q.t, taken] = ['hook', 0, true];
       }
       if (q.state === 'hook') {
@@ -965,9 +973,12 @@ export class Sim {
         const hit = me.calm < 0.05 && gear.ups.winch < 3;
         q.t = hit ? 0 : me.cable > 0.97 && flat(q, me) < 4 ? q.t + dt : q.t;
         if (q.t < (gear.ups.winch ? 0.6 : 1.1)) continue;
-        if (q.kind === 'fuel' || q.kind === 'ammo') {
+        if (q.kind === 'fuel' || q.kind === 'ammo' || q.kind === 'repair') {
           q.state = 'gone';
-          if (q.kind === 'fuel') {
+          if (q.kind === 'repair') {
+            me.hp = Math.min(100, me.hp + PATCH);
+            this.radio('patched', 3);
+          } else if (q.kind === 'fuel') {
             me.fuel = Math.min(gear.fuel, me.fuel + FUEL * 0.6);
             this.radio('refuel', 3);
           } else {
@@ -1228,11 +1239,12 @@ export class Sim {
     const me = this.me;
     f.wait -= dt;
     const spec = SPECS[f.kind];
+    const { mercy } = this.zone;
     if (f.kind === 'sam') {
       // You hear the lock build, and hiding breaks it
       const on = f.mode === 'fight' && far < this.reach(f) && f.wait <= 0;
       if (on && f.lock === 0) this.events.push({ k: 'lock' });
-      f.lock = clamp(f.lock + (on ? dt / ((blind ? 3 : 1.9) * (this.net && !this.net.powered(f.site) ? 1.8 : 1) * (1 - 0.25 * (this.lights?.lit ?? 0))) : -dt * 1.5));
+      f.lock = clamp(f.lock + (on ? dt / ((blind ? 3 : 1.9) * (mercy?.lock ?? 1) * (this.net && !this.net.powered(f.site) ? 1.8 : 1) * (1 - 0.25 * (this.lights?.lit ?? 0))) : -dt * 1.5));
       if (f.lock >= 1) {
         [f.lock, f.wait] = [0, 7];
         const [s, k] = [Math.sin(f.aim), Math.cos(f.aim)];
@@ -1242,6 +1254,9 @@ export class Sim {
       }
       return;
     }
+    // It has to find its aim first, and loses it again when you hide. Hunters are as they are
+    const learns = !!mercy && !flies(f.kind);
+    if (learns) f.aimed = clamp((f.aimed ?? 0) + (!f.sees ? -dt / LOSES : f.mode === 'fight' && far <= spec.range ? dt / mercy.aim : 0));
     if (f.hidden) {
       // It waits until you are close
       if (f.mode !== 'fight' || far > (f.kind === 'junk' ? 72 : 88)) return;
@@ -1278,7 +1293,14 @@ export class Sim {
     const lead = mix(0.7, 0.88, lit) + this.r() * mix(0.35, 0.2, lit);
     // Cranked by hand, the big guns are slow and wild
     const hand = f.kind === 'flak' && !!this.net && !this.net.powered(f.site);
-    const [dx, dy, dz] = [me.x + me.vx * t * lead - o.x, me.y + me.vy * t * 0.5 - o.y, me.z + me.vz * t * lead - o.z];
+    let [dx, dz] = [me.x + me.vx * t * lead - o.x, me.z + me.vz * t * lead - o.z];
+    const dy = me.y + me.vy * t * 0.5 - o.y;
+    // The first rounds go past you on one side, and walk closer
+    if (learns) {
+      const wide = (1 - f.aimed!) * Math.min(WIDE, far * 0.25) * (f.id % 2 ? 1 : -1);
+      const level = Math.hypot(dx, dz) || 1;
+      [dx, dz] = [dx + (dz / level) * wide, dz - (dx / level) * wide];
+    }
     const d = Math.hypot(dx, dy, dz);
     const j = () => (this.r() - 0.5) * 2 * gun.off * (hand ? 2 : 1);
     this.shots.push({ ...o, kind: gun.kind as ShotKind, mine: false, vx: (dx / d + j()) * gun.fast, vy: (dy / d + j()) * gun.fast, vz: (dz / d + j()) * gun.fast, life: (spec.range * 1.25) / gun.fast, harm: gun.harm, age: 0, from: f.kind });

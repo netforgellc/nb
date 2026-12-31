@@ -18,7 +18,7 @@ export const UPGRADES: Record<UpgradeId, { name: string; levels: [string, string
   winch: { name: 'Winch', levels: ['Lifts faster', 'Strong enough to steal parked trucks', 'Hits no longer stop it'] },
   sensors: { name: 'Sensors', levels: ['Small map shows enemies twice as far', 'Small map shows how far they see', 'Marks enemies behind hills'] },
 };
-export const PRICES = [1000, 2000, 3500];
+export const PRICES = [400, 1800, 4300];
 export const SEATS = 2;
 export const FUEL = 480;
 export const LIVES = 3;
@@ -93,8 +93,10 @@ export interface Save {
   dead: number[];
   level: number;
   jobs: JobSave[];
-  /** Fuel and ammunition crates already used. */
+  /** Fuel and ammunition crates already used, and outposts whose repair crate is taken. */
   used: string[];
+  /** Repair crates that wrecked trucks left behind: x, z, x, z... */
+  left?: number[];
   tracked: string;
   /** Who flies with you. */
   pal?: string;
@@ -105,8 +107,11 @@ export interface Save {
   won: boolean;
 }
 export const fresh = (seed: string, zone: ZoneId = 'coast'): Save => ({ rules: RULES, zone, seed, when: 0, cash: 0, cash0: 0, lives: LIVES, slots: [...STANDARD], ups: none(), dead: [], level: 1, jobs: [], used: [], tracked: '', time: 0, kills: 0, civilians: 0, crashes: 0, won: false });
-/** The last helicopter is gone: the same zone from the start. Upgrades stay, money earned here doesn't. */
-export const again = (s: Save): Save => ({ ...fresh(s.seed, s.zone), cash: Math.min(s.cash, s.cash0), cash0: Math.min(s.cash, s.cash0), slots: s.slots, ups: s.ups });
+/** The last helicopter is gone: the same zone from the start. Upgrades stay, and half the money earned here. */
+export const again = (s: Save): Save => {
+  const cash = s.cash > s.cash0 ? s.cash0 + Math.floor((s.cash - s.cash0) / 2) : s.cash;
+  return { ...fresh(s.seed, s.zone), cash, cash0: cash, slots: s.slots, ups: s.ups };
+};
 export const price = (s: Save, id: UpgradeId): number | null => (s.ups[id] < 3 ? PRICES[s.ups[id]] : null);
 export function buy(s: Save, id: UpgradeId): boolean {
   const cost = price(s, id);

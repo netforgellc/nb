@@ -116,7 +116,12 @@ export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Comm
   const brake = j?.kind === 'final' && sim.dam?.brake && sim.dam.targets[0]?.kind !== 'gunboat' ? sim.dam.brake : undefined;
   const lift: Spot | undefined = brake ?? (aboard < sim.gear.seats ? (waiting.sort((a, b) => flat(a, me) - flat(b, me))[0] ?? (j?.kind === 'capture' && !slung ? j.cargo : undefined)) : undefined);
   const guards = threats.filter((f) => f.kind !== 'trooper' || flat(f, me) < 50);
-  if (mem.home || slung || (aboard && !lift) || !j) c = far < 7 ? { ...IDLE } : go(home, Math.min(1, far / 45));
+  // Hurt, with a repair crate close by and nobody shooting
+  const kit = me.hp < 60 && !slung && !threats.length ? sim.cargo.filter((q) => q.kind === 'repair' && q.state !== 'gone' && flat(q, me) < Math.min(260, flat(home, me))).sort((a, b) => flat(a, me) - flat(b, me))[0] : undefined;
+  if (kit && !dry) {
+    mem.home = false;
+    c = flat(kit, me) < 3 ? { ...IDLE } : go(kit, Math.min(1, flat(kit, me) / 40));
+  } else if (mem.home || slung || (aboard && !lift) || !j) c = far < 7 ? { ...IDLE } : go(home, Math.min(1, far / 45));
   else if (lift && (flat(lift, me) > 110 || !guards.length)) c = flat(lift, me) < 5 ? { ...IDLE } : go(lift, Math.min(1, flat(lift, me) / 40));
   else {
     const to: Spot & Partial<Foe> = (goal && flat(goal, me) < 130 ? goal : undefined) ?? (near(guards) && flat(m.aim(j), me) < 160 ? near(guards)! : (goal ?? m.aim(j)));

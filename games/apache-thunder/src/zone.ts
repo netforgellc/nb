@@ -112,6 +112,9 @@ export interface Zone {
   hard?: number;
   /** How much harder guns hit here, if not by `hard`. Below 0 they hit softer. */
   guns?: number;
+  /** Where you learn to fly. Seconds that guns need to find their aim once they can shoot at you, how much longer missiles take
+   *  to lock on, and repair crates to pick up. Zones without this are as hard as they come. */
+  mercy?: { aim: number; lock: number };
   /** The proof's mission, with its own goals. */
   mission: boolean;
   /** What the checks found wrong. Empty for a good map. */

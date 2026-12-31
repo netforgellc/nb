@@ -21,7 +21,7 @@ describe('one hangar for everything', () => {
     expect(buy(s, 'gun')).toBe(true);
     write(store, s);
     for (const t of [open(store, 'canyon', '7'), open(store, 'coast', '8')]) {
-      expect(t.cash).toBe(1500);
+      expect(t.cash).toBe(2100);
       expect(t.ups.gun).toBe(1);
       expect(t.jobs).toEqual([]);
     }
@@ -32,13 +32,13 @@ describe('one hangar for everything', () => {
     expect(open(store, 'coast', '7').kills).toBe(5);
     expect(open(store, 'canyon', '7').kills).toBe(9);
   });
-  it('takes back only what was earned in the zone you lost', () => {
+  it('takes back half of what was earned in the zone you lost, and nothing else', () => {
     write(store, { ...open(store, 'coast', '1'), cash: 1000 });
     write(store, { ...open(store, 'canyon', '1'), cash: 1700 });
     const lost = again(open(store, 'coast', '1'));
-    expect(lost.cash).toBe(700);
+    expect(lost.cash).toBe(1200);
     write(store, lost);
-    expect(again(open(store, 'canyon', '1')).cash).toBe(0);
+    expect(again(open(store, 'canyon', '1')).cash).toBe(850);
     expect(again(open(store, 'canyon', '1')).zone).toBe('canyon');
   });
   it('never takes upgrades, or money already spent', () => {
@@ -47,8 +47,8 @@ describe('one hangar for everything', () => {
     write(store, s);
     const lost = again(open(store, 'coast', '1'));
     expect(lost.ups.armor).toBe(1);
-    expect(lost.cash).toBeGreaterThanOrEqual(0);
-    expect(lost.cash).toBeLessThanOrEqual(200);
+    expect(s.cash).toBe(800);
+    expect(lost.cash).toBe(400);
   });
 });
 
@@ -60,7 +60,7 @@ describe('saved games from the first release', () => {
     expect(s.kills).toBe(4);
     expect(s.cash).toBe(1000);
     expect(s.ups).toEqual({ ...none(), gun: 2, armor: 3 });
-    expect(again(s).cash).toBe(500);
+    expect(again(s).cash).toBe(750);
   });
   it('are only added up once', () => {
     kept.set(KEY, JSON.stringify(two()));
