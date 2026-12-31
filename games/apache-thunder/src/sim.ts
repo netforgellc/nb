@@ -1,6 +1,6 @@
 // The rules. Runs without a screen, in steps of 1/60 second, and always the same way for the same inputs.
 // It never touches the drawing: it lists what happened in `events`, and the picture and sound react to that.
-import { FUEL, PLAIN, type Gear, type Save } from './campaign';
+import { FUEL, PLAIN, TIERS, type Gear, type Save } from './campaign';
 import { Land, Line } from './land';
 import { CREW, LINES, ONCE, type Topic } from './lines';
 import { Missions } from './missions';
@@ -132,6 +132,8 @@ export interface Foe extends Point {
   burst: number;
   /** The SAM's grip on you, 0 to 1. */
   lock: number;
+  /** Where `mercy` applies: 0 shoots wide, 1 has found its aim. */
+  aimed?: number;
   moving: number;
   home: Spot;
   /** Vehicles: the line they follow, how far along they are, and the stretch they patrol. */
@@ -209,7 +211,7 @@ export interface Shot extends Point {
 /** Something the winch can lift. Fuel and ammunition are pulled in; the rest hangs underneath. */
 export interface Cargo extends Point {
   id: string;
-  kind: 'codes' | 'cache' | 'fuel' | 'ammo' | 'truck' | 'skiff' | 'charge' | 'tanker';
+  kind: 'codes' | 'cache' | 'fuel' | 'ammo' | 'truck' | 'skiff' | 'charge' | 'tanker' | 'repair';
   state: 'ground' | 'hook' | 'slung' | 'fall' | 'home' | 'gone';
   hp: number;
   t: number;
@@ -219,6 +221,12 @@ export interface Cargo extends Point {
   /** Seconds before it can be hooked again. */
   rest: number;
 }
+/** Armor in a repair crate. */
+export const PATCH = 60;
+/** How far off a gun shoots when it first sees you, in meters. */
+const WIDE = 15;
+/** Seconds out of its sight until it has to start over. */
+const LOSES = 3;
 /** Two loose rows between the tents and the path at your base, on the layout's own map, the middle first. */
 const YARD: [number, number][] = [0, 1].flatMap((row) => [3, 4, 2, 5, 1, 6, 0, 7].map((i): [number, number] => [1.5 + i * 2.3 + row * 1.15 + Math.sin(i * 4 + row) * 0.3, -19.3 + row * 1.7 + Math.cos(i * 5 + row) * 0.25]));
 /** Seconds after which those brought home are out of sight, once you have left. */
@@ -351,7 +359,7 @@ export class Sim {
   /** Full tanks and full racks. */
   stock(): void {
     const { me, gear: g } = this;
-    Object.assign(me, { gun: GUN_ROUNDS, rockets: g.rockets, missiles: g.missiles, air: g.air, flares: g.flares, fuel: g.fuel, luck: g.ups.armor > 2 });
+    Object.assign(me, { gun: GUN_ROUNDS, rockets: g.rockets, missiles: g.missiles, air: g.air, flares: g.flares, fuel: g.fuel, luck: g.ups.armor > 5 });
   }
   /** Another loadout or upgrade, while standing at base. */
   refit(g: Gear): void {
@@ -571,7 +579,7 @@ export class Sim {
         me.air = Math.min(g.air, me.air + 4 * dt);
         me.flares = Math.min(g.flares, me.flares + 4 * dt);
         me.fuel = Math.min(g.fuel, me.fuel + 130 * dt);
-        me.luck = g.ups.armor > 2;
+        me.luck = g.ups.armor > 5;
         me.dry = 0;
         for (const a of this.crew)
           if (a.state === 'aboard') {
@@ -658,8 +666,8 @@ export class Sim {
     const me = this.me;
     me.tired = Math.max(0, me.tired - dt);
     me.boost = Math.max(0, me.boost - dt);
-    if (c.boost && this.gear.ups.engines > 2 && !me.tired && push > 0.3) {
-      [me.boost, me.tired] = [2.2, 11];
+    if (c.boost && TIERS.boost[this.gear.ups.engines] && !me.tired && push > 0.3) {
+      [me.boost, me.tired] = [TIERS.boost[this.gear.ups.engines], TIERS.tired[this.gear.ups.engines]];
       this.events.push({ k: 'boost' });
     }
     if (me.fuel === Infinity || this.peace) return;
@@ -772,7 +780,8 @@ export class Sim {
     if (c.gun && lined && me.wait <= 0) {
       if (me.gun >= 1) {
         me.gun--;
-        me.wait = this.gear.ups.gun ? 0.056 : 0.075;
+        // What is left over counts for the next round, or there would be nothing between 4 and 5 steps
+        me.wait = Math.max(me.wait, -STEP) + (TIERS.gun[this.gear.ups.gun] - 0.01) * STEP;
         this.score.shots++;
         fire('gun', 230, 0, 5.6, 0.013, 5);
       } else {
@@ -785,8 +794,9 @@ export class Sim {
         me.rockets--;
         me.side = -me.side;
         // Upgraded, they leave in fours with a short pause
-        me.salvo = this.gear.ups.rockets ? (me.salvo + 1) % 4 : 0;
-        me.reload = !this.gear.ups.rockets ? 0.21 : me.salvo ? 0.07 : 0.32;
+        const n = this.gear.ups.rockets;
+        me.salvo = n > 1 ? (me.salvo + 1) % 4 : 0;
+        me.reload = n < 2 ? (n ? 0.17 : 0.21) : me.salvo ? 0.07 : 0.32;
         fire('rocket', 95, me.side * 1.6, 1.5, 0.014, 34);
       } else {
         me.reload = 0.5;
@@ -818,7 +828,7 @@ export class Sim {
     }
     const sees = (f: Foe) => this.land.clear(me, { x: f.x, y: f.y + SPECS[f.kind].tall * 0.7, z: f.z });
     const hunter = me.air >= 1 ? this.foes.filter((f) => flies(f.kind) && f.alive && !f.spared && flat(f, me) < 200 && sees(f)).sort((a, b) => flat(a, me) - flat(b, me))[0] : undefined;
-    const over = ups.missiles > 2;
+    const over = ups.missiles > 5;
     let to = hunter ?? null;
     if (!to && me.missiles >= 1) {
       const ok = (f: Foe | null) => !!f && f.alive && !f.spared && f.kind !== 'trooper' && !flies(f.kind) && flat(f, me) < 150;
@@ -830,12 +840,12 @@ export class Sim {
       return;
     }
     if (to !== me.on) [me.on, me.hold] = [to, 0];
-    me.hold = Math.min(1, me.hold + dt / (ups.missiles ? 0.35 : 0.8));
+    me.hold = Math.min(1, me.hold + dt / TIERS.lock[ups.missiles]);
     if (me.hold < 1) return;
     this.events.push({ k: 'locked' });
     const air = flies(to.kind);
     const list = [to];
-    if (ups.missiles > 1 && (air ? me.air : me.missiles) >= 2) {
+    if (ups.missiles > 3 && (air ? me.air : me.missiles) >= 2) {
       const more = this.foes.filter((f) => f !== to && f.alive && !f.spared && !f.asleep && !f.tough && !f.hidden && !civil(f) && f.kind !== 'trooper' && flies(f.kind) === air && flat(f, to!) < 60 && flat(f, me) < 150 && (over || sees(f))).sort((a, b) => +!SPECS[a.kind].range - +!SPECS[b.kind].range || flat(a, to!) - flat(b, to!))[0];
       if (more) list.push(more);
     }
@@ -845,7 +855,7 @@ export class Sim {
       const side = i ? 2.4 : -2.4;
       const [s, k] = [Math.sin(me.yaw), Math.cos(me.yaw)];
       const o = { x: me.x + k * side, y: me.y - 0.9, z: me.z - s * side };
-      this.shots.push({ ...o, kind: air ? 'air' : 'guided', mine: true, vx: s * 30 + me.vx * 0.5, vy: over && !air ? 26 : 3, vz: k * 30 + me.vz * 0.5, life: 5, harm: air ? 75 : 170, age: 0, from: 'me', to: f, high: over && !air });
+      this.shots.push({ ...o, kind: air ? 'air' : 'guided', mine: true, vx: s * 30 + me.vx * 0.5, vy: over && !air ? 26 : 3, vz: k * 30 + me.vz * 0.5, life: 5, harm: (air ? 75 : 170) * TIERS.warhead[ups.missiles], age: 0, from: 'me', to: f, high: over && !air });
       this.events.push({ k: 'fire', ...o, yaw: me.yaw, what: air ? 'air' : 'guided', mine: true });
     });
     [me.hold, me.on, me.again] = [0, null, 0.45];
@@ -952,7 +962,7 @@ export class Sim {
       const ground = land.floor(q.x, q.z);
       if (q.state === 'ground') {
         q.y = ground;
-        if (taken || !flying || speed > 8 || q.rest > 0 || flat(q, me) > 11) continue;
+        if (taken || !flying || speed > 8 || q.rest > 0 || flat(q, me) > 11 || (q.kind === 'repair' && me.hp > 95)) continue;
         [q.state, q.t, taken] = ['hook', 0, true];
       }
       if (q.state === 'hook') {
@@ -965,9 +975,12 @@ export class Sim {
         const hit = me.calm < 0.05 && gear.ups.winch < 3;
         q.t = hit ? 0 : me.cable > 0.97 && flat(q, me) < 4 ? q.t + dt : q.t;
         if (q.t < (gear.ups.winch ? 0.6 : 1.1)) continue;
-        if (q.kind === 'fuel' || q.kind === 'ammo') {
+        if (q.kind === 'fuel' || q.kind === 'ammo' || q.kind === 'repair') {
           q.state = 'gone';
-          if (q.kind === 'fuel') {
+          if (q.kind === 'repair') {
+            me.hp = Math.min(100, me.hp + PATCH);
+            this.radio('patched', 3);
+          } else if (q.kind === 'fuel') {
             me.fuel = Math.min(gear.fuel, me.fuel + FUEL * 0.6);
             this.radio('refuel', 3);
           } else {
@@ -1228,11 +1241,12 @@ export class Sim {
     const me = this.me;
     f.wait -= dt;
     const spec = SPECS[f.kind];
+    const { mercy } = this.zone;
     if (f.kind === 'sam') {
       // You hear the lock build, and hiding breaks it
       const on = f.mode === 'fight' && far < this.reach(f) && f.wait <= 0;
       if (on && f.lock === 0) this.events.push({ k: 'lock' });
-      f.lock = clamp(f.lock + (on ? dt / ((blind ? 3 : 1.9) * (this.net && !this.net.powered(f.site) ? 1.8 : 1) * (1 - 0.25 * (this.lights?.lit ?? 0))) : -dt * 1.5));
+      f.lock = clamp(f.lock + (on ? dt / ((blind ? 3 : 1.9) * (mercy?.lock ?? 1) * (this.net && !this.net.powered(f.site) ? 1.8 : 1) * (1 - 0.25 * (this.lights?.lit ?? 0))) : -dt * 1.5));
       if (f.lock >= 1) {
         [f.lock, f.wait] = [0, 7];
         const [s, k] = [Math.sin(f.aim), Math.cos(f.aim)];
@@ -1242,6 +1256,9 @@ export class Sim {
       }
       return;
     }
+    // It has to find its aim first, and loses it again when you hide. Hunters are as they are
+    const learns = !!mercy && !flies(f.kind);
+    if (learns) f.aimed = clamp((f.aimed ?? 0) + (!f.sees ? -dt / LOSES : f.mode === 'fight' && far <= spec.range ? dt / mercy.aim : 0));
     if (f.hidden) {
       // It waits until you are close
       if (f.mode !== 'fight' || far > (f.kind === 'junk' ? 72 : 88)) return;
@@ -1278,7 +1295,14 @@ export class Sim {
     const lead = mix(0.7, 0.88, lit) + this.r() * mix(0.35, 0.2, lit);
     // Cranked by hand, the big guns are slow and wild
     const hand = f.kind === 'flak' && !!this.net && !this.net.powered(f.site);
-    const [dx, dy, dz] = [me.x + me.vx * t * lead - o.x, me.y + me.vy * t * 0.5 - o.y, me.z + me.vz * t * lead - o.z];
+    let [dx, dz] = [me.x + me.vx * t * lead - o.x, me.z + me.vz * t * lead - o.z];
+    const dy = me.y + me.vy * t * 0.5 - o.y;
+    // The first rounds go past you on one side, and walk closer
+    if (learns) {
+      const wide = (1 - f.aimed!) * Math.min(WIDE, far * 0.25) * (f.id % 2 ? 1 : -1);
+      const level = Math.hypot(dx, dz) || 1;
+      [dx, dz] = [dx + (dz / level) * wide, dz - (dx / level) * wide];
+    }
     const d = Math.hypot(dx, dy, dz);
     const j = () => (this.r() - 0.5) * 2 * gun.off * (hand ? 2 : 1);
     this.shots.push({ ...o, kind: gun.kind as ShotKind, mine: false, vx: (dx / d + j()) * gun.fast, vy: (dy / d + j()) * gun.fast, vz: (dz / d + j()) * gun.fast, life: (spec.range * 1.25) / gun.fast, harm: gun.harm, age: 0, from: f.kind });
@@ -1358,8 +1382,8 @@ export class Sim {
             this.burst(s, f);
           } else {
             this.events.push({ k: 'spark', x: s.x, y: s.y, z: s.z, mine: true, hard: SPECS[f.kind].soft < 0.7 });
-            this.strike(f, s.harm * (ups.gun > 1 ? Math.min(1, SPECS[f.kind].soft + 0.35) : SPECS[f.kind].soft));
-            if (ups.gun > 2) this.splash(s.x, s.y, s.z, 3.5, 3.5, f);
+            this.strike(f, s.harm * Math.min(1, SPECS[f.kind].soft + TIERS.pierce[ups.gun]));
+            if (TIERS.shell[ups.gun]) this.splash(s.x, s.y, s.z, TIERS.shell[ups.gun], TIERS.shell[ups.gun], f);
           }
           continue;
         }
@@ -1372,8 +1396,8 @@ export class Sim {
           this.boom(s.x, floor + 0.3, s.z, s.kind === 'sam' ? 1 : 0.7, s.kind as 'rocket');
           if (s.mine) this.burst({ ...s, y: floor });
           else this.level(s.x, floor, s.z, 5, 30, false);
-        } else if (s.mine && this.gear.ups.gun > 2) {
-          this.splash(s.x, floor, s.z, 3.5, 3.5);
+        } else if (s.mine && TIERS.shell[this.gear.ups.gun]) {
+          this.splash(s.x, floor, s.z, TIERS.shell[this.gear.ups.gun], TIERS.shell[this.gear.ups.gun]);
           this.events.push({ k: 'spark', x: s.x, y: floor, z: s.z, mine: true, hard: true });
         } else this.events.push({ k: 'puff', x: s.x, y: floor, z: s.z, wet });
       } else if (s.life <= 0 && (s.kind === 'sam' || s.to)) this.boom(s.x, s.y, s.z, 0.6, 'sam');
@@ -1404,8 +1428,8 @@ export class Sim {
         else this.level(p.x, p.y, p.z, 5, 30, false);
       } else {
         this.events.push({ k: 'spark', ...p, mine: s.mine, hard: make.stuff === 'metal' });
-        this.wreck(t, s.harm * (s.mine && this.gear.ups.gun > 1 ? Math.min(1, make.soft + 0.35) : make.soft), s.mine);
-        if (s.mine && this.gear.ups.gun > 2) this.splash(p.x, p.y, p.z, 3.5, 3.5);
+        this.wreck(t, s.harm * (s.mine && this.gear.ups.gun > 2 ? Math.min(1, make.soft + TIERS.pierce[this.gear.ups.gun]) : make.soft), s.mine);
+        if (s.mine && TIERS.shell[this.gear.ups.gun]) this.splash(p.x, p.y, p.z, TIERS.shell[this.gear.ups.gun], TIERS.shell[this.gear.ups.gun]);
       }
       return true;
     }
@@ -1492,9 +1516,8 @@ export class Sim {
     this.train?.hit(s);
     const n = this.gear.ups.rockets;
     if (s.kind !== 'rocket') return this.splash(s.x, s.y, s.z, 6, 40, not);
-    this.splash(s.x, s.y, s.z, n > 1 ? 11 : 7.5, n > 1 ? 30 : 24, not);
-    if (n < 3) return;
-    for (let i = 0; i < 3; i++) {
+    this.splash(s.x, s.y, s.z, TIERS.wide[n], TIERS.blast[n], not);
+    for (let i = 0; i < TIERS.bombs[n]; i++) {
       const a = this.r() * 6.28;
       const [x, z] = [s.x + Math.sin(a) * 6.5, s.z + Math.cos(a) * 6.5];
       const y = this.land.top(x, z);
@@ -1556,7 +1579,7 @@ export class Sim {
     this.splash(x, y, z, wide, harm);
     const { me } = this;
     const d = Math.hypot(me.x - x, me.y - y, me.z - z);
-    if (me.state === 'flying' && d < wide && this.gear.ups.armor < 3) this.shove({ x, y, z }, harm * (1 - d / wide));
+    if (me.state === 'flying' && d < wide && this.gear.ups.armor < 6) this.shove({ x, y, z }, harm * (1 - d / wide));
   }
   private boom(x: number, y: number, z: number, size: number, what: Extract<Happening, { k: 'boom' }>['what']): void {
     this.events.push({ k: 'boom', x, y, z, size, what });
@@ -1628,7 +1651,7 @@ export class Sim {
   private hurt(raw: number, from: Shot): void {
     const me = this.me;
     const a = this.gear.ups.armor;
-    const harm = raw * (a ? 0.75 : 1) * (a > 1 && from.kind === 'mg' ? (from.from === 'trooper' ? 0 : 0.5) : 1);
+    const harm = raw * TIERS.harm[a] * (from.kind !== 'mg' ? 1 : from.from === 'trooper' ? TIERS.rifle[a] : TIERS.mg[a]);
     if (!harm) {
       this.events.push({ k: 'spark', x: from.x, y: from.y, z: from.z, mine: false, hard: true });
       return;

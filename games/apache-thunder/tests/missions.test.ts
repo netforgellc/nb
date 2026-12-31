@@ -250,11 +250,14 @@ describe('the saved game', () => {
     const ids = s.jobs!.jobs.map((j) => `${j.id} ${j.state} ${j.name}`);
     expect(reload(s).jobs!.jobs.map((j) => `${j.id} ${j.state} ${j.name}`).sort()).toEqual(ids.sort());
   });
-  it('a lost zone keeps upgrades and takes back the money earned there', () => {
+  it('a lost zone keeps upgrades and half the money earned there', () => {
     const s: Save = { ...fresh('x'), cash: 5000, cash0: 800, dead: [1, 2], lives: 1 };
     expect(buy(s, 'armor')).toBe(true);
+    expect(s.cash).toBe(4500);
     const n = again(s);
-    expect([n.cash, n.lives, n.dead.length, n.ups.armor]).toEqual([800, 3, 0, 1]);
+    expect([n.cash, n.lives, n.dead.length, n.ups.armor]).toEqual([2650, 3, 0, 1]);
+    // Losing again without earning anything costs nothing more
+    expect(again(n).cash).toBe(2650);
   });
   it('ignores broken saves and survives a full or missing store', () => {
     let kept = '';

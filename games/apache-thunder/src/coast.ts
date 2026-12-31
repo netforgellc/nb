@@ -872,7 +872,7 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
   const get = (k: SiteKind) => sites.find((s) => s.kind === k);
   const zone: Zone = {
     seed, tries, name: oil ? 'Oil fields' : 'Desert coast', half: HALF, cell: CELL, side: SIDE, edge: EDGE, h, paint, more, roads, bridges, sites, blocks, units, crew, props: {}, home: { x: home.x, z: home.z },
-    anchorage: oil ? null : world(portC - 150, portV), objectives, ...(oil ? { night: true, hard: 3 } : {}), mission: false, faults: [],
+    anchorage: oil ? null : world(portC - 150, portV), objectives, ...(oil ? { night: true, hard: 3 } : { mercy: { aim: 5, lock: 2.1 } }), mission: false, faults: [],
   };
   const trip = convoy(zone);
   add('destroy', 'Knock out a radar', get('radar'));

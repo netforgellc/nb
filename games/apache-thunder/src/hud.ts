@@ -381,6 +381,7 @@ export class Hud {
         p.arc(s.x, s.y, 30 * k, 0, 7);
         p.stroke();
         p.setLineDash([]);
+        if ('kind' in seen && seen.kind === 'repair') this.label(me.hp > 95 ? 'REPAIR CRATE' : 'REPAIR CRATE: HOVER', s.x, s.y - 40 * k, TEAL, k);
       }
     }
     // Crosshair: at the mouse, or where the guns point
@@ -620,7 +621,11 @@ export class Hud {
       }
       dot(f, f.kind === 'trooper' ? 1.6 : 3.4, RED);
     }
-    for (const c of sim.cargo) if (c.state === 'ground' && flat(c, me) < (sim.gear.ups.sensors ? 300 : 160)) dot(c, 3, TEAL);
+    for (const c of sim.cargo) if (c.kind === 'repair' && c.state === 'ground' && flat(c, me) < MAP) {
+      dot(c, 8, TEAL);
+      p.fillStyle = '#101309';
+      stamp(p, 'repair', ...at(c), 13);
+    } else if (c.state === 'ground' && flat(c, me) < (sim.gear.ups.sensors ? 300 : 160)) dot(c, 3, TEAL);
     for (const j of sim.jobs?.jobs ?? []) {
       if (j.state !== 'open') continue;
       const own = j.id === sim.jobs!.tracked;
@@ -801,6 +806,19 @@ export function bigMap(c: HTMLCanvasElement, base: HTMLCanvasElement, sim: Sim, 
     p.fillText(String(i + 1), tx, ty);
     p.textAlign = 'left';
   });
+  for (const q of sim.cargo) {
+    if (q.kind !== 'repair' || q.state !== 'ground') continue;
+    const [x, y] = [at(q.x), at(q.z) + 14 * u];
+    p.fillStyle = TEAL;
+    p.strokeStyle = 'rgba(16,18,10,.85)';
+    p.lineWidth = 3 * u;
+    p.beginPath();
+    p.arc(x, y, 7.5 * u, 0, 7);
+    p.stroke();
+    p.fill();
+    p.fillStyle = '#101309';
+    stamp(p, 'repair', x, y, 12 * u);
+  }
   // What is out of action gets a cross
   p.strokeStyle = '#fff';
   p.lineWidth = 2 * u;

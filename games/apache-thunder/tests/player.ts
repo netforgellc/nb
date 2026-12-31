@@ -16,6 +16,8 @@ export interface Log {
   over: string;
   stuck: string;
   bought: string[];
+  /** Money left at the end. */
+  cash: number;
   harm: Record<string, number>;
   /** Minutes spent on each job. */
   spent: Record<string, number>;
@@ -37,7 +39,10 @@ export interface Skill {
 }
 export const SHARP: Skill = { late: 0.25, off: 3, lag: 0.45, dodge: true, idle: 0, all: false, shop: true, duck: true };
 export const CLUMSY: Skill = { late: 0.4, off: 6, lag: 0.8, dodge: false, idle: 0.3, all: true, shop: true, duck: true };
-const WISH: UpgradeId[] = ['armor', 'flares', 'gun', 'missiles', 'armor', 'gun', 'engines', 'rockets', 'winch'];
+const WISH: UpgradeId[] = [
+  'armor', 'armor', 'flares', 'gun', 'gun', 'missiles', 'missiles', 'armor', 'armor', 'gun', 'gun', 'engines', 'engines', 'rockets', 'rockets', 'winch',
+  'flares', 'armor', 'armor', 'rockets', 'rockets', 'gun', 'gun', 'missiles', 'missiles', 'engines', 'engines', 'flares', 'rockets', 'rockets', 'missiles', 'missiles', 'engines', 'engines', 'sensors', 'winch', 'winch', 'sensors', 'sensors',
+];
 /** What to hang on the wings for a job. */
 const pack = (j: Job | undefined, hunters: boolean): SlotItem[] => {
   const l: SlotItem[] = ['rockets', 'missiles', j?.kind === 'rescue' ? 'cabin' : 'rockets', hunters ? 'air' : 'missiles'];
@@ -116,7 +121,12 @@ export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Comm
   const brake = j?.kind === 'final' && sim.dam?.brake && sim.dam.targets[0]?.kind !== 'gunboat' ? sim.dam.brake : undefined;
   const lift: Spot | undefined = brake ?? (aboard < sim.gear.seats ? (waiting.sort((a, b) => flat(a, me) - flat(b, me))[0] ?? (j?.kind === 'capture' && !slung ? j.cargo : undefined)) : undefined);
   const guards = threats.filter((f) => f.kind !== 'trooper' || flat(f, me) < 50);
-  if (mem.home || slung || (aboard && !lift) || !j) c = far < 7 ? { ...IDLE } : go(home, Math.min(1, far / 45));
+  // Hurt, with a repair crate close by and nobody shooting
+  const kit = me.hp < 60 && !slung && !threats.length ? sim.cargo.filter((q) => q.kind === 'repair' && q.state !== 'gone' && flat(q, me) < Math.min(260, flat(home, me))).sort((a, b) => flat(a, me) - flat(b, me))[0] : undefined;
+  if (kit && !dry) {
+    mem.home = false;
+    c = flat(kit, me) < 3 ? { ...IDLE } : go(kit, Math.min(1, flat(kit, me) / 40));
+  } else if (mem.home || slung || (aboard && !lift) || !j) c = far < 7 ? { ...IDLE } : go(home, Math.min(1, far / 45));
   else if (lift && (flat(lift, me) > 110 || !guards.length)) c = flat(lift, me) < 5 ? { ...IDLE } : go(lift, Math.min(1, flat(lift, me) / 40));
   else {
     const to: Spot & Partial<Foe> = (goal && flat(goal, me) < 130 ? goal : undefined) ?? (near(guards) && flat(m.aim(j), me) < 160 ? near(guards)! : (goal ?? m.aim(j)));
@@ -186,7 +196,7 @@ export function decide(sim: Sim, r: () => number, mem: Mem, skill = SHARP): Comm
 /** One player, one zone, until it is won or time is up. Goes through the saved game at every visit home, as the page does. */
 export function campaign(zone: Zone, seed: number, skill = SHARP, limit = 120, own: Partial<Save> = {}): Log {
   const r = rng(seed * 77 + 5);
-  const log: Log = { jobs: {}, crashes: [], restarts: 0, sorties: 0, minutes: 0, earned: 0, over: '', stuck: '', bought: [], harm: {}, spent: {} };
+  const log: Log = { jobs: {}, crashes: [], restarts: 0, sorties: 0, minutes: 0, earned: 0, over: '', stuck: '', bought: [], cash: 0, harm: {}, spent: {} };
   let save: Save = { ...fresh(String(zone.seed), zone.rail ? 'canyon' : zone.lake ? 'delta' : zone.night ? 'oil' : 'coast'), ...structuredClone(own) };
   let sim = new Sim(zone, gear(save.slots, save.ups), save);
   const mem: Mem = { side: seed, home: false };
@@ -244,8 +254,8 @@ export function campaign(zone: Zone, seed: number, skill = SHARP, limit = 120, o
       mem.side = r() * 100;
       const m = sim.jobs;
       save = m.store();
-      for (const id of WISH) {
-        const nth = WISH.slice(0, WISH.indexOf(id) + 1).length && WISH.filter((w) => w === id).length;
+      for (const [i, id] of WISH.entries()) {
+        const nth = WISH.slice(0, i + 1).filter((w) => w === id).length;
         if (save.ups[id] < nth && skill.shop && buy(save, id)) log.bought.push(id);
       }
       m.cash = save.cash;
@@ -260,6 +270,7 @@ export function campaign(zone: Zone, seed: number, skill = SHARP, limit = 120, o
       } else sim.refit(gear(save.slots, save.ups));
     }
   }
+  log.cash = sim.jobs?.cash ?? 0;
   return log;
 }
 export { PRICES };

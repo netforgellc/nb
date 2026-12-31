@@ -1,5 +1,5 @@
 import { CREW, hire } from './lines';
-import { again, EXPLORE, gear, open as openSave, PLAIN, readAll, write, type Save, type ZoneId, ZONES } from './campaign';
+import { again, EXPLORE, gear, open as openSave, PLAIN, readAll, renewed, TIERS, write, type Save, type ZoneId, ZONES } from './campaign';
 import { country, desk, look, looked } from './screens';
 import { drawMap } from './ground';
 import { lampPosts } from './lamps';
@@ -120,7 +120,7 @@ function tick(dt: number): void {
   if (playing) hud.draw(sim, dt, input.touch, input.mouse);
   const m = sim.me;
   const lock = sim.foes.reduce((a, f) => (f.kind === 'sam' && f.alive ? Math.max(a, f.lock) : a), sim.far.lock);
-  sound.fireRate(sim.gear.ups.gun ? 4 / 60 : 5 / 60);
+  sound.fireRate(TIERS.gun[sim.gear.ups.gun] / 60);
   sound.steady({
     on: playing && m.state !== 'gone' ? (m.state === 'parked' ? 0.5 : 1) : 0, speed: Math.hypot(m.vx, m.vz), push: m.state === 'flying' ? Math.hypot(m.ax - m.vx * 0.22, m.az - m.vz * 0.22, m.vy) : 0, lock: playing ? lock : 0,
     chased: playing && m.state === 'flying' && sim.shots.some((s) => s.kind === 'sam'), winch: playing && m.cable > 0.02 && (m.cable < 0.97 || sim.crew.some((a) => a.state === 'lift')), hp: m.hp, siren: playing && sim.net ? sim.net.siren() : 9999,
@@ -226,7 +226,7 @@ function ended(s: Save): void {
   const t = Math.round(s.time);
   report(
     [['Time', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`], ['Jobs done', `${l.filter((j) => j.state === 'done').length} of ${l.length}`], ['Destroyed', s.kills], ['People home', l.reduce((a, j) => a + j.people.filter((p) => p.state === 'home').length, 0)], ['Helicopters lost', s.crashes], ['Civilians hit', s.civilians]],
-    won ? `Your $${s.cash} and every upgrade go with you to the next war zone.` : 'The zone starts over on the same map. You keep your upgrades, but not the money earned here.',
+    won ? `Your $${s.cash} and every upgrade go with you to the next war zone.` : 'The zone starts over on the same map. You keep your upgrades and half the money earned here.',
   );
   if (won && !wins.includes(zoneId)) wins.push(zoneId);
   keep();
@@ -293,6 +293,7 @@ function world(): void {
   const all = readAll(localStorage);
   seed ||= lastOn(zoneId) || anySeed();
   $<HTMLInputElement>('seed').value = seed;
+  $('renewed').hidden = !renewed(localStorage);
   country({ zone: zoneId, seed, save: all.find((s) => s.zone === zoneId && s.seed === seed), won: wins.includes(zoneId) }, all, wins, (id) => {
     if (busy) return;
     if (id !== zoneId) seed = '';
