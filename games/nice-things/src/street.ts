@@ -9,16 +9,23 @@ import { BULL_R, Sim, turnTo, type Counted, type Input } from './sim';
 export const RING = 17.5;
 export const MID = { x: 0, z: 8.3 };
 export type Door = 'tailor' | 'front' | 'tea' | 'store' | 'hall' | 'yard';
-const FRONTS: [id: Door, model: string, wide: number, door: number][] = [['tailor', 'tailor', 5.2, 1.65], ['front', 'front', 7.4, 0], ['tea', 'tea', 6.2, 1.7], ['store', 'store', 7.2, 0], ['hall', 'hall', 8.2, 0], ['yard', 'gate', 5.8, 0]];
-export interface House { id: Door; model: string; w: number; /** Its middle, and half of what it covers, as angles round MID. 0 is straight back. */ a: number; half: number; /** Its door, along the front. */ door: number; /** Where he stands to go in. */ spot: { x: number; z: number } }
+const FRONTS: [id: Door, model: string, wide: number, door: number, way: number, high: number][] = [['tailor', 'tailor', 5.2, 1.65, 1.4, 2.35], ['front', 'front', 7.4, 0, 1.6, 2.55], ['tea', 'tea', 6.2, 1.7, 1.5, 2.4], ['store', 'store', 7.2, 0, 3.3, 2.85], ['hall', 'hall', 8.2, 0, 1.9, 3.1], ['yard', 'gate', 5.8, 0, 3.36, 3.05]];
+export interface House { id: Door; model: string; w: number; /** Its middle, and half of what it covers, as angles round MID. 0 is straight back. */ a: number; half: number; /** Its door, along the front, how wide the way in is, and how high. */ door: number; way: number; high: number; /** Where he stands to go in. */ spot: { x: number; z: number } }
 /** A place in front of a house: along it to the right, and out into the street. */
 export const before = (a: number, along: number, out: number): { x: number; z: number } => ({ x: MID.x + Math.sin(a) * (RING - out) + Math.cos(a) * along, z: MID.z - Math.cos(a) * (RING - out) + Math.sin(a) * along });
 const STAND = 2.75;
 export const HOUSES: House[] = (() => {
   const halves = FRONTS.map(([, , w]) => Math.atan(w / 2 / RING));
   let a = -halves.reduce((x, y) => x + y, 0);
-  return FRONTS.map(([id, model, w, door], i) => { const half = halves[i]!, mid = a + half; a += half * 2; return { id, model, w, a: mid, half, door, spot: before(mid, door, STAND) }; });
+  return FRONTS.map(([id, model, w, door, way, high], i) => { const half = halves[i]!, mid = a + half; a += half * 2; return { id, model, w, a: mid, half, door, way, high, spot: before(mid, door, STAND) }; });
 })();
+/** The other way round: how far along a front something is, and how far out in the street. */
+export const facing = (h: House, p: { x: number; z: number }): { along: number; out: number } => { const dx = p.x - MID.x, dz = p.z - MID.z, s = Math.sin(h.a), c = Math.cos(h.a); return { along: c * dx + s * dz - h.door, out: RING - (s * dx - c * dz) }; };
+/** Just inside. Whoever aims for it walks in. */
+const within = (h: House) => before(h.a, h.door, -0.7);
+/** From here on he counts as gone in, and how quickly a door opens. */
+const THROUGH = 0.45;
+const SWING = 3.4;
 const house = (id: Door) => HOUSES.find((h) => h.id === id)!;
 
 /** How close he gets to the fronts, where the street ends towards the camera, and the fountain. */
@@ -89,6 +96,10 @@ export class Street extends Sim {
   /** The house whose door he stands at. */
   at: House | null = null;
   /** For the outfits: people sent flying, charged into, landed in the fountain, and the most hits before anybody landed. */
+  /** Doors he may go through, how far each door is open, and the one he has gone in at. */
+  unlocked: ReadonlySet<Door> = new Set();
+  readonly ajar: Record<Door, number> = { tailor: 0, front: 0, tea: 0, store: 0, hall: 0, yard: 0 };
+  entered: House | null = null;
   readonly tally = { flown: 0, rammed: 0, wet: 0, air: 0 };
 
   /** `fame` from 0 to 1: how many of the passersby have heard of him. `keepers`: shops with somebody at the door, and whether they fear him. */
@@ -121,18 +132,57 @@ export class Street extends Sim {
   /** Nobody sends a bill for flowerpots. */
   protected override count(_what: Counted, _price: number): number { return 0; }
   /** Nobody is in the way of a stroll, so he is quicker on his feet here. */
-  override step(input: Input, dt?: number): void { super.step({ ...input, x: input.x * QUICK, z: input.z * QUICK }, dt); }
+  override step(input: Input, dt?: number): void {
+    let { x, z } = input;
+    const h = this.at, long = Math.hypot(x, z);
+    // With keys nobody can aim for a door that stands at an angle. Whoever pushes towards it is led in, instead of along to the next one.
+    if (!input.aim && long > 0.3 && h && this.unlocked.has(h.id) && (x * Math.sin(h.a) - z * Math.cos(h.a)) / long > 0.5) {
+      const to = route(this.bull, within(h)), dx = to.x - this.bull.x, dz = to.z - this.bull.z, d = Math.hypot(dx, dz) || 1;
+      [x, z] = [(dx / d) * long, (dz / d) * long];
+    }
+    super.step({ ...input, x: x * QUICK, z: z * QUICK }, dt);
+  }
 
   protected override meet(fast: boolean, v: number): void {
     const b = this.bull, hard = fast && v > 4;
     const stop = (n: { x: number; z: number; by: number }) => { if (hard) this.bump(n, v); this.moveOut(n); };
     for (const o of [FOUNTAIN, ...FIXED]) { const dx = b.x - o.x, dz = b.z - o.z, d = Math.hypot(dx, dz) || 1, by = BULL_R + o.r - d; if (by > 0) stop({ x: dx / d, z: dz / d, by }); }
     const dx = MID.x - b.x, dz = MID.z - b.z, d = Math.hypot(dx, dz) || 1, by = d - (NEAR - BULL_R);
-    if (by > 0) stop({ x: dx / d, z: dz / d, by });
+    if (by > 0 && !this.doorway(hard)) stop({ x: dx / d, z: dz / d, by });
     if (b.z > EDGE) stop({ x: 0, z: -1, by: b.z - EDGE });
     // At a charge he goes straight through people.
     if (!hard) return;
     for (const p of this.people) if (this.reach(p, 0.45) && Math.abs(this.height(p) - 0.9) < 1.3) { this.send(p, b.vx * 0.95, 4.6 + v * 0.22, b.vz * 0.95); this.tally.rammed++; this.events.push({ type: 'bump', x: p.x, z: p.z, power: v }); }
+  }
+
+  // ---------- doors ----------
+  /** Is he on his way through a door? Then only the frame holds him. */
+  private doorway(hard: boolean): boolean {
+    const b = this.bull;
+    for (const h of HOUSES) {
+      if (!this.unlocked.has(h.id) || (this.ajar[h.id] < 0.55 && !hard)) continue;
+      const { along, out } = facing(h, b);
+      // Wide in front and narrow at the frame, so that he slips in without having to aim.
+      const free = h.way / 2 - 0.42 + Math.max(0, Math.min(1, (out - 0.6) / 1.4)) * 0.75;
+      if (Math.abs(along) > free + 0.12 || out < -1.2) continue;
+      const by = Math.abs(along) - free, side = -Math.sign(along);
+      if (by > 0) this.moveOut({ x: Math.cos(h.a) * side, z: Math.sin(h.a) * side, by });
+      if (out < THROUGH) this.entered ??= h;
+      return true;
+    }
+    return false;
+  }
+  /** Doors open for him, and for a keeper who runs in. */
+  private swing(): void {
+    for (const h of HOUSES) {
+      const near = this.unlocked.has(h.id) && Math.hypot(this.bull.x - h.spot.x, this.bull.z - h.spot.z) < 3.1, flees = this.people.some((p) => p.keeper?.id === h.id && p.how === 'panic' && !p.doll && p.keeper.inside < 0.9);
+      this.ajar[h.id] = Math.max(0, Math.min(1, this.ajar[h.id] + (near || flees ? SWING : -SWING * 0.6) * this.dt));
+    }
+  }
+  /** Up the steps of the auction hall. */
+  override ground(x: number, z: number): number {
+    const h = house('hall'), { along, out } = facing(h, { x, z });
+    return Math.abs(along) < 1.2 && out < 1.7 && out > -3 ? Math.min(1, (1.7 - out) / 1.1) * 0.48 : 0;
   }
 
   // ---------- sending people flying ----------
@@ -246,6 +296,7 @@ export class Street extends Sim {
     const near = HOUSES.reduce((p, q) => (far(q) < far(p) ? q : p));
     this.at = far(near) < (near === this.at ? 2.1 : 1.6) ? near : null;
     for (const p of this.people) this.stroller(p, dt);
+    this.swing();
   }
 
   private stroller(p: Walker, dt: number): void {
@@ -333,14 +384,14 @@ export class Street extends Sim {
 const someone = (look: string, x: number, z: number, more: Partial<Walker>): Walker => ({ look, x, y: 0, z, a: 0, ring: 0, at: 0, way: 1, pace: 1, steps: 0, fan: false, how: 'stand', points: new Float32Array(POINTS * 3), doll: null, sat: 0, from: null, to: null, rest: 0, jug: 0, upset: 0, wet: false, keeper: null, ...more });
 
 interface Ray { x: number; y: number; z: number; ux: number; uy: number; uz: number }
-/** Where a tap sends him, looking along this ray: to the door of a front, or to a spot in the street. */
-export function aim(r: Ray): { x: number; z: number } {
+/** Where a tap sends him, looking along this ray: through a door, to the front of a house, or to a spot in the street. */
+export function aim(r: Ray, unlocked: ReadonlySet<Door> = new Set()): { x: number; z: number } {
   const floor = r.uy < 0 ? (0.6 - r.y) / r.uy : Infinity, ox = r.x - MID.x, oz = r.z - MID.z, a = r.ux ** 2 + r.uz ** 2, k = ox * r.ux + oz * r.uz, c = ox ** 2 + oz ** 2 - RING ** 2, root = k * k - a * c;
   if (root > 0) {
     // The far side of the circle is where the fronts are.
     const t = (-k + Math.sqrt(root)) / a, x = ox + t * r.ux, z = oz + t * r.uz, y = r.y + t * r.uy, angle = Math.atan2(x, -z);
     const h = t > 0 && t < floor && y < 9.5 ? HOUSES.find((q) => Math.abs(q.a - angle) < q.half) : undefined;
-    if (h) return h.spot;
+    if (h) return unlocked.has(h.id) && y < h.high + 0.15 && y > -0.2 && Math.abs(facing(h, { x: x + MID.x, z: z + MID.z }).along) < h.way / 2 + 0.1 ? within(h) : h.spot;
   }
   if (!Number.isFinite(floor)) return { x: 0, z: -3 };
   const x = r.x + floor * r.ux, z = r.z + floor * r.uz, dx = x - MID.x, dz = z - MID.z, d = Math.hypot(dx, dz), most = NEAR - BULL_R - 0.05, s = Math.min(1, most / (d || 1));
@@ -348,6 +399,11 @@ export function aim(r: Ray): { x: number; z: number } {
 }
 /** The next point on the way there: round the fountain if that is in between. */
 export function route(from: { x: number; z: number }, to: { x: number; z: number }): { x: number; z: number } {
+  // Into a house: first in front of its door, then straight in.
+  if (Math.hypot(to.x - MID.x, to.z - MID.z) > NEAR) {
+    const h = HOUSES.find((q) => { const p = facing(q, to); return p.out < 0 && Math.abs(p.along) < 0.3; }), p = h && facing(h, from);
+    if (h && p && !(Math.abs(p.along) < 0.75 && p.out < STAND + 1.4)) to = h.spot;
+  }
   const keep = FOUNTAIN.r + BULL_R + 0.12, dx = to.x - from.x, dz = to.z - from.z, long = Math.hypot(dx, dz), fx = FOUNTAIN.x - from.x, fz = FOUNTAIN.z - from.z, d = Math.hypot(fx, fz);
   if (long < 0.01) return to;
   const along = (fx * dx + fz * dz) / long, off = (fx * dz - fz * dx) / long;

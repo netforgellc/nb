@@ -71,12 +71,12 @@ def ruffle(m, at, r0, r1, waves, amp, col, tilt=0, n=110, inner=(1, 1), lean=0, 
     return m.bm(bm, col, mat, at, (0, 0, 0))
 
 
-def cape(m, col, lining, trim, x0=.5, x1=-.78, spread=108, mat="toy", trimr=.045, spots=None):
+def cape(m, col, lining, trim, x0=.5, x1=-.78, spread=108, mat="toy", trimr=.045, spots=None, up=0):
     """Over his back, from the shoulders to the tail."""
     nu, nv = 12, 40; grids = []
     def at(t, k, off):
         th = math.radians(-spread + 2 * spread * k); x = x0 + (x1 - x0) * t; hump = math.exp(-((x - .4) / .3) ** 2) * .13
-        ry, rz = .49 + .07 * t + off, .49 + hump + .03 * t + off
+        ry, rz = .49 + .07 * t + off, .49 + hump + .03 * t + off + up
         rip = .028 * t * math.sin(th * 8); ry += rip; rz += rip
         y, z = math.sin(th) * ry, 1.0 + math.cos(th) * rz
         return Vector((x - .06 * t * (1 - math.cos(th)) + .10 * (1 - t) * (math.cos(th) - 1) * -1, y, z))
@@ -365,7 +365,7 @@ b, h, s = outfit("hero")
 TOPS = [(Vector((.4, 0, 1.12)) + NECK * .2, NECK), ((0, 0, .72), (0, 0, -1))]
 cloth(b, .03, slab(-.95, .9) + TOPS, "2459c4", "gloss", trim="2459c4", wide=.014)
 cloth(b, .042, slab(-.95, -.3) + TOPS[1:], "d8283c", "gloss", trim="d8283c", wide=.012); cloth(b, .055, slab(-.32, -.23), "ffcf33", "toy", trim="ffcf33", wide=.014)
-cape(b, "e03145", "a81d30", "e03145", x0=.46, x1=-.86, spread=74, trimr=.02)
+cape(b, "e03145", "a81d30", "e03145", x0=.46, x1=-.86, spread=74, trimr=.02, up=.05)
 n0 = len(b.v); star = [(math.sin(k / 10 * TAU) * (.125 if k % 2 == 0 else .055), math.cos(k / 10 * TAU) * (.125 if k % 2 == 0 else .055)) for k in range(10)]
 bm = bmesh.new(); front = [bm.verts.new((.02, y, z)) for y, z in star]; tip = bm.verts.new((.045, 0, 0))
 for k in range(10): bm.faces.new([front[k], front[(k + 1) % 10], tip])

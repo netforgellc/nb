@@ -28,15 +28,41 @@ def pane(m, x, z, w, h, frame=CREAM, arch=False, y=0):
     m.box((w + .34, .2, .09), (x, y - .08, z - h / 2 - .12), frame, "toy", edge=.02, seg=1)
 
 
-def door(m, x, col, w=1.5, h=2.5, y=0, glass=True):
-    """The bull has to fit through."""
-    m.box((w + .3, .14, h + .16), (x, y - .05, h / 2 + .08), CREAM, "toy", edge=.03, seg=2)
+def leaf(name, wide, h, col, glass=True):
+    """One wing of a door, hinged at the origin and reaching along +x. The same on both sides, so the game turns it round for the other wing."""
+    m = Model("leaf_" + name, 0, .2); w = wide / 2 - .015
+    m.box((w, .1, h), (w / 2, 0, h / 2 + .02), col, "toy", edge=.025, seg=2)
     for q in (-1, 1):
-        cx = x + q * w / 4
-        m.box((w / 2 - .03, .1, h), (cx, y - .1, h / 2 + .02), col, "toy", edge=.025, seg=2)
-        if glass: m.box((w / 2 - .26, .03, h * .46), (cx, y - .15, h * .67), "86aac2", "pane", edge=0)
-        m.box((w / 2 - .26, .03, h * .24), (cx, y - .155, h * .22), mix(col, "000000", .18), "toy", edge=.02, seg=1)
-        m.ball(.045, (x + q * .09, y - .19, h * .45), GILT, "gold", n=10)
+        if glass: m.box((w - .23, .03, h * .46), (w / 2, q * .05, h * .67), "86aac2", "pane", edge=0)
+        m.box((w - .23, .03, h * .24), (w / 2, q * .055, h * .22), mix(col, "000000", .18), "toy", edge=.02, seg=1)
+        m.ball(.045, (w - .075, q * .09, h * .45), GILT, "gold", n=10)
+
+
+def inside(m, x, wide, h, z=0, deep=2.3):
+    """What is seen through an open door: a small room with a lit wall and china on shelves."""
+    w = wide + .5; dark, floor = "8a6248", "6b4630"
+    def quad(pts, cols, mat="matt"):
+        bm = bmesh.new(); vs = [bm.verts.new(p) for p in pts]; bm.faces.new(vs); n = len(m.c); m.bm(bm, "ffffff", mat, (0, 0, 0), (0, 0, 0), False)
+        for k, c in enumerate(cols): m.c[n + k] = lin(c)
+        # Only ever seen from the street, so it has to face that way.
+        f = m.f[-1]; a, b, c = (m.v[f[k]] for k in range(3)); mid = sum((Vector(p) for p in pts), Vector()) / 4
+        if (b - a).cross(c - a).dot(Vector((x, -3, z + h / 2)) - mid) < 0: m.f[-1] = f[::-1]
+    l, r, y0, y1, top = x - w / 2, x + w / 2, .02, deep, z + h + .12
+    quad([(l, y0, z), (r, y0, z), (r, y1, z), (l, y1, z)], [floor, floor, "a87a52", "a87a52"])
+    quad([(l, y0, z), (l, y1, z), (l, y1, top), (l, y0, top)], [dark, "c79a72", "c79a72", dark]); quad([(r, y0, z), (r, y1, z), (r, y1, top), (r, y0, top)], [dark, "c79a72", "c79a72", dark])
+    quad([(l, y0, top), (r, y0, top), (r, y1, top), (l, y1, top)], [dark, dark, "b58a66", "b58a66"])
+    quad([(l, y1, z), (r, y1, z), (r, y1, top), (l, y1, top)], ["f0d2a0"] * 4, "pane")
+    r_ = random.Random(int(abs(x) * 10 + wide * 100))
+    for k in range(3):
+        m.box((w, .3, .05), (x, deep - .17, z + .55 + k * h * .27), "7a4a2a", "matt", edge=.01, seg=1)
+        for j in range(5): m.lathe([(0, 0), (.09, .02), (.13, .13), (.07, .24), (.09, .29), (0, .29)], (l + .25 + j * (w - .5) / 4, deep - .19, z + .58 + k * h * .27), r_.choice(("ffffff", "e8707a", "4a8be0", "ffd05a", "58b99a")), "gloss", n=9)
+
+
+def door(m, x, col, w=1.5, h=2.5, y=0, glass=True, name=None, z=0):
+    """A frame round the way in. The bull has to fit through."""
+    for q in (-1, 1): m.box((.16, .14, h + .16), (x + q * (w / 2 + .07), y - .05, h / 2 + .08), CREAM, "toy", edge=.03, seg=2)
+    m.box((w + .3, .14, .15), (x, y - .05, h + .09), CREAM, "toy", edge=.03, seg=2)
+    leaf(name, w, h - z, col, glass); inside(m, x, w, h - z, z)
 
 
 def bay(m, x, w, col, h=1.55, z=.75, deep=.62):
@@ -64,8 +90,11 @@ def awning(m, x, w, z, a, b, deep=1.15):
         m.lathe([(0, 0), (w / n / 2, 0), (w / n / 2, .04), (0, .04)], (cx, -.3 - deep * .935, z - .47), c, "matt", (90, 0, 0), 12)
 
 
-def body(m, w, h, col, deep=5):
-    m.box((w, deep, h), (0, deep / 2, h / 2), col, "matt", edge=.04, seg=1)
+def body(m, w, h, col, deep=5, hole=None):
+    """`hole`: middle, width and height of the way in."""
+    if not hole: return m.box((w, deep, h), (0, deep / 2, h / 2), col, "matt", edge=.04, seg=1)
+    x, wide, high = hole; a, b = x - wide / 2, x + wide / 2
+    for l, r, z0, z1 in ((-w / 2, a, 0, h), (b, w / 2, 0, h), (a, b, high, h)): m.box((r - l, deep, z1 - z0), ((l + r) / 2, deep / 2, (z0 + z1) / 2), col, "matt", edge=0)
 
 
 def cornice(m, w, z, col=CREAM):
@@ -89,7 +118,7 @@ def chimney(m, x, z, col="b0604a"):
 W = {}
 def tailor():
     w = W["tailor"] = 5.2; m = Model("house_tailor", 0, .6); c = "6a4a86"
-    body(m, w, 6.4, "e9d3ea"); fascia(m, w - .1, 2.95, c); bay(m, -.85, 2.9, c); door(m, 1.65, c, 1.4, 2.35); awning(m, -.85, 3.1, 2.75, "fbeeda", "b48ccf")
+    body(m, w, 6.4, "e9d3ea", hole=(1.65, 1.4, 2.35)); fascia(m, w - .1, 2.95, c); bay(m, -.85, 2.9, c); door(m, 1.65, c, 1.4, 2.35, name="tailor"); awning(m, -.85, 3.1, 2.75, "fbeeda", "b48ccf")
     for x in (-1.5, 0, 1.5): pane(m, x, 4.75, .85, 1.5)
     cornice(m, w, 6.3); mansard(m, w, 6.45, 1.9, "6f6485", (-1.2, 1.2)); chimney(m, 2, 8.3)
     # Scissors, two metres long.
@@ -105,13 +134,13 @@ def tailor():
     for k, col in enumerate(("e8505a", "ffd05a", "58b99a", "4a8be0")): m.lathe([(0, 0), (.08, 0), (.08, .3), (0, .3)], (-.62 + k * .2, -.2, 1.56), col, "matt", n=12)
 def front():
     w = W["front"] = 7.4; m = Model("house_front", 0, .6); c = WINE
-    body(m, w, 6.8, "f3dfc2"); fascia(m, w - .1, 3.05, c, h=.72)
-    bay(m, -2.3, 2.5, c); bay(m, 2.3, 2.5, c); door(m, 0, c, 1.6, 2.55)
+    body(m, w, 6.8, "f3dfc2", hole=(0, 1.6, 2.55)); fascia(m, w - .1, 3.05, c, h=.72)
+    bay(m, -2.3, 2.5, c); bay(m, 2.3, 2.5, c); door(m, 0, c, 1.6, 2.55, name="front")
     for x in (-2.7, -.9, .9, 2.7): pane(m, x, 5.0, .95, 1.65)
     cornice(m, w, 6.7); mansard(m, w, 6.85, 2.0, SLATE, (-2.2, 0, 2.2)); chimney(m, -3, 8.9); chimney(m, 3, 8.9)
 def tea():
     w = W["tea"] = 6.2; m = Model("house_tea", 0, .6); c = "3f8f80"
-    body(m, w, 5.6, "ffd9d4"); fascia(m, w - .1, 2.95, c); bay(m, -1.35, 3.0, c); door(m, 1.7, c, 1.5, 2.4); awning(m, -1.35, 3.2, 2.75, "ffffff", "ff8fa3")
+    body(m, w, 5.6, "ffd9d4", hole=(1.7, 1.5, 2.4)); fascia(m, w - .1, 2.95, c); bay(m, -1.35, 3.0, c); door(m, 1.7, c, 1.5, 2.4, name="tea"); awning(m, -1.35, 3.2, 2.75, "ffffff", "ff8fa3")
     for x in (-1.9, 0, 1.9): pane(m, x, 4.3, .95, 1.5, arch=True)
     cornice(m, w, 5.55)
     prism(m, [(-3.2, 5.75), (3.2, 5.75), (2.2, 7.1), (.9, 7.35), (0, 8.2), (-.9, 7.35), (-2.2, 7.1)], -.02, 4.5, "ffd9d4", "matt"); prism(m, [(-3.3, 5.7), (-2.3, 7.15), (-.95, 7.42), (0, 8.32), (.95, 7.42), (2.3, 7.15), (3.3, 5.7), (3.1, 5.7), (2.15, 7.0), (.85, 7.25), (0, 8.05), (-.85, 7.25), (-2.15, 7.0), (-3.1, 5.7)], -.14, .1, CREAM)
@@ -122,17 +151,21 @@ def tea():
     m.lathe([(0, 0), (.95, .05), (1.0, .1), (.4, .06), (0, .05)], (0, -.75, 5.98), "ffffff", "gloss", n=30)
 def store():
     w = W["store"] = 7.2; m = Model("house_store", 0, .6); c = "2f5d6b"
-    prism(m, [(-w / 2, 0), (w / 2, 0), (w / 2, 5.4), (0, 8.1), (-w / 2, 5.4)], 0, 5, "b8614a", "matt")
+    for q in (-1, 1): m.box((w / 2 - 1.66, 5, 2.85), (q * (w / 2 + 1.66) / 2, 2.5, 1.425), "b8614a", "matt", edge=0)
+    prism(m, [(-w / 2, 2.85), (w / 2, 2.85), (w / 2, 5.4), (0, 8.1), (-w / 2, 5.4)], 0, 5, "b8614a", "matt")
     r = random.Random(3)
     for _ in range(150):
         x, z = round(r.uniform(-3.4, 3.4) / .36) * .36, round(r.uniform(.2, 7.4) / .19) * .19
-        if z < 5.4 + 2.7 * (1 - abs(x) / 3.6) - .35: m.box((.33, .03, .16), (x, -.005, z), r.choice(("a4513d", "c97560", "cf8069", "9a4a38")), "matt", edge=.01, seg=1)
+        if z < 5.4 + 2.7 * (1 - abs(x) / 3.6) - .35 and not (abs(x) < 1.8 and z < 3): m.box((.33, .03, .16), (x, -.005, z), r.choice(("a4513d", "c97560", "cf8069", "9a4a38")), "matt", edge=.01, seg=1)
     for q in (-1, 1): m.box((4.62, .4, .22), (q * 1.85, .05, 6.82), CREAM, "toy", (0, q * 36.87, 0), edge=.03, seg=1)
-    m.box((3.5, .16, 3.05), (0, -.03, 1.52), CREAM, "toy", edge=.03, seg=1)
+    for q in (-1, 1): m.box((.11, .16, 3.05), (q * 1.7, -.03, 1.52), CREAM, "toy", edge=.03, seg=1)
+    m.box((3.5, .16, .2), (0, -.03, 2.95), CREAM, "toy", edge=.03, seg=1); inside(m, 0, 3.3, 2.85)
+    d = Model("leaf_store", 0, .2)
+    for k in range(5): d.box((.31, .09, 2.8), (.175 + k * .325, 0, 1.42), mix(c, "ffffff", .1) if k % 2 else c, "matt", edge=.012, seg=1)
+    for y in (-1, 1):
+        for z in (.5, 2.3): d.box((1.58, .05, .16), (.82, y * .06, z), mix(c, "000000", .3), "matt", edge=.01, seg=1)
+        d.box((1.8, .04, .15), (.82, y * .05, 1.4), mix(c, "000000", .3), "matt", (0, y * 48, 0), edge=.01, seg=1); d.box((.08, .09, .5), (1.48, y * .08, 1.45), GILT, "gold", edge=.02, seg=1)
     for q in (-1, 1):
-        for k in range(5): m.box((.31, .09, 2.8), (q * (.17 + k * .325), -.12, 1.42), c if k % 2 else mix(c, "ffffff", .1), "matt", edge=.012, seg=1)
-        for z in (.5, 2.3): m.box((1.6, .05, .16), (q * .82, -.18, z), mix(c, "000000", .3), "matt", edge=.01, seg=1)
-        m.box((1.8, .04, .15), (q * .82, -.17, 1.4), mix(c, "000000", .3), "matt", (0, q * 48, 0), edge=.01, seg=1); m.box((.08, .09, .5), (q * .16, -.2, 1.45), GILT, "gold", edge=.02, seg=1)
         pane(m, q * 2.6, 4.25, .9, 1.3)
     m.box((5.2, .2, .74), (0, -.12, 3.55), c, "toy", edge=.03, seg=2); m.box((5.3, .14, .84), (0, -.08, 3.55), GILT, "gold", edge=.03, seg=2)
     # The hoist.
@@ -140,14 +173,14 @@ def store():
     m.lathe([(0, -.05), (.17, -.05), (.17, .05), (0, .05)], (0, -1.4, 6.5), "3a3a44", "toy", (0, 90, 0), 16); m.tube([(0, -1.4, 6.45), (0, -1.4, 5.55)], .02, "d9b98a", "matt", 5)
 def hall():
     w = W["hall"] = 8.2; m = Model("house_hall", 0, .7); st = "efe6d8"
-    body(m, w, 5.9, st)
+    body(m, w, 5.9, st, hole=(0, 1.9, 3.1))
     for k in range(3): m.box((w - 1 - k * .5, 1.6 - k * .45, .16), (0, -.8 + k * .225, .08 + k * .16), "ded2c0", "matt", edge=.03, seg=1)
     for x in (-3.1, -1.75, 1.75, 3.1):
         m.lathe([(0, 0), (.4, 0), (.4, .14), (.32, .2), (.29, .3), (.25, 4.0), (.33, 4.1), (.4, 4.28), (0, 4.28)], (x, -.62, .48), "fffaf0", "toy", n=20, wave=lambda a, z: 1 + .035 * math.cos(a * 14))
         m.box((.9, .9, .16), (x, -.62, 4.8), "fffaf0", "toy", edge=.03, seg=1)
     m.box((w - .5, 1.25, .8), (0, -.45, 5.25), st, "toy", edge=.04, seg=1); m.box((w - .2, 1.5, .16), (0, -.5, 5.72), "fffaf0", "toy", edge=.03, seg=1)
     prism(m, [(-4.0, 5.8), (4.0, 5.8), (0, 7.75)], -1.1, 4.6, st, "matt"); prism(m, [(-4.15, 5.78), (0, 7.98), (4.15, 5.78), (3.6, 5.78), (0, 7.6), (-3.6, 5.78)], -1.22, -1.0, "fffaf0")
-    door(m, 0, "7a2438", 1.9, 3.1, y=-.02); m.box((2.2, .5, .5), (0, -.02, 0), "ded2c0", "matt", edge=.02, seg=1)
+    door(m, 0, "7a2438", 1.9, 3.1, y=-.02, name="hall", z=.48); m.box((1.9, .6, .48), (0, .2, .24), "ded2c0", "matt", edge=0)
     for x in (-2.45, 2.45): pane(m, x, 2.6, .8, 2.2)
     # A gavel in the gable.
     m.lathe([(0, -.5), (.2, -.5), (.23, -.42), (.2, -.36), (.2, .36), (.23, .42), (.2, .5), (0, .5)], (-.12, -1.25, 6.75), GILT, "gold", (0, 65, 0), 18); m.tube([(-.05, -1.25, 6.65), (.65, -1.25, 6.15)], .06, GILT, "gold", 8)
@@ -340,6 +373,7 @@ for n, w in W.items():
 
 # ---------- damage: 1 boards, 2 scaffolding, 3 the way he left ----------
 HOLE = [(-0.95, 0.1), (-0.95, 1.0), (-1.02, 1.35), (-0.85, 1.75), (-0.5, 1.86), (0.1, 1.85), (0.34, 1.95), (0.3, 2.25), (0.2, 2.45), (0.42, 2.38), (0.55, 2.12), (0.82, 2.12), (0.98, 2.38), (1.2, 2.45), (1.08, 2.22), (1.05, 1.95), (1.24, 1.7), (1.22, 1.42), (0.98, 1.28), (0.84, 1.05), (0.8, 0.1), (0.45, 0.1), (0.42, 0.72), (-0.35, 0.72), (-0.4, 0.1)]
+CLIP = {"front": 1.03, "tea": 1.27, "store": 1.52, "hall": 1.3}
 for n, panes, door_x, size, top in (("front", [(-2.3, 1.5, 2.6, 1.6, 0.7), (2.3, 1.5, 2.6, 1.6, 0.7)], 0, 1.0, 4.4), ("tea", [(-1.35, 1.5, 3.1, 1.6, 0.7)], 1.7, 0.92, 3.6),
                                     ("store", [(-2.6, 4.25, 1.2, 1.4, 0.12), (2.6, 4.25, 1.2, 1.4, 0.12)], 0, 1.1, 4.7), ("hall", [(-2.45, 2.6, 1.1, 2.2, 0.12), (2.45, 2.6, 1.1, 2.2, 0.12)], 0, 1.15, 3.9)):
     m = Model("harm1_" + n, 0, 0.2)
@@ -348,7 +382,8 @@ for n, panes, door_x, size, top in (("front", [(-2.3, 1.5, 2.6, 1.6, 0.7), (2.3,
             m.box((w * rnd.uniform(0.95, 1.12), 0.06, 0.25), (x + rnd.uniform(-0.05, 0.05), -out - 0.03 - k * 0.012, z + (k - 1.5) * h / 4), rnd.choice(("c99860", "b5834d", "d6aa74")), "matt", (0, rnd.uniform(-13, 13), 0), edge=0.012, seg=1)
     m = Model("harm2_" + n, 0, 0.2)
     w = W[n] / 2 - 0.25
-    for x in (-w, -w / 3 if door_x == 0 else -w / 4, w / 3 if door_x == 0 else door_x - 1.0, w):
+    side = max(w / 3, CLIP[n] + 0.12)
+    for x in (-w, -side if door_x == 0 else -w / 4, side if door_x == 0 else door_x - 1.38, w):
         for y in (-0.85, -1.35):
             m.tube([(x, y, 0), (x, y, top + 2.1)], 0.045, "c9a13a", "toy", 6)
     for z in (top, top + 1.9):
@@ -356,10 +391,21 @@ for n, panes, door_x, size, top in (("front", [(-2.3, 1.5, 2.6, 1.6, 0.7), (2.3,
             m.tube([(-w - 0.15, y, z), (w + 0.15, y, z)], 0.04, "c9a13a", "toy", 6)
     for k in range(2):
         m.box((2 * w, 0.26, 0.05), (0, -0.96 - k * 0.28, top + 0.08), ("c99860", "b5834d")[k], "matt", edge=0.01, seg=1)
-    m = Model("harm3_" + n, 0, 0.2)
-    grow = lambda k: [(door_x + ((x - 0.1) * k) * size, max(0.05, ((z - 1.2) * k + 1.2) * size)) for x, z in HOLE]
-    y = -0.45 if n == "hall" else -0.24
+    # Boards over the door, with a hole in his shape. In two halves, which swing out into the street: see CLIP for how wide.
+    grow = lambda k: [((x - 0.1) * k * size, max(0.05, ((z - 1.2) * k + 1.2) * size)) for x, z in HOLE]
+    whole, clip = Model("whole", 0, 0.2), CLIP[n]
     for k in range(8):
-        m.box((0.335 * size, 0.08, 2.75 * size), (door_x + (k - 3.5) * 0.345 * size, y, 1.38 * size), rnd.choice(("9a6238", "8a5430", "a56c40")), "matt", edge=0.012, seg=1)
-    prism(m, grow(1.1), y - 0.06, y - 0.04, "f1d9b0", "matt")
-    prism(m, grow(1.0), y - 0.075, y - 0.04, "1c1418", "matt")
+        whole.box((0.335 * size, 0.08, 2.75 * size), ((k - 3.5) * 0.345 * size, 0, 1.38 * size), rnd.choice(("9a6238", "8a5430", "a56c40")), "matt", edge=0.012, seg=1)
+    for q in (-1, 1):
+        prism(whole, grow(1.1), min(q * 0.02, q * 0.06), max(q * 0.02, q * 0.06), "f1d9b0", "matt")
+        prism(whole, grow(1.0), min(q * 0.02, q * 0.075), max(q * 0.02, q * 0.075), "1c1418", "matt")
+    del Model.all["whole"]
+    for part, (a, b) in (("l", (-clip, -0.01)), ("r", (0.01, clip))):
+        m = Model("harm3_%s_%s" % (n, part), 0, 0.2); bm = bmesh.new(); vs = [bm.verts.new(p) for p in whole.v]; lay = bm.faces.layers.int.new("c")
+        for f, first in zip(whole.f, (f[0] for f in whole.f)): bm.faces.new([vs[i] for i in f])[lay] = first
+        for x, no in ((a, -1), (b, 1)): bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(x, 0, 0), plane_no=(no, 0, 0), clear_outer=True)
+        # Hinged at its outer edge.
+        hinge = a if part == "l" else b
+        for f in bm.faces:
+            at = len(m.v); m.v += [v.co - Vector((hinge, 0, 0)) for v in f.verts]; m.c += [list(whole.c[f[lay]])] * len(f.verts); m.f.append(list(range(at, at + len(f.verts)))); m.m.append(MATS.index("matt")); m.s.append(False)
+        bm.free()

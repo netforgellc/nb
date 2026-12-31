@@ -227,6 +227,13 @@ walking is never needed.
 - The bodies are in `src/doll.ts` (poses and tumbling) and `src/figure.ts` (drawing).
 - Rules in `src/street.ts`, drawing in `src/square.ts`, models in `tools/street.py`.
 
+## Doors
+
+- **They open as he comes near, and walking in starts the room.** Start on the card does the same without walking in.
+- A tap or the mouse on an open door leads him in. On the rest of the front it leads only up to it. With keys, pushing towards a
+  door is enough, he finds the middle by himself.
+- Closed houses stay shut. The boards over a wrecked door swing open too.
+
 ## The tailor
 
 The first door in the street, always open. He stands on a turning plate in front of a mirror, and the 15 outfits stand round him on
@@ -252,7 +259,9 @@ linen dummies of his size.
 
 - **[assumed: which outfit takes what, and the numbers.]** In two minutes of random mischief a scripted player sends about 40 people
   flying, breaks 7 pots and lands one person in the fountain.
-- In the street a new one is announced at once, after a room on the bill. New ones are marked at the tailor's until they are tried on.
+- **A new outfit is a big moment.** Everything stops for a picture of him wearing it, with confetti and a fanfare. Try it on leads
+  straight to the tailor and into it, Later goes on. In the street it comes a moment after the deed, after a room once the bill is
+  printed. Several at once share one celebration. The pictures are in `assets/outfits/`. New ones are marked at the tailor's until they are tried on.
 - Rules in `src/wardrobe.ts`, the shop in `src/tailor.ts`, models in `tools/outfits.py`. Their file is only fetched at his door, or
   at the start by somebody who wears one.
 

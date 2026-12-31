@@ -403,7 +403,7 @@ export class View {
     if (this.square) {
       this.v.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(this.camera).sub(this.camera.position);
       const p = this.camera.position;
-      return aim({ x: p.x, y: p.y, z: p.z, ux: this.v.x, uy: this.v.y, uz: this.v.z });
+      return aim({ x: p.x, y: p.y, z: p.z, ux: this.v.x, uy: this.v.y, uz: this.v.z }, (this.sim as Street).unlocked);
     }
     this.v.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(this.camera).sub(this.camera.position);
     const k = -(this.camera.position.y - 0.6 - this.sim.bull.y) / this.v.y;

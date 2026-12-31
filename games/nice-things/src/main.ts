@@ -19,15 +19,14 @@ import { View } from './view';
 import { cleanKept, count, hand, news as fresh, outfit, OUTFITS, progress, type Counts, type OutfitId } from './wardrobe';
 import { Yard } from './yard';
 
+const WORN = import.meta.glob<string>('../assets/outfits/*.webp', { query: '?url', import: 'default', eager: true });
 const PICTURES = import.meta.glob<string>('../assets/rooms/*.webp', { query: '?url', import: 'default', eager: true });
 const TASK = 'Wreck the place. When the ring under the tower glows, bring it down.';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const phone = matchMedia('(pointer: coarse)').matches;
 const ask = new URLSearchParams(location.search), checking = ask.has('test');
 /** Scripted checks keep their own progress, and never touch a player's. */
-/** TEMPORARY: ?outfits opens all of them, with progress of its own. Goes before the release. */
-const trying = ask.has('outfits');
-const KEY = 'nice-things' + (checking ? '-test' : trying ? '-try' : '');
+const KEY = 'nice-things' + (checking ? '-test' : '');
 /** Frame rates are only shown to someone who asked: add ?speed to the address. */
 const speed = checking || ask.has('speed');
 /** How slowly the tower falls, and how long the owner is watched at the end, in seconds. */
@@ -41,8 +40,9 @@ let kept = cleanKept(null);
 try { kept = cleanKept(JSON.parse(localStorage.getItem(`${KEY}-outfits`) ?? 'null')); } catch { /* nothing usable was kept */ }
 const keep = (): void => { try { localStorage.setItem(`${KEY}-outfits`, JSON.stringify(kept)); } catch { /* full or forbidden: play on */ } };
 // The stars he has already count.
-if (hand(kept, saved).length) keep();
-if (trying) kept.had = OUTFITS.map((o) => o.id);
+/** New outfits that have not been celebrated yet. */
+const waiting = hand(kept, saved);
+if (waiting.length) keep();
 
 // Kept apart from the stars, so that neither can spoil the other.
 let levels = { effects: 0.7, tunes: 0.7 };
@@ -68,7 +68,9 @@ const outside = (at: Door): Street => {
   // Every open shop has somebody at the door. Where he has earned a star, they know better by now.
   const keepers: Partial<Record<Door, boolean>> = { tailor: false };
   for (const id of ['front', 'tea', 'store', 'hall'] as const) if (open(saved, id)) keepers[id] = saved[id].stars.some(Boolean);
-  return new Street(1 + Math.floor(Math.random() * 1e6), at, known, keepers);
+  const s = new Street(1 + Math.floor(Math.random() * 1e6), at, known, keepers);
+  s.unlocked = new Set(HOUSES.map((h) => h.id).filter((id) => id === 'tailor' || open(saved, id)));
+  return s;
 };
 document.documentElement.classList.toggle('evening', fame(saved).evening);
 let sim = make(1);
@@ -101,7 +103,6 @@ function begin(test = false): void {
   prices.clear();
   stress = test;
   spare = news = stuck = lastBroken = after = careful = 0;
-  gained.length = 0;
   slow = 1;
   told = [false, false, false];
   // The three moves are explained in the front shop. Later rooms only name what is new.
@@ -116,6 +117,9 @@ function begin(test = false): void {
 
 function show(next: typeof state): void {
   state = next;
+  since = 0;
+  if (prize) shutPrize();
+  $('view').classList.remove('in');
   controls.live = next === 'play';
   if (next !== 'play') controls.clear();
   $('card').hidden = next !== 'start' && next !== 'pause';
@@ -223,13 +227,16 @@ function reaching(x: number, y: number): boolean {
   const waits = doorstep.waits(x, y, performance.now() / 1000, card.hidden ? null : card.getBoundingClientRect());
   return waits || (x >= rooms.left && x <= rooms.right && y >= rooms.top && y <= rooms.bottom);
 }
-function enter(): void {
-  if (shown?.id === 'tailor') return void visit();
-  const r = shown && PLACES.find((q) => q.id === shown!.id);
+function enter(h = shown): void {
+  if (h?.id === 'tailor') return void visit();
+  const r = h && PLACES.find((q) => q.id === h.id);
   if (!r || !open(saved, r.id)) return;
   room = r;
   begin();
 }
+/** Seconds since he went through a door, and how long it takes until he is in. */
+let threshold = 0;
+const INDOORS = 0.34;
 function stroll(at: Door = room.id as Door): void {
   sim = outside(at);
   owner = new Owner();
@@ -239,6 +246,7 @@ function stroll(at: Door = room.id as Door): void {
   spare = news = 0;
   counted = { flown: 0, rammed: 0, wet: 0, air: 0 };
   shown = null;
+  threshold = 0;
   Object.assign(rate, { frames: 0, since: 0, low: 0, skip: 2 });
   if (!view.calm) $('view').animate([{ opacity: 0 }, { opacity: 1 }], 350);
   // Only until he has been somewhere.
@@ -269,7 +277,12 @@ async function visit(): Promise<void> {
     tag();
     if (!view.calm) for (const id of ['view', 'tailor']) $(id).animate([{ opacity: 0 }, { opacity: 1 }], 350);
     $('stands').querySelectorAll('button')[Math.max(0, OUTFITS.findIndex((o) => o.id === kept.wear))]!.focus({ preventScroll: true });
-  } catch { say('The tailor is out. Try again in a moment'); news = 3; }
+  } catch {
+    // Back out in front of the door, if he had walked in.
+    if ((sim as Street).entered) stroll('tailor');
+    say('The tailor is out. Try again in a moment');
+    news = 3;
+  }
   finally { going = false; }
 }
 /** A button lies over each dummy, so that keys, thumbs and screen readers all find it. */
@@ -314,22 +327,70 @@ function tag(): void {
     b.setAttribute('aria-pressed', String(id === kept.wear));
   });
 }
-/** He did something that counts towards an outfit. Says what that brought. */
-function did(what: keyof Counts, n: number): string {
-  if (!n || !count(kept, what, n)) return '';
-  const got = hand(kept, saved);
+/** He did something that counts towards an outfit. */
+function did(what: keyof Counts, n: number): void {
+  if (!n || !count(kept, what, n)) return;
+  waiting.push(...hand(kept, saved));
   keep();
-  return got.length ? fresh(got) : '';
 }
 /** What of the street has been counted already. */
 let counted = { flown: 0, rammed: 0, wet: 0, air: 0 };
 function tallies(s: Street, pots: number): void {
-  const t = s.tally, got = [did('flown', t.flown - counted.flown), did('rammed', t.rammed - counted.rammed), did('wet', t.wet - counted.wet), did('air', t.air), did('pots', pots)].filter(Boolean);
+  const t = s.tally;
+  did('flown', t.flown - counted.flown);
+  did('rammed', t.rammed - counted.rammed);
+  did('wet', t.wet - counted.wet);
+  did('air', t.air);
+  did('pots', pots);
   counted = { ...t };
-  if (!got.length) return;
-  say(got.at(-1)!);
-  news = 4;
+}
+
+// ---------- a new outfit: everything stops for it ----------
+/** Which ones are being celebrated, for how long nothing else has happened, and when the first of them was earned. */
+let prize: ReturnType<typeof outfit>[] | null = null, since = 0, ripe = 0;
+/** After the splash or the crash that earned it, and not before the bill has been read out. */
+function celebrate(dt: number): void {
+  since += dt;
+  ripe = waiting.length ? ripe + dt : 0;
+  if (prize || !waiting.length || title !== 'gone' || going) return;
+  if (state === 'street' ? ripe > 0.8 && since > 0.6 && !(sim as Street).entered : state === 'done' && printed && ripe > 0.5) openPrize(waiting.splice(0));
+}
+function openPrize(list: typeof waiting): void {
+  prize = list;
+  controls.clear();
+  const n = list.length;
+  $('fresh').textContent = n > 1 ? `${n} new outfits!` : 'New outfit!';
+  $('won').textContent = n > 1 ? list.map((o) => o.name).join(', ') : list[0]!.name;
+  $('won').classList.toggle('many', n > 1);
+  $('pics').replaceChildren(...list.slice(0, 6).map((o) => { const i = document.createElement('img'); i.src = WORN[`../assets/outfits/${o.id}.webp`]!; i.alt = ''; i.draggable = false; return i; }));
+  $('pics').className = n > 3 ? 'many' : n > 1 ? 'some' : '';
+  $('confetti').replaceChildren(...(view.calm ? [] : Array.from({ length: 90 }, (_, k) => { const i = build('i'); i.style.cssText = `left:${Math.random() * 100}%;background:${['#e3b64f', '#8f2640', '#58b99a', '#4a8be0', '#ff9dbc', '#fdf5e6'][k % 6]};--d:${(Math.random() * 1.4).toFixed(2)}s;--t:${(2.2 + Math.random() * 1.8).toFixed(2)}s;--x:${Math.round((Math.random() - 0.5) * 240)}px;--r:${Math.round(Math.random() * 1400 - 700)}deg`; return i; })));
+  document.body.classList.add('prize');
+  $('prize').hidden = false;
+  // The console would press Again underneath it.
+  for (const id of ['again', 'go']) $<HTMLButtonElement>(id).disabled = true;
+  // Whoever is still clicking away should not click it away.
+  for (const id of ['try', 'later']) $<HTMLButtonElement>(id).disabled = true;
+  setTimeout(() => { for (const id of ['try', 'later']) $<HTMLButtonElement>(id).disabled = false; if (prize) $('try').focus({ preventScroll: true }); }, 650);
   sound.play('secret');
+  sound.play('ching', { wait: 0.12 });
+  if (!view.calm) for (let k = 0; k < 3; k++) sound.play('pop', { wait: 0.2 + k * 0.16, loud: 0.8 });
+}
+function shutPrize(): void {
+  prize = null;
+  $('prize').hidden = true;
+  document.body.classList.remove('prize');
+  for (const id of ['again', 'go']) $<HTMLButtonElement>(id).disabled = false;
+  if (state === 'street') controls.wait();
+  if (state === 'done') $($('next').hidden ? 'again' : 'next').focus({ preventScroll: true });
+}
+/** Straight to the tailor, and into the first of them. */
+async function tryOn(): Promise<void> {
+  const id = prize?.[0]?.id;
+  shutPrize();
+  stroll('tailor');
+  await visit();
+  if (id && state === 'tailor') window.setTimeout(() => { if (state === 'tailor' && kept.wear !== id) pick(id); }, view.calm ? 0 : 450);
 }
 
 function stars(el: HTMLElement, on: boolean[]): void {
@@ -338,7 +399,7 @@ function stars(el: HTMLElement, on: boolean[]): void {
 }
 
 // ---------- the bill ----------
-let printing = 0;
+let printing = 0, printed = false;
 function bill(left: boolean): void {
   clearTimeout(printing);
   const rows: HTMLElement[] = [];
@@ -364,11 +425,8 @@ function bill(left: boolean): void {
   const ribbons: string[] = [];
   if (counts && was.bill) { if (sim.bill > was.bill) ribbons.push('Your biggest bill yet'); else facts.push(`Your biggest: ${money(was.bill)}`); }
   if (counts) { saved = yard ? visited(saved, yard) : add(saved, sim); for (const r of shut) if (open(saved, r.id)) ribbons.push(r.yard ? 'Endless deliveries are open now' : `The ${r.name.toLowerCase()} is open now`); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* full or forbidden: play on */ } }
-  const got = stress ? [] : hand(kept, saved);
-  if (got.length) keep();
-  gained.push(...got);
-  if (gained.length) ribbons.push(fresh(gained));
-  gained.length = 0;
+  if (!stress) { const got = hand(kept, saved); if (got.length) keep(); waiting.push(...got); }
+  if (waiting.length) ribbons.push(fresh(waiting));
   $('facts').textContent = facts.join(' · ');
   const tags = ribbons.map((t) => build('span', t));
   $('ribbons').replaceChildren(...tags);
@@ -382,14 +440,15 @@ function bill(left: boolean): void {
   const steps: { el: HTMLElement; wait: number; then?: () => unknown }[] = [...rows.map((el) => ({ el, wait: 150, then: () => sound.play('tick', { loud: el.tagName === 'P' ? 0.6 : 1 }) })), { el: $('sum'), wait: 450, then: () => sound.play('ching') }, ...marks.map((m) => ({ el: m.d, wait: m.fresh ? 420 : 120, then: () => { if (m.fresh) { m.b.className = 'new'; sound.play('stamp', { wait: 0.2 }); } } })), ...tags.map((el) => ({ el, wait: 200 })), { el: $('facts'), wait: 0 }];
   for (const s of steps) s.el.classList.add('late');
   let i = 0;
+  printed = false;
   const print = (): void => {
     const s = steps[i++];
-    if (!s) return;
+    if (!s) { printed = true; return; }
     s.el.classList.remove('late');
     s.then?.();
     printing = window.setTimeout(print, s.wait);
   };
-  hurry = () => { clearTimeout(printing); while (i < steps.length) { const s = steps[i++]!; s.el.classList.remove('late'); s.then?.(); } };
+  hurry = () => { clearTimeout(printing); while (i < steps.length) { const s = steps[i++]!; s.el.classList.remove('late'); s.then?.(); } printed = true; };
   $('bill').scrollTop = 0;
   if (view.calm) hurry(); else print();
   $(on ? 'next' : 'again').focus({ preventScroll: true });
@@ -436,8 +495,7 @@ function pop(n: number): void {
   if (hint < 4 && n === 1) hint = 4;
 }
 
-/** Outfits earned in this go, and for how many seconds nothing was broken at its start. */
-const gained: ReturnType<typeof outfit>[] = [];
+/** For how many seconds nothing was broken at the start of this go. */
 let careful = 0;
 function events(): void {
   for (const e of sim.events) {
@@ -465,10 +523,8 @@ function events(): void {
   sim.events.length = 0;
   if (stress) return;
   // Said on the bill: in the middle of a room there is enough going on.
-  const had = kept.had.length;
   did('juggle', sim.juggle);
   if (!sim.broken && !room.yard && sim.time > careful + 1) did('careful', (careful = Math.floor(sim.time)));
-  gained.push(...kept.had.slice(had).map(outfit));
   if (room.yard) return;
   earned(sim).forEach((v, i) => {
     if (!v || told[i]) return;
@@ -523,7 +579,11 @@ function pace(dt: number): void {
 function advance(dt: number): number {
   if (state === 'finale') { owner.step(sim, dt); if ((after += dt) > FAINT) show('done'); return dt; }
   if (state === 'street') {
-    const input = controls.read(sim.bull, (x, y) => view.ground(x, y));
+    const { entered } = sim as Street;
+    if (entered && (threshold += dt) > (view.calm ? 0 : INDOORS)) { threshold = -9; sound.play(entered.id === 'tailor' ? 'shop_door' : 'bell', { loud: entered.id === 'tailor' ? 1 : 0.45 }); enter(entered); return dt; }
+    // Once he is through the door he goes on by himself, while it gets dark.
+    if (entered && !$('view').classList.contains('in')) $('view').classList.add('in');
+    const input = entered ? { ...IDLE, x: Math.sin(entered.a) * 0.6, z: -Math.cos(entered.a) * 0.6 } : prize ? IDLE : controls.read(sim.bull, (x, y) => view.ground(x, y));
     let first = true, pots = 0;
     for (spare = Math.min(spare + dt, 0.1); spare >= STEP; spare -= STEP) {
       sim.step(input, STEP);
@@ -538,7 +598,7 @@ function advance(dt: number): number {
     const { people, bull: me } = sim as Street;
     if (!launched && people.some((p) => p.doll)) { launched = true; if (news <= 0) say(''); try { localStorage.setItem(`${KEY}-flew`, 'yes'); } catch { /* full or forbidden: play on */ } }
     else if (!launched && news <= 0 && saved.front.bill && !document.body.classList.contains('touch')) say(people.some((p) => !p.keeper && Math.hypot(p.x - me.x, p.z - me.z) < 3.2) ? 'Click to toss people, right click to kick them' : '');
-    door((sim as Street).at);
+    door(entered || prize ? null : (sim as Street).at);
     return dt;
   }
   if (state !== 'play') return state === 'pause' ? 0 : dt;
@@ -617,6 +677,7 @@ function frame(now: number): void {
     pace(real);
     if (state === 'tailor') { fitted(); tailor!.draw(view.gl, dt, view.calm); } else view.draw(advance(dt), owner, dt);
     opening(dt);
+    celebrate(dt);
     face();
     if (state === 'play') prices.draw(dt, (x, y, z) => view.place(x, y, z), view.calm);
   }
@@ -644,13 +705,13 @@ $('again').onclick = () => begin(stress);
 $('home').onclick = () => stroll();
 $('outside').onclick = () => stroll('tailor');
 $('off').onclick = () => { if (kept.wear) put(null); };
-$('enter').onclick = enter;
+$('enter').onclick = () => enter();
 $('map').onclick = () => show('start');
 $('walk').onclick = () => show('street');
 for (const b of document.querySelectorAll<HTMLElement>('[data-page]')) b.onclick = () => turn(b.dataset.page!);
 for (const b of document.querySelectorAll<HTMLElement>('.back')) b.onclick = () => turn('main');
 // Keys of the cash register, and the shop bell for going in.
-for (const id of ['card', 'bill', 'door', 'map', 'outside']) $(id).addEventListener('click', (e) => { const b = (e.target as Element).closest('button'); if (!b) return; if (b.id === 'enter' && shown?.id === 'tailor') sound.play('shop_door'); else if ((b.id === 'go' || b.id === 'enter') && state === 'play' && sim.time < 0.1) sound.play('bell', { loud: 0.45 }); else sound.play('tick'); });
+for (const id of ['card', 'bill', 'door', 'map', 'outside', 'prize']) $(id).addEventListener('click', (e) => { const b = (e.target as Element).closest('button'); if (!b) return; if (b.id === 'enter' && shown?.id === 'tailor') sound.play('shop_door'); else if ((b.id === 'go' || b.id === 'enter') && state === 'play' && sim.time < 0.1) sound.play('bell', { loud: 0.45 }); else sound.play('tick'); });
 $('exit').onclick = () => parent.postMessage('nb:exit', location.origin);
 const still = $<HTMLInputElement>('calm');
 still.checked = view.calm;
@@ -671,7 +732,10 @@ let turning: { id: number; x: number; from: number } | null = null;
 $('tailor').addEventListener('pointerdown', (e) => { if (e.target === $('tailor') && tailor) { turning = { id: e.pointerId, x: e.clientX, from: tailor.spin }; $('tailor').setPointerCapture(e.pointerId); } });
 $('tailor').addEventListener('pointermove', (e) => { if (turning?.id === e.pointerId) tailor!.spin = turning.from - (e.clientX - turning.x) * 0.012; });
 for (const n of ['pointerup', 'pointercancel'] as const) $('tailor').addEventListener(n, () => { turning = null; });
+$('try').onclick = () => void tryOn();
+$('later').onclick = shutPrize;
 addEventListener('keydown', (e) => {
+  if (prize) { if (e.code === 'Escape') { if (!$<HTMLButtonElement>('later').disabled) shutPrize(); } else if (!e.repeat && roam(e, $('prize'))) e.preventDefault(); return; }
   if (state === 'finale' && !e.repeat) return skip();
   if (state === 'done') hurry();
   // Menus with the arrow keys or the console's buttons.
@@ -719,6 +783,7 @@ if (checking)
       get kept() { return kept; },
       get tailor() { return tailor; },
       visit, pick,
+      get prize() { return prize; },
       view, controls, begin, sound, stroll, curtain, houses: HOUSES,
       hold: (on: boolean) => (held = on),
       run: (seconds: number) => { for (let t = 0; t < seconds; t += STEP) { const d = advance(STEP); view.shards.scatter(sim.bull.x, sim.bull.z, sim.bull.vx, sim.bull.vz, 0.6); view.shards.step(d); view.drawMan(owner, STEP); view.follow(STEP); } },
