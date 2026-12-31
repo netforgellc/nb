@@ -74,7 +74,7 @@ export function hangar(el: HTMLElement, purse: HTMLElement, which: Bay, sim: Sim
         el.querySelector('.choose')?.scrollIntoView({ block: 'center' });
       });
       b.ariaExpanded = String(open === i);
-      b.append(make('i', WHERE[save.slots.length > 2 ? i : i + 1]), photo(s), make('b', SLOTS[s].name), make('span', home ? (open === i ? 'Choosing' : 'Change') : SLOTS[s].each, 'act'));
+      b.append(make('i', WHERE[save.slots.length > 2 ? i : i + 1]), photo(s), make('b', SLOTS[s].name), make('span', home ? (open === i ? 'Choosing' : 'Change') : SLOTS[s].each, 'key'));
       wings.append(b);
     });
     const parts: HTMLElement[] = [bench, wings];
@@ -95,7 +95,7 @@ export function hangar(el: HTMLElement, purse: HTMLElement, which: Bay, sim: Sim
         const words = make('div');
         words.append(make('b', SLOTS[id].name), make('em', `+ ${SLOTS[id].each.replace(' more', '')}`), make('span', SLOTS[id].good));
         b.append(photo(id), words);
-        if (now) b.append(make('i', 'On now'));
+        b.append(make('span', now ? 'On now' : 'Fit', 'key'));
         list.append(b);
       }
       box.append(list);
@@ -130,14 +130,16 @@ export function hangar(el: HTMLElement, purse: HTMLElement, which: Bay, sim: Sim
       words.append(head);
       if (n) words.append(make('span', u.levels[n - 1], 'have'));
       if (cost !== null) words.append(make('span', u.levels[n], 'next'));
-      const b = button('buy', id, !home || cost === null || short > 0, () => {
+      const b = button('buy key', id, !home || cost === null || short > 0, () => {
         if (!buy(save, id)) return;
         m.cash = save.cash;
         apply();
       });
       b.append(make('b', cost === null ? 'Complete' : `$${cost}`), make('span', cost === null ? '' : short > 0 ? `$${short} short` : 'Buy'));
       b.ariaLabel = cost === null ? `${u.name} complete` : `Buy ${u.name} level ${n + 1} for ${cost} dollars`;
-      li.append(photo(id), words, b);
+      const glass = make('div', '', 'glass');
+      glass.append(photo(id), words);
+      li.append(glass, b);
       list.append(li);
     }
     return [list];

@@ -5,6 +5,7 @@ import { drawMap } from './ground';
 import { lampPosts } from './lamps';
 import { hangar, type Bay } from './hangar';
 import { Hud } from './hud';
+import { controls } from './controls';
 import { Controls } from './input';
 import { IDLE, Sim, STEP, type Command, type Happening } from './sim';
 import { asset } from './asset';
@@ -196,7 +197,7 @@ function pause(): void {
   turn('ops');
   showMap();
   document.querySelector('#side .scroll')!.scrollTop = 0;
-  document.querySelector('#jobs .open')?.scrollIntoView({ block: 'nearest' });
+  document.querySelector('#jobs .picked')?.scrollIntoView({ block: 'nearest' });
 }
 function show(kind: 'pause' | 'end'): void {
   if (kind === 'pause') return pause();
@@ -529,7 +530,7 @@ $('big').onclick = (e) => {
     if (j) look(j.id);
     tab('jobs');
     showMap();
-    document.querySelector('#jobs .open')?.scrollIntoView({ block: 'nearest' });
+    document.querySelector('#jobs .picked')?.scrollIntoView({ block: 'nearest' });
     return;
   }
   sim.jump(p);
@@ -602,6 +603,7 @@ $<HTMLInputElement>('free').checked = query.has('free') || (saved.free ?? false)
 $<HTMLInputElement>('vol').value = String(clamp(saved.vol ?? 0.8));
 $<HTMLInputElement>('music').value = String(clamp(saved.music ?? 0.5));
 for (const id of ['soft', 'rate', 'hold', 'vol', 'music', 'quiet']) $(id).oninput = () => (options(), keep());
+controls(() => sound.start());
 
 options();
 // Checks and the old mission go straight to a map

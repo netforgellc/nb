@@ -447,8 +447,7 @@ town's defense and in the warship's chase; it has its own volume control.
 
 **Screens, the commander and the guards, agreed with the maintainer. Goes out together with zone 4**
 
-- **Style of every screen:** military field kit. Dark olive panels, stenciled headings, amber highlights, grease-pencil marks on maps,
-  a few rivets and bits of tape. Readable first.
+- **Style of every screen:** a modern Apache cockpit. It began as an olive field kit; see "Cockpit controls" below. Readable first.
 - **Title:** your real base through the game's own camera, a little closer in, by daylight. The camera stands still; the rotor, guards
   and trees move. The name and Start are over the sand on the left. A close-up at dawn was tried first and looked cheap. A still
   picture of the same view stands in until the live one is ready, then fades. [assumed] Settings and Controls are here and on pause.
@@ -485,6 +484,19 @@ town's defense and in the warship's chase; it has its own volume control.
   the price.
 - **Guards:** the men in the nests stay. Only two others walk, along bent paths, stopping to look round. The rest stand in small
   groups: talking, smoking, working on a truck, loading ammunition.
+
+**Cockpit controls, agreed with the maintainer from pictures.** Realism first: a set drawn with gradients and glows was turned down
+as arcade-like, so every part is modeled after photos of the real cockpit (`tools/cockpit.py`) and used as a picture (`src/panel`).
+
+- **Keys** are flat push switches in a thin black rim, matt and almost black, worn only at the edges. A key goes down about a pixel.
+  One that is on stays down and its words are lit in amber. No outline, except round the key chosen with the keyboard.
+- **Start, Deploy, Fly and Play again** are larger, always lit, go down 1.5 pixels and act after 0.18 seconds. Raised lenses lit all
+  over were the other choice.
+- **Knobs** for sound and music: drag, scroll or arrow keys. **Bat switches** for everything that is on or off.
+- **Lists are screens:** jobs, zones and upgrades are text on black glass, with a key beside each line. The buy keys stay gray.
+- **Phones:** round push buttons in a metal ring, see-through, and the chosen weapon is lit.
+- The armor, fuel and ammunition display in flight is unchanged.
+- Words on keys are in B612, made for airliner screens. Headings keep the stencil.
 
 **Zone 4, the oil fields at night, agreed with the maintainer before building**
 

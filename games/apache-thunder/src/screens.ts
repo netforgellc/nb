@@ -12,6 +12,8 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, words = '', cls = '
 /** Upper left corners on the photo, which is 1600 by 1000. Made by tools/country.py. */
 const PLACE: Record<ZoneId, [number, number]> = { coast: [150, 70], canyon: [610, 62], delta: [840, 545], oil: [150, 545] };
 const SIDE = 430;
+/** What is engraved on the keys. */
+const SHORT: Record<ZoneId, string> = { coast: 'Coast', canyon: 'Canyon', delta: 'Delta', oil: 'Oil' };
 /** The border as a wavering line, the same one every time. */
 function outline(x: number, y: number, seed: number): string {
   const l: string[] = [];
@@ -35,19 +37,31 @@ export interface Country {
   save: Save | undefined;
   won: boolean;
 }
-/** The photo with its zones. `pick` is called with the one you tap. */
+/** The photo with its zones, and a key for each. `pick` is called with the one you tap. */
 export function country(at: Country, saves: Save[], won: ZoneId[], pick: (id: ZoneId) => void): void {
   const ids = Object.keys(ZONES) as ZoneId[];
   document.querySelector('#country svg')!.innerHTML = ids.map((id, i) => `<polygon class="${id === at.zone ? 'on' : ''}" points="${outline(...PLACE[id], i * 5 + 1)}"/>`).join('') + '<polygon class="shut" points="1200,60 1330,48 1540,66 1552,210 1544,390 1400,402 1212,392 1196,230"/>';
-  const had = (document.activeElement as HTMLElement | null)?.dataset?.zone;
+  const had = (document.activeElement as HTMLElement | null)?.dataset?.key;
+  // The keys are for everybody, the photo only for a finger or a mouse
+  $('zoneKeys').replaceChildren(
+    ...ids.map((id) => {
+      const b = make('button', SHORT[id], 'key');
+      b.type = 'button';
+      b.dataset.key = id;
+      b.setAttribute('role', 'radio');
+      b.ariaChecked = String(id === at.zone);
+      b.ariaLabel = `${ZONES[id].name}, ${ZONES[id].hard}`;
+      b.onclick = () => pick(id);
+      return b;
+    }),
+  );
   $('zones').replaceChildren(
     ...ids.map((id) => {
       const [x, y] = PLACE[id];
       const b = make('button');
       b.type = 'button';
       b.dataset.zone = id;
-      b.setAttribute('role', 'radio');
-      b.ariaChecked = String(id === at.zone);
+      b.tabIndex = -1;
       Object.assign(b.style, { left: `${x / 16}%`, top: `${y / 10}%`, width: `${SIDE / 16}%`, height: `${Math.min(SIDE, 990 - y) / 10}%` });
       const under = saves.some((s) => s.zone === id && s.time > 0);
       b.append(make('b', ZONES[id].name), pips(ZONES[id].level, 4, ZONES[id].hard));
@@ -57,7 +71,7 @@ export function country(at: Country, saves: Save[], won: ZoneId[], pick: (id: Zo
     }),
     Object.assign(make('p', 'Not open yet'), { id: 'shut' }),
   );
-  if (had) (document.querySelector(`[data-zone="${had}"]`) as HTMLElement | null)?.focus({ preventScroll: true });
+  if (had) (document.querySelector(`#zoneKeys [data-key="${had}"]`) as HTMLElement | null)?.focus({ preventScroll: true });
   about(at);
 }
 function about({ zone, seed, save, won }: Country): void {
@@ -131,22 +145,25 @@ function row(sim: Sim, d: Desk, j: Job, n: number): HTMLLIElement {
   const m = sim.jobs!;
   const own = j.id === m.tracked;
   const on = j.id === looking;
-  const li = make('li', '', `${j.state}${own ? ' own' : ''}${on ? ' open' : ''}${j.main ? '' : ' side'}`);
+  const li = make('li', '', `${j.state}${own ? ' own' : ''}${on ? ' picked' : ''}${j.main ? '' : ' side'}`);
   const b = make('button');
   b.type = 'button';
   b.disabled = j.state !== 'open';
   b.ariaExpanded = String(on);
+  // The key beside the screen, with the number the job has on the map
+  const cap = make('span', n ? String(n) : '', 'key');
+  cap.ariaHidden = 'true';
   const mark = make('span', '', 'ico');
   mark.innerHTML = icon(j.kind);
   const words = make('div');
-  words.append(make('b', `${n ? `${n}. ` : ''}${j.name}`), make('span', j.state === 'done' ? 'Done' : j.state === 'failed' ? 'Failed' : `${j.main ? JOBS[j.kind] : j.kind === 'special' ? 'Special job' : 'Side job'}${own ? ', you are on it' : ''}`));
-  b.append(mark, words, make('em', j.state === 'open' ? `$${j.pay}` : ''));
+  words.append(make('b', j.name), make('span', j.state === 'done' ? 'Done' : j.state === 'failed' ? 'Failed' : `${j.main ? JOBS[j.kind] : j.kind === 'special' ? 'Special job' : 'Side job'}${own ? ', you are on it' : ''}`));
+  b.append(cap, mark, words, make('em', j.state === 'open' ? `$${j.pay}` : ''));
   b.onclick = () => {
     looking = on && !own ? (m.tracked || '') : j.id;
     desk(sim, d);
     const l = [...document.querySelectorAll<HTMLElement>('#jobs button')];
     l.find((q) => q.textContent!.includes(j.name))?.focus({ preventScroll: true });
-    document.querySelector('#jobs .open')?.scrollIntoView({ block: 'nearest' });
+    document.querySelector('#jobs .picked')?.scrollIntoView({ block: 'nearest' });
   };
   li.append(b);
   if (!on) return li;
