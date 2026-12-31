@@ -5,7 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GAMES, isNew } from './games.js';
 import { SCALE, SIZE, makeCase } from './case.js';
 import { CASE, RACK, hasCase } from './row.js';
-import { sfx, isMuted, toggleMute } from './sound.js';
+import { sfx, isMuted, isWaiting, onSound, toggleMute } from './sound.js';
 import { Crt } from './crt.js';
 import { Player, wait, calm, isDusty, markClean } from './player.js';
 
@@ -1194,7 +1194,7 @@ stage.addEventListener('pointerdown', (e) => {
     if (!current) tvIdle();
     return;
   }
-  if (hit === 'volume') return void mute();
+  if (hit === 'volume') return void (isWaiting() && !isMuted() ? sfx.button() : mute());
   if (hit === 'tv') {
     if (current && power) insert(current);
     return;
@@ -1294,15 +1294,27 @@ addEventListener('keydown', (e) => {
     insert(o);
   }
 });
+const soundLabel = () => {
+  $('#mute').textContent = isMuted() ? 'Sound off' : isWaiting() ? 'Click for sound' : 'Sound on';
+};
 const mute = () => {
   const m = toggleMute();
-  $('#mute').textContent = m ? 'Sound off' : 'Sound on';
+  soundLabel();
   tween(150, (k) => {
     tv.userData.vol.rotation.z = m ? 2 * k : 2 * (1 - k);
   });
 };
-$('#mute').textContent = isMuted() ? 'Sound off' : 'Sound on';
-$('#mute').onclick = mute;
+soundLabel();
+onSound(soundLabel);
+setTimeout(soundLabel, 400); // by now a browser that allows sound has started it
+let starting = false; // this press is the one that starts the sound, so it must not mute it too
+$('#mute').onpointerdown = () => {
+  starting = isWaiting() && !isMuted();
+};
+$('#mute').onclick = () => {
+  if (!starting) mute();
+  starting = false;
+};
 player.onExit = eject;
 $('#eject').onclick = eject;
 $('#reset').onclick = reset;

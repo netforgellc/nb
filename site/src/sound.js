@@ -1,7 +1,9 @@
 // Every console noise is synthesised, so there are no audio files to ship.
 let ctx,
   out,
-  muted = false;
+  muted = false,
+  pressed = false,
+  tell = () => {};
 try {
   muted = localStorage.getItem('nb-mute') === '1';
 } catch {}
@@ -11,14 +13,39 @@ function ac() {
     out = ctx.createGain();
     out.gain.value = muted ? 0 : 0.5;
     out.connect(ctx.destination);
+    ctx.onstatechange = () => tell();
   }
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;
 }
+
+// Browsers keep a page silent until the first click, tap or key press, and no code can change that.
+// So start the sound on the very first press, wherever it lands. A finger only counts once it lifts.
+for (const type of ['pointerdown', 'pointerup', 'keydown'])
+  globalThis.addEventListener?.(
+    type,
+    () => {
+      // Keys like Shift and Escape do not count
+      pressed ||= type !== 'keydown' || (navigator.userActivation?.hasBeenActive ?? true);
+      ac();
+    },
+    true,
+  );
+/** Is the browser still keeping us silent? */
+export const isWaiting = () => !!ctx && ctx.state !== 'running';
+/** Try to start the sound now (some browsers allow it), and call `f` whenever it starts or stops. */
+export function onSound(f) {
+  tell = f;
+  ac();
+}
+/** Noises made before the first press would pile up and all play at once later, so skip them. */
+const silent = () => !pressed && ac().state !== 'running';
+
 function noise(
   dur,
   { type = 'bandpass', f = 1200, f2 = f, q = 1, g = 0.3, at = 0, attack = 0.005 } = {},
 ) {
+  if (silent()) return;
   const c = ac(),
     t = c.currentTime + at,
     n = Math.ceil(c.sampleRate * dur),
@@ -41,6 +68,7 @@ function noise(
   return s;
 }
 function tone(f, dur, { type = 'sine', f2 = f, g = 0.2, at = 0 } = {}) {
+  if (silent()) return;
   const c = ac(),
     t = c.currentTime + at,
     o = c.createOscillator(),
