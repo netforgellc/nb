@@ -5,7 +5,7 @@ import { drawMap } from './ground';
 import { lampPosts } from './lamps';
 import { hangar, type Bay } from './hangar';
 import { Hud } from './hud';
-import { controls } from './controls';
+import { controls, guard } from './controls';
 import { Controls } from './input';
 import { IDLE, Sim, STEP, type Command, type Happening } from './sim';
 import { asset } from './asset';
@@ -191,8 +191,6 @@ function halt(): void {
 function pause(): void {
   halt();
   look(sim.jobs?.current?.id ?? '');
-  $('again').textContent = 'Start over';
-  $('again').hidden = !started;
   tab(sim.jobs ? 'jobs' : 'parts');
   turn('ops');
   showMap();
@@ -465,17 +463,22 @@ $('retry').onclick = () => {
   started = false;
   pause();
 };
-let certain = 0;
-$('leave').onclick = () => {
-  // Only what is settled at the base is saved
-  if (started && save && !sim.over && !sim.jobs!.settled && performance.now() - certain > 4000) {
-    certain = performance.now();
-    $('opsNote').textContent = 'You keep what you had at your last landing. Press War zones again to leave.';
-    return;
-  }
-  certain = 0;
+// Only what is settled at the base is saved
+const lost = () => (started && save && !sim.over && !sim.jobs!.settled ? 'You keep what you had at your last landing.' : 'Everything is saved.');
+guard($('leave'), $('opsNote'), () => `Leave for the war zones? ${lost()}`, leave);
+guard($('home'), $('opsNote'), () => `Leave for the main menu? ${lost()}`, () => {
   leave();
-};
+  $('worldBack').onclick!(new PointerEvent('click'));
+});
+guard($('again'), $('opsNote'), () => 'Start this map over? You lose what you did and earned here.', () => {
+  if (save) {
+    save = again(sim.jobs!.store());
+    keepGame(save);
+  }
+  restart();
+  started = false;
+  pause();
+});
 $('endWorld').onclick = leave;
 $('free').onchange = () => {
   keep();
@@ -489,23 +492,6 @@ $('saves').onchange = () => {
   seed = s.slice(s.indexOf(' ') + 1);
   others(false);
   world();
-};
-let sure = 0;
-$('again').onclick = () => {
-  // Throwing away a campaign takes two presses
-  if (save && performance.now() - sure > 4000) {
-    sure = performance.now();
-    $('again').textContent = 'Sure? Press again';
-    return;
-  }
-  sure = 0;
-  if (save) {
-    save = again(sim.jobs!.store());
-    keepGame(save);
-  }
-  restart();
-  started = false;
-  pause();
 };
 $('menu').onclick = $('map').onclick = $('pick').onclick = pause;
 $('seeds').onsubmit = (e) => {

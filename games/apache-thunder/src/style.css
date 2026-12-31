@@ -645,6 +645,56 @@ button:disabled > .key {
   visibility: hidden;
 }
 
+/* A switch under a cover that flips up. Eight pictures in a row: 0 shut, 5 open, 7 thrown */
+.guard {
+  --s: 0.78;
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 76px;
+  height: 120px;
+  padding: 0;
+  color: #c9cac0;
+  font: 700 10.5px/1.1 var(--plain);
+  text-transform: uppercase;
+  touch-action: manipulation;
+}
+.guard::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: calc(-95px * var(--s));
+  width: calc(140px * var(--s));
+  height: calc(240px * var(--s));
+  margin-left: calc(-70px * var(--s));
+  background: url('./panel/guard.webp') 0 0 / 800% 100%;
+  /* The spring pulls it shut faster than you lift it */
+  transition: background-position 0.11s steps(5);
+  pointer-events: none;
+}
+.guard::after {
+  content: attr(data-label);
+  position: absolute;
+  inset: auto 0 0;
+}
+.guard[aria-expanded='true'] {
+  z-index: 5;
+  color: #ffae2e;
+}
+.guard[aria-expanded='true']::before {
+  background-position-x: calc(500% / 7);
+  transition-duration: 0.17s;
+}
+.guard.thrown::before {
+  background-position-x: 100%;
+  transition: background-position 0.06s steps(2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .guard::before {
+    transition: none !important;
+  }
+}
+
 /* Panels: a thick plate with a screw in each corner. Screens are set into it */
 .panel,
 .plate {
@@ -906,7 +956,8 @@ input[type='checkbox']::after {
   gap: 20px;
   align-items: center;
   align-self: flex-start;
-  padding: 22px 30px;
+  width: auto;
+  padding: 32px 38px;
 }
 
 /* War zones */
@@ -978,8 +1029,8 @@ input[type='checkbox']::after {
 }
 #side .scroll {
   /* Room for the shadows of the keys */
-  margin: 0 -8px;
-  padding: 3px 8px;
+  margin: 0 -8px -8px;
+  padding: 3px 8px 12px;
 }
 #jobs,
 #parts {
@@ -1045,7 +1096,8 @@ input[type='checkbox']::after {
   background: #080a0a;
 }
 #go {
-  width: 186px;
+  flex: none;
+  width: 168px;
   font-size: 17px;
 }
 
@@ -1056,7 +1108,9 @@ input[type='checkbox']::after {
 }
 #hangar {
   margin: 0 -8px;
-  padding: 3px 8px 8px;
+  /* The shadows of the lowest keys count as content: with less room there would be a scrollbar for nothing */
+  padding: 3px 8px 16px;
+  margin-bottom: -8px;
 }
 .bench {
   position: relative;
@@ -1449,6 +1503,15 @@ dt {
 #opsNote {
   margin-bottom: 9px;
   color: var(--dim);
+}
+/* What an open guard would cost you, wherever the list is scrolled to */
+#opsNote.warn {
+  position: sticky;
+  top: -3px;
+  z-index: 4;
+  padding: 7px 10px;
+  background: #080a0a;
+  color: var(--amber);
 }
 #jobs b {
   font-size: 16px;
@@ -1912,7 +1975,7 @@ dl.thumbs,
   }
   #title nav {
     gap: 16px;
-    padding: 14px 24px;
+    padding: 20px 28px;
   }
   #country {
     width: min(calc(100vw - 280px), calc((100dvh - 38px) * 1.6));
@@ -1968,8 +2031,20 @@ dl.thumbs,
     min-height: 62px;
     font-size: 12.5px;
   }
-  #side .foot > div {
-    grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+  #side .foot {
+    gap: 7px;
+  }
+  #side .foot #go {
+    flex: 0 1 112px;
+    width: auto;
+    min-width: 0;
+    padding-inline: 8px;
+  }
+  .guard {
+    --s: 0.5;
+    max-width: 64px;
+    height: 80px;
+    font-size: 8.5px;
   }
   #side .foot .key:not(.main) {
     padding-inline: 4px;

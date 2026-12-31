@@ -1,6 +1,7 @@
 """Cockpit controls, seen straight from above, each with its own shadow on a clear background. 100 screen px = 1 unit, drawn at 2x.
 blender -b --factory-startup --python cockpit.py -- <out dir> [name,name]
-The pictures in src/panel are these as webp, quality 90; 40 px are cut off each side of the plate."""
+The pictures in src/panel are these as webp, quality 90; 40 px are cut off each side of the plate.
+guard.webp is guard-0 to guard-7 side by side."""
 import bpy, math, os, random, sys
 argv = sys.argv[sys.argv.index('--') + 1:]
 OUT, ONLY = argv[0], set(argv[1].split(',')) if len(argv) > 1 else None
@@ -140,3 +141,40 @@ if want('screw'):
 if want('plate'):
     stage(4.4, 3.4); o = loft('panel', [ring(12, 12, .1, -.12), ring(.1, .1, .05, -.12)], paint('p', (.05,)*3), cap=False, smooth=False); o.is_shadow_catcher = True
     block('plate', 4, 3, .07, -.12, .10, .03, paint('plate', (.026, .028, .027), .60, wear=.75, seed=7, grain=.12), round_=.012); shot('plate')
+
+# Guards that flip up. The hinge is at the top; open covers lean back past upright, so their inside shows
+def catcher():
+    o = loft('panel', [ring(12, 12, .1, 0), ring(.05, .05, .02, 0)], paint('p', (.05,)*3), cap=False, smooth=False); o.is_shadow_catcher = True
+def rbox(name, w, h, r, z0, z1, mat, x=0, y=0, ch=.01):
+    o = block(name, w, h, r, z0, z1, ch, mat, round_=.005); o.location = (x, y, 0); return o
+def rod(name, r, l, mat, y, z):
+    o = loft(name, [[(k, q * math.cos(math.tau*i/32), q * math.sin(math.tau*i/32)) for i in range(32)] for k, q in ((-l/2, .001), (-l/2, r), (l/2, r), (l/2, .001))], mat); o.location = (0, y, z); return o
+def hinge(objs, y, z, a):
+    from mathutils import Matrix, Vector
+    M = Matrix.Translation((0, y, z)) @ Matrix.Rotation(math.radians(a), 4, 'X') @ Matrix.Translation((0, -y, -z))
+    for o in objs: o.matrix_world = M @ Matrix.Translation(o.location) @ o.rotation_euler.to_matrix().to_4x4()
+RED = (.36, .012, .010)
+def bat(a, y=0):
+    steel = paint('steel', (.42, .42, .41), .34, metal=1, grain=.05); nut = paint('nut', (.20, .20, .20), .42, metal=1, grain=.08, seed=3)
+    def hexa(i, n): return math.cos(math.pi/6) / math.cos((math.tau*i/n) % (math.pi/3) - math.pi/6)
+    def circ(r, z, n=48, k=0): return [(r * (hexa(i, n) if k else 1) * math.cos(math.tau*i/n), r * (hexa(i, n) if k else 1) * math.sin(math.tau*i/n), z) for i in range(n)]
+    L = [loft('nut', [circ(.18, .05, k=1), circ(.18, .105, k=1), circ(.17, .115, k=1)], nut), loft('collar', [circ(.115, .08), circ(.115, .18), circ(.105, .19), circ(.075, .19), circ(.065, .15)], steel)]
+    for o in L: o.location = (0, y, 0)
+    b = loft('bat', [circ(r, z, 32) for r, z in ((.034, -.02), (.036, .06), (.044, .2), (.056, .33), (.060, .37), (.056, .40), (.040, .42), (.015, .43))], steel); b.location = (0, y, .13); b.rotation_euler = (-a * math.radians(30), 0, 0)
+for n, open_, a in (('guard-0', 0, -1), ('guard-1', 22, -1), ('guard-2', 50, -1), ('guard-3', 80, -1), ('guard-4', 106, -1), ('guard-5', 122, -1), ('guard-6', 122, 0), ('guard-7', 122, 1)):
+    if want(n):
+        stage(1.4, 2.4); catcher(); black = paint('br', (.022, .023, .024), .42, wear=.6, bare=(.16, .16, .155), seed=11)
+        # 1.1 below the middle to 1.2 above it. The switch sits at -.38, the hinge at +.18
+        rbox('base', .60, 1.24, .05, 0, .05, black, y=-.38); HY, HZ = .16, .17
+        for x in (-.27, .27): rbox('ear', .045, .20, .02, .03, .27, black, x=x, y=HY)
+        rod('pin', .035, .64, paint('pin', (.4, .4, .39), .3, metal=1, grain=0), HY, HZ)
+        bat(a, -.38)
+        red = paint('red', RED, .38, wear=.75, bare=(.50, .12, .09), seed=5, grain=.05); inside = paint('in', (.20, .008, .007), .55, seed=5)
+        w, h, cy = .47, 1.17, -.40; q = [(0, .075), (.012, .58), (.05, .66), (.075, .685), (.12, .70)]
+        parts = [loft('cover', [ring(w - 2*i, h - 2*i, .13 - i*.4, z) for i, z in q], red), loft('hollow', [ring(w, h, .13, .075), ring(w - .06, h - .06, .10, .075), ring(w - .08, h - .08, .09, .58), ring(w - .14, h - .14, .06, .63)], inside)]
+        # The lip you lift it by, and grips for a gloved finger
+        parts.append(rbox('lip', .30, .13, .05, .075, .16, red, y=cy - h/2 - .02))
+        for i in range(4): parts.append(rbox('grip', .27, .028, .012, .69, .722, red, y=cy - .30 + i*.075))
+        for o in parts: o.location.y += 0 if o.name.startswith(('lip', 'grip')) else cy
+        if open_: hinge(parts, HY, HZ, -open_)
+        shot(n)

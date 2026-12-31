@@ -58,7 +58,8 @@
       <div id="poster"><img src="/src/title.webp" alt="" fetchpriority="high" /></div>
       <section id="title" class="page" aria-labelledby="name">
         <h1 id="name">Apache <span>Thunder</span></h1>
-        <nav class="plate">
+        <nav class="panel">
+          <i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i>
           <button id="start" class="key main" type="button">Start</button>
           <button id="setup" class="key" type="button">Settings</button>
           <button id="exit" class="key" type="button" hidden>Back to the console</button>
@@ -118,17 +119,16 @@
             <button type="button" role="tab" id="tabParts" class="key" aria-controls="parts">Enemy network</button>
           </div>
           <div class="scroll">
-            <p id="opsNote"></p>
+            <p id="opsNote" role="status"></p>
             <ul id="jobs" role="tabpanel"></ul>
             <ul id="parts" role="tabpanel" hidden></ul>
           </div>
           <footer class="foot">
             <button id="go" class="key main" type="button">Fly</button>
-            <div>
-              <button id="opsSetup" class="key" type="button">Settings</button>
-              <button id="again" class="key" type="button" hidden>Start over</button>
-              <button id="leave" class="key" type="button">War zones</button>
-            </div>
+            <button id="opsSetup" class="key" type="button">Settings</button>
+            <button id="leave" class="guard" type="button" aria-label="War zones"></button>
+            <button id="again" class="guard" type="button" aria-label="Start over"></button>
+            <button id="home" class="guard" type="button" aria-label="Main menu"></button>
           </footer>
         </div>
         </div>
