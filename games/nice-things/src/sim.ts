@@ -123,11 +123,11 @@ export interface Shelf { x: number; z: number; free: boolean; /** Lean in radian
 export interface Cloth { table: number; state: 'on' | 'tow' | 'air' | 'floor' | 'fan'; x: number; y: number; z: number; vx: number; vy: number; vz: number; /** Sent to the fan. */ up: boolean }
 /** The showpieces of the endless deliveries. */
 export type Showpiece = 'piano' | 'chandelier' | 'roller' | 'dominoes';
-export type Counted = Kind | 'shelf' | 'table' | 'piano' | 'chandelier' | 'roller' | 'giantplate';
+export type Counted = Kind | 'shelf' | 'table' | 'piano' | 'chandelier' | 'roller' | 'giantplate' | 'broom';
 export type Event =
   | { type: 'break'; kind: Kind; tint: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; bits: number; /** One of the plates as tall as he is. */ giant?: boolean }
   | { type: 'wood'; x: number; y: number; z: number; w: number; d: number; vx: number; vz: number; /** Something else already made the noise. */ quiet?: boolean }
-  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip' | 'knock' | 'cloth' | 'drag' | 'spin' | 'whirl' | 'drive' | 'ram' | 'dead' | 'lever' | 'fire' | 'leap' | 'flop' | 'sold' | 'gong' | 'delivery' | 'bell' | 'full' | 'notes' | 'swing' | 'roll' | 'crash' | 'pop'; x: number; z: number; power: number; /** What was hit, if it matters. */ kind?: Kind };
+  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip' | 'knock' | 'cloth' | 'drag' | 'spin' | 'whirl' | 'drive' | 'ram' | 'dead' | 'lever' | 'fire' | 'leap' | 'flop' | 'sold' | 'gong' | 'delivery' | 'bell' | 'full' | 'notes' | 'swing' | 'roll' | 'crash' | 'pop' | 'sweep' | 'swept'; x: number; z: number; power: number; /** What was hit, if it matters. */ kind?: Kind };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const turnTo = (a: number, b: number, most: number) => {

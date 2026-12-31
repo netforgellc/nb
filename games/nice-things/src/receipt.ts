@@ -1,7 +1,7 @@
 // What the bill says. The lines, apart from the page that prints them.
 import type { Sim } from './sim';
 
-const NAMES: Record<string, string> = { cup: 'Teacups', plate: 'Plates', bowl: 'Bowls', teapot: 'Teapots', vase: 'Vases', table: 'Tables', shelf: 'Shelves', platter: 'Platters', tureen: 'Tureens', bigpot: 'Giant teapots', urn: 'Urns', jug: 'Jugs', swan: 'Swans', piggy: 'Piggy banks', cakestand: 'Cake stands', bust: 'Busts of the owner', poodle: 'Porcelain poodles', floorvase: 'Floor vases', teaset: 'Cups with saucers', caddy: 'Tea caddies', samovar: 'Samovars', cake: 'Porcelain cakes', flamingo: 'Porcelain flamingos', gnome: 'Porcelain gnomes', throne: 'Porcelain thrones', bath: 'Bathtubs', elephant: 'Porcelain elephants', egg: 'Jeweled eggs', clock: 'Mantel clocks', lion: 'Guardian lions', likeness: 'Statues of a bull', crate: 'Crates, unopened', piano: 'Grand pianos', chandelier: 'Chandeliers', roller: 'Elephants on wheels', giantplate: 'Giant plates' };
+const NAMES: Record<string, string> = { cup: 'Teacups', plate: 'Plates', bowl: 'Bowls', teapot: 'Teapots', vase: 'Vases', table: 'Tables', shelf: 'Shelves', platter: 'Platters', tureen: 'Tureens', bigpot: 'Giant teapots', urn: 'Urns', jug: 'Jugs', swan: 'Swans', piggy: 'Piggy banks', cakestand: 'Cake stands', bust: 'Busts of the owner', poodle: 'Porcelain poodles', floorvase: 'Floor vases', teaset: 'Cups with saucers', caddy: 'Tea caddies', samovar: 'Samovars', cake: 'Porcelain cakes', flamingo: 'Porcelain flamingos', gnome: 'Porcelain gnomes', throne: 'Porcelain thrones', bath: 'Bathtubs', elephant: 'Porcelain elephants', egg: 'Jeweled eggs', clock: 'Mantel clocks', lion: 'Guardian lions', likeness: 'Statues of a bull', crate: 'Crates, unopened', piano: 'Grand pianos', chandelier: 'Chandeliers', roller: 'Elephants on wheels', giantplate: 'Giant plates', broom: 'Sweepers' };
 const NOTES: Record<string, string[]> = {
   cup: ['One was only looked at.', 'The saucers are heartbroken.'],
   plate: ['Dinner is cancelled.', 'It was a set. Was.'],
@@ -37,6 +37,7 @@ const NOTES: Record<string, string[]> = {
   piano: ['Slightly out of tune.', 'It played itself. Once.'],
   chandelier: ['It lit up the whole yard, briefly.', '4,000 crystals. Now 40,000.'],
   roller: ['The wheels are fine.', 'It never forgot how to brake. It never knew.'],
+  broom: ['It was only trying to help.', 'It had nearly finished.'],
   giantplate: ['For giant sandwiches.', 'Lovely row. Was.'],
   shelf: ['They leaned on each other.', 'Some assembly required.'],
 };

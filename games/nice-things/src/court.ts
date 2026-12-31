@@ -1,5 +1,6 @@
 // The yard behind the building, and what only it has: gate, bell, balloons, giant plates, showpieces and the evening.
 import * as THREE from 'three';
+import { DEEP, type Heaps } from './heaps';
 import { chinaLook, chinaShape, model } from './models';
 import type { Room } from './room';
 import { brick, dice, drawn } from './shop';
@@ -36,6 +37,11 @@ export class Court {
   private doors: THREE.Group[] = [];
   private bell = new THREE.Group();
   private plates: THREE.InstancedMesh;
+  private heap: THREE.Mesh;
+  private heaps: Heaps | null = null;
+  private drawn = -1;
+  private sweeper = new THREE.Group();
+  private brush: THREE.Group;
   private balloons: THREE.InstancedMesh;
   private shows: Record<'piano' | 'chandelier' | 'roller', THREE.Group>;
   private arm = new THREE.Group();
@@ -165,6 +171,13 @@ export class Court {
       g.scale.set(1, big, 1);
       if (side) g.rotation.y = Math.PI / 2;
     }
+    // ---------- the heaps and the sweeper ----------
+    this.heap = this.mound(W, D);
+    scene.add(this.heap);
+    model('sweeper', this.sweeper);
+    this.brush = model('sweeper_brush', this.sweeper, 0.85, 0.2, 0);
+    this.sweeper.visible = false;
+    scene.add(this.sweeper);
     // ---------- plates and balloons ----------
     const many = (g: THREE.BufferGeometry, m: THREE.Material, n: number) => { const i = new THREE.InstancedMesh(g, m, n); i.castShadow = true; i.frustumCulled = false; i.count = 0; i.setColorAt(0, BALLOONS[0]!); scene.add(i); return i; };
     this.plates = many(chinaShape('giantplate'), chinaLook(), 70);
@@ -172,6 +185,50 @@ export class Court {
     // ---------- showpieces ----------
     this.shows = { piano: this.piano(), chandelier: this.chandelier(), roller: this.roller() };
     for (const g of Object.values(this.shows)) { g.visible = false; scene.add(g); }
+  }
+
+  /** A strip along each wall, flat until something lies there. What is under the top layer is only painted. */
+  private mound(W: number, D: number): THREE.Mesh {
+    const at: number[] = [], uv: number[] = [], index: number[] = [], across = 6;
+    for (const [n, place] of [[W * 4, (a: number, o: number) => [a - W, o - D]], [D * 4, (a: number, o: number) => [o - W, D - a]], [D * 4, (a: number, o: number) => [W - o, a - D]], [W * 4, (a: number, o: number) => [W - a, D - o]]] as [number, (a: number, o: number) => [number, number]][]) {
+      const first = at.length / 3;
+      for (let i = 0; i <= n; i++) for (let k = 0; k <= across; k++) { const [x, z] = place(i / 2, (k / across) * DEEP); at.push(x, -0.05, z); uv.push(x / 1.6, z / 1.6); }
+      for (let i = 0; i < n; i++) for (let k = 0; k < across; k++) { const a = first + i * (across + 1) + k, b = a + across + 1; index.push(a, a + 1, b, b, a + 1, b + 1); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    const bits = drawn(1024, 1024, (c) => {
+      const r = dice(77), colors = ['#e9e2d6', '#d8d0c4', '#f2ece2', '#c9c2ba', '#2f6fd6', '#1f3f8f', '#e98aa2', '#58b99a', '#e2b448', '#cf5248', '#e6ded2', '#dcd4c8'];
+      c.fillStyle = '#5d5560';
+      c.fillRect(0, 0, 1024, 1024);
+      for (let k = 0; k < 2600; k++) {
+        const x = r() * 1024, y = r() * 1024, s = 13 + r() * 20, a = r() * 6.28, col = colors[Math.floor(r() * colors.length)]!, light = r(), pts = Array.from({ length: 5 }, (_, i) => [Math.cos(a + i * 1.256) * s * (0.55 + r() * 0.5), Math.sin(a + i * 1.256) * s * (0.4 + r() * 0.4)] as const);
+        for (const dx of x < 40 ? [0, 1024] : x > 984 ? [0, -1024] : [0]) for (const dy of y < 40 ? [0, 1024] : y > 984 ? [0, -1024] : [0]) {
+          const path = (o: number) => { c.beginPath(); pts.forEach(([px, py], i) => (i ? c.lineTo(x + dx + px + o, y + dy + py + o) : c.moveTo(x + dx + px + o, y + dy + py + o))); c.closePath(); c.fill(); };
+          c.fillStyle = '#1d182470'; path(5);
+          c.fillStyle = col; path(0);
+          c.fillStyle = light > 0.5 ? '#ffffff2e' : '#2018302e'; path(0);
+        }
+      }
+    });
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: bits, roughness: 0.5, envMapIntensity: 0.5 }));
+    m.receiveShadow = true;
+    m.frustumCulled = false;
+    return m;
+  }
+  /** A new visit: the walls are bare again. */
+  fresh(heaps: Heaps): void { this.heaps = heaps; this.drawn = -1; }
+  private pile(): void {
+    const { heaps } = this;
+    if (!heaps || (this.drawn >= 0 && heaps.version - this.drawn < 25)) return;
+    this.drawn = heaps.version;
+    const p = this.heap.geometry.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) p.setY(i, heaps.height(p.getX(i), p.getZ(i)) - 0.03);
+    p.needsUpdate = true;
+    this.heap.geometry.computeVertexNormals();
   }
 
   private piano(): THREE.Group {
@@ -228,6 +285,15 @@ export class Court {
     this.doors[0]!.rotation.y = open * 1.75;
     this.doors[1]!.rotation.y = -open * 1.75;
     this.bell.rotation.z = Math.sin(sim.time * 13) * sim.bell.swing * (calm ? 0.2 : 0.65);
+    // ---------- the heaps and the sweeper ----------
+    this.pile();
+    const w = sim.sweeper;
+    this.sweeper.visible = !!w;
+    if (w) {
+      this.sweeper.position.set(w.x, calm ? 0 : Math.abs(Math.sin(w.run * 5)) * 0.03, w.z);
+      this.sweeper.rotation.y = -w.a;
+      this.brush.rotation.z = -w.run * 3;
+    }
     // ---------- plates ----------
     let c = 0;
     const tall = this.one.clone(), s = PLATE_H / 1.25;

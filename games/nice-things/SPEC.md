@@ -181,7 +181,11 @@ The second star used to be a bill target. Scripted players never got it without 
   - *Elephant on wheels:* rolls where it is hit, bounces off the walls, and breaks at the fourth hit.
   - *Giant plates:* up to 30 on edge in one long bow. Tip one and the rest follow.
 - **Balloons** carry crates that only something tossed or flying reaches. What is in them costs ten times as much.
-- Wreckage is pushed aside by what rolls in. Empty racks and tables are cleared away when a delivery comes. **[assumed]**
+- **A little sweeper** goes ahead of every delivery and clears about half of the middle. It pushes shards and boards to the walls, where
+  heaps grow. He can smash it, and then nothing gets swept that time. What is deep in a heap is really gone, and nobody sees it go.
+- **Shards never vanish in view.** With 9,000 lying about (5,000 on a phone) the oldest, away from him, sink slowly into the ground.
+  Rules of the heaps: `src/heaps.ts`.
+- Empty racks and tables are cleared away when a delivery comes. **[assumed]**
 - **Afternoon turns to dusk** in about 7 minutes. The lamps and windows light up.
 - He goes home by walking into the gate for about a second, not by charging at it, or with Finish now in the pause card. Either
   way it counts.
@@ -329,7 +333,7 @@ TypeScript, Three.js and Vite, like the arcade's other 3D games. Full window (`f
 | Frame rate, tower falling | 60 | 60, never under 50 |
 | Breakable pieces in a room | 800 | 800 |
 | Pieces moving at once | 500 | 500 |
-| Shards lying about | 4,000 | 2,400 |
+| Shards lying about | 9,000 | 5,000 |
 
 ## Build order
 

@@ -98,6 +98,8 @@ export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }): [Cl
     case 'roll': return [['roll']];
     case 'crash': return [[(['piano_burst', 'chandelier_crash', 'elephant_crash'] as const)[e.power - 1]!]];
     case 'pop': return [['pop']];
+    // Shards in front of the broom.
+    case 'sweep': return [['crunch', { loud: 1.3, pitch: 1.1 }]];
     case 'fire': return [['toss_kick', { pitch: 0.8 }], ['table_hit', { loud: 0.7 }]];
     case 'bump': return [['bump']];
     case 'charge': return [['charge']];

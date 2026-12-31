@@ -23,7 +23,7 @@ const SWING = 2.4;
 export const PLATE_H = 1.25;
 const APART = 0.66;
 const PLATES = 30;
-const PRICE = { piano: 4000, chandelier: 3500, roller: 3000, plate: 150 };
+const PRICE = { piano: 4000, chandelier: 3500, roller: 3000, plate: 150, broom: 90 };
 const TITLES: Record<Showpiece, string> = { piano: 'a grand piano, full of teacups', chandelier: 'a chandelier on a trolley', roller: 'an elephant on wheels', dominoes: 'giant plates, all in a row' };
 /** Cheap and sturdy first, priceless later. */
 const STOCK: { mix: [Kind, number][]; middle: Kind[]; grand: Kind[] }[] = [
@@ -35,6 +35,13 @@ const STOCK: { mix: [Kind, number][]; middle: Kind[]; grand: Kind[] }[] = [
 /** What everything in the nth delivery costs, times its usual price. */
 export const worthOf = (n: number) => 1 + (n - 1) * 0.5;
 
+/** The sweeper that goes ahead of a delivery: its speed, how fast it turns, how far to each side it clears (the broom is 1.6 to
+ * a side and flicks things a little further), and its own size. */
+const DRIVE = 8.2;
+const WHEEL = 5;
+export const BROOM = 2.3;
+const CART = 0.55;
+export interface Sweeper { x: number; z: number; a: number; way: { x: number; z: number }[]; /** How far it has come. */ run: number; next: number }
 export interface Show {
   type: Exclude<Showpiece, 'dominoes'>; x: number; z: number; a: number; r: number; h: number;
   hits: number; rest: number; worth: number;
@@ -61,6 +68,7 @@ export class Yard extends Sim {
   gate = 0;
   leaving = 0;
   bell = { swing: 0, rest: 0 };
+  sweeper: Sweeper | null = null;
   private loads: Load[] = [];
   /** Crates that hang on balloons. */
   private hung: Piece[] = [];
@@ -107,12 +115,45 @@ export class Yard extends Sim {
     if (n > 1) for (let k = 0; k < 2 + Math.round(more * 2) && this.aloft() + k < 6; k++) this.balloon();
     const tough = this.pieces.filter((p) => TOUGH.has(p.kind)).length;
     for (let k = tough; k < 8; k++) this.stand(this.one<Kind>(['stool', 'stool', 'barrel']), taken);
+    if (n > 1 && !this.sweeper) this.sendBroom();
     this.loads.forEach((l, i) => (l.wait = 0.45 + i * EVERY));
     this.title = names.length ? names.join(' and ') : 'a few nice things';
     // A running combo waits for it.
     if (this.combo) this.gap = Math.max(this.gap, GAP * 1.75);
     this.size = -1;
     this.events.push({ type: 'delivery', x: this.room.yard!.gate.x, z: -this.room.d, power: n });
+  }
+
+  /** Down one side of the middle, back up the other and out again, where the least is in the way. */
+  private sendBroom(): void {
+    const { d } = this.room, gate = this.room.yard!.gate.x, solid = [...this.tables.filter((t) => !t.down), ...this.shelves.filter((s) => !s.down).flatMap((s) => [-0.8, 0, 0.8].map((e) => ({ x: s.x, z: s.z + e, r: 0.4 }))), ...this.shows, ...this.loads.map((l) => ({ x: l.x, z: l.z, r: 0.5 }))];
+    const lane = (side: number) => {
+      let best = side * 2.4, least = 1e9;
+      for (let x = 1.6; x <= 3.7; x += 0.3) { const n = solid.filter((o) => Math.abs(o.x - gate - side * x) < o.r + CART).length + Math.abs(x - 2.4) * 0.4; if (n < least) { least = n; best = side * x; } }
+      return gate + best;
+    };
+    const first = this.bull.x > gate ? -1 : 1, [x0, x1] = [lane(first), lane(-first)];
+    this.sweeper = { x: gate, z: -d - 1.9, a: Math.PI / 2, run: 0, next: 0, way: [{ x: gate, z: 0.8 - d }, { x: x0, z: 3.4 - d }, { x: x0, z: d - 3 }, { x: (x0 + x1) / 2, z: d - 1.9 }, { x: x1, z: d - 3.4 }, { x: x1, z: 3.6 - d }, { x: gate, z: 1 - d }, { x: gate, z: -d - 2.4 }] };
+  }
+  private driveBroom(): void {
+    const s = this.sweeper;
+    if (!s) return;
+    const to = s.way[0]!, by = DRIVE * this.dt;
+    s.a = turnTo(s.a, Math.atan2(to.z - s.z, to.x - s.x), WHEEL * this.dt);
+    s.x += Math.cos(s.a) * by;
+    s.z += Math.sin(s.a) * by;
+    s.run += by;
+    if (Math.hypot(to.x - s.x, to.z - s.z) < 0.9) s.way.shift();
+    if ((s.next -= this.dt) <= 0) { s.next = 0.14; this.events.push({ type: 'sweep', x: s.x, z: s.z, power: 1 }); }
+    if (!s.way.length || s.run > 60) this.sweeper = null;
+  }
+  /** It was only trying to help. */
+  private wreckBroom(vx: number, vz: number): void {
+    const s = this.sweeper;
+    if (!s) return;
+    this.sweeper = null;
+    this.count('broom', PRICE.broom * this.worth);
+    this.events.push({ type: 'wood', x: s.x, y: 0.4, z: s.z, w: 1.6, d: 1.6, vx: vx * 0.5, vz: vz * 0.5 }, { type: 'swept', x: s.x, z: s.z, power: 1 });
   }
 
   /** All four in a random order, then again. Not one that still stands. */
@@ -154,7 +195,7 @@ export class Yard extends Sim {
     else if (p.state === 'still' && p.on === null && p.y < 0.1) full.push({ x: p.x, z: p.z, r: STUFF[p.kind].r });
     let best: Spot | null = null, most = 0.22;
     for (let k = 0; k < tries; k++) {
-      const x = (this.rnd() * 2 - 1) * (this.room.w - r - 0.4), z = (this.rnd() * 2 - 1) * (this.room.d - r - 0.4);
+      const x = (this.rnd() * 2 - 1) * (this.room.w - r - 1), z = (this.rnd() * 2 - 1) * (this.room.d - r - 1);
       if (Math.abs(x - gate.x) < gate.hw + r && z < 2.6 - this.room.d + r) continue;
       let room = 0.75;
       for (const f of full) room = Math.min(room, Math.hypot(f.x - x, f.z - z) - f.r - r);
@@ -276,15 +317,16 @@ export class Yard extends Sim {
     this.bell.swing *= Math.exp(-1.6 * dt);
     if (this.soon > 0 && (this.soon -= dt) <= 0) this.deliver();
     this.arrive();
+    this.driveBroom();
     if (!this.loads.length && this.size < 0) this.size = Math.max(1, this.whole());
     if (!this.loads.length && this.deliveries && this.size > 0 && this.size < 1e9 && this.whole() <= this.size * LEFT) this.deliver();
     this.hung = this.hung.filter((p) => { if (p.state !== 'still') this.events.push({ type: 'pop', x: p.x, z: p.z, power: p.tint }); return p.state === 'still'; });
     this.moveShows();
     this.movePlates();
     // Walking into the gate, not charging at it, takes him home.
-    const out = b.mode === 'walk' && !input.charge && Math.abs(b.x - yard!.gate.x) < yard!.gate.hw && b.z < BULL_R - d + 0.12 && input.z < -0.35 && !this.loads.length;
+    const out = b.mode === 'walk' && !input.charge && Math.abs(b.x - yard!.gate.x) < yard!.gate.hw && b.z < BULL_R - d + 0.12 && input.z < -0.35 && !this.loads.length && !this.sweeper;
     this.leaving = out ? this.leaving + dt : Math.max(0, this.leaving - dt * 2);
-    const open = this.loads.length || this.leaving > 0.05 ? 1 : 0;
+    const open = this.loads.length || this.sweeper || this.leaving > 0.05 ? 1 : 0;
     this.gate += clamp(open - this.gate, -1.6 * dt, 4 * dt);
     if (this.leaving >= LEAVE) this.walkOut();
   }
@@ -304,6 +346,7 @@ export class Yard extends Sim {
     for (let k = 0; k < 240 && this.loads.length; k++) this.arrive();
     this.soon = 0;
     this.size = 1e9;
+    this.sweeper = null;
     super.collapse();
     for (const s of [...this.shows]) this.hit(s, 9, 2);
     for (const p of this.plates.filter((_, i) => i % 6 === 0)) this.tip(p, 1, 0);
@@ -337,6 +380,8 @@ export class Yard extends Sim {
   /** Everything that can be hit here, met by something r wide at (x, z). */
   private hitAll(x: number, y: number, z: number, r: number, vx: number, vz: number, by?: Show): boolean {
     let any = false;
+    const c = this.sweeper;
+    if (c && y < 1.1 && Math.hypot(c.x - x, c.z - z) < CART + r) { this.wreckBroom(vx, vz); any = true; }
     for (const s of [...this.shows]) if (s !== by && y < s.h && Math.hypot(s.x - x, s.z - z) < s.r + r) { this.hit(s, vx, vz); any = true; }
     for (const p of this.plates) if (p.state === 'stand' && y < PLATE_H && Math.hypot(p.x - x, p.z - z) < 0.3 + r) { this.tip(p, vx, vz); any = true; }
     return any;
@@ -351,6 +396,7 @@ export class Yard extends Sim {
     const { bell } = this.room.yard!, v = kick ? 9 : 6;
     if (reached(bell.x, bell.z, 0.2)) this.ring();
     for (const s of [...this.shows]) if (reached(s.x, s.z, s.r * 0.7)) this.hit(s, ux * v, uz * v);
+    if (this.sweeper && reached(this.sweeper.x, this.sweeper.z, 0.4)) this.wreckBroom(ux * v, uz * v);
     const p = this.plates.filter((q) => q.state === 'stand' && reached(q.x, q.z, 0)).sort((a, c) => Math.hypot(a.x - this.bull.x, a.z - this.bull.z) - Math.hypot(c.x - this.bull.x, c.z - this.bull.z))[0];
     if (p) this.tip(p, ux * v, uz * v);
   }
@@ -359,6 +405,8 @@ export class Yard extends Sim {
     const out = (x: number, z: number, r: number) => { const dx = b.x - x, dz = b.z - z, d = Math.hypot(dx, dz) || 1; return d < BULL_R + r ? { x: dx / d, z: dz / d, by: BULL_R + r - d } : null; };
     const n = out(bell.x, bell.z, 0.18);
     if (n) { if (hard) this.ring(); this.moveOut(n); }
+    const c = this.sweeper, o = c && out(c.x, c.z, CART);
+    if (o) { if (hard) this.wreckBroom(b.vx, b.vz); else this.moveOut(o); }
     for (const s of [...this.shows]) {
       const m = out(s.x, s.z, s.r);
       if (!m) continue;
