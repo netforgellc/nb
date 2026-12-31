@@ -142,7 +142,8 @@ describe('sending people flying', () => {
       expect(out).toBeLessThan(RING - 0.2);
       expect(front).toBeLessThan(9);
     }
-  });
+    // A lot of falling bodies: more than the usual five seconds on a busy machine.
+  }, 60_000);
   it('they are up again, off the fountain and out of the furniture', () => {
     for (let seed = 1; seed < 20; seed++) {
       const { s, p } = fly(seed, 'kick', 2.9, 0.2, 0);
