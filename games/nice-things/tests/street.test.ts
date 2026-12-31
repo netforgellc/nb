@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TOUGH } from '../src/room';
 import { IDLE, STEP, type Input } from '../src/sim';
 import { clean, fame } from '../src/stars';
+import { pose } from '../src/doll';
 import { aim, before, FIXED, FOUNTAIN, HOUSES, MID, RING, route, Street, type Door } from '../src/street';
 
 const go = (s: Street, x: number, z: number, more: Partial<Input> = {}) => { s.events.length = 0; s.step({ ...IDLE, x, z, ...more }); };
@@ -81,9 +82,99 @@ describe('passersby', () => {
     }
   });
   it('wave once they know him', () => {
-    const waves = (known: number) => { const s = new Street(4, 'front', known); let n = 0; for (let k = 0; k < 1800; k++) { go(s, 0, 0); n += s.people.filter((p) => p.waving).length; } return n; };
+    const waves = (known: number) => { const s = new Street(4, 'front', known); let n = 0; for (let k = 0; k < 1800; k++) { go(s, 0, 0); n += s.people.filter((p) => p.how === 'wave').length; } return n; };
     expect(waves(0)).toBe(0);
     expect(waves(1)).toBeGreaterThan(100);
+  });
+});
+
+describe('sending people flying', () => {
+  const ALL = { tailor: false, front: true, tea: true, store: false, hall: false } as const;
+  /** Set down somewhere, body and all. */
+  const stand = (p: Street['people'][number], x: number, z: number) => { Object.assign(p, { x, z }); pose(p.points, 'stand', x, 0, z, p.a, 0); };
+  /** Somebody a step in front of him, or behind him, and then the move. */
+  const hit = (seed: number, move: 'kick' | 'toss' | 'charge', x = 4, z = 3, a = 0.4) => {
+    const s = new Street(seed, 'front'), p = s.people[seed % 6]!, side = move === 'kick' ? -1 : 1, far = move === 'charge' ? 3 : 1.35;
+    Object.assign(s.bull, { x, z, a });
+    stand(p, x + Math.cos(a) * side * far, z + Math.sin(a) * side * far);
+    if (move === 'charge') { for (let k = 0; k < 50; k++) { go(s, 0, 0, { charge: true }); stand(p, s.bull.x + Math.cos(a) * far, s.bull.z + Math.sin(a) * far); } }
+    return { s, p, from: { x: p.x, z: p.z } };
+  };
+  const fly = (seed: number, move: 'kick' | 'toss' | 'charge', x?: number, z?: number, a?: number) => {
+    const { s, p, from } = hit(seed, move, x, z, a);
+    let high = 0, far = 0, low = 9, wide = 0, time = 0, jump = 0, was = p.points.slice(), flew = false;
+    for (let t = 0; t < 12; t += STEP) {
+      go(s, 0, 0, { kick: move === 'kick' && t === 0, toss: move === 'toss' && t === 0 });
+      if (p.doll) { flew = true; time += STEP; const m = p.doll.middle(); high = Math.max(high, m.y); far = Math.max(far, Math.hypot(m.x - from.x, m.z - from.z)); for (let i = 0; i < 13; i++) { low = Math.min(low, p.points[i * 3 + 1]!); wide = Math.max(wide, Math.hypot(p.points[i * 3]! - p.points[0]!, p.points[i * 3 + 1]! - p.points[1]!, p.points[i * 3 + 2]! - p.points[2]!)); } if (p.sat) for (let i = 0; i < 39; i++) jump = Math.max(jump, Math.abs(p.points[i]! - was[i]!)); }
+      was = p.points.slice();
+      if (flew && !p.doll) break;
+    }
+    return { flew, high, far, low, wide, time, jump, p, s };
+  };
+  it('a kick goes far, a toss goes high, a charge goes through', () => {
+    for (let seed = 1; seed < 25; seed++) {
+      const kick = fly(seed, 'kick', 5, 3, 0.2), toss = fly(seed, 'toss', -5, 3, 0.2), charge = fly(seed, 'charge', -6, 3.5, 0);
+      for (const [name, f] of Object.entries({ kick, toss, charge })) {
+        expect(f.flew, name).toBe(true);
+        expect(f.p.doll, name).toBeNull();
+        expect(f.low, name).toBeGreaterThan(-0.01);
+        expect(f.wide, `${name} in one piece`).toBeLessThan(1.5);
+        expect(f.time, name).toBeLessThan(9);
+        // Nothing snaps into place on the way up.
+        expect(f.jump, name).toBeLessThan(0.16);
+      }
+      expect(toss.high).toBeGreaterThan(3);
+      expect(kick.high).toBeGreaterThan(1.5);
+      expect(kick.far).toBeGreaterThan(4);
+      expect(charge.far).toBeGreaterThan(3);
+    }
+  });
+  it('walls hold them, wherever they are sent', () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const s = new Street(seed, 'front', 0.5, ALL);
+      let out = 0, front = 0;
+      for (let k = 0; k < 900; k++) {
+        const b = s.bull, p = s.people[Math.floor(k / 150) % s.people.length]!, dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz) || 1;
+        go(s, dx / d, dz / d, { kick: k % 40 === 0, toss: k % 40 === 20, charge: k % 200 > 150 });
+        for (const q of s.people) { if (q.keeper?.inside) continue; out = Math.max(out, Math.hypot(q.x - MID.x, q.z - MID.z)); front = Math.max(front, q.z); expect(q.points.every(Number.isFinite)).toBe(true); }
+      }
+      expect(out).toBeLessThan(RING - 0.2);
+      expect(front).toBeLessThan(9);
+    }
+  });
+  it('they are up again, off the fountain and out of the furniture', () => {
+    for (let seed = 1; seed < 20; seed++) {
+      const { s, p } = fly(seed, 'kick', 2.9, 0.2, 0);
+      for (let k = 0; k < 30; k++) go(s, 0, 0);
+      expect(Math.hypot(p.x - FOUNTAIN.x, p.z - FOUNTAIN.z)).toBeGreaterThan(FOUNTAIN.r + 0.2);
+    }
+  });
+  it('a splash is heard when somebody lands in the fountain', () => {
+    let wet = 0;
+    for (let seed = 1; seed < 20; seed++) { const { s } = hit(seed, 'toss', 4.6, 0, Math.PI); for (let k = 0; k < 300; k++) { go(s, 0, 0, { toss: k === 0 }); wet += s.events.filter((e) => e.type === 'splash').length; } }
+    expect(wet).toBeGreaterThan(5);
+  });
+  it('what he throws knocks people over', () => {
+    const s = new Street(2, 'front'), p = s.people[0]!, pot = s.pieces.find((q) => q.kind === 'pot')!;
+    Object.assign(s.bull, { x: 4, z: 3 });
+    stand(p, 6, 3);
+    Object.assign(pot, { state: 'loose', x: 5, y: 0.8, z: 3, vx: 9, vy: 1, vz: 0, flung: true, thrown: true });
+    for (let k = 0; k < 20 && !p.doll; k++) go(s, 0, 0);
+    expect(p.doll).not.toBeNull();
+    expect(s.bill).toBe(0);
+  });
+  it('shopkeepers who know him run inside, and come out once he has gone', () => {
+    const s = new Street(3, 'front', 0.5, ALL), at = (id: Door) => s.people.find((p) => p.keeper?.id === id)!;
+    expect(at('front').keeper!.inside).toBe(1);
+    expect(at('store').keeper!.inside).toBe(0);
+    walk(s, HOUSES.find((h) => h.id === 'tea')!.spot);
+    for (let k = 0; k < 120; k++) go(s, 0, 0);
+    expect(at('tea').keeper!.inside).toBe(1);
+    walk(s, HOUSES.find((h) => h.id === 'hall')!.spot);
+    for (let k = 0; k < 400; k++) go(s, 0, 0);
+    expect(at('tea').keeper!.inside).toBe(0);
+    expect(at('front').keeper!.inside).toBe(0);
+    expect(at('hall').keeper!.inside).toBe(0);
   });
 });
 

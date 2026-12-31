@@ -210,8 +210,12 @@ walking is never needed.
 - **Day at first, evening** once every room has a star.
 - **People get to know him:** fans wave, shopkeepers panic. Passersby always get out of his way.
 - **A tailor** keeps the outfits. Later places, such as a museum or a kitchen, need a side street.
-- **Still to do:** proper rooftops behind the fronts (the first ones looked poor), arms and legs that move for the passersby,
-  shopkeepers at their doors, and the street's own sounds.
+- **He can send people flying:** a toss goes high, a kick goes far, and a charge goes straight through. They tumble, lose their
+  hats, take others along, sit up dizzy and walk off. Nobody is hurt. Fans cheer about it, the others leave in a hurry.
+- **The fountain** splashes when somebody lands in it.
+- **Shopkeepers** stand at their doors. Once he has a star in their shop, they panic when he comes near, run in and turn the sign.
+- **Still to do:** the street's own sounds, such as the splash.
+- The bodies are in `src/doll.ts` (poses and tumbling) and `src/figure.ts` (drawing).
 - Rules in `src/street.ts`, drawing in `src/square.ts`, models in `tools/street.py`.
 
 ## The bull

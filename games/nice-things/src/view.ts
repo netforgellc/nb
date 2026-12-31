@@ -34,7 +34,7 @@ export class View {
   private scene!: THREE.Scene;
   private room!: Room;
   private glints: THREE.Texture;
-  private camera = new THREE.PerspectiveCamera(28, 1, 1, 80);
+  private camera = new THREE.PerspectiveCamera(28, 1, 1, 130);
   private small = new THREE.PerspectiveCamera(24, 1, 0.5, 12);
   private kinds = new Map<Kind, THREE.InstancedMesh>();
   private bits!: THREE.InstancedMesh;
@@ -352,6 +352,7 @@ export class View {
     else if (e.type === 'crash') this.shake = 0.1;
     else if (e.type === 'notes' || e.type === 'roll' || e.type === 'swing') this.shake = Math.max(this.shake, 0.05);
     else if (e.type === 'gong') { this.shake = 0.1; this.swing = 1; }
+    else if (e.type === 'splash') this.square?.splash(e.x, e.z);
     else if (e.type === 'sneeze') { this.hero.blow(); this.shake = 0.06; }
   }
 
@@ -446,7 +447,7 @@ export class View {
       if (s) this.brush(s.x + Math.cos(s.a) * 0.85, s.z + Math.sin(s.a) * 0.85, Math.cos(s.a), Math.sin(s.a));
       for (const o of sim.rolling()) this.shards.scatter(o.x, o.z, o.vx, o.vz, 0.85);
     }
-    if (this.square && sim instanceof Street) this.square.draw(sim, this.calm);
+    if (this.square && sim instanceof Street) this.square.draw(sim, dt, this.calm);
     this.drawMarks();
     this.drawMan(owner, real);
     // Only a help while playing. Up close, at the end, it looks odd.

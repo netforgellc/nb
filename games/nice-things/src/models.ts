@@ -60,6 +60,24 @@ export function model(name: string, to?: THREE.Object3D, x = 0, y = 0, z = 0): T
   return g;
 }
 
+/** Several models as one shape, each part hanging from its own bone. */
+export function skin(parts: string[]): THREE.BufferGeometry {
+  const out: Record<'position' | 'normal' | 'color', number[]> = { position: [], normal: [], color: [] }, bone: number[] = [], weight: number[] = [], index: number[] = [];
+  parts.forEach((name, b) => {
+    for (const { geometry: g } of pieces(name)) {
+      const at = bone.length / 4;
+      for (const k of ['position', 'normal', 'color'] as const) for (const v of g.getAttribute(k).array) out[k].push(v);
+      for (let i = g.getAttribute('position').count; i > 0; i--) { bone.push(b, 0, 0, 0); weight.push(1, 0, 0, 0); }
+      for (const i of g.index!.array) index.push(at + i);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  for (const [k, v] of Object.entries(out)) g.setAttribute(k, new THREE.Float32BufferAttribute(v, 3));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bone, 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4));
+  return g.setIndex(index), g;
+}
+
 /**
  * One shape per kind of china, for hundreds of copies. `band` says what a corner is made of: 0 white, 1 the piece's own
  * color, 2 gold. `soft` is the baked shadow. Other materials (the stool's wood) come along as plain color in `own`.

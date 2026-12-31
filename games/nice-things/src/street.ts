@@ -1,5 +1,6 @@
 // The street in front of the shops: a crescent of doors round a fountain. It plays by the same rules as a room, but there
 // is nothing to finish and nothing to pay.
+import { Doll, HAT, POINTS, pose, type Place, type Posture } from './doll';
 import type { Kind, Room } from './room';
 import { STUFF, TOUGH } from './room';
 import { BULL_R, Sim, turnTo, type Counted, type Input } from './sim';
@@ -9,14 +10,14 @@ export const RING = 17.5;
 export const MID = { x: 0, z: 8.3 };
 export type Door = 'tailor' | 'front' | 'tea' | 'store' | 'hall' | 'yard';
 const FRONTS: [id: Door, model: string, wide: number, door: number][] = [['tailor', 'tailor', 5.2, 1.65], ['front', 'front', 7.4, 0], ['tea', 'tea', 6.2, 1.7], ['store', 'store', 7.2, 0], ['hall', 'hall', 8.2, 0], ['yard', 'gate', 5.8, 0]];
-export interface House { id: Door; model: string; w: number; /** Its middle, and half of what it covers, as angles round MID. 0 is straight back. */ a: number; half: number; /** Where he stands to go in. */ spot: { x: number; z: number } }
+export interface House { id: Door; model: string; w: number; /** Its middle, and half of what it covers, as angles round MID. 0 is straight back. */ a: number; half: number; /** Its door, along the front. */ door: number; /** Where he stands to go in. */ spot: { x: number; z: number } }
 /** A place in front of a house: along it to the right, and out into the street. */
 export const before = (a: number, along: number, out: number): { x: number; z: number } => ({ x: MID.x + Math.sin(a) * (RING - out) + Math.cos(a) * along, z: MID.z - Math.cos(a) * (RING - out) + Math.sin(a) * along });
 const STAND = 2.75;
 export const HOUSES: House[] = (() => {
   const halves = FRONTS.map(([, , w]) => Math.atan(w / 2 / RING));
   let a = -halves.reduce((x, y) => x + y, 0);
-  return FRONTS.map(([id, model, w, door], i) => { const half = halves[i]!, mid = a + half; a += half * 2; return { id, model, w, a: mid, half, spot: before(mid, door, STAND) }; });
+  return FRONTS.map(([id, model, w, door], i) => { const half = halves[i]!, mid = a + half; a += half * 2; return { id, model, w, a: mid, half, door, spot: before(mid, door, STAND) }; });
 })();
 const house = (id: Door) => HOUSES.find((h) => h.id === id)!;
 
@@ -44,7 +45,7 @@ export const STREET: Room = {
   tables: [{ ...cafe, r: 0.75 }],
   shelves: [], counters: [], highs: [],
   floor: [
-    thing('pot', 'tailor', -0.4, 2.3), thing('pot', 'front', -1.5, 2.2), thing('pot', 'front', 1.5, 2.2), thing('pot', 'tea', 0.4, 2.2), thing('milk', 'tea', 2.6, 2.4), thing('milk', 'front', 2.9, 2.3),
+    thing('pot', 'tailor', -0.4, 2.3), thing('pot', 'front', -1.9, 2.2), thing('pot', 'front', 1.9, 2.2), thing('pot', 'tea', 2.55, 2.2), thing('milk', 'tea', -0.2, 2.1), thing('milk', 'front', 2.9, 2.3),
     thing('pot', 'hall', -1.7, 2.3), thing('pot', 'hall', 1.7, 2.3), thing('pot', 'yard', -2.2, 2.2), ['pot', -2.6, 2.4], ['pot', 2.6, -2.4],
   ],
   sturdy: [...([[-1.3, 0], [1.3, Math.PI]] as const).map(([dx, face]): [Kind, number, number, number] => ['chair', cafe.x + dx, cafe.z + 0.3, face]), thing('barrel', 'store', -1.7, 2.5), thing('barrel', 'store', 1.5, 2.2)],
@@ -55,33 +56,64 @@ export const STREET: Room = {
   combo: 0, feat: '', need: '',
 };
 
-/** Someone out for a walk, round the square and back. */
-export interface Walker { x: number; z: number; a: number; /** Their way round: how far from MID, where on it, and which way. */ ring: number; at: number; way: number; pace: number; /** Height of a hop aside. */ y: number; vy: number; steps: number; /** Knows him, and is glad to see him. */ fan: boolean; waving: boolean }
-const HOP = 1.75;
+/** Someone in the street: out for a walk, or the keeper of a shop. */
+export interface Walker {
+  look: string;
+  x: number; y: number; z: number; a: number;
+  /** Their way round: how far from MID, where on it, and which way. */
+  ring: number; at: number; way: number; pace: number; steps: number;
+  /** Knows him, and is glad to see him. */
+  fan: boolean;
+  how: Posture;
+  /** The body as drawn, see doll.ts. */
+  points: Float32Array;
+  /** Sent flying: first the tumble, then they sit up, dazed, and then they stand. */
+  doll: Doll | null;
+  sat: number; from: Float32Array | null; to: { x: number; z: number } | null;
+  /** Seconds until they can be hit again, how often before they landed, and how long they stay upset. */
+  rest: number; jug: number; upset: number;
+  wet: boolean;
+  keeper: Keeper | null;
+}
+interface Keeper { id: Door; home: { x: number; z: number }; door: { x: number; z: number }; /** Knows what happens when he comes in. */ wary: boolean; /** 0 out on the pavement, 1 gone inside. */ inside: number; fright: number }
+const HOP = 1.15;
 const GREET = 5;
-const CLEAR = 0.9;
 const QUICK = 1.65;
+const CLEAR = 0.9;
+/** Dizzy on the ground, sitting up, sitting there, getting up. */
+const LIE = 0.45, RISE = 0.4, SIT = 1.3, UP = 0.6;
+const PASSERS = ['gent', 'lady', 'lad', 'nana', 'gent', 'lady'];
 
 export class Street extends Sim {
   readonly people: Walker[] = [];
   /** The house whose door he stands at. */
   at: House | null = null;
 
-  /** `fame` from 0 to 1: how many of the passersby have heard of him. */
-  constructor(seed: number, at: Door, readonly fame = 0) {
+  /** `fame` from 0 to 1: how many of the passersby have heard of him. `keepers`: shops with somebody at the door, and whether they fear him. */
+  constructor(seed: number, at: Door, readonly fame = 0, keepers: Partial<Record<Door, boolean>> = {}) {
     super(seed, STREET);
     const h = house(at);
     Object.assign(this.bull, h.spot, { a: h.a - Math.PI / 2 });
     this.at = h;
     for (const p of this.pieces) if (p.kind === 'pot') p.tint = 8;
-    const n = 5;
+    const n = PASSERS.length;
     for (let k = 0; k < n; k++) {
       const ring = RING - 4.9 - (k % 3) * 1.1, spot = (k / (n - 1) - 0.5) * 1.5 + (this.rnd() - 0.5) * 0.2;
-      this.people.push({ x: MID.x + Math.sin(spot) * ring, z: MID.z - Math.cos(spot) * ring, a: 0, ring, at: spot, way: k % 2 ? 1 : -1, pace: 0.8 + this.rnd() * 0.5, y: 0, vy: 0, steps: 0, fan: k < Math.ceil(fame * n), waving: false });
+      this.people.push(someone(PASSERS[k]!, MID.x + Math.sin(spot) * ring, MID.z - Math.cos(spot) * ring, { ring, at: spot, way: k % 2 ? 1 : -1, pace: 0.8 + this.rnd() * 0.5, steps: this.rnd() * 9, fan: k < Math.ceil(fame * n) }));
       // Nobody begins right in front of him.
       const p = this.people[k]!;
       if (Math.hypot(p.x - h.spot.x, p.z - h.spot.z) < 3.5) { p.at += p.at < h.a ? -0.3 : 0.3; p.x = MID.x + Math.sin(p.at) * ring; p.z = MID.z - Math.cos(p.at) * ring; }
     }
+    for (const g of HOUSES) {
+      const wary = keepers[g.id];
+      if (wary === undefined) continue;
+      const home = before(g.a, g.door + (g.id === 'hall' || g.id === 'front' ? 1.15 : -1.15), 1.95), k: Keeper = { id: g.id, home, door: before(g.a, g.door, 0.2), wary, inside: 0, fright: 0 };
+      const p = someone(`keep_${g.id}`, home.x, home.z, { a: g.a + Math.PI / 2, keeper: k });
+      // Whoever has him at the door already is inside.
+      if (wary && g === h) { k.inside = 1; p.x = k.door.x; p.z = k.door.z; }
+      this.people.push(p);
+    }
+    for (const p of this.people) this.stroller(p, 0);
   }
 
   /** Nobody sends a bill for flowerpots. */
@@ -96,6 +128,98 @@ export class Street extends Sim {
     const dx = MID.x - b.x, dz = MID.z - b.z, d = Math.hypot(dx, dz) || 1, by = d - (NEAR - BULL_R);
     if (by > 0) stop({ x: dx / d, z: dz / d, by });
     if (b.z > EDGE) stop({ x: 0, z: -1, by: b.z - EDGE });
+    // At a charge he goes straight through people.
+    if (!hard) return;
+    for (const p of this.people) if (this.reach(p, 0.45) && Math.abs(this.height(p) - 0.9) < 1.3) { this.send(p, b.vx * 0.95, 4.6 + v * 0.22, b.vz * 0.95); this.events.push({ type: 'bump', x: p.x, z: p.z, power: v }); }
+  }
+
+  // ---------- sending people flying ----------
+  private reach(p: Walker, r: number): boolean { return p.rest <= 0 && !(p.keeper && p.keeper.inside > 0.6) && Math.hypot(p.x - this.bull.x, p.z - this.bull.z) < BULL_R + r; }
+  private height(p: Walker): number { return p.doll ? p.doll.middle().y : 0.9; }
+  protected override swat(reached: (x: number, z: number, wide: number) => boolean, ux: number, uz: number, kick: boolean): void {
+    for (const p of this.people) {
+      if (p.rest > 0 || (p.keeper && p.keeper.inside > 0.6) || this.height(p) > 3 || !reached(p.x, p.z, 0.35)) continue;
+      const w = () => (this.rnd() - 0.5) * 2;
+      if (kick) this.send(p, ux * 12 + w(), 5.6 + this.rnd(), uz * 12 + w()); else this.send(p, ux * 4 + w(), 10 + this.rnd(), uz * 4 + w());
+      // Caught again before they landed.
+      if (p.jug > 1) this.events.push({ type: 'juggle', x: p.x, z: p.z, power: p.jug });
+    }
+  }
+  /** Whatever he threw knocks people over, too. */
+  protected override strikes(o: { x: number; y: number; z: number; vx: number; vz: number }, r: number): boolean {
+    const v = Math.hypot(o.vx, o.vz);
+    if (v < 3 || o.y > 2) return false;
+    const p = this.people.find((q) => q.rest <= 0 && !q.doll && !(q.keeper && q.keeper.inside > 0.6) && Math.hypot(q.x - o.x, q.z - o.z) < 0.3 + r);
+    if (!p) return false;
+    this.send(p, o.vx * 0.6, 4, o.vz * 0.6);
+    return true;
+  }
+  send(p: Walker, vx: number, vy: number, vz: number): void {
+    const up = !!p.doll && this.height(p) > 1;
+    p.jug = up ? p.jug + 1 : 1;
+    if (!p.doll) { p.doll = new Doll(p.points); p.sat = 0; p.from = p.to = null; }
+    else if (p.sat) { p.doll = new Doll(p.points); p.sat = 0; p.from = p.to = null; }
+    p.doll.launch(vx, vy, vz, 3 + this.rnd() * 5, () => this.rnd());
+    p.rest = 0.3;
+    p.wet = false;
+    if (p.keeper) p.keeper.wary = true;
+  }
+  private readonly place: Place = {
+    floor: (x, z) => { const d = Math.hypot(x - FOUNTAIN.x, z - FOUNTAIN.z); return d < 0.45 ? 1.4 : d < 1.9 ? 0.3 : d < FOUNTAIN.r ? 0.56 : 0; },
+    solid: (x, y, z, r) => {
+      for (const o of FIXED) { const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz) || 0.01, wide = (o.model === 'lamp' ? 0.1 : o.r) + r; if (d < wide && y < (o.model === 'bench' ? 0.9 : 3)) return { x: o.x + (dx / d) * wide, z: o.z + (dz / d) * wide }; }
+      const dx = x - MID.x, dz = z - MID.z, d = Math.hypot(dx, dz) || 1, most = RING - 0.75 - r;
+      if (d > most) return { x: MID.x + (dx / d) * most, z: MID.z + (dz / d) * most };
+      return z > EDGE + 3 ? { x, z: EDGE + 3 } : null;
+    },
+  };
+  /** In the air, on the ground, and back on their feet. */
+  private tumble(p: Walker, dt: number): void {
+    const d = p.doll!, b = this.bull;
+    if (!p.sat) {
+      d.step(dt, this.place);
+      const at = d.middle(), v = d.speed(), fast = Math.hypot(v.x, v.z);
+      Object.assign(p, { x: at.x, y: 0, z: at.z });
+      if (d.thud > 4) { this.events.push({ type: 'flop', x: at.x, z: at.z, power: Math.min(1, d.thud / 14) }); p.jug = 0; }
+      d.thud = 0;
+      if (!p.wet && at.y < 0.75 && Math.hypot(at.x - FOUNTAIN.x, at.z - FOUNTAIN.z) < 1.9) { p.wet = true; this.events.push({ type: 'splash', x: at.x, z: at.z, power: 1 }); }
+      // They take things along, and each other.
+      if (fast > 3.5 && at.y < 1.6) {
+        for (const o of this.near(at.x, at.z, 0.55)) if (o.state === 'still' && Math.abs(o.y + 0.2 - at.y) < 0.8) { if (TOUGH.has(o.kind)) this.loosen(o, v.x * 0.6, 2.5, v.z * 0.6, true); else this.smash(o, v.x * 0.5, 2, v.z * 0.5); }
+        this.tables.forEach((t, i) => { if (!t.down && !t.air && Math.hypot(t.x - at.x, t.z - at.z) < t.r + 0.2) this.overturn(i, v.x * 0.5, v.z * 0.5, 3); });
+        for (const q of this.people) if (q !== p && !q.doll && q.rest <= 0 && !(q.keeper && q.keeper.inside > 0.6) && Math.hypot(q.x - at.x, q.z - at.z) < 0.7) { this.send(q, v.x * 0.7, 3.6, v.z * 0.7); this.events.push({ type: 'bump', x: q.x, z: q.z, power: fast }); }
+      }
+      // He nudges them along rather than walk through them.
+      const dx = at.x - b.x, dz = at.z - b.z, far = Math.hypot(dx, dz) || 0.01;
+      if (at.y < 1.2 && far < 0.95 && !b.leap && p.rest <= 0) d.shift((dx / far) * (0.95 - far) * 0.3, (dz / far) * (0.95 - far) * 0.3);
+      if (d.still < LIE && d.time < 7) return;
+      p.sat = 0.001;
+      p.from = p.points.slice();
+      // Up onto their feet facing the way their chest points, clear of anything solid.
+      const [hl, hr] = [p.points.subarray(6, 9), p.points.subarray(9, 12)];
+      p.a = Math.atan2(-(hr[0]! - hl[0]!), hr[2]! - hl[2]!);
+      const to = { x: at.x, z: at.z };
+      this.keepIn(to);
+      p.to = to;
+      p.y = this.place.floor(at.x, at.z);
+      return;
+    }
+    p.sat += dt;
+    const ease = (k: number) => { const q = Math.max(0, Math.min(1, k)); return q * q * (3 - 2 * q); }, to = p.to!;
+    if (p.sat < RISE + SIT) {
+      pose(p.points, 'sit', p.x, p.y, p.z, p.a, this.time);
+      const k = ease(p.sat / RISE), hat = HAT * 3;
+      for (let i = 0; i < POINTS * 3; i++) if (i >= hat || k < 1) p.points[i] = i >= hat ? p.from![i]! : p.from![i]! + (p.points[i]! - p.from![i]!) * k;
+      if (p.sat + dt >= RISE + SIT) p.from = p.points.slice();
+      return;
+    }
+    const k = ease((p.sat - RISE - SIT) / UP), hop = Math.sin(k * Math.PI) * (p.y ? 0.7 : 0);
+    pose(p.points, 'stand', to.x, hop, to.z, p.a, 0);
+    for (let i = 0; i < POINTS * 3; i++) p.points[i] = p.from![i]! + (p.points[i]! - p.from![i]!) * k + (i % 3 === 1 && k < 1 ? hop * (1 - k) : 0);
+    if (k < 1) return;
+    Object.assign(p, { x: to.x, y: 0, z: to.z, doll: null, from: null, to: null, sat: 0, jug: 0, upset: p.fan ? 2.6 : 4, at: Math.atan2(to.x - MID.x, MID.z - to.z) });
+    // Fans can't believe their luck. The others would rather be elsewhere.
+    if (!p.fan) p.way = Math.sign(p.at - Math.atan2(b.x - MID.x, MID.z - b.z)) || 1;
   }
 
   protected override more(): void {
@@ -119,32 +243,64 @@ export class Street extends Sim {
   }
 
   private stroller(p: Walker, dt: number): void {
-    const b = this.bull, dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz) || 1, rush = Math.hypot(b.vx, b.vz) > 6;
-    p.vy -= 12 * dt;
-    p.y = Math.max(0, p.y + p.vy * dt);
-    if (!p.y) p.vy = 0;
-    p.waving = false;
-    const close = HOP + (rush ? 0.9 : 0);
-    if (d < close) {
+    p.rest -= dt;
+    p.upset -= dt;
+    if (p.doll) return this.tumble(p, dt);
+    p.how = p.keeper ? this.keep(p, p.keeper, dt) : this.wander(p, dt);
+    pose(p.points, p.how, p.x, 0, p.z, p.a, p.how === 'walk' ? p.steps : this.time + p.pace * 9);
+  }
+  private wander(p: Walker, dt: number): Posture {
+    const b = this.bull, dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz) || 1, face = (v: number) => (p.a = turnTo(p.a, Math.atan2(-dz, -dx), v * dt)), speed = Math.hypot(b.vx, b.vz);
+    if (p.fan && p.upset > 0) { face(8); this.apart(p); return 'cheer'; }
+    // Lowering his head, or on his way already.
+    if (d < 7 && (b.mode === 'wind' || (speed > 6 && b.vx * dx + b.vz * dz > 0)) && !p.fan) { face(10); this.apart(p); return 'gasp'; }
+    if (d < HOP && dt) {
       // Out of the way, sideways if he is coming straight on.
-      if (!p.y) p.vy = 2.6;
-      const v = (close - d) * 6 + 1.5, speed = Math.hypot(b.vx, b.vz), side = speed > 1 ? (b.vx * dz - b.vz * dx >= 0 ? 1 : -1) : 0;
-      p.x += ((dx / d) * v - (side * b.vz) * 0.9) * dt;
-      p.z += ((dz / d) * v + (side * b.vx) * 0.9) * dt;
-      p.a = turnTo(p.a, Math.atan2(-dz, -dx), 9 * dt);
+      const v = (HOP - d) * 6 + 1, side = speed > 1 ? (b.vx * dz - b.vz * dx >= 0 ? 1 : -1) : 0, mx = (dx / d) * v - side * b.vz * 0.9, mz = (dz / d) * v + side * b.vx * 0.9;
+      p.x += mx * dt;
+      p.z += mz * dt;
+      p.steps += Math.hypot(mx, mz) * dt;
+      face(9);
       this.keepIn(p);
       this.apart(p);
-      return;
+      return 'walk';
     }
-    if (p.fan && d < GREET) { p.waving = true; p.a = turnTo(p.a, Math.atan2(-dz, -dx), 6 * dt); return; }
+    if (p.fan && d < GREET) { face(6); return 'wave'; }
     if (Math.abs(p.at) > 0.95 && Math.sign(p.at) === p.way) p.way *= -1;
-    p.at = Math.atan2(p.x - MID.x, MID.z - p.z) + (p.way * 1.2) / p.ring;
-    const gx = MID.x + Math.sin(p.at) * p.ring - p.x, gz = MID.z - Math.cos(p.at) * p.ring - p.z, g = Math.hypot(gx, gz) || 1;
-    p.a = turnTo(p.a, Math.atan2(gz, gx), 5 * dt);
-    p.x += (gx / g) * p.pace * dt;
-    p.z += (gz / g) * p.pace * dt;
-    p.steps += p.pace * dt;
+    const away = p.upset > 0, pace = away ? 2.7 : p.pace;
+    this.toward(p, (() => { const at = Math.atan2(p.x - MID.x, MID.z - p.z) + (p.way * 1.2) / p.ring; p.at = at; return { x: MID.x + Math.sin(at) * p.ring, z: MID.z - Math.cos(at) * p.ring }; })(), pace, dt);
     this.keepIn(p);
+    return away ? 'panic' : 'walk';
+  }
+  /** At the door of a shop: calm until the first visit, and in a great hurry after that. */
+  private keep(p: Walker, k: Keeper, dt: number): Posture {
+    const b = this.bull, d = Math.hypot(k.home.x - b.x, k.home.z - b.z), away = Math.hypot(p.x - k.home.x, p.z - k.home.z);
+    if (k.wary && (d < 5.2 || p.upset > 0)) {
+      k.fright += dt;
+      p.a = turnTo(p.a, Math.atan2(b.z - p.z, b.x - p.x), 9 * dt);
+      // A moment of horror, then in and the sign round.
+      if (d > 3.4 && k.fright < 1.1 && away < 0.3) return 'panic';
+      if (this.toward(p, k.door, 3.6, dt) < 1) k.inside = Math.min(1, k.inside + dt * 5);
+      return 'panic';
+    }
+    if (k.wary && k.inside && d < 6.5) return 'stand';
+    k.fright = 0;
+    k.inside = Math.max(0, k.inside - dt * 3);
+    if (away > 0.12) { this.toward(p, k.home, 1.5, dt); return 'walk'; }
+    p.a = turnTo(p.a, d < 7 ? Math.atan2(b.z - p.z, b.x - p.x) : HOUSES.find((h) => h.id === k.id)!.a + Math.PI / 2, 4 * dt);
+    this.apart(p);
+    if (d < 4 && b.mode === 'wind') return 'gasp';
+    return d < 4 && !k.wary && this.fame === 0 ? 'wave' : 'stand';
+  }
+  /** Walks on. Returns how far it still is. */
+  private toward(p: Walker, to: { x: number; z: number }, pace: number, dt: number): number {
+    const dx = to.x - p.x, dz = to.z - p.z, d = Math.hypot(dx, dz), by = Math.min(d, pace * dt);
+    if (d < 0.01) return 0;
+    p.a = turnTo(p.a, Math.atan2(dz, dx), 7 * dt);
+    p.x += (dx / d) * by;
+    p.z += (dz / d) * by;
+    p.steps += by;
+    return d - by;
   }
   /** Nobody is ever walked over: whoever has nowhere to go stops him. */
   private apart(p: Walker): void {
@@ -158,13 +314,15 @@ export class Street extends Sim {
     d = dist();
     if (d < CLEAR) this.moveOut({ x: (b.x - p.x) / d, z: (b.z - p.z) / d, by: CLEAR - d });
   }
-  private keepIn(p: Walker): void {
+  private keepIn(p: { x: number; z: number }): void {
     for (const o of [FOUNTAIN, ...FIXED]) { const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1, by = o.r + 0.35 - d; if (by > 0) { p.x += (dx / d) * by; p.z += (dz / d) * by; } }
     const dx = p.x - MID.x, dz = p.z - MID.z, d = Math.hypot(dx, dz) || 1, by = d - (NEAR - 0.3);
     if (by > 0) { p.x -= (dx / d) * by; p.z -= (dz / d) * by; }
-    p.z = Math.min(p.z, EDGE);
+    // Whoever landed out here walks back by themselves.
+    p.z = Math.min(p.z, EDGE + 3);
   }
 }
+const someone = (look: string, x: number, z: number, more: Partial<Walker>): Walker => ({ look, x, y: 0, z, a: 0, ring: 0, at: 0, way: 1, pace: 1, steps: 0, fan: false, how: 'stand', points: new Float32Array(POINTS * 3), doll: null, sat: 0, from: null, to: null, rest: 0, jug: 0, upset: 0, wet: false, keeper: null, ...more });
 
 interface Ray { x: number; y: number; z: number; ux: number; uy: number; uz: number }
 /** Where a tap sends him, looking along this ray: to the door of a front, or to a spot in the street. */

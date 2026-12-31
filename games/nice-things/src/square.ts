@@ -5,7 +5,9 @@ import { chinaLook, chinaShape, LOOKS, model } from './models';
 import type { Kind } from './room';
 import { drawn } from './shop';
 import { cobbles } from './court';
-import { before, FIXED, FOUNTAIN, HOUSES, type Door, type Street } from './street';
+import { HEAD } from './doll';
+import { Figure } from './figure';
+import { before, FIXED, FOUNTAIN, HOUSES, RING, type Door, type Street } from './street';
 import { TINTS } from './tints';
 
 /** What is known about each door: its stars, or null where there are none to earn, and whether it is open. */
@@ -19,7 +21,7 @@ const SHOWN: [Door, number, number, number, Kind[]][] = [
   ['front', -2.3, 0.8, 0.36, ['teapot', 'swan', 'urn', 'bigpot']], ['front', -2.3, 1.6, 0.2, ['cup', 'vase', 'teapot', 'jug', 'cup']], ['front', 2.3, 0.8, 0.36, ['bust', 'vase', 'tureen', 'piggy']], ['front', 2.3, 1.6, 0.2, ['jug', 'cup', 'swan', 'cup', 'vase']],
   ['tea', -1.35, 0.8, 0.36, ['cakestand', 'teapot', 'cake', 'teapot']], ['tea', -1.35, 1.6, 0.2, ['cup', 'cup', 'teapot', 'cup', 'cup']],
 ];
-const PEOPLE = ['gent', 'lady', 'lad', 'lady', 'gent'];
+const DROPS = 60;
 
 /** Letters or stars on a clear board. */
 function board(w: number, h: number, px: number, paint: (c: CanvasRenderingContext2D, w: number, h: number) => void): THREE.Mesh {
@@ -28,7 +30,13 @@ function board(w: number, h: number, px: number, paint: (c: CanvasRenderingConte
 }
 
 export class Square {
-  private people: THREE.Group[] = [];
+  private people: Figure[] = [];
+  /** Stars round dizzy heads, signs in the doors, and splashes from the fountain. */
+  private dizzy: THREE.Group[] = [];
+  private signs = new Map<Door, THREE.Group>();
+  private drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.07, 0), new THREE.MeshStandardMaterial({ color: 0xbfe6f2, roughness: 0.1, envMapIntensity: 1.2 }), DROPS);
+  private wet: { p: THREE.Vector3; v: THREE.Vector3 }[] = [];
+  private m = new THREE.Matrix4();
   private lamps = new THREE.MeshBasicMaterial({ color: 0xffca78, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
 
   constructor(scene: THREE.Scene, sim: Street, town: Town, sun: THREE.DirectionalLight, sky: THREE.HemisphereLight) {
@@ -84,7 +92,30 @@ export class Square {
       scene.add(mesh);
     }
 
-    for (let i = 0; i < sim.people.length; i++) this.people.push(model(PEOPLE[i % PEOPLE.length]!, scene));
+    const { x: mx, z: mz } = before(0, 0, 0), town_ = model('town', scene, mx, 0, mz + RING);
+    town_.traverse((o) => { o.castShadow = o.receiveShadow = false; });
+    for (const p of sim.people) {
+      this.people.push(new Figure(p.look, scene));
+      const ring = new THREE.Group();
+      for (let k = 0; k < 3; k++) { const s = model('star', ring), t = (k / 3) * Math.PI * 2; s.position.set(Math.cos(t) * 0.36, 0, Math.sin(t) * 0.36); s.rotation.y = -t; }
+      ring.visible = false;
+      scene.add(ring);
+      this.dizzy.push(ring);
+      if (!p.keeper?.id || p.keeper.id === 'tailor') continue;
+      // Open on one side, closed on the other.
+      const { id } = p.keeper, h = HOUSES.find((o) => o.id === id)!, sign = new THREE.Group();
+      for (const [text, turn] of [['Open', 0], ['Closed', Math.PI]] as const) {
+        const f = board(0.78, 0.36, 160, (c, w, hi) => { c.fillStyle = turn ? '#8f2640' : '#fdf5e6'; c.beginPath(); c.roundRect(3, 3, w - 6, hi - 6, 8); c.fill(); c.strokeStyle = '#e3b64f'; c.lineWidth = 5; c.stroke(); c.fillStyle = turn ? '#fff3dc' : '#2f6b60'; c.font = `${hi * 0.62}px Playball, Georgia, serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, hi * 0.54); });
+        f.rotation.y = turn;
+        f.position.z = turn ? -0.01 : 0.01;
+        sign.add(f);
+      }
+      on(sign, h.a, { front: -0.98, tea: 0.55, store: -2.2, hall: -1.75, tailor: 0, yard: 0 }[id], 1.75, id === 'front' ? 0.75 : 0.34);
+      this.signs.set(id, sign);
+    }
+    this.drops.count = 0;
+    this.drops.frustumCulled = false;
+    scene.add(this.drops);
 
     // ---------- the time of day ----------
     const [back, sunny, strong, over, under, soft] = HOURS[town.evening ? 2 : 0];
@@ -106,12 +137,28 @@ export class Square {
     for (const [id, along] of [['front', -2.3], ['front', 2.3], ['tea', -1.35], ['tailor', -0.85]] as const) { const p = before(HOUSES.find((h) => h.id === id)!.a, along, 2); lay(p.x, p.z, 2.4); }
   }
 
-  draw(sim: Street, calm: boolean): void {
+  splash(x: number, z: number): void {
+    for (let k = 0; k < 28; k++) {
+      const a = Math.random() * 6.3, v = 0.6 + Math.random() * 2.2;
+      this.wet.push({ p: new THREE.Vector3(x, 0.5, z), v: new THREE.Vector3(Math.cos(a) * v, 3 + Math.random() * 3.5, Math.sin(a) * v) });
+    }
+    this.wet.splice(0, this.wet.length - DROPS);
+  }
+
+  draw(sim: Street, dt: number, calm: boolean): void {
     sim.people.forEach((p, i) => {
-      const g = this.people[i]!, bob = calm ? 0 : p.waving ? Math.abs(Math.sin(sim.time * 7 + i)) * 0.12 : Math.abs(Math.sin(p.steps * 4.5)) * 0.05;
-      g.position.set(p.x, p.y + bob, p.z);
-      // Placeholder for real arms and legs: they rock as they walk, and sway when they wave.
-      g.rotation.set(0, -p.a, calm ? 0 : p.waving ? Math.sin(sim.time * 7 + i) * 0.12 : Math.sin(p.steps * 4.5) * 0.05);
+      const f = this.people[i]!, k = p.keeper, on = p.doll && p.sat > 0.2;
+      f.mesh.visible = !k || k.inside < 0.95;
+      if (f.mesh.visible) f.draw(p.points, p.doll?.hatSpin ?? 0);
+      const s = this.dizzy[i]!;
+      s.visible = !!on && p.sat < 1.8;
+      if (s.visible) { s.position.set(p.points[HEAD * 3]!, p.points[HEAD * 3 + 1]! + 0.42, p.points[HEAD * 3 + 2]!); s.rotation.y = calm ? 0 : sim.time * 4; }
+      const sign = k && this.signs.get(k.id);
+      if (sign) { const h = HOUSES.find((o) => o.id === k.id)!, to = k.inside > 0.3 ? Math.PI : 0, now = sign.rotation.y + h.a; sign.rotation.y = -h.a + now + (to - now) * (1 - Math.exp(-14 * dt)); }
     });
+    this.wet = this.wet.filter((d) => { d.v.y -= 11 * dt; d.p.addScaledVector(d.v, dt); return d.p.y > 0.02; });
+    this.wet.forEach((d, i) => this.drops.setMatrixAt(i, this.m.makeTranslation(d.p)));
+    this.drops.count = this.wet.length;
+    this.drops.instanceMatrix.needsUpdate = true;
   }
 }

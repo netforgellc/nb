@@ -189,22 +189,135 @@ m.lathe([(0, .3), (.5, .3), (.35, .6), (.24, 1.0), (.3, 1.25), (1.0, 1.45), (1.0
 for k in range(10): a = k / 10 * TAU; m.tube([(math.cos(a) * q, math.sin(a) * q, z) for q, z in ((1.02, 1.55), (1.2, 1.5), (1.32, 1.2), (1.38, .45))], .028, "bfe6f2", "gloss", 6)
 
 
-def person(name, coat, skin, hair, hat, skirt=None):
-    m = Model(name, .4, .3)
-    if skirt: m.lathe([(0, .06), (.36, .06), (.38, .1), (.2, .95), (0, .95)], col=skirt, mat="matt", n=22, wave=lambda a, z: 1 + .05 * math.cos(a * 9))
+def person(name, coat, skin, hair, hat, legs="4a4458", skirt=None, apron=None, tash=None):
+    """Somebody in parts, each hanging from its joint. The game merges them into one skin, so all of it is `toy`.
+
+    Hips at 0.78, neck at 1.46, crown at 1.93. Upper and lower arm are 0.26 long, thigh and shin 0.36."""
+    m = Model(name + "_body", .35, .3)
+    z = -.78
+    if skirt: m.lathe([(0, .5), (.35, .42), (.37, .46), (.19, .95), (0, .95)], (0, 0, z), skirt, "toy", n=20, wave=lambda a, h: 1 + .05 * math.cos(a * 9))
+    else: m.ball(.2, (0, 0, .02), legs, "toy", scale=(.85, 1.1, .8), n=14)
+    m.lathe([(0, .8), (.25, .8), (.27, .95), (.23, 1.15), (.25, 1.35), (.12, 1.48), (0, 1.5)], (0, 0, z), coat, "toy", n=18, scale=(.85, 1, 1))
+    if apron:
+        for a in range(-3, 4): m.box((.02, .1, .72), (.238 - abs(a) * .012, a * .075, .1), apron, "toy", (0, 0, a * 15), edge=.008, seg=1)
+        m.box((.03, .3, .06), (.215, 0, .44), apron, "toy", edge=.01, seg=1)
     else:
-        for q in (-1, 1): m.tube([(0, q * .11, .9), (0, q * .12, .08)], .095, "4a4458", "matt", 9, .075); m.ball(.1, (.05, q * .12, .06), "2a2024", "toy", scale=(1.5, 1, .7), n=10)
-    m.lathe([(0, .8), (.25, .8), (.27, .95), (.23, 1.15), (.25, 1.35), (.12, 1.48), (0, 1.5)], col=coat, mat="matt", n=20, scale=(.85, 1, 1))
-    for k in range(3): m.ball(.022, (.215, 0, .98 + k * .13), GILT, "gold", n=6)
-    m.ball(.27, (.02, 0, 1.72), skin, "toy", n=22); m.ball(.275, (-.04, 0, 1.77), hair, "matt", scale=(1, 1.03, .95), n=18); m.ball(.05, (.29, 0, 1.68), mix(skin, "ff7a6a", .35), "toy", n=9)
-    for q in (-1, 1): m.ball(.052, (.245, q * .1, 1.77), "ffffff", "gloss", n=10); m.ball(.028, (.288, q * .1, 1.77), "17120f", "gloss", n=8); m.ball(.05, (.2, q * .17, 1.65), "ff9d92", "toy", scale=(.4, 1, .7), n=8)
-    m.ball(.05, (.262, 0, 1.58), "7a2030", "toy", scale=(.4, 1, 1), n=9)
-    # One arm points at him, one is at the mouth.
-    m.tube([(0, .24, 1.36), (.2, .32, 1.3), (.55, .24, 1.42)], .065, coat, "matt", 8, .055); m.ball(.07, (.6, .23, 1.43), skin, "toy", n=9)
-    m.tube([(0, -.24, 1.36), (.12, -.36, 1.14), (.27, -.17, 1.45)], .065, coat, "matt", 8, .055); m.ball(.065, (.29, -.13, 1.49), skin, "toy", n=9)
-    if hat == "top": m.lathe([(0, 1.93), (.36, 1.93), (.36, 1.965), (.235, 1.975), (.25, 2.32), (0, 2.32)], col="2f2836", n=22); m.lathe([(.24, 1.98), (.245, 2.06)], col="c23b4a", n=22); [m.leaf(.2, .035, (.27, 0, 1.64), (0, 5, q * 75), hair, .1) for q in (-1, 1)]
-    else: m.lathe([(0, 1.94), (.5, 1.9), (.51, 1.93), (.26, 1.98), (.2, 2.12), (0, 2.14)], col=hat, mat="matt", n=24); [m.ball(.075, (.18, -.12 + k * .11, 2.02), c, "matt", n=8) for k, c in enumerate(("ff9db0", "ffffff", "e8505a"))]
-person("gent", "4f6b8f", "f0c4a0", "6a4a34", "top"); person("lady", "d8587a", "c98a62", "3a2620", "ffe2a0", "e88aa0"); person("lad", "5fa08a", "f6d2b4", "c9793a", "e2b448")
+        for k in range(3): m.ball(.024, (.215, 0, .2 + k * .13), GILT, "toy", n=6)
+    m = Model(name + "_head", .3, .2)
+    z = -1.46
+    m.ball(.27, (.02, 0, 1.72 + z), skin, "toy", n=20); m.ball(.275, (-.05, 0, 1.77 + z), hair, "toy", scale=(1, 1.03, .95), n=16); m.ball(.05, (.29, 0, 1.68 + z), mix(skin, "ff7a6a", .35), "toy", n=8)
+    for q in (-1, 1): m.ball(.055, (.243, q * .1, 1.77 + z), "ffffff", "toy", n=10); m.ball(.029, (.288, q * .1, 1.77 + z), "17120f", "toy", n=8); m.ball(.05, (.2, q * .17, 1.65 + z), "ff9d92", "toy", scale=(.4, 1, .7), n=8)
+    m.ball(.045, (.262, 0, 1.575 + z), "7a2030", "toy", scale=(.4, 1, 1), n=8)
+    if tash: [m.ball(.05, (.275, q * .06, 1.63 + z), tash, "toy", scale=(.5, 1.5, .6), rot=(q * -14, 0, 0), n=8) for q in (-1, 1)]
+    m = Model(name + "_hat", .3, .2)
+    z = -1.93
+    kind, col = hat
+    if kind == "top": m.lathe([(0, 1.93), (.36, 1.93), (.36, 1.965), (.235, 1.975), (.25, 2.32), (0, 2.32)], (0, 0, z), col, n=20); m.lathe([(.24, 1.98), (.245, 2.06)], (0, 0, z), "c23b4a", n=20)
+    elif kind == "straw": m.lathe([(0, 1.92), (.5, 1.9), (.51, 1.93), (.26, 1.98), (.2, 2.12), (0, 2.14)], (0, 0, z), col, n=22); [m.ball(.07, (.2, -.12 + k * .11, .07), c, "toy", n=8) for k, c in enumerate(("ff9db0", "ffffff", "e8505a"))]
+    elif kind == "cap": m.lathe([(0, 1.88), (.3, 1.88), (.31, 1.95), (.2, 2.04), (0, 2.06)], (0, 0, z), col, n=18); m.box((.24, .36, .035), (.3, 0, -.02), mix(col, "000000", .25), "toy", (0, 10, 0), edge=.015, seg=1)
+    elif kind == "puff": m.lathe([(0, 1.88), (.27, 1.88), (.27, 1.98), (.34, 2.06), (.3, 2.2), (0, 2.24)], (0, 0, z), col, n=18, wave=lambda a, h: 1 + (.06 * math.cos(a * 8) if h > 2 else 0))
+    elif kind == "wig":
+        m.ball(.3, (-.06, 0, -.1), col, "toy", scale=(1, 1.02, .75), n=14)
+        for q in (-1, 1): [m.ball(.075, (-.03, q * .28, -.16 - k * .12), col, "toy", scale=(1.2, .8, .8), n=8) for k in range(3)]
+    m = Model(name + "_arm", .2, .15); m.tube([(0, 0, .02), (0, 0, -.27)], .075, coat, "toy", 8, .062)
+    m = Model(name + "_fore", .2, .15); m.tube([(0, 0, .02), (0, 0, -.22)], .064, coat, "toy", 8, .058); m.ball(.072, (0, 0, -.26), skin, "toy", n=9)
+    m = Model(name + "_thigh", .2, .15); m.tube([(0, 0, .03), (0, 0, -.37)], .1, legs, "toy", 8, .08)
+    m = Model(name + "_shin", .2, .15); m.tube([(0, 0, .02), (0, 0, -.33)], .08, legs, "toy", 8, .065); m.ball(.1, (.05, 0, -.36), "2a2024", "toy", scale=(1.5, 1, .6), n=10)
+
+
+person("gent", "4f6b8f", "f0c4a0", "6a4a34", ("top", "2f2836"), tash="6a4a34")
+person("lady", "d8587a", "c98a62", "3a2620", ("straw", "ffe2a0"), "f3e3d6", skirt="e88aa0")
+person("lad", "5fa08a", "f6d2b4", "c9793a", ("cap", "e2b448"), "6a5a48")
+person("nana", "7a6ab0", "f3cfb4", "e6e2ea", ("straw", "c9b4e8"), "f3e3d6", skirt="5f5296")
+person("keep_tailor", "f4ead8", "e0a880", "2a2430", ("cap", "6a4a86"), "4a3a66", apron="6a4a86", tash="2a2430")
+person("keep_front", "8f2640", "f0c4a0", "8a8078", ("top", "4a1a26"), "3a3440", tash="8a8078")
+person("keep_tea", "ff9fb0", "8a5a3e", "2a1c18", ("puff", "ffffff"), "f3e3d6", skirt="3f8f80", apron="ffffff")
+person("keep_store", "d98a3a", "f0c4a0", "a04a24", ("cap", "2f5d6b"), "2f5d6b", apron="2f5d6b", tash="a04a24")
+person("keep_hall", "2f3350", "f6d2b4", "d8d2c8", ("wig", "f4f0e6"), "2a2c44")
+
+# A star, for circling round a dizzy head. Faces +x.
+m = Model("star", 0, .1)
+bm = bmesh.new()
+ring = [bm.verts.new((0, math.sin(k * math.pi / 5) * (.1 if k % 2 == 0 else .045), math.cos(k * math.pi / 5) * (.1 if k % 2 == 0 else .045))) for k in range(10)]
+for x in (-.03, .03):
+    tip = bm.verts.new((x, 0, 0))
+    for k in range(10): bm.faces.new([ring[k], ring[(k + 1) % 10], tip])
+m.bm(bm, "ffcf4a", "glow", (0, 0, 0), (0, 0, 0), False)
+
+# ---------- the town behind. Its origin is the middle of the crescent ----------
+back = Model("town", 0, 1)
+HAZE = "d3dbe8"
+tr = random.Random(21)
+
+
+def terrace(a, r, w, h, col, roof, haze, low=5.0, kind=0):
+    """A house in the second row, facing the middle. Windows only from `low` up: nobody sees the rest."""
+    c = lambda x, k=haze: mix(x, HAZE, k)
+    ca, sa, deg = math.cos(a), math.sin(a), -math.degrees(a)
+    at = lambda x, y, z: (sa * (r + y) + ca * x, ca * (r + y) - sa * x, z)
+    b = lambda size, x, y, z, colr, mat="matt", **k: back.box(size, at(x, y, z), colr, mat, (0, 0, deg), edge=k.pop("edge", .0), seg=1, **k)
+    trim = c("fbf0df")
+    b((w, 5, h), 0, 2.5, h / 2, c(col))
+    b((w + .25, .4, .22), 0, -.05, h - .1, trim); b((w + .1, .25, .14), 0, -.04, h - 3.15, trim)
+    cols = 3 if w > 4.8 else 2
+    z = h - 1.7
+    while z > low:
+        for k in range(cols):
+            x = (k - (cols - 1) / 2) * w / cols
+            b((1.02, .1, 1.62), x, -.03, z, trim); b((.76, .1, 1.36), x, -.07, z, "7fa3bd", "pane"); b((.05, .1, 1.36), x, -.1, z, trim); b((.76, .1, .05), x, -.1, z + .1, trim); b((1.2, .28, .1), x, -.1, z - .84, trim)
+            if tr.random() < .3:
+                b((1.0, .28, .2), x, -.2, z - .68, c("9a6238"))
+                for q in range(5): back.ball(.13, at(x - .4 + q * .2, -.22, z - .52), c(tr.choice(("e8505a", "ffd05a", "ff9db0", "5fa554"))), "matt", n=6)
+        z -= 3.05
+    rf = c(roof)
+    if kind == 0:   # mansard with dormers
+        b((w + .05, 4.9, 2.1), 0, 2.45, h + 1.05, rf, taper=.8); b((w * .82, 3.9, .14), 0, 2.45, h + 2.14, trim)
+        for k in range(cols - 1):
+            x = (k - (cols - 2) / 2) * w / cols * 1.1
+            b((1.0, 1.3, 1.2), x, .75, h + .75, trim); b((.62, .1, .78), x, .06, h + .75, "7fa3bd", "pane"); b((1.2, 1.45, .3), x, .72, h + 1.46, rf, taper=.5)
+    elif kind == 1:   # a stepped gable
+        for k in range(4): b((w * (1 - k * .24), .5, .75), 0, .2, h + .37 + k * .72, c(col)); b((w * (1 - k * .24) + .12, .6, .1), 0, .2, h + .76 + k * .72, trim)
+        b((.7, .1, .9), 0, -.08, h + .9, "7fa3bd", "pane"); b((w * .9, 4.2, 2.6), 0, 2.6, h + 1.3, rf, taper=.25)
+    else:   # a hipped roof
+        b((w + .5, 5.4, 1.9), 0, 2.5, h + .95, rf, taper=.42)
+    for q in ((-1, 1) if w > 4.8 else (tr.choice((-1, 1)),)):
+        x = q * w * .36
+        b((.75, .6, 1.5), x, 2.9, h + 2.3, c("b0705a")); b((.9, .75, .14), x, 2.9, h + 3.05, trim)
+        for p in (-1, 1): back.lathe([(0, 0), (.13, 0), (.1, .4), (0, .4)], at(x + p * .18, 2.9, h + 3.1), c("c9714f"), "matt", n=8)
+
+
+WALLS = ("e8c9a8", "d9b4b0", "c7cfc0", "e9dcc2", "c4b8d4", "d8a890", "b9cad4")
+ROOFS = ("6f7690", "8a6a72", "5f7a80", "9a5f50")
+a, k = -1.62, 0
+while a < 1.62:
+    w = tr.uniform(4.3, 6.2); half = math.atan(w / 2 / 25)
+    a += half
+    terrace(a, 24.6 + tr.uniform(-.5, 1.2), w, tr.uniform(8.6, 11.6), WALLS[k % 7], ROOFS[(k * 3) % 4], .24, kind=(0, 2, 1, 0, 1, 2, 0)[k % 7])
+    a += half + .004; k += 1
+# The row goes on past the tailor and the gate.
+for q in (-1, 1):
+    a = sum(math.atan(w / 2 / 17.5) for w in W.values())
+    for k, (w, h) in enumerate(((5.4, 7.2), (6.0, 6.4), (5.2, 7.6))):
+        half = math.atan(w / 2 / 17.6); a += half
+        terrace(q * a, 17.6, w, h, WALLS[(k * 2 + (q > 0)) % 7], ROOFS[(k + (q > 0)) % 4], .04, low=1.0, kind=(0, 2, 0)[k]); a += half
+# A clock tower and a church, further off.
+far = lambda x: mix(x, HAZE, .42)
+x, y = math.sin(.3) * 34, math.cos(.3) * 34
+back.box((3.2, 3.2, 17), (x, y, 8.5), far("e6d2b4"), "matt", (0, 0, -17), edge=0); back.box((3.7, 3.7, .4), (x, y, 13.2), far("fbf0df"), "matt", (0, 0, -17), edge=0); back.box((3.8, 3.8, .45), (x, y, 17), far("fbf0df"), "matt", (0, 0, -17), edge=0)
+fx, fy = x - math.sin(.3) * 1.66, y - math.cos(.3) * 1.66
+back.lathe([(0, 0), (1.15, 0), (1.15, .1), (0, .1)], (fx, fy, 15.1), far("c89a3a"), "matt", (90, 0, -17), 24); back.lathe([(0, 0), (.98, 0), (.98, .16), (0, .16)], (fx, fy, 15.1), far("fffaf0"), "matt", (90, 0, -17), 24)
+fx, fy = x - math.sin(.3) * 1.9, y - math.cos(.3) * 1.9
+back.box((.12, .06, .8), (fx, fy, 15.45), "4a4458", "matt", (0, 0, -17), edge=0); back.box((.55, .06, .12), (fx + .25, fy, 15.1), "4a4458", "matt", (0, 0, -17), edge=0)
+back.lathe([(0, 0), (2.2, 0), (2.1, .9), (1.5, 1.9), (.6, 2.5), (.5, 3.3), (.7, 3.4), (.1, 4.6), (0, 5.4)], (x, y, 17.2), far("4f9a8c"), "matt", n=8)
+x, y = math.sin(-.62) * 35, math.cos(-.62) * 35
+back.box((3, 3, 14), (x, y, 7), far("d8c4c0"), "matt", (0, 0, 35), edge=0); back.lathe([(0, 0), (2.25, 0), (1.5, 1.2), (0, 9.5)], (x, y, 14), far("6f7690"), "matt", (0, 0, 80), 8); back.ball(.25, (x, y, 23.6), far("c89a3a"), "matt", n=8)
+for q in (-1, 1): back.box((.7, .2, 2.0), (x - math.sin(-.62) * 1.5 + q * .7, y - math.cos(-.62) * 1.5, 11.6), far("5b6478"), "matt", (0, 0, 35), edge=0)
+# Poplars in the gaps, and hills behind it all.
+for k in range(15):
+    a = -1.5 + k * .215 + tr.uniform(-.05, .05); r = tr.uniform(31.5, 33.5)
+    back.ball(1.3, (math.sin(a) * r, math.cos(a) * r, tr.uniform(8.5, 11)), far(tr.choice(("5f9a58", "4f8a5a", "7aa860"))), "matt", scale=(1, 1, 3.2), n=10)
+for k in range(9):
+    a = -1.6 + k * .4; back.ball(11, (math.sin(a) * 46, math.cos(a) * 46, 0), mix(("8fb87a", "7fae86", "a3c07e")[k % 3], HAZE, .5), "matt", scale=(1, 1, tr.uniform(.9, 1.35)), n=20)
 
 
 # The teapot on the fountain: the giant one from the shop, in blue.

@@ -50,7 +50,10 @@ const make = (seed: number): Sim => (room.yard ? new Yard(seed) : new Sim(seed, 
 const outside = (at: Door): Street => {
   const { known, evening } = fame(saved);
   view.town = { evening, doors: Object.fromEntries(HOUSES.map(({ id }) => [id, { stars: id === 'yard' || id === 'tailor' ? null : saved[id].stars.filter(Boolean).length, shut: id === 'tailor' || !open(saved, id) }])) as Record<Door, { stars: number | null; shut: boolean }> };
-  return new Street(1 + Math.floor(Math.random() * 1e6), at, known);
+  // Every open shop has somebody at the door. Where he has earned a star, they know better by now.
+  const keepers: Partial<Record<Door, boolean>> = { tailor: false };
+  for (const id of ['front', 'tea', 'store', 'hall'] as const) if (open(saved, id)) keepers[id] = saved[id].stars.some(Boolean);
+  return new Street(1 + Math.floor(Math.random() * 1e6), at, known, keepers);
 };
 let sim = make(1);
 let owner = new Owner();
@@ -173,6 +176,9 @@ function todo(r: Room): { task: string; list: HTMLElement[] } {
 
 // ---------- the street ----------
 let shown: House | null = null;
+/** Has anybody been sent flying yet? */
+let launched = false;
+try { launched = localStorage.getItem(`${KEY}-flew`) === 'yes'; } catch { /* then it is told again */ }
 /** The card of the door he stands at. */
 function door(h: House | null): void {
   $('door').hidden = !h;
@@ -393,6 +399,10 @@ function advance(dt: number): number {
       first = false;
     }
     if (first) controls.again(input);
+    // Left click walks here, so a mouse player has to be told. Once somebody has flown, he knows.
+    const { people, bull: me } = sim as Street;
+    if (!launched && people.some((p) => p.doll)) { launched = true; say(''); try { localStorage.setItem(`${KEY}-flew`, 'yes'); } catch { /* full or forbidden: play on */ } }
+    else if (!launched && saved.front.bill && !document.body.classList.contains('touch')) say(people.some((p) => !p.keeper && Math.hypot(p.x - me.x, p.z - me.z) < 3.2) ? 'Q tosses people, right click kicks them' : '');
     door((sim as Street).at);
     return dt;
   }
