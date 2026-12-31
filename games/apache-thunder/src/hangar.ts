@@ -31,6 +31,8 @@ export type Bay = 'weapons' | 'upgrades';
 export function hangar(el: HTMLElement, purse: HTMLElement, which: Bay, sim: Sim, save: Save, changed: () => void): void {
   const m = sim.jobs!;
   const home = sim.me.state === 'parked';
+  // The saved game waits while a job is running against the clock, but the money is yours already
+  save.cash = m.cash;
   if (!home) open = -1;
   // Keeps the keyboard's place, and how far you have scrolled, when the page is drawn again
   const at = (document.activeElement as HTMLElement | null)?.dataset?.key;
