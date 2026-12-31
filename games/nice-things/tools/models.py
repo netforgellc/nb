@@ -29,7 +29,7 @@ if not bpy.app.background:
 for ob in list(bpy.data.objects):
     bpy.data.objects.remove(ob, do_unlink=True)
 TAU = math.tau
-MATS = ["toy", "gloss", "gold", "matt", "glow", "paint", "china", "glass", "pane"]
+MATS = ["toy", "gloss", "gold", "matt", "glow", "paint", "china", "glass", "pane", "clear", "bubble"]
 for n in MATS:
     bpy.data.materials.new(n)
 
@@ -1250,7 +1250,13 @@ def export(models, file):
 export(Model.all, "models.glb")
 # The street in front of the shops has a file of its own.
 KIT, Model.all = Model.all, {}
-street = os.path.join(os.path.dirname(os.path.abspath(__file__)), "street.py")
+HERE = os.path.dirname(os.path.abspath(__file__))
+street = os.path.join(HERE, "street.py")
 exec(compile(open(street, encoding="utf8").read(), street, "exec"))
 export(Model.all, "street.glb")
+# And so have the clothes, which are only fetched when they are needed.
+Model.all = {}
+clothes = os.path.join(HERE, "outfits.py")
+exec(compile(open(clothes, encoding="utf8").read(), clothes, "exec"))
+export(Model.all, "outfits.glb")
 print("DONE")

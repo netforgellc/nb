@@ -35,7 +35,7 @@ export class View {
   shards!: Shards;
   private scene!: THREE.Scene;
   private room!: Room;
-  private glints: THREE.Texture;
+  readonly glints: THREE.Texture;
   private camera = new THREE.PerspectiveCamera(28, 1, 1, 130);
   private small = new THREE.PerspectiveCamera(24, 1, 0.5, 12);
   private kinds = new Map<Kind, THREE.InstancedMesh>();
@@ -301,15 +301,22 @@ export class View {
   private outline(bull: THREE.Group): void {
     // His outline shows through whatever hides him. Drawn after the room and before the bull himself.
     const ghost = (this.ghost = new THREE.MeshBasicMaterial({ color: 0xffc27a, depthFunc: THREE.GreaterDepth, depthWrite: false }));
+    this.behind([bull], ghost);
+  }
+  private behind(from: THREE.Object3D[], ghost: THREE.Material): void {
     const parts: THREE.Mesh[] = [];
-    bull.traverse((o) => { if (o instanceof THREE.Mesh && o !== this.hero.cup) parts.push(o); });
+    for (const f of from) f.traverse((o) => { if (o instanceof THREE.Mesh && o !== this.hero.cup) parts.push(o); });
     for (const p of parts) {
       p.renderOrder = 2;
+      if ((p.material as THREE.Material).transparent) continue;
       const g = new THREE.Mesh(p.geometry, ghost);
       g.renderOrder = 1;
       p.add(g);
     }
   }
+
+  /** What he wears from now on. */
+  dress(id: string | null): void { this.behind(this.hero.wear(id), this.ghost); }
 
   reset(sim: Sim): void {
     // The street shows what he has done since, so it is always set up again.

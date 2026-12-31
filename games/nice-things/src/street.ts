@@ -88,6 +88,8 @@ export class Street extends Sim {
   readonly people: Walker[] = [];
   /** The house whose door he stands at. */
   at: House | null = null;
+  /** For the outfits: people sent flying, charged into, landed in the fountain, and the most hits before anybody landed. */
+  readonly tally = { flown: 0, rammed: 0, wet: 0, air: 0 };
 
   /** `fame` from 0 to 1: how many of the passersby have heard of him. `keepers`: shops with somebody at the door, and whether they fear him. */
   constructor(seed: number, at: Door, readonly fame = 0, keepers: Partial<Record<Door, boolean>> = {}) {
@@ -130,7 +132,7 @@ export class Street extends Sim {
     if (b.z > EDGE) stop({ x: 0, z: -1, by: b.z - EDGE });
     // At a charge he goes straight through people.
     if (!hard) return;
-    for (const p of this.people) if (this.reach(p, 0.45) && Math.abs(this.height(p) - 0.9) < 1.3) { this.send(p, b.vx * 0.95, 4.6 + v * 0.22, b.vz * 0.95); this.events.push({ type: 'bump', x: p.x, z: p.z, power: v }); }
+    for (const p of this.people) if (this.reach(p, 0.45) && Math.abs(this.height(p) - 0.9) < 1.3) { this.send(p, b.vx * 0.95, 4.6 + v * 0.22, b.vz * 0.95); this.tally.rammed++; this.events.push({ type: 'bump', x: p.x, z: p.z, power: v }); }
   }
 
   // ---------- sending people flying ----------
@@ -157,6 +159,8 @@ export class Street extends Sim {
   send(p: Walker, vx: number, vy: number, vz: number): void {
     const up = !!p.doll && this.height(p) > 1;
     p.jug = up ? p.jug + 1 : 1;
+    this.tally.flown++;
+    this.tally.air = Math.max(this.tally.air, p.jug);
     if (!p.doll) { p.doll = new Doll(p.points); p.sat = 0; p.from = p.to = null; }
     else if (p.sat) { p.doll = new Doll(p.points); p.sat = 0; p.from = p.to = null; }
     p.doll.launch(vx, vy, vz, 3 + this.rnd() * 5, () => this.rnd());
@@ -184,7 +188,7 @@ export class Street extends Sim {
       // Water has its own sound.
       if (d.thud > 4) { if (!basin) this.events.push({ type: 'land', x: at.x, z: at.z, power: Math.min(1, d.thud / 14) }); p.jug = 0; }
       d.thud = 0;
-      if (!p.wet && wet) { p.wet = true; this.events.push({ type: 'splash', x: at.x, z: at.z, power: 1 }); }
+      if (!p.wet && wet) { p.wet = true; this.tally.wet++; this.events.push({ type: 'splash', x: at.x, z: at.z, power: 1 }); }
       // They take things along, and each other.
       if (fast > 3.5 && at.y < 1.6) {
         for (const o of this.near(at.x, at.z, 0.55)) if (o.state === 'still' && Math.abs(o.y + 0.2 - at.y) < 0.8) { if (TOUGH.has(o.kind)) this.loosen(o, v.x * 0.6, 2.5, v.z * 0.6, true); else this.smash(o, v.x * 0.5, 2, v.z * 0.5); }

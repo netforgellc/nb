@@ -168,6 +168,14 @@ describe('sending people flying', () => {
     for (let k = 0; k < 400; k++) { const b = s.bull, dx = h.spot.x - b.x, dz = h.spot.z - b.z, d = Math.hypot(dx, dz); go(s, d > 0.3 ? dx / d : 0, d > 0.3 ? dz / d : 0); seen.push(...s.events.map((e) => e.type)); }
     expect(seen.filter((t) => t === 'shut')).toHaveLength(1);
   });
+  it('keeps count for the outfits', () => {
+    const c = new Street(6, 'front', 0);
+    let splashes = 0;
+    for (let k = 0; k < 1500; k++) { const q = c.people[k >> 8]!, dx = q.x - c.bull.x, dz = q.z - c.bull.z, d = Math.hypot(dx, dz) || 1; go(c, dx / d, dz / d, { charge: k % 90 < 45 }); splashes += c.events.filter((e) => e.type === 'splash').length; }
+    expect(c.tally.rammed).toBeGreaterThan(0);
+    expect(c.tally.flown).toBeGreaterThanOrEqual(c.tally.rammed);
+    expect(c.tally.wet).toBe(splashes);
+  });
   it('what he throws knocks people over', () => {
     const s = new Street(2, 'front'), p = s.people[0]!, pot = s.pieces.find((q) => q.kind === 'pot')!;
     Object.assign(s.bull, { x: 4, z: 3 });

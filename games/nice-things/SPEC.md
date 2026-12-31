@@ -4,7 +4,7 @@ This is why we can't have them. A dainty, well-meaning bull takes a stroll throu
 china shop, and at the end somebody gets the bill.
 
 **Status:** the first release has the four rooms, with look, sound and music. The endless deliveries
-are in too. Still to come: the street with outfits and sharing.
+are in too. Still to come: sharing.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.
@@ -211,7 +211,7 @@ walking is never needed.
   say so on the door.
 - **Day at first, evening** once every room has a star.
 - **People get to know him:** fans wave, shopkeepers panic. Passersby always get out of his way.
-- **A tailor** keeps the outfits. Later places, such as a museum or a kitchen, need a side street.
+- **A tailor** keeps the outfits, see below. Later places, such as a museum or a kitchen, need a side street.
 - **The opening, every time the game is opened:** the title as a shop sign and "Loading" over a blurred picture of the street, by day
   or in the evening to match his progress. The street clears under it, the title stays for two seconds, then it fades while the
   camera comes down to him. Any press once it has loaded skips to the street in a third of a second. Less motion leaves out the
@@ -227,13 +227,41 @@ walking is never needed.
 - The bodies are in `src/doll.ts` (poses and tumbling) and `src/figure.ts` (drawing).
 - Rules in `src/street.ts`, drawing in `src/square.ts`, models in `tools/street.py`.
 
+## The tailor
+
+The first door in the street, always open. He stands on a turning plate in front of a mirror, and the 15 outfits stand round him on
+linen dummies of his size.
+
+- **Tap one and he twirls into it.** Tap it again, or press Take it off, and he is his usual self. Whole outfits only: hats and
+  clothes don't mix, so each one stays a clear joke. He wears it everywhere, also the next time the game is opened.
+- **What isn't his yet** is a dark shape. The label below says what it takes, and how far along he is.
+- **Half are earned with stars, the sillier ones by doing silly things.** Stars from before count. Nothing is ever taken away again.
+
+| Outfit | What it takes |
+|---|---|
+| The gentleman, Tea cosy, The foreman, M'lud | A star in the front shop, the tea room, the warehouse, the auction hall |
+| Sunday bonnet, The chandelier, His Majesty | 6, 9 and 12 stars |
+| The pirate | A bill of $20,000,000 in endless deliveries |
+| Prima ballerina | Juggle something 5 times before it lands |
+| Handle with care | 20 seconds in a shop before he breaks anything |
+| Bumblebee | 15 flowerpots in the street |
+| Bath day | 5 people in the fountain |
+| The astronaut | Hit the same person 3 times before they land |
+| The matador | Charge into 20 people |
+| Superbull | 60 people sent flying |
+
+- **[assumed: which outfit takes what, and the numbers.]** In two minutes of random mischief a scripted player sends about 40 people
+  flying, breaks 7 pots and lands one person in the fountain.
+- In the street a new one is announced at once, after a room on the bill. New ones are marked at the tailor's until they are tried on.
+- Rules in `src/wardrobe.ts`, the shop in `src/tailor.ts`, models in `tools/outfits.py`. Their file is only fetched at his door, or
+  at the start by somebody who wears one.
+
 ## The bull
 
 - **Dainty and oblivious.** He tiptoes between smashes, admires a teacup, dabs his nose, and looks round
   mildly surprised at the noise.
 - A big soft body, small careful feet, a large readable face, and a gold ring in his nose.
-- **Outfits** change nothing but his looks: a tea cosy, a tutu, a monocle. There are 15: one for each of the
-  12 stars, and three for endless bills. **[assumed: the numbers]**
+- **Outfits** change nothing but his looks. See the tailor.
 
 ## The owner
 
@@ -332,7 +360,7 @@ Its own step, once smashing feels good without it. Everything is picked by ear b
 
 ## Saved in the browser
 
-Stars, best combos and bills, the yard's records, settings. Later the outfits. With `?test` in the address the game keeps separate
+Stars, best combos and bills, the yard's records, settings, and which outfits he has, wears and is working on. With `?test` in the address the game keeps separate
 progress for scripted checks, and `?speed` shows the frame rate and a speed test.
 
 ## How it is built

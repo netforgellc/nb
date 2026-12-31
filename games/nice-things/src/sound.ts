@@ -149,6 +149,8 @@ export class Sound {
     // Fetched right away, so that the first crash is not a silent one. Playing has to wait for a press.
     for (const path of Object.keys(FILES)) { const name = path.slice(path.lastIndexOf('/') + 1, -4); if (name !== 'day' && name !== 'evening') this.get(name); }
   }
+  /** Inside the tailor's nothing is heard of the street. */
+  indoors = false;
   private now: 'day' | 'evening' | null = null;
   /** What the street sounds like. Only that one of the two is fetched. */
   set hour(hour: 'day' | 'evening') { if (hour !== this.now) { this.now = hour; this.get(hour); } }
@@ -282,7 +284,7 @@ export class Sound {
     // The fan and the belt slow down in their last second. On the cards they are silent.
     for (const name of ['fan', 'belt'] as const) this.hold(name, mood === 'quiet' ? 0 : Math.min(1, Math.max(0, sim[name].left)));
     // Out in the street: the hour, and the fountain, louder the closer he is.
-    const out = sim instanceof Street;
+    const out = sim instanceof Street && !this.indoors;
     for (const name of ['day', 'evening'] as const) this.hold(name, out && this.now === name ? 1 : 0);
     this.hold('fountain', out ? Math.max(0.3, 1.15 - Math.hypot(b.x - FOUNTAIN.x, b.z - FOUNTAIN.z) / 11) : 0);
     // The drum rolls again when he comes back to the tower, but not all the time.
