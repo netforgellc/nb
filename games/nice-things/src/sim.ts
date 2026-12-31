@@ -127,7 +127,7 @@ export type Counted = Kind | 'shelf' | 'table' | 'piano' | 'chandelier' | 'rolle
 export type Event =
   | { type: 'break'; kind: Kind; tint: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; bits: number; /** One of the plates as tall as he is. */ giant?: boolean; /** What it cost, and whether it stood in the spotlight. */ paid?: number; lot?: boolean }
   | { type: 'wood'; x: number; y: number; z: number; w: number; d: number; vx: number; vz: number; /** Something else already made the noise. */ quiet?: boolean }
-  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip' | 'knock' | 'cloth' | 'drag' | 'spin' | 'whirl' | 'drive' | 'ram' | 'dead' | 'lever' | 'fire' | 'leap' | 'flop' | 'sold' | 'gong' | 'delivery' | 'bell' | 'full' | 'notes' | 'swing' | 'roll' | 'crash' | 'pop' | 'sweep' | 'swept' | 'splash'; x: number; z: number; power: number; /** What was hit, if it matters. */ kind?: Kind; /** What it cost. */ paid?: number };
+  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip' | 'knock' | 'cloth' | 'drag' | 'spin' | 'whirl' | 'drive' | 'ram' | 'dead' | 'lever' | 'fire' | 'leap' | 'flop' | 'sold' | 'gong' | 'delivery' | 'bell' | 'full' | 'notes' | 'swing' | 'roll' | 'crash' | 'pop' | 'sweep' | 'swept' | 'splash' | 'land' | 'shut'; x: number; z: number; power: number; /** What was hit, if it matters. */ kind?: Kind; /** What it cost. */ paid?: number };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const turnTo = (a: number, b: number, most: number) => {
