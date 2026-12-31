@@ -122,8 +122,8 @@ export function hangar(el: HTMLElement, purse: HTMLElement, which: Bay, sim: Sim
       const li = make('li', '', cost === null ? 'full' : '');
       const bars = make('i', '', 'bars');
       bars.role = 'img';
-      bars.ariaLabel = `Level ${n} of 3`;
-      for (let k = 0; k < 3; k++) bars.append(make('i', '', k < n ? 'on' : ''));
+      bars.ariaLabel = `Level ${n} of ${u.levels.length}`;
+      for (let k = 0; k < u.levels.length; k++) bars.append(make('i', '', k < n ? 'on' : ''));
       const head = make('div', '', 'head');
       head.append(make('b', u.name), bars);
       const words = make('div', '', 'words');

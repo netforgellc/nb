@@ -11,7 +11,7 @@ const PARTS: Record<SlotItem | UpgradeId, string> = {
 };
 /** Everything that upgrades add to the outside. */
 export const fittings = (ups: Record<UpgradeId, number>): string[] =>
-  [ups.armor > 0 && 'up_armor_1', ups.armor > 1 && 'up_armor_2', ups.engines > 0 && 'up_engine', ups.flares > 0 && 'up_flares', ups.sensors > 0 && 'up_sensors'].filter((n) => !!n) as string[];
+  [ups.armor > 0 && 'up_armor_1', ups.armor > 2 && 'up_armor_2', ups.engines > 0 && 'up_engine', ups.flares > 0 && 'up_flares', ups.sensors > 0 && 'up_sensors'].filter((n) => !!n) as string[];
 
 export class Booth {
   /** The big picture. */

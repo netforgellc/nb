@@ -102,7 +102,10 @@ The gun is always fitted. Four wing slots take any mix:
 The loadout screen shows the helicopter with the parts hanging on it, and warns if the chosen objective cannot be done
 with this load.
 
-### Upgrades: 8, with 3 levels each
+### Upgrades: 8, five with 6 levels and three with 3
+
+The table shows the big steps. Since the easier start, each of them comes in two halves for the first five (`TIERS` in
+`src/campaign.ts`); flares, winch and sensors have the three they had.
 
 | Upgrade | Levels, each one visible |
 |---|---|
@@ -116,7 +119,9 @@ with this load.
 | Sensors | Longer radar; shows sight ranges; shows threats behind hills |
 
 Cash comes from objectives first, then side jobs, then kills. Harming civilians costs cash **[assumed]**; reputation is
-dropped as a separate number **[assumed]**. Prices should allow about 12 of the 24 levels by the finale **[assumed]**.
+dropped as a separate number **[assumed]**. The first level costs $500 and the last $1,900
+($500, $900 and $1,500 where there are three). All 39 cost $42,200, about what the first four zones pay, so that a player owns nearly
+everything just in time for the fifth.
 
 ## 5. The enemy network
 
@@ -520,16 +525,21 @@ time with top upgrades. The goal: most first-timers finish the coast and lose 1 
 - **Repair crates** (coast and canyon) give back 60 armor. Hover for about 2 seconds to winch one up. There is one at each outpost
   that had at least two guns or fighting vehicles, once those are gone, and about 1 in 10 wrecked trucks leaves one. A crate at every
   outpost and 1 in 5 trucks was tried first and was far too many. Both maps show them, and they stay in a saved game.
-- **Upgrades** cost $400, $1,800 and $4,300, still $6,500 for all three levels.
+- **Upgrades** have up to six smaller levels, so that they can follow you from zone to zone without maxing out by the second one. Replays
+  pay in full. Everyone started over with none and no money when this came (`Hangar.v`); maps under way were kept, and a note says so.
 - **Losing the last helicopter** costs half the money earned in the zone, not all of it.
 - Hunter helicopters, the launcher off the map, the oil fields and the delta are as they were. Prices and the money rule count everywhere.
-- Measured on maps 1 to 12 with the scripted players, before and after:
+- Whole wars on maps 1 to 3, coast to delta, with money and upgrades carried along: 7 to 15 levels after the coast, 17 to 22 after the
+  canyon, 23 to 29 after the oil fields, 27 to 35 after the delta, with $3,000 to $6,000 unspent. The scripted players skip side jobs.
+- The harder zones suppose you bring something. A clumsy player loses 1 to 3 helicopters in the canyon after the coast, but 11 (median)
+  starting there with nothing.
+- Measured on maps 1 to 12 with the scripted players, each zone from nothing, before and after:
 
 | Player and zone | Won at the first try | Helicopters lost, median |
 |---|---|---|
-| Clumsy, coast | 1 of 12, now 8 of 12 | 6, now 1 |
-| Clumsy, canyon | 0 of 12, now 4 of 12 | 18, now 8 |
-| Sharp, coast (with more crates than now) | 7 of 12, now 12 of 12 | 1, now 0 |
+| Clumsy, coast | 1 of 12, now 8 of 12 | 6, now 2 |
+| Clumsy, canyon | 0 of 12, now 1 of 12 | 18, now 11 |
+| Sharp, coast (before the smaller upgrade steps) | 7 of 12, now 12 of 12 | 1, now 0 |
 
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.

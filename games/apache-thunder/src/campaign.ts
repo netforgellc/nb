@@ -8,17 +8,43 @@ export const SLOTS: Record<SlotItem, { name: string; each: string; good: string 
   cabin: { name: 'Rescue cabin', each: '4 more seats', good: 'Bringing people home in one trip' },
 };
 export type UpgradeId = 'armor' | 'engines' | 'gun' | 'rockets' | 'missiles' | 'flares' | 'winch' | 'sensors';
-export const UPGRADES: Record<UpgradeId, { name: string; levels: [string, string, string] }> = {
-  armor: { name: 'Armor', levels: ['Side plates: a quarter less damage', 'Belly plates stop rifles and halve machine guns', 'Survives one deadly hit each trip'] },
-  engines: { name: 'Engines', levels: ['Faster', 'Stops and turns quicker', 'Boost: Shift, or tap the left side twice'] },
-  gun: { name: 'Gun', levels: ['Fires faster', 'Goes through armor', 'Exploding rounds'] },
-  rockets: { name: 'Rockets', levels: ['Fired in fours', 'Wider blast', 'Each one scatters small bombs'] },
-  missiles: { name: 'Missiles', levels: ['Lock on faster', 'Two targets at once', 'Dive from above, over hills'] },
+/** Two steps for each big one: the first is a taste of it, the second is the whole thing. */
+export const UPGRADES: Record<UpgradeId, { name: string; levels: string[] }> = {
+  armor: { name: 'Armor', levels: ['Side plates: 12% less damage', 'Thicker plates: a quarter less damage', 'Belly plates stop rifles', 'Machine guns do half the damage', 'A third less damage from everything', 'Survives one deadly hit each trip'] },
+  engines: { name: 'Engines', levels: ['A little faster', 'Faster', 'Stops and turns quicker', 'Stops and turns much quicker', 'Short boost: Shift, or tap the left side twice', 'Longer boost, ready again sooner'] },
+  gun: { name: 'Gun', levels: ['Fires a little faster', 'Fires faster', 'Better against armor', 'Goes through armor', 'Small exploding rounds', 'Exploding rounds'] },
+  rockets: { name: 'Rockets', levels: ['Fired quicker', 'Fired in fours', 'A little wider blast', 'Wider blast', 'Each one scatters a small bomb', 'Each one scatters three small bombs'] },
+  missiles: { name: 'Missiles', levels: ['Lock on faster', 'Lock on twice as fast', 'One more in every slot', 'Two targets at once', 'Stronger warheads', 'Dive from above, over hills'] },
   flares: { name: 'Countermeasures', levels: ['4 flares against missiles', '8 flares', 'Drops them by itself'] },
   winch: { name: 'Winch', levels: ['Lifts faster', 'Strong enough to steal parked trucks', 'Hits no longer stop it'] },
   sensors: { name: 'Sensors', levels: ['Small map shows enemies twice as far', 'Small map shows how far they see', 'Marks enemies behind hills'] },
 };
-export const PRICES = [400, 1800, 4300];
+/** What each level is worth, from none to all, in the order of the words above. */
+export const TIERS = {
+  /** Armor: how much harm gets through, then what is left of that from machine guns, and from rifles. */
+  harm: [1, 0.88, 0.75, 0.75, 0.75, 0.66, 0.66],
+  mg: [1, 1, 1, 1, 0.5, 0.5, 0.5],
+  rifle: [1, 1, 1, 0, 0, 0, 0],
+  speed: [1, 1.07, 1.13, 1.13, 1.13, 1.13, 1.13],
+  accel: [27, 27, 27, 32, 37, 37, 37],
+  /** Seconds of boost, and until the next. */
+  boost: [0, 0, 0, 0, 0, 1.3, 2.2],
+  tired: [0, 0, 0, 0, 0, 14, 11],
+  /** Steps of the simulation between two rounds. */
+  gun: [5, 4.5, 4, 4, 4, 4, 4],
+  pierce: [0, 0, 0, 0.17, 0.35, 0.35, 0.35],
+  shell: [0, 0, 0, 0, 0, 2.2, 3.5],
+  /** Rockets: how wide, how hard, and how many small bombs. */
+  wide: [7.5, 7.5, 7.5, 9.2, 11, 11, 11],
+  blast: [24, 24, 24, 27, 30, 30, 30],
+  bombs: [0, 0, 0, 0, 0, 1, 3],
+  lock: [0.8, 0.55, 0.35, 0.35, 0.35, 0.35, 0.35],
+  rack: [4, 4, 4, 5, 5, 5, 5],
+  warhead: [1, 1, 1, 1, 1, 1.3, 1.3],
+};
+/** Six levels cost $6,700 and three $2,900: everything together about what the first four zones pay. */
+export const PRICES = { 6: [500, 700, 900, 1200, 1500, 1900], 3: [500, 900, 1500] };
+export const most = (id: UpgradeId): 3 | 6 => UPGRADES[id].levels.length as 3 | 6;
 export const SEATS = 2;
 export const FUEL = 480;
 export const LIVES = 3;
@@ -52,8 +78,8 @@ export interface Gear {
 export function gear(slots: SlotItem[], ups: Levels): Gear {
   const n = (k: SlotItem) => slots.filter((s) => s === k).length;
   return {
-    slots, ups, speed: 40 * (ups.engines ? 1.13 : 1) * (1 - n('fuel') * 0.05), accel: ups.engines > 1 ? 37 : 27,
-    rockets: n('rockets') * 19, missiles: n('missiles') * 4, air: n('air') * 4, flares: [0, 4, 8, 8][ups.flares], seats: SEATS + n('cabin') * 4, fuel: FUEL * (1 + n('fuel') * 0.5),
+    slots, ups, speed: 40 * TIERS.speed[ups.engines] * (1 - n('fuel') * 0.05), accel: TIERS.accel[ups.engines],
+    rockets: n('rockets') * 19, missiles: n('missiles') * TIERS.rack[ups.missiles], air: n('air') * TIERS.rack[ups.missiles], flares: [0, 4, 8, 8][ups.flares], seats: SEATS + n('cabin') * 4, fuel: FUEL * (1 + n('fuel') * 0.5),
   };
 }
 export const STANDARD: SlotItem[] = ['rockets', 'rockets', 'missiles', 'cabin'];
@@ -76,6 +102,8 @@ export interface JobSave {
 }
 export interface Save {
   rules: number;
+  /** 2: money and upgrades are from after the change to six levels. Only in the stored copy. */
+  v?: number;
   zone: ZoneId;
   seed: string;
   when: number;
@@ -112,7 +140,7 @@ export const again = (s: Save): Save => {
   const cash = s.cash > s.cash0 ? s.cash0 + Math.floor((s.cash - s.cash0) / 2) : s.cash;
   return { ...fresh(s.seed, s.zone), cash, cash0: cash, slots: s.slots, ups: s.ups };
 };
-export const price = (s: Save, id: UpgradeId): number | null => (s.ups[id] < 3 ? PRICES[s.ups[id]] : null);
+export const price = (s: Save, id: UpgradeId): number | null => PRICES[most(id)][s.ups[id]] ?? null;
 export function buy(s: Save, id: UpgradeId): boolean {
   const cost = price(s, id);
   if (cost === null || cost > s.cash) return false;
@@ -126,12 +154,14 @@ const HANGAR = 'apache-thunder.hangar';
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 /** What you own, whichever zone or map you fly. */
 export interface Hangar {
+  /** 2 since upgrades have up to six levels. Everybody started over then. */
+  v?: number;
   cash: number;
   ups: Levels;
   slots: SlotItem[];
 }
 const owned = (h: Hangar | null): h is Hangar =>
-  !!h && Number.isFinite(h.cash) && h.cash >= 0 && Array.isArray(h.slots) && h.slots.length === 4 && h.slots.every((k) => k in SLOTS) && !!h.ups && Object.keys(none()).every((k) => h.ups[k as UpgradeId] >= 0 && h.ups[k as UpgradeId] <= 3);
+  !!h && Number.isFinite(h.cash) && h.cash >= 0 && Array.isArray(h.slots) && h.slots.length === 4 && h.slots.every((k) => k in SLOTS) && !!h.ups && Object.keys(none()).every((k) => h.ups[k as UpgradeId] >= 0 && h.ups[k as UpgradeId] <= most(k as UpgradeId));
 /** The saved games as they are stored. Broken or outdated ones are left out, never repaired by guessing. */
 function stored(store: Store): Save[] {
   try {
@@ -143,19 +173,33 @@ function stored(store: Store): Save[] {
     return [];
   }
 }
-export function hangar(store: Store): Hangar {
+const read = (store: Store): Hangar | null => {
   try {
     const h = JSON.parse(store.getItem(HANGAR) ?? 'null') as Hangar | null;
-    if (owned(h)) return h;
+    return owned(h) ? h : null;
   } catch {
-    // Put together from the saved games below
+    return null;
   }
-  // Until now each map had its own money and upgrades: keep the best of each upgrade, and all the money
+};
+export function hangar(store: Store): Hangar {
+  const h = read(store);
+  if (h?.v === 2) return h;
+  // Broken or missing: put together from the saved games, each of which has a copy
+  const l = stored(store).filter((s) => s.v === 2);
+  if (l.length) {
+    const ups = none();
+    for (const s of l) for (const k of Object.keys(ups) as UpgradeId[]) ups[k] = Math.max(ups[k], s.ups[k]);
+    return { v: 2, cash: Math.max(...l.map((s) => s.cash)), ups, slots: [...l[0].slots] };
+  }
+  // From before the six levels: the wings stay as they were, upgrades and money start over. The maps go on
+  return { v: 2, cash: 0, ups: none(), slots: [...(h?.slots ?? stored(store)[0]?.slots ?? STANDARD)] };
+}
+/** Somebody lost upgrades or money to that. Until the first save. */
+export function renewed(store: Store): boolean {
+  const h = read(store);
   const l = stored(store);
-  const [old, shared] = [l.filter((s) => s.earned === undefined), l.filter((s) => s.earned !== undefined)];
-  const ups = none();
-  for (const s of l) for (const k of Object.keys(ups) as UpgradeId[]) ups[k] = Math.max(ups[k], s.ups[k]);
-  return { cash: old.reduce((a, s) => a + s.cash, 0) + Math.max(0, ...shared.map((s) => s.cash)), ups, slots: [...(l[0]?.slots ?? STANDARD)] };
+  if (h?.v === 2 || l.some((s) => s.v === 2)) return false;
+  return [...(h ? [h] : []), ...l].some((s) => s.cash > 0 || Object.values(s.ups).some((n) => n > 0));
 }
 /** Every campaign under way, each with what is in the hangar now. */
 export function readAll(store: Store): Save[] {
@@ -176,9 +220,9 @@ export function open(store: Store, zone: ZoneId, seed: string): Save {
 export function write(store: Store, s: Save): boolean {
   try {
     // Read first: until the hangar exists, it is put together from these
-    const all = readAll(store).map((q) => ({ ...q, earned: Math.max(0, q.cash - q.cash0) }));
-    const mine = { ...structuredClone(s), earned: Math.max(0, s.cash - s.cash0) };
-    store.setItem(HANGAR, JSON.stringify({ cash: s.cash, ups: s.ups, slots: s.slots } satisfies Hangar));
+    const all = readAll(store).map((q) => ({ ...q, v: 2, earned: Math.max(0, q.cash - q.cash0) }));
+    const mine = { ...structuredClone(s), v: 2, earned: Math.max(0, s.cash - s.cash0) };
+    store.setItem(HANGAR, JSON.stringify({ v: 2, cash: s.cash, ups: s.ups, slots: s.slots } satisfies Hangar));
     store.setItem(KEY, JSON.stringify([mine, ...all.filter((q) => q.seed !== s.seed || q.zone !== s.zone)].slice(0, 12)));
     return true;
   } catch {
