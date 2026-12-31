@@ -156,6 +156,18 @@ describe('sending people flying', () => {
     for (let seed = 1; seed < 20; seed++) { const { s } = hit(seed, 'toss', 4.6, 0, Math.PI); for (let k = 0; k < 300; k++) { go(s, 0, 0, { toss: k === 0 }); wet += s.events.filter((e) => e.type === 'splash').length; } }
     expect(wet).toBeGreaterThan(5);
   });
+  it('a landing is heard on the ground, but not in the water', () => {
+    let land = 0, both = 0;
+    for (let seed = 1; seed < 20; seed++) { const { s } = hit(seed, 'toss', 4.6, 0, Math.PI); for (let k = 0; k < 300; k++) { go(s, 0, 0, { toss: k === 0 }); for (const e of s.events) if (e.type === 'land') { land++; if (Math.hypot(e.x - FOUNTAIN.x, e.z - FOUNTAIN.z) < 1.5) both++; } } }
+    expect(land).toBeGreaterThan(5);
+    expect(both).toBe(0);
+  });
+  it('a shop door is heard once as its keeper runs in', () => {
+    const s = new Street(3, 'front', 0, { tea: true }), h = HOUSES.find((q) => q.id === 'tea')!, seen: string[] = [];
+    s.people.splice(0, s.people.length - 1);
+    for (let k = 0; k < 400; k++) { const b = s.bull, dx = h.spot.x - b.x, dz = h.spot.z - b.z, d = Math.hypot(dx, dz); go(s, d > 0.3 ? dx / d : 0, d > 0.3 ? dz / d : 0); seen.push(...s.events.map((e) => e.type)); }
+    expect(seen.filter((t) => t === 'shut')).toHaveLength(1);
+  });
   it('what he throws knocks people over', () => {
     const s = new Street(2, 'front'), p = s.people[0]!, pot = s.pieces.find((q) => q.kind === 'pot')!;
     Object.assign(s.bull, { x: 4, z: 3 });

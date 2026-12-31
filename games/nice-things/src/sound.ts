@@ -2,6 +2,7 @@
 import { Music, type Mood } from './music';
 import { STUFF } from './room';
 import type { Event, Sim } from './sim';
+import { FOUNTAIN, Street } from './street';
 import { PIANO_HITS, Yard } from './yard';
 
 const FILES = import.meta.glob<string>('../assets/sounds/*.mp3', { query: '?url', import: 'default', eager: true });
@@ -46,13 +47,20 @@ export const CLIPS = {
   elephant_crash: { loud: 1, n: 1, gap: 0.5 },
   giant_plate: { loud: 0.8, n: 5, gap: 0.1 },
   pop: { loud: 0.8, n: 3, gap: 0.06 },
+  thud: { loud: 1, n: 3, gap: 0.07 },
+  splash: { loud: 1, n: 1, gap: 0.15 },
+  shop_door: { loud: 0.85, n: 1, gap: 0.4 },
+  pot: { loud: 0.95, n: 3, gap: 0.06 },
 } as const;
 export type Clip = keyof typeof CLIPS;
 /** What runs on until it is told to stop, and the part of the recording that goes round, in seconds. */
-export const LOOPS = {
+export const LOOPS: Record<'fan' | 'belt' | 'fountain' | 'day' | 'evening', { loud: number; from: number; to: number; /** No motor: it only gets louder and softer. */ even?: boolean }> = {
   fan: { loud: 0.6, from: 0.1, to: 3.8911 },
   belt: { loud: 0.6, from: 0.1, to: 4.13 },
-} as const;
+  fountain: { loud: 0.34, from: 0.1, to: 8.6638, even: true },
+  day: { loud: 0.32, from: 0.1, to: 28.1297, even: true },
+  evening: { loud: 0.32, from: 0.1, to: 32.0783, even: true },
+};
 type Loop = keyof typeof LOOPS;
 /** The forklift beeps a D sharp. Half a tone lower it fits the quartet, which plays in D. */
 const IN_TUNE = 2 ** (-1 / 12);
@@ -62,6 +70,7 @@ interface How { loud?: number; pitch?: number; pan?: number; wait?: number }
 
 /** What a moment in the room sounds like. */
 export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }): [Clip, How?][] {
+  if (e.type === 'break' && e.kind === 'pot') return [['pot']];
   if (e.type === 'break') return e.giant ? [['giant_plate']] : [[e.kind === 'crate' ? 'crate' : STUFF[e.kind].bits >= 8 ? 'big_break' : 'small_break']];
   if (e.type === 'wood') {
     if (e.quiet) return [];
@@ -86,6 +95,10 @@ export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }): [Cl
     case 'lever': return [['lever']];
     case 'leap': return [['leap']];
     case 'flop': return [['flop', { pitch: 1.05 - e.power * 0.15 }]];
+    // People: how hard they come down. Nobody cries out.
+    case 'land': return [['thud', { loud: 0.45 + e.power * 0.55 }]];
+    case 'splash': return [['splash']];
+    case 'shut': return [['shop_door']];
     case 'sold': return [['gavel']];
     case 'gong': return [['gong']];
     case 'delivery': return [['gate']];
@@ -134,7 +147,19 @@ export class Sound {
 
   constructor(public effects: number, public tunes: number) {
     // Fetched right away, so that the first crash is not a silent one. Playing has to wait for a press.
-    for (const [path, url] of Object.entries(FILES)) this.raw.set(path.slice(path.lastIndexOf('/') + 1, -4), fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
+    for (const path of Object.keys(FILES)) { const name = path.slice(path.lastIndexOf('/') + 1, -4); if (name !== 'day' && name !== 'evening') this.get(name); }
+  }
+  private now: 'day' | 'evening' | null = null;
+  /** What the street sounds like. Only that one of the two is fetched. */
+  set hour(hour: 'day' | 'evening') { if (hour !== this.now) { this.now = hour; this.get(hour); } }
+  private get(name: string): void {
+    if (this.raw.has(name) || this.clips.has(name)) return;
+    this.raw.set(name, fetch(FILES[`../assets/sounds/${name}.mp3`]!).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
+    if (this.c) this.decode();
+  }
+  private decode(): void {
+    for (const [name, raw] of this.raw) void raw.then((b) => b && this.c!.decodeAudioData(b)).then((b) => b && this.clips.set(name, b)).catch(() => {}); // the game is fine without
+    this.raw.clear();
   }
 
   /** Call on every press: browsers only allow sound after one, and phones stop it after a call. */
@@ -156,8 +181,7 @@ export class Sound {
     this.band.connect(ceiling);
     this.volume(this.effects, this.tunes);
     this.music = new Music(c, this.band, this.clips);
-    for (const [name, raw] of this.raw) void raw.then((b) => b && c.decodeAudioData(b)).then((b) => b && this.clips.set(name, b)).catch(() => {}); // the game is fine without
-    this.raw.clear();
+    this.decode();
   }
   /** The page is put away. */
   rest(): void { this.c?.suspend().catch(() => {}); }
@@ -217,14 +241,14 @@ export class Sound {
       return;
     }
     if (on) {
-      on.gain.gain.setTargetAtTime(how.loud * (0.4 + power * 0.6), c.currentTime, 0.1);
-      on.src.playbackRate.setTargetAtTime(0.7 + power * 0.3, c.currentTime, 0.2);
+      on.gain.gain.setTargetAtTime(how.loud * (how.even ? power : 0.4 + power * 0.6), c.currentTime, how.even ? 0.4 : 0.1);
+      if (!how.even) on.src.playbackRate.setTargetAtTime(0.7 + power * 0.3, c.currentTime, 0.2);
       return;
     }
     if (!buffer) return;
     const src = c.createBufferSource(), gain = c.createGain();
     Object.assign(src, { buffer, loop: true, loopStart: how.from, loopEnd: how.to });
-    src.playbackRate.value = 0.7;
+    if (!how.even) src.playbackRate.value = 0.7;
     gain.gain.value = 0;
     src.connect(gain).connect(this.fx);
     src.start(0, how.from);
@@ -257,6 +281,10 @@ export class Sound {
     }
     // The fan and the belt slow down in their last second. On the cards they are silent.
     for (const name of ['fan', 'belt'] as const) this.hold(name, mood === 'quiet' ? 0 : Math.min(1, Math.max(0, sim[name].left)));
+    // Out in the street: the hour, and the fountain, louder the closer he is.
+    const out = sim instanceof Street;
+    for (const name of ['day', 'evening'] as const) this.hold(name, out && this.now === name ? 1 : 0);
+    this.hold('fountain', out ? Math.max(0.3, 1.15 - Math.hypot(b.x - FOUNTAIN.x, b.z - FOUNTAIN.z) / 11) : 0);
     // The drum rolls again when he comes back to the tower, but not all the time.
     if (sim.ready && sim.tower.state === 'stand' && (mood === 'polite' || mood === 'frantic') && sim.time - this.roll > 8 && Math.hypot(b.x - sim.room.tower.x, b.z - sim.room.tower.z) < 2.6) { this.roll = sim.time; this.play('drum_roll', { loud: 0.7 }); }
   }

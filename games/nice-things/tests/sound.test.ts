@@ -52,6 +52,12 @@ describe('sounds', () => {
     expect(clips('notes', PIANO_HITS)).toEqual([]);
     expect(soundsOf({ type: 'break', kind: 'platter', tint: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, bits: 12, giant: true }, false)).toEqual([['giant_plate']]);
   });
+  it('gives the street its own sounds, and nobody cries out', () => {
+    const clips = (type: string) => soundsOf({ type, x: 0, z: 0, power: 1 } as Event, false).map(([c]) => c);
+    for (const [type, clip] of [['land', 'thud'], ['splash', 'splash'], ['shut', 'shop_door']] as const) expect(clips(type)).toEqual([clip]);
+    expect(soundsOf({ type: 'break', kind: 'pot', tint: 8, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, bits: 8 }, false)).toEqual([['pot']]);
+    expect(Object.keys(CLIPS).filter((c) => /yelp|cheer|gasp/.test(c))).toEqual([]);
+  });
   it('gives crates, barrels and the forklift their own sounds', () => {
     const at = { x: 0, y: 0, z: 0, vx: 0, vz: 0 }, clips = (e: Event) => soundsOf(e, false).map(([c]) => c);
     expect(clips({ type: 'break', kind: 'crate', tint: 0, ...at, vy: 0, bits: 3 })).toEqual(['crate']);

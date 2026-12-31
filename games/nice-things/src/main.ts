@@ -50,6 +50,7 @@ const make = (seed: number): Sim => (room.yard ? new Yard(seed) : new Sim(seed, 
 /** Back in front of the shops, at the door of this room. */
 const outside = (at: Door): Street => {
   const { known, evening } = fame(saved);
+  sound.hour = evening ? 'evening' : 'day';
   // Read by early.js the next time, before any of this has loaded.
   try { localStorage.setItem(`${KEY}-evening`, evening ? 'yes' : 'no'); } catch { /* then it opens on the day */ }
   view.town = { evening, doors: Object.fromEntries(HOUSES.map(({ id }) => [id, { stars: id === 'yard' || id === 'tailor' ? null : saved[id].stars.filter(Boolean).length, shut: id === 'tailor' || !open(saved, id) }])) as Record<Door, { stars: number | null; shut: boolean }> };
