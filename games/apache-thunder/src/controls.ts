@@ -1,5 +1,6 @@
 // The cockpit controls of the menus. They are ordinary buttons, sliders and check boxes, so keyboards and screen readers know
-// them. Here is what only the looks need: a heavier press for the big buttons, and knobs that turn.
+// them. Here is the rest: a heavier press for the big buttons, knobs that turn, and what all of them sound like.
+import type { Panel } from './sound';
 
 /** Seconds a big button takes to go down before anything happens. */
 const TRAVEL = 0.18;
@@ -7,9 +8,46 @@ const TRAVEL = 0.18;
 const TURN = 135;
 const MARKS = 20;
 
-/** `touched` is called at the start of a press on a big button. */
-export function controls(touched: () => void): void {
+/** Seconds between two clicks of a knob, at least. */
+const CLICKS = 0.06;
+
+export function controls(play: (n: Panel) => void): void {
   let through = false;
+  const at = (e: Event) => (e.target as Element).closest<HTMLButtonElement>('button:not(:disabled)');
+  /** The button that has clicked already, on the way down. */
+  let heard: HTMLElement | null = null;
+  const down = (b: HTMLElement) => play(b.matches('.main') ? 'main' : 'key_down');
+  const up = (b: HTMLElement) => b.matches('.main') || play('key_up');
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      const b = at(e);
+      heard = null;
+      // A finger on a list may only want to scroll it
+      if (!b || e.button || (e.pointerType !== 'mouse' && b.closest('.scroll'))) return;
+      down((heard = b));
+      addEventListener('pointerup', () => up(b), { once: true });
+    },
+    true,
+  );
+  document.addEventListener(
+    'click',
+    (e) => {
+      const b = at(e);
+      if (!b || through) return;
+      // From the keyboard, the arcade's buttons or a list
+      if (heard !== b && !b.matches('.down')) {
+        down(b);
+        setTimeout(() => up(b), 80);
+      }
+      heard = null;
+    },
+    true,
+  );
+  document.addEventListener('change', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.type === 'checkbox') play(t.checked ? 'switch_on' : 'switch_off');
+  });
   document.addEventListener(
     'click',
     (e) => {
@@ -19,7 +57,6 @@ export function controls(touched: () => void): void {
       e.preventDefault();
       // While one goes down, the others wait
       if (document.querySelector('.key.main.down')) return;
-      touched();
       b.classList.add('down');
       setTimeout(() => {
         b.classList.remove('down');
@@ -35,10 +72,10 @@ export function controls(touched: () => void): void {
   addEventListener('pointerdown', () => document.body.classList.remove('keys'), true);
   // Without a listener an iPhone doesn't show that a button is pressed
   document.addEventListener('touchstart', () => {}, { passive: true });
-  for (const k of document.querySelectorAll<HTMLElement>('.knob')) knob(k);
+  for (const k of document.querySelectorAll<HTMLElement>('.knob')) knob(k, play);
 }
 /** The slider lies unseen over the picture and keeps the value. */
-function knob(el: HTMLElement): void {
+function knob(el: HTMLElement, play: (n: Panel) => void): void {
   const input = el.querySelector('input')!;
   const line = el.querySelector('i')!;
   const NS = 'http://www.w3.org/2000/svg';
@@ -62,7 +99,16 @@ function knob(el: HTMLElement): void {
     input.value = String(v);
     input.dispatchEvent(new Event('input'));
   };
-  input.addEventListener('input', draw);
+  const mark = () => Math.round(+input.value * MARKS);
+  let was = mark();
+  let last = 0;
+  input.addEventListener('input', () => {
+    draw();
+    const now = performance.now();
+    if (mark() === was || now - last < CLICKS * 1000) return;
+    [was, last] = [mark(), now];
+    play((['knob_1', 'knob_2', 'knob_3'] as const)[Math.floor(Math.random() * 3)]);
+  });
   let from: { x: number; y: number; v: number } | null = null;
   input.addEventListener('pointerdown', (e) => {
     // Or the slider underneath would jump to where you pressed

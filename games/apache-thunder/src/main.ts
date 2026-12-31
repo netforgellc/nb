@@ -603,7 +603,7 @@ $<HTMLInputElement>('free').checked = query.has('free') || (saved.free ?? false)
 $<HTMLInputElement>('vol').value = String(clamp(saved.vol ?? 0.8));
 $<HTMLInputElement>('music').value = String(clamp(saved.music ?? 0.5));
 for (const id of ['soft', 'rate', 'hold', 'vol', 'music', 'quiet']) $(id).oninput = () => (options(), keep());
-controls(() => sound.start());
+controls((n) => sound.panel(n));
 
 options();
 // Checks and the old mission go straight to a map

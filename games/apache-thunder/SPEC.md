@@ -493,6 +493,8 @@ as arcade-like, so every part is modeled after photos of the real cockpit (`tool
 - **Start, Deploy, Fly and Play again** are larger, always lit, go down 1.5 pixels and act after 0.18 seconds. Raised lenses lit all
   over were the other choice.
 - **Knobs** for sound and music: drag, scroll or arrow keys. **Bat switches** for everything that is on or off.
+- **Sounds** are recordings chosen by ear: a push button, down and up, for the keys, a circuit breaker for the big ones, a metal toggle
+  switch, and the dial of a multimeter, one click for each mark. They follow the sound volume.
 - **Lists are screens:** jobs, zones and upgrades are text on black glass, with a key beside each line. The buy keys stay gray.
 - **Phones:** round push buttons in a metal ring, see-through, and the chosen weapon is lit.
 - The armor, fuel and ammunition display in flight is unchanged.

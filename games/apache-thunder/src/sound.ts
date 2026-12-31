@@ -4,8 +4,10 @@ import { clamp } from './util';
 
 const LOOPS = {rotor: [0.5, 6.5571], winch: [0.5, 3.0644], siren: [0.5, 15.1324], music_calm: [0.5, 77.2995], music_fight: [0.5, 58.1073]} as const;
 type LoopName = keyof typeof LOOPS;
-type Name = LoopName | 'gun' | 'mg' | 'cannon' | 'rocket' | 'missile' | 'boom_small' | 'boom_big' | 'boom_far' | 'hit' | 'radio' | 'horn' | 'creak' | 'case';
-const SHOTS: Name[] = ['gun', 'mg', 'cannon', 'rocket', 'missile', 'boom_small', 'boom_big', 'boom_far', 'hit', 'radio', 'horn', 'creak', 'case'];
+type Name = LoopName | 'gun' | 'mg' | 'cannon' | 'rocket' | 'missile' | 'boom_small' | 'boom_big' | 'boom_far' | 'hit' | 'radio' | 'horn' | 'creak' | 'case' | Panel;
+/** The cockpit controls of the menus. */
+export type Panel = 'key_down' | 'key_up' | 'main' | 'switch_on' | 'switch_off' | 'knob_1' | 'knob_2' | 'knob_3';
+const SHOTS: Name[] = ['gun', 'mg', 'cannon', 'rocket', 'missile', 'boom_small', 'boom_big', 'boom_far', 'hit', 'radio', 'horn', 'creak', 'case', 'key_down', 'key_up', 'main', 'switch_on', 'switch_off', 'knob_1', 'knob_2', 'knob_3'];
 /** How many of the same may sound at once. */
 const MOST: Partial<Record<Name, number>> = { gun: 5, mg: 7, hit: 3, boom_small: 5, boom_big: 4, boom_far: 3, case: 6 };
 /** Seconds a fight goes on in the music after the last enemy has lost sight of you. */
@@ -44,6 +46,8 @@ export class Sound {
   private load = 0;
   private heard = 0;
   private struck = 0;
+  /** The very first press comes before the browser lets anything play. It is made up for, if that doesn't take long. */
+  private early: { n: Panel; at: number } | null = null;
   /** Your gun: a running loop of rounds while it fires, so that no frame can make it stumble. */
   private burst: Loop | null = null;
   private firing = -1;
@@ -70,6 +74,7 @@ export class Sound {
       return;
     }
     const c = (this.c = new AudioContext());
+    c.addEventListener('statechange', () => this.late());
     this.out = c.createGain();
     this.out.gain.value = this.volume;
     this.tune = c.createGain();
@@ -97,6 +102,7 @@ export class Sound {
         try {
           const a = await c.decodeAudioData(b);
           this.ready.set(n, a);
+          this.late();
           if (n in LOOPS && !n.startsWith('music')) this.loop(n as LoopName);
         } catch {
           // A sound this browser can't read stays silent
@@ -265,6 +271,19 @@ export class Sound {
     this.tone('sine', up ? 660 : 880, up ? 990 : 560, 0.16, 0.18);
     this.tone('sine', up ? 990 : 560, up ? 1320 : 440, 0.14, 0.25, 0.14);
   }
+  /** Call it from the press itself: the first one also switches the sound on. */
+  panel(n: Panel): void {
+    this.start();
+    if (this.c?.state === 'running' && this.ready.has(n)) this.play(n, 0.7);
+    else if (n !== 'key_up') this.early = { n, at: performance.now() };
+  }
+  private late(): void {
+    const e = this.early;
+    if (!e || this.c?.state !== 'running' || !this.ready.has(e.n)) return;
+    this.early = null;
+    if (performance.now() - e.at < 400) this.play(e.n, 0.7);
+  }
+  /** Out of ammunition. */
   click(): void {
     this.tone('square', 1900, 900, 0.05, 0.025);
   }
