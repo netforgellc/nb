@@ -126,7 +126,7 @@ export type Showpiece = 'piano' | 'chandelier' | 'roller' | 'dominoes';
 export type Counted = Kind | 'shelf' | 'table' | 'piano' | 'chandelier' | 'roller' | 'giantplate';
 export type Event =
   | { type: 'break'; kind: Kind; tint: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; bits: number; /** One of the plates as tall as he is. */ giant?: boolean }
-  | { type: 'wood'; x: number; y: number; z: number; w: number; d: number; vx: number; vz: number; crate?: boolean }
+  | { type: 'wood'; x: number; y: number; z: number; w: number; d: number; vx: number; vz: number; /** Something else already made the noise. */ quiet?: boolean }
   | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip' | 'knock' | 'cloth' | 'drag' | 'spin' | 'whirl' | 'drive' | 'ram' | 'dead' | 'lever' | 'fire' | 'leap' | 'flop' | 'sold' | 'gong' | 'delivery' | 'bell' | 'full' | 'notes' | 'swing' | 'roll' | 'crash' | 'pop'; x: number; z: number; power: number; /** What was hit, if it matters. */ kind?: Kind };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -346,7 +346,7 @@ export class Sim {
 
   /** Out comes what was in the crate. */
   private spill(c: Piece, vx: number, vy: number, vz: number): void {
-    this.events.push({ type: 'wood', x: c.x, y: c.y + 0.3, z: c.z, w: 0.7, d: 0.7, vx: vx * 0.5, vz: vz * 0.5, crate: true });
+    this.events.push({ type: 'wood', x: c.x, y: c.y + 0.3, z: c.z, w: 0.7, d: 0.7, vx: vx * 0.5, vz: vz * 0.5, quiet: true });
     for (let k = 0; k < PACKED; k++) {
       const a = this.rnd() * 6.283, x = clamp(c.x + Math.cos(a) * 0.25, 0.3 - this.room.w, this.room.w - 0.3), z = clamp(c.z + Math.sin(a) * 0.25, 0.3 - this.room.d, this.room.d - 0.3);
       this.put(this.any(), x, c.y + 0.2 + this.rnd() * 0.3, z, null);

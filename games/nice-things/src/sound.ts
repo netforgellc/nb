@@ -2,6 +2,7 @@
 import { Music, type Mood } from './music';
 import { STUFF } from './room';
 import type { Event, Sim } from './sim';
+import { PIANO_HITS, Yard } from './yard';
 
 const FILES = import.meta.glob<string>('../assets/sounds/*.mp3', { query: '?url', import: 'default', eager: true });
 /** How loud each sound is, how many versions it has, and the least time between two of them, in seconds. */
@@ -35,6 +36,16 @@ export const CLIPS = {
   flop: { loud: 1.2, n: 1, gap: 0 },
   gavel: { loud: 0.95, n: 1, gap: 0.1 },
   gong: { loud: 1.1, n: 1, gap: 1 },
+  gate: { loud: 0.9, n: 1, gap: 1 },
+  bell: { loud: 0.85, n: 1, gap: 0.3 },
+  piano_hit: { loud: 0.95, n: 4, gap: 0.2 },
+  piano_burst: { loud: 1, n: 1, gap: 0.5 },
+  swing: { loud: 0.9, n: 1, gap: 0.3 },
+  chandelier_crash: { loud: 1, n: 1, gap: 0.5 },
+  roll: { loud: 0.9, n: 1, gap: 0.3 },
+  elephant_crash: { loud: 1, n: 1, gap: 0.5 },
+  giant_plate: { loud: 0.8, n: 5, gap: 0.1 },
+  pop: { loud: 0.8, n: 3, gap: 0.06 },
 } as const;
 export type Clip = keyof typeof CLIPS;
 /** What runs on until it is told to stop, and the part of the recording that goes round, in seconds. */
@@ -51,10 +62,9 @@ interface How { loud?: number; pitch?: number; pan?: number; wait?: number }
 
 /** What a moment in the room sounds like. */
 export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }): [Clip, How?][] {
-  if (e.type === 'break') return [[e.kind === 'crate' ? 'crate' : STUFF[e.kind].bits >= 8 ? 'big_break' : 'small_break']];
+  if (e.type === 'break') return e.giant ? [['giant_plate']] : [[e.kind === 'crate' ? 'crate' : STUFF[e.kind].bits >= 8 ? 'big_break' : 'small_break']];
   if (e.type === 'wood') {
-    // A crate has cracked already.
-    if (e.crate) return [];
+    if (e.quiet) return [];
     // The foot of the tower has its own crash.
     if (falling && Math.hypot(e.x - foot.x, e.z - foot.z) < 0.01) return [];
     return [['shelf_crash', e.w < 1 ? { loud: 0.65, pitch: 1.25 } : {}]];
@@ -78,14 +88,16 @@ export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }): [Cl
     case 'flop': return [['flop', { pitch: 1.05 - e.power * 0.15 }]];
     case 'sold': return [['gavel']];
     case 'gong': return [['gong']];
-    // The yard makes do with what is there, until it gets sounds of its own.
-    case 'delivery': return [['drag', { loud: 0.9, pitch: 0.75 }], ['lever', { pitch: 0.7 }]];
-    case 'bell': return [['gong', { loud: 0.6, pitch: 2.4 }]];
+    case 'delivery': return [['gate']];
+    case 'bell': return [['bell']];
+    // Nothing comes: a dull click.
     case 'full': return [['lever', { pitch: 0.8 }]];
-    case 'notes': return [['juggle', { loud: 1.2, pitch: 0.5 * 2 ** (SCALE[(e.power * 2) % 6]! / 12) }], ['table_hit', { pitch: 0.7 }]];
-    case 'swing': return [['leap', { pitch: 0.8 }]];
-    case 'roll': return [['barrel', { pitch: 0.7 }]];
-    case 'crash': return [['big_break', { loud: 1.3, pitch: 0.85 }], ['tower_wobble', { loud: 1.1 }]];
+    // The last hit bursts it, and that has notes enough.
+    case 'notes': return e.power < PIANO_HITS ? [['piano_hit']] : [];
+    case 'swing': return [['swing']];
+    case 'roll': return [['roll']];
+    case 'crash': return [[(['piano_burst', 'chandelier_crash', 'elephant_crash'] as const)[e.power - 1]!]];
+    case 'pop': return [['pop']];
     case 'fire': return [['toss_kick', { pitch: 0.8 }], ['table_hit', { loud: 0.7 }]];
     case 'bump': return [['bump']];
     case 'charge': return [['charge']];
@@ -108,6 +120,9 @@ export class Sound {
   private last = new Map<Clip, { at: number; k: number }>();
   private gallop: GainNode | null = null;
   private motor: GainNode | null = null;
+  /** The elephant's wheels, and the crystals of the chandelier. */
+  private wheels: GainNode | null = null;
+  private crystals: GainNode | null = null;
   private loops = new Map<Loop, { src: AudioBufferSourceNode; gain: GainNode }>();
   /** When the drum last rolled, and whether the tower has landed. */
   private roll = 0;
@@ -181,6 +196,8 @@ export class Sound {
       const gain = this.play(clip, { ...how, pan });
       if (clip === 'charge' && gain) this.gallop = gain;
       if (clip === 'forklift' && gain) this.motor = gain;
+      if (clip === 'roll' && gain) this.wheels = gain;
+      if (clip === 'swing' && gain) this.crystals = gain;
       if (clip === 'drum_roll') this.roll = sim.time;
     }
     // The big crash comes when the first of the giant pieces lands, not when the tower starts to lean.
@@ -231,6 +248,11 @@ export class Sound {
     if (this.gallop && b.mode !== 'run' && b.mode !== 'skid') { this.gallop.gain.setTargetAtTime(0, c.currentTime, 0.04); this.gallop = null; }
     // So does the motor when the forklift stands.
     if (this.motor && !sim.lift?.v) { this.motor.gain.setTargetAtTime(0, c.currentTime, 0.08); this.motor = null; }
+    if (sim instanceof Yard) {
+      const quiet = (g: GainNode | null, on: boolean) => { if (g && !on) g.gain.setTargetAtTime(0, c.currentTime, 0.06); return on ? g : null; };
+      this.wheels = quiet(this.wheels, sim.shows.some((s) => s.type === 'roller' && Math.hypot(s.vx, s.vz) > 0.6));
+      this.crystals = quiet(this.crystals, sim.shows.some((s) => s.type === 'chandelier' && s.swing > 0));
+    }
     // The fan and the belt slow down in their last second. On the cards they are silent.
     for (const name of ['fan', 'belt'] as const) this.hold(name, mood === 'quiet' ? 0 : Math.min(1, Math.max(0, sim[name].left)));
     // The drum rolls again when he comes back to the tower, but not all the time.
