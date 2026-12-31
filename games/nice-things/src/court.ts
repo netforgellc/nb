@@ -223,10 +223,12 @@ export class Court {
   fresh(heaps: Heaps): void { this.heaps = heaps; this.drawn = -1; }
   private pile(): void {
     const { heaps } = this;
-    if (!heaps || (this.drawn >= 0 && heaps.version - this.drawn < 25)) return;
-    this.drawn = heaps.version;
-    const p = this.heap.geometry.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < p.count; i++) p.setY(i, heaps.height(p.getX(i), p.getZ(i)) - 0.03);
+    if (!heaps || this.drawn === heaps.version) return;
+    const p = this.heap.geometry.getAttribute('position') as THREE.BufferAttribute, all = this.drawn < 0;
+    // It swells gently. In steps it would twitch.
+    let off = 0;
+    for (let i = 0; i < p.count; i++) { const to = heaps.height(p.getX(i), p.getZ(i)) - 0.03, d = to - p.getY(i); off = Math.max(off, Math.abs(d)); p.setY(i, all || Math.abs(d) < 0.003 ? to : p.getY(i) + d * 0.12); }
+    if (off < 0.003 || all) this.drawn = heaps.version;
     p.needsUpdate = true;
     this.heap.geometry.computeVertexNormals();
   }

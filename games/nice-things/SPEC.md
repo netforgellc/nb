@@ -183,7 +183,8 @@ The second star used to be a bill target. Scripted players never got it without 
 - **Balloons** carry crates that only something tossed or flying reaches. What is in them costs ten times as much.
 - **A little sweeper** goes ahead of every delivery and clears about half of the middle. It pushes shards and boards to the walls, where
   heaps grow. He can smash it, and then nothing gets swept that time. What is deep in a heap is really gone, and nobody sees it go.
-- **Shards never vanish in view.** With 9,000 lying about (5,000 on a phone) the oldest, away from him, sink slowly into the ground.
+- **Shards and boards never vanish in view.** What the sweeper brings to a full heap slides in under it, and a growing heap buries what
+  lies on it. Apart from that, only what is off the screen is cleared away. If it gets really full, things break into fewer shards.
   Rules of the heaps: `src/heaps.ts`.
 - Empty racks and tables are cleared away when a delivery comes. **[assumed]**
 - **Afternoon turns to dusk** in about 7 minutes. The lamps and windows light up.

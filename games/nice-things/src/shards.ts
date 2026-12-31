@@ -2,13 +2,22 @@
 import { DEEP, type Heaps } from './heaps';
 import { STUFF } from './room';
 
-/** Seconds a shard takes to sink out of sight, how full it gets before the oldest ones do, and how far from him. */
-const SINK = 1.6;
-const FULL = 0.85;
-const FAR = 4.5;
-/** So many lie on top of a heap in half a metre square. The rest is under them. */
-const CROWD = 9, CROWD_PHONE = 6;
+/** From how full on the ones off the screen are cleared away, and from how full on things break into fewer shards. */
+const FULL = 0.6;
+const TIGHT = 0.88;
+/** With so many on top in half a metre square, what the broom brings slides in under the heap, if that is high enough. */
+const CROWD = 5;
+const HIGH = 0.16;
+/** The part of its size that a shard sticks up. */
+const UP = 0.6;
 const REST = 0, FLY = 1, SLIDE = 2;
+
+/** Which stretches of the list hold these shards, as [first, how many]. Never past the end: the graphics card would refuse the lot. */
+export function stretches(changed: number[], max: number, part = 128): [number, number][] {
+  const parts = [...new Set(changed.map((i) => Math.floor(i / part)))].sort((a, b) => a - b), out: [number, number][] = [];
+  for (let k = 0, from = 0; k < parts.length; k++) if (parts[k + 1] !== parts[k]! + 1) { const at = parts[from]! * part; out.push([at, Math.min(max, (parts[k]! + 1) * part) - at]); from = k + 1; }
+  return out;
+}
 
 export class Shards {
   readonly pos: Float32Array;
@@ -21,11 +30,13 @@ export class Shards {
   private live: Uint8Array;
   /** Where the broom sends it. */
   private goal: Float32Array;
-  /** Sinking shards, and how much of each is still to be seen, from 1 to 0. */
-  private sinking = new Map<number, number>();
+  /** It slides in under the heap, or has been counted as part of one. */
+  private under: Uint8Array;
+  private counted: Uint8Array;
   private spare: number[] = [];
   /** The next one to look at when room is needed: the oldest come first. */
   private oldest = 0;
+  private checked = 0;
   /** Shards on the move, so that thousands lying still cost nothing. */
   private moving: number[] = [];
   /** What lies in each half metre. */
@@ -44,15 +55,30 @@ export class Shards {
     this.tint = new Int8Array(max);
     this.live = new Uint8Array(max);
     this.goal = new Float32Array(max * 2);
+    this.under = new Uint8Array(max);
+    this.counted = new Uint8Array(max);
   }
   private floor(x: number, z: number): number { return this.ground(x, z) + (this.heaps?.height(x, z) ?? 0); }
   /** How many are to be seen. */
   get lying(): number { return this.used - this.spare.length; }
   get busy(): number { return this.moving.length; }
 
-  private cell(i: number): number {
-    const x = Math.floor((this.pos[i * 3]! + this.w) * 2), z = Math.floor((this.pos[i * 3 + 2]! + this.d) * 2);
+  private cell(i: number): number { return this.cellAt(this.pos[i * 3]!, this.pos[i * 3 + 2]!); }
+  private cellAt(px: number, pz: number): number {
+    const x = Math.floor((px + this.w) * 2), z = Math.floor((pz + this.d) * 2);
     return Math.max(0, Math.min(this.w * 4 - 1, x)) * this.d * 4 + Math.max(0, Math.min(this.d * 4 - 1, z));
+  }
+  /** Is there enough of the heap over it to hide it? The heap is drawn slightly lower than it counts. */
+  private covered(i: number): boolean {
+    const a = i * 3;
+    return !!this.heaps && this.pos[a + 1]! + this.look[a + 2]! * UP + 0.05 < this.floor(this.pos[a]!, this.pos[a + 2]!);
+  }
+  private free(i: number): void {
+    this.cells[this.cell(i)]!.delete(i);
+    this.look[i * 3 + 2] = 0;
+    this.live[i] = REST;
+    this.changed.push(i);
+    this.spare.push(i);
   }
 
   add(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, tint: number, wild: number): void {
@@ -66,11 +92,12 @@ export class Shards {
     this.spin[i] = r() * 14;
     this.tint[i] = tint;
     this.live[i] = FLY;
+    this.counted[i] = 0;
     this.moving.push(i);
   }
 
   burst(e: { kind: keyof typeof STUFF; tint: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; bits: number }, share: number): void {
-    const n = Math.max(2, Math.round(e.bits * share));
+    const room = Math.max(0.35, Math.min(1, (1 - this.lying / this.max) / (1 - TIGHT))), n = Math.max(2, Math.round(e.bits * share * room));
     // Fewer shards are drawn larger, so the heap looks as big.
     for (let k = 0; k < n; k++) this.add(e.x, e.y, e.z, e.vx, e.vy, e.vz, Math.min(0.16, STUFF[e.kind].r * (0.6 + Math.random() * 0.4)) / Math.sqrt(share), e.tint, e.bits > 8 ? 2.8 : 1.8);
   }
@@ -86,7 +113,8 @@ export class Shards {
         for (const s of this.cells[i * this.d * 4 + j]!) {
           const dx = this.pos[s * 3]! - x, dz = this.pos[s * 3 + 2]! - z, d = Math.hypot(dx, dz);
           if (d > reach || this.pos[s * 3 + 1]! - this.floor(x, z) > 0.5) continue;
-          if (this.sinking.has(s)) continue;
+          // What the heap has grown over stays under it.
+          if (this.pos[s * 3 + 1]! < this.floor(this.pos[s * 3]!, this.pos[s * 3 + 2]!) - 0.02) continue;
           // Leave half of it lying, or he sweeps the floor clean.
           if (Math.random() < 0.75) continue;
           this.cells[i * this.d * 4 + j]!.delete(s);
@@ -110,13 +138,14 @@ export class Shards {
       for (let j = Math.max(0, Math.floor((z - reach + this.d) * 2)); j <= Math.min(this.d * 4 - 1, Math.floor((z + reach + this.d) * 2)); j++)
         for (const s of this.cells[i * this.d * 4 + j]!) {
           const px = this.pos[s * 3]!, pz = this.pos[s * 3 + 2]!, dx = px - x, dz = pz - z;
-          if (Math.abs(dx * ux + dz * uz) > 0.5 || Math.abs(dx * uz - dz * ux) > half || this.sinking.has(s)) continue;
+          if (Math.abs(dx * ux + dz * uz) > 0.5 || Math.abs(dx * uz - dz * ux) > half) continue;
           // What is at a wall already stays there. And a broom always leaves a few.
           if (Math.min(this.w - Math.abs(px), this.d - Math.abs(pz)) < DEEP || Math.random() < 0.06) continue;
           this.cells[i * this.d * 4 + j]!.delete(s);
           const to = heaps.spot(px, pz);
           this.goal.set([to.x, to.z], s * 2);
           this.live[s] = SLIDE;
+          this.under[s] = heaps.height(to.x, to.z) > HIGH && this.cells[this.cellAt(to.x, to.z)]!.size >= CROWD ? 1 : 0;
           this.spin[s] = 4 + Math.random() * 9;
           this.moving.push(s);
           n++;
@@ -124,37 +153,27 @@ export class Shards {
     return n;
   }
 
-  /** Getting full: the oldest that lie still, away from (x, z), sink into the ground bit by bit. */
-  thin(x: number, z: number, dt: number): void {
-    const over = this.lying - this.sinking.size - this.max * FULL;
-    if (over > 0)
-      for (let n = Math.ceil(Math.min(12, over * dt * 2)), tries = 0; n > 0 && tries < 200; tries++) {
-        const i = this.oldest;
-        this.oldest = (this.oldest + 1) % this.max;
-        if (this.live[i] !== REST || !this.look[i * 3 + 2] || this.sinking.has(i) || Math.hypot(this.pos[i * 3]! - x, this.pos[i * 3 + 2]! - z) < FAR) continue;
-        this.sinking.set(i, 1);
-        n--;
+  /** Makes room without anybody noticing: only what a heap covers goes, and what `seen` says is off the screen, oldest first. */
+  thin(seen: (x: number, z: number) => boolean): void {
+    if (this.heaps)
+      for (let n = Math.min(150, this.used); n > 0; n--) {
+        const i = (this.checked = (this.checked + 1) % this.used);
+        if (this.live[i] === REST && this.look[i * 3 + 2] && this.covered(i)) this.free(i);
       }
-    for (const [i, was] of this.sinking) {
-      const now = Math.max(0, was - dt / SINK), a = i * 3;
-      this.pos[a + 1]! -= (dt / SINK) * 0.12;
-      this.look[a + 2]! *= now / was;
-      this.changed.push(i);
-      if (now) { this.sinking.set(i, now); continue; }
-      this.look[a + 2] = 0;
-      this.sinking.delete(i);
-      this.cells[this.cell(i)]!.delete(i);
-      this.spare.push(i);
+    const over = this.lying - this.max * FULL;
+    for (let n = Math.min(20, over), tries = 0; n > 0 && tries < 200; tries++) {
+      const i = this.oldest;
+      this.oldest = (this.oldest + 1) % this.max;
+      if (this.live[i] !== REST || !this.look[i * 3 + 2] || seen(this.pos[i * 3]!, this.pos[i * 3 + 2]!)) continue;
+      this.free(i);
+      n--;
     }
   }
 
   private land(i: number): void {
-    const a = i * 3, x = this.pos[a]!, z = this.pos[a + 2]!, c = this.cells[this.cell(i)]!, edge = Math.min(this.w - Math.abs(x), this.d - Math.abs(z)) < DEEP;
-    if (this.heaps && edge) {
-      this.heaps.add(x, z);
-      // The one at the bottom is covered by now.
-      if (c.size >= (this.max > 6000 ? CROWD : CROWD_PHONE)) for (const old of c) if (!this.sinking.has(old)) { this.sinking.set(old, 1); break; }
-    }
+    const a = i * 3, x = this.pos[a]!, z = this.pos[a + 2]!, c = this.cells[this.cell(i)]!;
+    // Kicked about in a heap, it doesn't make that any bigger.
+    if (this.heaps && !this.counted[i] && Math.min(this.w - Math.abs(x), this.d - Math.abs(z)) < DEEP) { this.heaps.add(x, z); this.counted[i] = 1; }
     // It comes to rest on whatever already lies there.
     this.pos[a + 1] = this.floor(x, z) + 0.02 + Math.min(0.3, c.size * 0.004) * Math.random();
     this.look[a] = (Math.random() - 0.5) * 0.7;
@@ -173,8 +192,10 @@ export class Shards {
         pos[a]! += (dx / (d || 1)) * by;
         pos[a + 2]! += (dz / (d || 1)) * by;
         look[a]! += this.spin[i]! * dt;
-        pos[a + 1] = this.floor(pos[a]!, pos[a + 2]!) + 0.03 + Math.abs(Math.sin(look[a]!)) * 0.07;
+        // Under a heap it stays on the ground, and the heap hides it.
+        pos[a + 1] = (this.under[i] ? this.ground(pos[a]!, pos[a + 2]!) : this.floor(pos[a]!, pos[a + 2]!)) + 0.03 + Math.abs(Math.sin(look[a]!)) * 0.07;
         this.changed.push(i);
+        if (this.under[i] && this.covered(i)) { this.heaps!.add(this.goal[i * 2]!, this.goal[i * 2 + 1]!); this.free(i); continue; }
         if (d - by < 0.03) this.land(i); else this.moving[keep++] = i;
         continue;
       }

@@ -8,7 +8,7 @@ import { DEEP, Heaps } from './heaps';
 import { chinaLook, chinaShape, model, reflections } from './models';
 import type { Owner } from './owner';
 import { KINDS, SHELF_D, TABLE_H, TOUGH, type Kind, type Room } from './room';
-import { Shards } from './shards';
+import { Shards, stretches } from './shards';
 import { buildShop } from './shop';
 import type { Event, Sim } from './sim';
 import { TINTS } from './tints';
@@ -21,7 +21,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const PLAY = { pitch: 0.6, wide: 13.6, tall: 8, back: 20.5, deep: 0.35 };
 /** Shadows on the floor where juggled things come down, shown at the same time. */
 const MARKS = 16;
-/** Boards lying about, and from how many on the oldest sink away. */
+/** Boards lying about, and from how many on the oldest are cleared away off the screen. */
 const PLANKS = 600;
 const ENOUGH = 420;
 
@@ -36,7 +36,7 @@ export class View {
   private kinds = new Map<Kind, THREE.InstancedMesh>();
   private bits!: THREE.InstancedMesh;
   private wood!: THREE.InstancedMesh;
-  private planks: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3; axis: THREE.Vector3; spin: number; /** Seconds until it has sunk away. */ sink?: number }[] = [];
+  private planks: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3; axis: THREE.Vector3; spin: number; /** Cleared away, so its place is free. */ gone?: boolean }[] = [];
   private shelves: THREE.Group[] = [];
   private tables: THREE.Group[] = [];
   private stand!: THREE.Mesh;
@@ -331,7 +331,7 @@ export class View {
       for (let k = 0; k < (e.w > 1 ? 7 : 3); k++) {
         const r = () => Math.random() - 0.5;
         const plank = { p: new THREE.Vector3(e.x + r() * e.w, Math.max(0.1, e.y), e.z + r() * e.d), v: new THREE.Vector3(e.vx + r() * 3, 1.5 + Math.random() * 2, e.vz + r() * 3), q: new THREE.Quaternion().setFromAxisAngle(UP, r() * 3), s: new THREE.Vector3(0.5 + Math.random() * 0.8, 0.06, 0.16), axis: new THREE.Vector3(r(), r(), r()).normalize(), spin: 6 * r() };
-        const gone = this.planks.length < PLANKS ? -1 : this.planks.findIndex((q) => q.sink !== undefined && q.sink <= 0);
+        const gone = this.planks.length < PLANKS ? -1 : this.planks.findIndex((q) => q.gone);
         if (gone >= 0) this.planks[gone] = plank; else if (this.planks.length < PLANKS) this.planks.push(plank);
       }
       this.shake = Math.max(this.shake, 0.05);
@@ -352,12 +352,17 @@ export class View {
     this.v.set(x, y, z).project(this.camera);
     return { x: ((this.v.x + 1) / 2) * innerWidth, y: ((1 - this.v.y) / 2) * innerHeight };
   }
+  /** Is this spot on the floor on the screen, or close to it? */
+  private seen(x: number, z: number): boolean {
+    this.v.set(x, 0.2, z).project(this.camera);
+    return Math.abs(this.v.x) < 1.12 && Math.abs(this.v.y) < 1.12;
+  }
   /** The broom goes over (x, z): off to the walls with shards and boards. */
   private brush(x: number, z: number, ux: number, uz: number): void {
     this.shards.sweep(x, z, ux, uz, BROOM);
     for (const k of this.planks) {
       const dx = k.p.x - x, dz = k.p.z - z;
-      if (k.v.y || Math.abs(dx * ux + dz * uz) > 0.6 || Math.abs(dx * uz - dz * ux) > BROOM || Math.min(this.room.w - Math.abs(k.p.x), this.room.d - Math.abs(k.p.z)) < DEEP) continue;
+      if (k.gone || k.v.y || Math.abs(dx * ux + dz * uz) > 0.6 || Math.abs(dx * uz - dz * ux) > BROOM || Math.min(this.room.w - Math.abs(k.p.x), this.room.d - Math.abs(k.p.z)) < DEEP) continue;
       // One hop, and it comes down at the wall.
       const to = this.shards.heaps!.spot(k.p.x, k.p.z), t = 0.75;
       k.v.set((to.x - k.p.x) / t, (9.8 * t) / 2, (to.z - k.p.z) / t);
@@ -377,7 +382,7 @@ export class View {
     const { sim } = this, b = sim.bull;
     this.crunched = this.shards.scatter(b.x, b.z, b.vx, b.vz, b.mode === 'run' || b.mode === 'skid' ? 0.75 : 0.5);
     this.shards.step(dt);
-    this.shards.thin(b.x, b.z, dt);
+    this.shards.thin((x, z) => this.seen(x, z));
     this.drawPieces();
     this.drawShards();
     this.drawPlanks(dt);
@@ -485,30 +490,22 @@ export class View {
       this.bits.setMatrixAt(i, this.m.compose(this.v.set(s.pos[a]!, s.pos[a + 1]!, s.pos[a + 2]!), this.q, scale.setScalar(s.look[a + 2]!)));
       this.bits.setColorAt(i, TINTS[s.tint[i]!]!);
     }
-    // Only the stretches that changed go to the graphics card.
-    const part = 128, parts = [...new Set(s.changed.map((i) => Math.floor(i / part)))].sort((a, b) => a - b);
-    for (const [b, size] of [[this.bits.instanceMatrix, 16], [this.bits.instanceColor!, 3]] as const) {
-      b.clearUpdateRanges();
-      for (let k = 0, from = 0; k < parts.length; k++) if (parts[k + 1] !== parts[k]! + 1) { b.addUpdateRange(parts[from]! * part * size, (parts[k]! + 1 - parts[from]!) * part * size); from = k + 1; }
-      b.needsUpdate = true;
-    }
+    // Only the stretches that changed go to the graphics card. Three.js empties the list once they are there.
+    for (const [from, n] of stretches(s.changed, s.max))
+      for (const [b, size] of [[this.bits.instanceMatrix, 16], [this.bits.instanceColor!, 3]] as const) { b.addUpdateRange(from * size, n * size); b.needsUpdate = true; }
     s.changed.length = 0;
     this.bits.count = s.used;
   }
 
   private drawPlanks(dt: number): void {
     let moved = false;
-    // Too many: the oldest, away from him, sinks into the ground.
-    const b = this.sim.bull, lying = this.planks.filter((k) => k.sink === undefined && !k.spin);
-    if (dt && lying.length > (this.court ? 200 : ENOUGH)) { const k = lying.find((q) => Math.hypot(q.p.x - b.x, q.p.z - b.z) > 4.5); if (k) k.sink = 1.6; }
+    // Too many: the oldest goes, but only while it is off the screen.
+    if (dt && this.planks.filter((k) => !k.gone).length > (this.court ? 200 : ENOUGH)) {
+      const i = this.planks.findIndex((q) => !q.gone && !q.spin && !q.v.y && !this.seen(q.p.x, q.p.z)), k = this.planks[i];
+      if (k) { k.gone = moved = true; this.wood.setMatrixAt(i, this.m.compose(k.p, k.q, this.v.set(0, 0, 0))); }
+    }
     this.planks.forEach((k, i) => {
-      if (k.sink !== undefined && k.sink > 0) {
-        k.sink = Math.max(0, k.sink - dt);
-        k.p.y -= dt * 0.12;
-        this.wood.setMatrixAt(i, this.m.compose(k.p, k.q, this.v.copy(k.s).multiplyScalar(Math.min(1, k.sink / 1.2))));
-        moved = true;
-        return;
-      }
+      if (k.gone) return;
       if (!k.spin && !k.v.y) return;
       moved = true;
       k.v.y -= 9.8 * dt;
