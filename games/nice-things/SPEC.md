@@ -201,7 +201,9 @@ walking is never needed.
 
 - **He starts at the door of the last room.** A small card at each door has its name, stars, challenges and Start. So playing on takes
   one press.
-- **Walk to a door or tap it.** Tapped anywhere on its front, he trots there by himself, round the fountain.
+- **Same controls as in the rooms:** with the mouse he follows the pointer, a click tosses, holding charges and a right click
+  kicks. Point at a door, or tap it on a phone, and he trots there by himself, round the fountain.
+- **He waits** while the mouse is on a door's card or on its way there, so that Start can be reached (`src/doorstep.ts`).
 - **All rooms at once:** the card with the room pictures, How to play and Settings is behind the Rooms button.
 - **After a bill,** Next and Again skip the street.
 - **Small things break here too:** flowerpots, milk bottles, a cafe table. That costs nothing, and they are back the next time.
