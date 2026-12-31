@@ -221,7 +221,9 @@ walking is never needed.
   hats, take others along, sit up dizzy and walk off. Nobody is hurt. Fans cheer about it, the others leave in a hurry.
 - **The fountain** splashes when somebody lands in it.
 - **Shopkeepers** stand at their doors. Once he has a star in their shop, they panic when he comes near, run in and turn the sign.
-- **Still to do:** the street's own sounds, such as the splash.
+- **Sounds:** birds by day, crickets in the evening, and the fountain, louder the closer he is. Landings, the splash, breaking
+  flowerpots and the shop door have recordings of their own. Nobody yelps, gasps or
+  cheers out loud: the maintainer wants it that way.
 - The bodies are in `src/doll.ts` (poses and tumbling) and `src/figure.ts` (drawing).
 - Rules in `src/street.ts`, drawing in `src/square.ts`, models in `tools/street.py`.
 

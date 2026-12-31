@@ -180,9 +180,11 @@ export class Street extends Sim {
       d.step(dt, this.place);
       const at = d.middle(), v = d.speed(), fast = Math.hypot(v.x, v.z);
       Object.assign(p, { x: at.x, y: 0, z: at.z });
-      if (d.thud > 4) { this.events.push({ type: 'flop', x: at.x, z: at.z, power: Math.min(1, d.thud / 14) }); p.jug = 0; }
+      const basin = Math.hypot(at.x - FOUNTAIN.x, at.z - FOUNTAIN.z) < 1.9, wet = basin && (at.y < 0.75 || (d.thud > 4 && at.y < 1.3));
+      // Water has its own sound.
+      if (d.thud > 4) { if (!basin) this.events.push({ type: 'land', x: at.x, z: at.z, power: Math.min(1, d.thud / 14) }); p.jug = 0; }
       d.thud = 0;
-      if (!p.wet && at.y < 0.75 && Math.hypot(at.x - FOUNTAIN.x, at.z - FOUNTAIN.z) < 1.9) { p.wet = true; this.events.push({ type: 'splash', x: at.x, z: at.z, power: 1 }); }
+      if (!p.wet && wet) { p.wet = true; this.events.push({ type: 'splash', x: at.x, z: at.z, power: 1 }); }
       // They take things along, and each other.
       if (fast > 3.5 && at.y < 1.6) {
         for (const o of this.near(at.x, at.z, 0.55)) if (o.state === 'still' && Math.abs(o.y + 0.2 - at.y) < 0.8) { if (TOUGH.has(o.kind)) this.loosen(o, v.x * 0.6, 2.5, v.z * 0.6, true); else this.smash(o, v.x * 0.5, 2, v.z * 0.5); }
@@ -280,7 +282,9 @@ export class Street extends Sim {
       p.a = turnTo(p.a, Math.atan2(b.z - p.z, b.x - p.x), 9 * dt);
       // A moment of horror, then in and the sign round.
       if (d > 3.4 && k.fright < 1.1 && away < 0.3) return 'panic';
-      if (this.toward(p, k.door, 3.6, dt) < 1) k.inside = Math.min(1, k.inside + dt * 5);
+      const gone = this.toward(p, k.door, 3.6, dt) < 1;
+      if (gone && !k.inside) this.events.push({ type: 'shut', x: p.x, z: p.z, power: 1 });
+      if (gone) k.inside = Math.min(1, k.inside + dt * 5);
       return 'panic';
     }
     if (k.wary && k.inside && d < 6.5) return 'stand';

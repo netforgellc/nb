@@ -358,7 +358,7 @@ export class View {
     } else if (e.type === 'clump') for (let k = 0; k < (this.phone ? 5 : 8); k++) this.shards.add(e.x, 0.2, e.z, 0, e.power ? 0.5 : 1.5, 0, 0.12, k % 6, 2);
     else if (e.type === 'bump' || e.type === 'flip' || e.type === 'drive') this.shake = Math.max(this.shake, 0.04);
     else if (e.type === 'fall' || e.type === 'spin' || e.type === 'ram' || e.type === 'lever') this.shake = 0.08;
-    else if (e.type === 'flop') this.shake = 0.07 + e.power * 0.05;
+    else if (e.type === 'flop' || e.type === 'land') this.shake = 0.07 + e.power * 0.05;
     // Scraps of the balloons.
     else if (e.type === 'pop') for (let k = 0; k < 9; k++) this.shards.add(e.x + (k % 3 - 1) * 0.3, 3.9, e.z, 0, 1, 0, 0.09, e.power, 3);
     else if (e.type === 'crash') this.shake = 0.1;
