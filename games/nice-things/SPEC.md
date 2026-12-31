@@ -196,15 +196,32 @@ The second star used to be a bill target. Scripted players never got it without 
 
 ## The street
 
-The start screen and the level choice are one place: a small street in front of the building.
+The first thing you see is a small crescent of shops round a square with a fountain. It replaces the start card, but
+walking is never needed.
 
-- Until the street is built, the rooms are pictures on the start card.
-- The bull trots along it, and you walk him through a door. Closed rooms have a "Closed" sign that says one
-  star is needed.
-- Each door shows its stars and best bill on a small slate. **[assumed]**
-- A tailor's shop holds the outfits. You walk in and try them on. **[assumed]**
-- Later places, such as a museum or a kitchen, become more buildings on the same street. **[assumed]**
-- Pausing gives Resume, Restart, Leave, settings, and a way back to the console.
+- **He starts at the door of the last room.** A small card at each door has its name, stars, challenges and Start. So playing on takes
+  one press.
+- **Walk to a door or tap it.** Tapped anywhere on its front, he trots there by himself, round the fountain.
+- **All rooms at once:** the card with the room pictures, How to play and Settings is behind the Rooms button.
+- **After a bill,** Next and Again skip the street.
+- **Small things break here too:** flowerpots, milk bottles, a cafe table. That costs nothing, and they are back the next time.
+- **Damage grows with the stars:** one star boards up the windows, two bring scaffolding, three leave a hole in his shape. Closed rooms
+  say so on the door.
+- **Day at first, evening** once every room has a star.
+- **People get to know him:** fans wave, shopkeepers panic. Passersby always get out of his way.
+- **A tailor** keeps the outfits. Later places, such as a museum or a kitchen, need a side street.
+- **The opening, every time the game is opened:** the title as a shop sign and "Loading" over a blurred picture of the street, by day
+  or in the evening to match his progress. The street clears under it, the title stays for two seconds, then it fades while the
+  camera comes down to him. Any press once it has loaded skips to the street in a third of a second. Less motion leaves out the
+  camera's way down. The blurred pictures in `assets/opening` show the street from the opening camera (`TOWN` in `src/view.ts`):
+  take them again when either changes.
+- **He can send people flying:** a toss goes high, a kick goes far, and a charge goes straight through. They tumble, lose their
+  hats, take others along, sit up dizzy and walk off. Nobody is hurt. Fans cheer about it, the others leave in a hurry.
+- **The fountain** splashes when somebody lands in it.
+- **Shopkeepers** stand at their doors. Once he has a star in their shop, they panic when he comes near, run in and turn the sign.
+- **Still to do:** the street's own sounds, such as the splash.
+- The bodies are in `src/doll.ts` (poses and tumbling) and `src/figure.ts` (drawing).
+- Rules in `src/street.ts`, drawing in `src/square.ts`, models in `tools/street.py`.
 
 ## The bull
 

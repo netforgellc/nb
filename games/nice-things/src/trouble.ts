@@ -3,6 +3,8 @@ const button = document.getElementById('go') as HTMLButtonElement;
 function sorry(): void {
   // Once the game has started, the button is its own.
   if (document.getElementById('card')!.dataset.ready) return;
+  document.getElementById('opening')!.hidden = true;
+  document.body.classList.remove('opening');
   document.getElementById('info')!.textContent = "The game couldn't load. Check your connection and try again.";
   button.textContent = 'Try again';
   button.disabled = false;

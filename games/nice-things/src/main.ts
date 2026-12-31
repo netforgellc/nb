@@ -10,7 +10,8 @@ import { frantic, type Mood } from './music';
 import { Prices } from './prices';
 import { roam } from './roam';
 import { Sound } from './sound';
-import { add, brief, clean, earned, names, open, visited, type Saved } from './stars';
+import { add, brief, clean, earned, fame, names, open, visited, type Saved } from './stars';
+import { HOUSES, route, Street, type Door, type House } from './street';
 import './style.css';
 import { View } from './view';
 import { Yard } from './yard';
@@ -45,17 +46,30 @@ const asked = checking ? ask.get('room') : null;
 const PLACES: Room[] = [...Object.values(ROOMS), YARD];
 let room = PLACES.find((r) => r.id === asked) ?? ROOMS.front;
 const make = (seed: number): Sim => (room.yard ? new Yard(seed) : new Sim(seed, room));
+/** Back in front of the shops, at the door of this room. */
+const outside = (at: Door): Street => {
+  const { known, evening } = fame(saved);
+  // Read by early.js the next time, before any of this has loaded.
+  try { localStorage.setItem(`${KEY}-evening`, evening ? 'yes' : 'no'); } catch { /* then it opens on the day */ }
+  view.town = { evening, doors: Object.fromEntries(HOUSES.map(({ id }) => [id, { stars: id === 'yard' || id === 'tailor' ? null : saved[id].stars.filter(Boolean).length, shut: id === 'tailor' || !open(saved, id) }])) as Record<Door, { stars: number | null; shut: boolean }> };
+  // Every open shop has somebody at the door. Where he has earned a star, they know better by now.
+  const keepers: Partial<Record<Door, boolean>> = { tailor: false };
+  for (const id of ['front', 'tea', 'store', 'hall'] as const) if (open(saved, id)) keepers[id] = saved[id].stars.some(Boolean);
+  return new Street(1 + Math.floor(Math.random() * 1e6), at, known, keepers);
+};
+document.documentElement.classList.toggle('evening', fame(saved).evening);
 let sim = make(1);
 let owner = new Owner();
-await loadModels();
+// The signs are painted with it. Without it they are still readable.
+await Promise.all([loadModels(), document.fonts.load('40px Playball').catch(() => [])]);
 const view = new View($('view'), sim, phone);
 $('card').dataset.ready = 'yes';
 try { const c = localStorage.getItem(`${KEY}-calm`); if (c) view.calm = c === 'yes'; } catch { /* the device's own setting it is */ }
 const grip = new Grip($('view'), () => { if (state === 'play') show('pause'); });
 const controls = new Controls($('view'), $('stick'), { charge: $('charge'), kick: $('kick'), toss: $('toss') }, grip);
 const prices = new Prices($('prices'), money);
-/** finale: the tower is down and the owner is on screen. */
-let state: 'start' | 'play' | 'pause' | 'finale' | 'done' = 'start';
+/** street: he walks from door to door. finale: the tower is down and the owner is on screen. */
+let state: 'street' | 'start' | 'play' | 'pause' | 'finale' | 'done' = 'start';
 let stress = false, spare = 0, last = 0, slow = 1, after = 0;
 let hint = 0, news = 0, stuck = 0, lastBroken = 0;
 let told = [false, false, false];
@@ -90,8 +104,15 @@ function show(next: typeof state): void {
   controls.live = next === 'play';
   if (next !== 'play') controls.clear();
   $('card').hidden = next !== 'start' && next !== 'pause';
+  const out = next === 'street';
+  controls.live ||= out;
+  controls.tapping = out;
+  controls.route = out ? route : (_, to) => to;
+  document.body.classList.toggle('street', out);
+  $('map').hidden = !out;
+  door(out && sim instanceof Street ? sim.at : null);
   $('bill').hidden = next !== 'done';
-  document.body.classList.toggle('playing', next === 'play');
+  document.body.classList.toggle('playing', next === 'play' || next === 'street');
   if (next === 'done') return bill(!sim.over);
   if ($('card').hidden) return;
   $('title').textContent = next === 'pause' ? 'Paused' : 'Nice Things';
@@ -100,6 +121,7 @@ function show(next: typeof state): void {
   $('go').textContent = next === 'pause' ? 'Resume' : 'Start';
   $('leave').hidden = next !== 'pause';
   $('test').hidden = next === 'pause' || !speed;
+  $('walk').hidden = next === 'pause' || !(sim instanceof Street);
   $('exit').hidden = parent === window;
   turn('main');
 }
@@ -131,21 +153,67 @@ function goals(): void {
     else if (r.yard) row.textContent = saved.yard.bill ? `Best ${money(saved.yard.bill)}` : 'New';
     else stars(row, saved[r.id as Level].stars);
     b.append(pic, ...(shut ? [build('i', 'Closed')] : []), build('b', r.name), row);
-    b.onclick = () => { if (r !== room) { room = r; fresh(); $('rooms').querySelectorAll('button')[PLACES.indexOf(r)]!.focus({ preventScroll: true }); } };
+    b.onclick = () => { if (r !== room) { room = r; goals(); $('rooms').querySelectorAll('button')[PLACES.indexOf(r)]!.focus({ preventScroll: true }); } };
     return b;
   }));
   $('place').textContent = room.name;
-  if (room.yard) {
+  const { task, list } = todo(room);
+  $('task').textContent = task;
+  $('goals').replaceChildren(...list);
+}
+/** What there is to do in a room, and what has been done. */
+function todo(r: Room): { task: string; list: HTMLElement[] } {
+  if (r.yard) {
     const y = saved.yard;
-    $('task').textContent = 'New stock keeps coming, and each load costs more. Leave through the gate when you have had enough.';
-    return $('goals').replaceChildren(...(y.bill ? [`Biggest bill ${money(y.bill)}`, `Longest combo ${y.combo}`, `Most deliveries ${y.deliveries}`] : []).map((t) => build('li', t)));
+    return { task: 'New stock keeps coming, and each load costs more. Leave through the gate when you have had enough.', list: (y.bill ? [`Biggest bill ${money(y.bill)}`, `Longest combo ${y.combo}`, `Most deliveries ${y.deliveries}`] : []).map((t) => build('li', t)) };
   }
-  $('task').textContent = saved.front.bill ? '' : TASK;
-  $('goals').replaceChildren(...names(room).map((name, i) => {
-    const li = build('li'), have = saved[room.id as Level].stars[i] || (state === 'pause' && told[i]);
-    li.append(build('span', '★', 'star' + (have ? ' on' : '')), i === 2 ? (have ? 'The secret' : 'Find the secret: watch the owner') : name);
-    return li;
-  }));
+  return {
+    task: saved.front.bill ? '' : TASK,
+    list: names(r).map((name, i) => {
+      const li = build('li'), have = saved[r.id as Level].stars[i] || (state === 'pause' && told[i]);
+      li.append(build('span', '★', 'star' + (have ? ' on' : '')), i === 2 ? (have ? 'The secret' : 'Find the secret: watch the owner') : name);
+      return li;
+    }),
+  };
+}
+
+// ---------- the street ----------
+let shown: House | null = null;
+/** Has anybody been sent flying yet? */
+let launched = false;
+try { launched = localStorage.getItem(`${KEY}-flew`) === 'yes'; } catch { /* then it is told again */ }
+/** The card of the door he stands at. */
+function door(h: House | null): void {
+  $('door').hidden = !h;
+  if (h === shown && h) return;
+  shown = h;
+  if (!h) return;
+  const r = PLACES.find((q) => q.id === h.id), on = !!r && open(saved, r.id), { task, list } = r && on ? todo(r) : { task: '', list: [] };
+  $('name').textContent = r?.name ?? 'Tailor';
+  $('notice').textContent = !r ? 'He is still sewing. Outfits come later.' : on ? task : r.yard ? 'Closed. Visit the front shop first.' : `Closed. One star in the ${PLACES[PLACES.indexOf(r) - 1]!.name.toLowerCase()} opens it.`;
+  $('todo').replaceChildren(...list);
+  $('enter').hidden = !on;
+}
+function enter(): void {
+  const r = shown && PLACES.find((q) => q.id === shown!.id);
+  if (!r || !open(saved, r.id)) return;
+  room = r;
+  begin();
+}
+function stroll(): void {
+  sim = outside(room.id as Door);
+  owner = new Owner();
+  view.reset(sim);
+  controls.fresh();
+  prices.clear();
+  spare = 0;
+  shown = null;
+  Object.assign(rate, { frames: 0, since: 0, low: 0, skip: 2 });
+  if (!view.calm) $('view').animate([{ opacity: 0 }, { opacity: 1 }], 350);
+  // Only until he has been somewhere.
+  say(PLACES.some((r) => saved[r.id as Level | 'yard'].bill) ? '' : 'Walk to a door, or tap one');
+  $('juggle').hidden = true;
+  show('street');
 }
 
 function stars(el: HTMLElement, on: boolean[]): void {
@@ -167,7 +235,7 @@ function bill(left: boolean): void {
   $('rows').replaceChildren(...rows);
   $('sum').textContent = money(sim.bill);
   $('sum').classList.toggle('long', sim.bill >= 1e8);
-  const counts = (!left || !!room.yard) && !stress, yard = sim instanceof Yard ? sim : null, now = earned(sim), was = saved[room.id], had = yard ? [] : saved[room.id as Level].stars, shut = PLACES.filter((r) => !open(saved, r.id));
+  const counts = (!left || !!room.yard) && !stress, yard = sim instanceof Yard ? sim : null, now = earned(sim), was = saved[room.id as Level | 'yard'], had = yard ? [] : saved[room.id as Level].stars, shut = PLACES.filter((r) => !open(saved, r.id));
   const marks = (yard ? [] : brief(room)).map((name, i) => {
     const d = build('div'), b = build('b', '★', had[i] ? 'had' : '');
     d.append(b, name);
@@ -186,7 +254,7 @@ function bill(left: boolean): void {
   // The room after this one, once it is open. Then that is what the big button is for.
   const next = PLACES[PLACES.indexOf(room) + 1], on = !!next && !stress && open(saved, next.id);
   $('next').hidden = !on;
-  if (on) { $('next').textContent = `Next: ${next.name}`; $('next').onclick = () => { room = next; fresh(); }; }
+  if (on) { $('next').textContent = `Next: ${next.name}`; $('next').onclick = () => { room = next; begin(); }; }
   $('again').className = on ? 'second' : 'first';
 
   // A line at a time, then the total, then the stamps. A tap or a key shows the rest at once.
@@ -316,7 +384,7 @@ function pace(dt: number): void {
   rate.now = Math.round(rate.frames / rate.since);
   rate.frames = rate.since = 0;
   if (rate.skip > 0) rate.skip--;
-  else if (state === 'play' && (!rate.low || rate.now < rate.low)) rate.low = rate.now;
+  else if ((state === 'play' || state === 'street') && (!rate.low || rate.now < rate.low)) rate.low = rate.now;
   if (speed) $('fps').textContent = `${rate.now} fps, low ${rate.low || '-'}`;
 }
 
@@ -324,6 +392,23 @@ function pace(dt: number): void {
 /** Moves everything on by dt seconds. Returns how many seconds passed in the room. */
 function advance(dt: number): number {
   if (state === 'finale') { owner.step(sim, dt); if ((after += dt) > FAINT) show('done'); return dt; }
+  if (state === 'street') {
+    const input = controls.read(sim.bull, (x, y) => view.ground(x, y));
+    let first = true;
+    for (spare = Math.min(spare + dt, 0.1); spare >= STEP; spare -= STEP) {
+      sim.step(input, STEP);
+      for (const e of sim.events) { view.take(e); sound.hear(e, sim); if (e.type === 'juggle') pop(e.power); }
+      sim.events.length = 0;
+      first = false;
+    }
+    if (first) controls.again(input);
+    // Left click walks here, so a mouse player has to be told. Once somebody has flown, he knows.
+    const { people, bull: me } = sim as Street;
+    if (!launched && people.some((p) => p.doll)) { launched = true; say(''); try { localStorage.setItem(`${KEY}-flew`, 'yes'); } catch { /* full or forbidden: play on */ } }
+    else if (!launched && saved.front.bill && !document.body.classList.contains('touch')) say(people.some((p) => !p.keeper && Math.hypot(p.x - me.x, p.z - me.z) < 3.2) ? 'Q tosses people, right click kicks them' : '');
+    door((sim as Street).at);
+    return dt;
+  }
   if (state !== 'play') return state === 'pause' ? 0 : dt;
   // Slow while the tower goes, with steps just as short, so it stays smooth.
   const want = sim.tower.state === 'fall' && !view.calm && !stress ? SLOW : 1;
@@ -357,6 +442,38 @@ function face(): void {
   view.inset({ x: r.x, y: r.y, size: r.width });
 }
 
+// ---------- the title, over a blurred picture of the street until the real one is there ----------
+/** Seconds: the street clears, the title stays, and then it goes while the camera comes down to him. */
+const CLEARS = 0.9, STAYS = 2, GOES = 1.15, QUICK = 0.33;
+let title: 'loading' | 'up' | 'going' | 'gone' = 'loading', shows = 0;
+function opening(dt: number): void {
+  if (title === 'gone') return;
+  shows += dt;
+  if (title === 'loading') {
+    // The very first frames are the slow ones.
+    if (++frames < 3) return;
+    title = 'up';
+    shows = 0;
+    $('opening').classList.add('ready');
+  } else if (title === 'up' && shows > CLEARS + STAYS) lift(GOES);
+  else if (title === 'going' && shows > leaves && view.opened) curtain();
+}
+let frames = 0, leaves = 0;
+function lift(seconds: number): void {
+  if (title === 'going' && seconds >= leaves) return;
+  title = 'going';
+  shows = 0;
+  leaves = seconds;
+  $('opening').style.setProperty('--goes', `${seconds}s`);
+  $('opening').classList.add('ready', 'going');
+  view.descend(seconds);
+}
+function curtain(): void {
+  title = 'gone';
+  $('opening').hidden = true;
+  document.body.classList.remove('opening');
+}
+
 function frame(now: number): void {
   const real = (now - last) / 1000;
   last = now;
@@ -364,10 +481,12 @@ function frame(now: number): void {
     const dt = Math.min(real, 0.1);
     pace(real);
     view.draw(advance(dt), owner, dt);
+    opening(dt);
     face();
     if (state === 'play') prices.draw(dt, (x, y, z) => view.place(x, y, z), view.calm);
   }
-  grip.want(controls.live);
+  // In the street the mouse is free: there are cards to click.
+  grip.want(controls.live && state === 'play');
   // A locked mouse has no arrow, so the game draws one.
   $('pointer').hidden = !grip.locked || !controls.pointing;
   $('pointer').style.transform = `translate(${grip.x}px, ${grip.y}px)`;
@@ -387,21 +506,14 @@ go.onclick = () => (state === 'pause' ? show('play') : begin());
 $('test').onclick = () => begin(true);
 $('leave').onclick = () => show('done');
 $('again').onclick = () => begin(stress);
-/** Back to a whole room, and the start card. */
-function fresh(): void {
-  sim = make(1);
-  owner = new Owner();
-  view.reset(sim);
-  if (!view.calm) $('view').animate([{ opacity: 0 }, { opacity: 1 }], 350);
-  stars($('got'), [false, false, false]);
-  hud();
-  show('start');
-}
-$('home').onclick = () => fresh();
+$('home').onclick = stroll;
+$('enter').onclick = enter;
+$('map').onclick = () => show('start');
+$('walk').onclick = () => show('street');
 for (const b of document.querySelectorAll<HTMLElement>('[data-page]')) b.onclick = () => turn(b.dataset.page!);
 for (const b of document.querySelectorAll<HTMLElement>('.back')) b.onclick = () => turn('main');
 // Keys of the cash register, and the shop bell for going in.
-for (const id of ['card', 'bill']) $(id).addEventListener('click', (e) => { const b = (e.target as Element).closest('button'); if (!b) return; if (b.id === 'go' && state === 'play' && sim.time < 0.1) sound.play('bell', { loud: 0.45 }); else sound.play('tick'); });
+for (const id of ['card', 'bill', 'door', 'map']) $(id).addEventListener('click', (e) => { const b = (e.target as Element).closest('button'); if (!b) return; if ((b.id === 'go' || b.id === 'enter') && state === 'play' && sim.time < 0.1) sound.play('bell', { loud: 0.45 }); else sound.play('tick'); });
 $('exit').onclick = () => parent.postMessage('nb:exit', location.origin);
 const still = $<HTMLInputElement>('calm');
 still.checked = view.calm;
@@ -421,15 +533,25 @@ addEventListener('keydown', (e) => {
   if (state === 'finale' && !e.repeat) return skip();
   if (state === 'done') hurry();
   // Menus with the arrow keys or the console's buttons.
-  if (state !== 'play' && !e.repeat && roam(e, $(state === 'done' ? 'bill' : 'card'))) return e.preventDefault();
+  if (state === 'street' && e.code === 'Enter' && !e.repeat && !$('enter').hidden) { e.preventDefault(); return enter(); }
+  if (state !== 'play' && state !== 'street' && !e.repeat && roam(e, $(state === 'done' ? 'bill' : 'card'))) return e.preventDefault();
   if (e.code !== 'Escape' && e.code !== 'KeyP') return;
   if (page !== 'main' && (state === 'start' || state === 'pause')) turn('main');
   else if (state === 'play') show('pause');
   else if (state === 'pause') show('play');
+  else if (state === 'street') show('start');
+  else if (state === 'start' && sim instanceof Street) show('street');
 });
 addEventListener('blur', () => { if (state === 'play') show('pause'); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') show('pause'); if (document.hidden) sound.rest(); else if (woken) sound.wake(); });
 for (const n of ['pointerup', 'keydown'] as const) addEventListener(n, () => { woken = true; sound.wake(); }, true);
+// The first press only skips the title. Walking keys walk right away.
+for (const n of ['pointerdown', 'keydown'] as const)
+  addEventListener(n, (e) => {
+    if (title === 'gone' || title === 'loading') return;
+    if (title === 'up' && e instanceof KeyboardEvent && !/^(Key[WASD]|Arrow)/.test(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    lift(QUICK);
+  }, true);
 for (const id of ['effects', 'tunes'] as const) {
   const el = $<HTMLInputElement>(id);
   el.value = String(levels[id]);
@@ -448,7 +570,8 @@ if (checking)
       get state() { return state; },
       get owner() { return owner; },
       get slow() { return slow; },
-      view, controls, begin, sound,
+      get title() { return title; },
+      view, controls, begin, sound, stroll, curtain, houses: HOUSES,
       hold: (on: boolean) => (held = on),
       run: (seconds: number) => { for (let t = 0; t < seconds; t += STEP) { const d = advance(STEP); view.shards.scatter(sim.bull.x, sim.bull.z, sim.bull.vx, sim.bull.vz, 0.6); view.shards.step(d); view.drawMan(owner, STEP); view.follow(STEP); } },
       draw: () => { view.draw(0, owner, 0); face(); prices.draw(0.2, (x, y, z) => view.place(x, y, z), view.calm); },
@@ -456,5 +579,6 @@ if (checking)
   });
 
 view.warm();
-show('start');
+// A check can ask for a room, and gets its card straight away.
+if (asked) { show('start'); curtain(); } else { stroll(); view.open(); }
 requestAnimationFrame((t) => { last = t; frame(t); });

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import file from '../assets/models.glb?url';
+import street from '../assets/street.glb?url';
 
 /** Skin and cloth are soft, eyes and hooves shine, and what glows ignores the light. */
 export const LOOKS: Record<string, THREE.Material> = {
@@ -12,6 +13,8 @@ export const LOOKS: Record<string, THREE.Material> = {
   /** Crystal: nearly a mirror, and never quite dark. */
   glass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.04, envMapIntensity: 1.6, emissive: 0x36485c }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
+  /** Windows in the street. They light up in the evening. */
+  pane: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, envMapIntensity: 0.9 }),
 };
 interface Piece { geometry: THREE.BufferGeometry; look: string }
 const kit = new Map<string, Piece[]>();
@@ -30,9 +33,8 @@ function unpack(g: THREE.BufferGeometry, m: THREE.Matrix4): THREE.BufferGeometry
 }
 
 export async function loadModels(): Promise<void> {
-  const { scene } = await new GLTFLoader().loadAsync(file);
-  scene.updateMatrixWorld(true);
-  for (const o of scene.children) {
+  const files = await Promise.all([file, street].map((f) => new GLTFLoader().loadAsync(f)));
+  for (const o of files.flatMap(({ scene }) => { scene.updateMatrixWorld(true); return [...scene.children]; })) {
     const list: Piece[] = [];
     o.traverse((m) => { if (m instanceof THREE.Mesh) list.push({ geometry: unpack(m.geometry, m.matrixWorld), look: (m.material as THREE.Material).name }); });
     kit.set(o.name, list);
@@ -56,6 +58,24 @@ export function model(name: string, to?: THREE.Object3D, x = 0, y = 0, z = 0): T
   g.position.set(x, y, z);
   to?.add(g);
   return g;
+}
+
+/** Several models as one shape, each part hanging from its own bone. */
+export function skin(parts: string[]): THREE.BufferGeometry {
+  const out: Record<'position' | 'normal' | 'color', number[]> = { position: [], normal: [], color: [] }, bone: number[] = [], weight: number[] = [], index: number[] = [];
+  parts.forEach((name, b) => {
+    for (const { geometry: g } of pieces(name)) {
+      const at = bone.length / 4;
+      for (const k of ['position', 'normal', 'color'] as const) for (const v of g.getAttribute(k).array) out[k].push(v);
+      for (let i = g.getAttribute('position').count; i > 0; i--) { bone.push(b, 0, 0, 0); weight.push(1, 0, 0, 0); }
+      for (const i of g.index!.array) index.push(at + i);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  for (const [k, v] of Object.entries(out)) g.setAttribute(k, new THREE.Float32BufferAttribute(v, 3));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bone, 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4));
+  return g.setIndex(index), g;
 }
 
 /**

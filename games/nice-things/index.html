@@ -5,8 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <link rel="icon" href="data:," />
     <title>Nice Things</title>
+    <script src="/early.js"></script>
   </head>
-  <body>
+  <body class="opening">
+    <div id="opening"><i></i><img src="./assets/title.webp" width="1500" height="435" alt="Nice Things" draggable="false" /><p role="status">Loading<b>.</b><b>.</b><b>.</b></p></div>
     <div id="view"></div>
     <div id="hud">
       <output id="money">$0</output>
@@ -15,6 +17,8 @@
       <div id="combo"><b><span id="count"></span></b><em id="times"></em></div>
       <b id="juggle" hidden></b>
       <button id="pause" aria-label="Pause"></button>
+      <button id="map" hidden>Rooms</button>
+      <div id="door" role="dialog" aria-label="Door" hidden><div><h2 id="name"></h2><p id="notice"></p><ul id="todo"></ul></div><button id="enter" class="first">Start</button></div>
       <output id="fps"></output>
       <p id="say" aria-live="polite" hidden></p>
       <div id="prices" aria-hidden="true"></div>
@@ -34,7 +38,7 @@
           <div id="rooms"></div>
           <div id="about">
             <div><h2 id="place"></h2><p id="task"></p><ul id="goals"></ul></div>
-            <nav><button id="go" class="first" disabled>Loading</button><button id="leave" class="second" hidden>Finish now</button><button id="test" class="second" hidden>Speed test</button></nav>
+            <nav><button id="go" class="first" disabled>Loading</button><button id="leave" class="second" hidden>Finish now</button><button id="walk" class="second" hidden>Back to the street</button><button id="test" class="second" hidden>Speed test</button></nav>
           </div>
           <div class="links"><button data-page="how">How to play</button><button data-page="settings">Settings</button><button id="exit" hidden>Back to the console</button></div>
         </section>
@@ -68,7 +72,7 @@
           <div id="ribbons"></div>
           <div id="stamps"></div>
           <p id="facts"></p>
-          <div class="row"><button id="next" class="first" hidden></button><button id="again" class="second">Again</button><button id="home" class="second">All rooms</button></div>
+          <div class="row"><button id="next" class="first" hidden></button><button id="again" class="second">Again</button><button id="home" class="second">Street</button></div>
         </div>
       </div>
     </div>

@@ -11,6 +11,8 @@ import { KINDS, SHELF_D, TABLE_H, TOUGH, type Kind, type Room } from './room';
 import { Shards, stretches } from './shards';
 import { buildShop } from './shop';
 import type { Event, Sim } from './sim';
+import { Square, type Town } from './square';
+import { aim, Street } from './street';
 import { TINTS } from './tints';
 import { BROOM, Yard } from './yard';
 
@@ -19,6 +21,9 @@ const FACING: ReadonlySet<Kind> = new Set<Kind>(['bust', 'poodle', 'swan', 'pigg
 const UP = new THREE.Vector3(0, 1, 0);
 /** Metres of room across the screen when it lies or stands, least distance, and how much the camera moves with him in depth. */
 const PLAY = { pitch: 0.6, wide: 13.6, tall: 8, back: 20.5, deep: 0.35 };
+/** The whole town, as the game opens. The pictures in assets/opening are taken from here too: see SPEC.md. */
+const TOWN = { wide: { x: 0, y: 6, z: -9, pitch: 0.11, back: 50 }, tall: { x: 0, y: 7, z: -9, pitch: 0.14, back: 84 } };
+const STROLL = { pitch: 0.45, wide: 11.5, tall: 5.2, back: 24 };
 /** Shadows on the floor where juggled things come down, shown at the same time. */
 const MARKS = 16;
 /** Boards lying about, and from how many on the oldest are cleared away off the screen. */
@@ -31,7 +36,7 @@ export class View {
   private scene!: THREE.Scene;
   private room!: Room;
   private glints: THREE.Texture;
-  private camera = new THREE.PerspectiveCamera(28, 1, 1, 80);
+  private camera = new THREE.PerspectiveCamera(28, 1, 1, 130);
   private small = new THREE.PerspectiveCamera(24, 1, 0.5, 12);
   private kinds = new Map<Kind, THREE.InstancedMesh>();
   private bits!: THREE.InstancedMesh;
@@ -48,6 +53,9 @@ export class View {
   /** How far the fan has turned, and how fast it goes. */
   private turn = 0;
   private whirl = 0.7;
+  /** How much of the way down to him is still to go, from 1 to 0, and how much of it goes by in a second. */
+  private opening = 0;
+  private down = 0;
   private cloths!: Cloths;
   private lift: THREE.Group | null = null;
   private lever: THREE.Group | null = null;
@@ -58,6 +66,9 @@ export class View {
   private swing = 0;
   private spot: THREE.Group | null = null;
   private court: Court | null = null;
+  private square: Square | null = null;
+  /** What the street shows of his progress. Set it before going there. */
+  town: Town | null = null;
   private ghost!: THREE.MeshBasicMaterial;
   private hero = new Bull();
   private owner = new Man();
@@ -111,7 +122,7 @@ export class View {
     this.tables = [];
     this.marks = [];
     this.ladder = this.fan = this.lift = this.lever = this.gong = this.spot = null;
-    this.court = null;
+    this.court = this.square = null;
     this.band = null;
     this.scene.background = new THREE.Color(0x2a1f2b);
     this.scene.environment = this.glints;
@@ -129,7 +140,8 @@ export class View {
 
     // ---------- the shop ----------
     if (room.yard) this.court = new Court(this.scene, room, sun, above);
-    const shop = room.yard ? yardFurniture() : buildShop(this.scene, room);
+    if (sim instanceof Street) this.square = new Square(this.scene, sim, this.town!, sun, above);
+    const shop = room.yard || room.street ? yardFurniture() : buildShop(this.scene, room);
     sim.shelves.forEach((s, i) => { const g = new THREE.Group(); g.add(shop.shelf(sim.half(i) * 2, s.free)); this.shelves.push(g); this.scene.add(g); });
     sim.tables.forEach((t) => {
       // Turned round its middle, so that it flips like a table.
@@ -189,7 +201,7 @@ export class View {
       this.spot.children.forEach((o) => (o.renderOrder = 4));
       this.scene.add(this.spot);
     }
-    if (room.yard) { this.owner.all.position.set(room.window.x, room.window.y - 0.1, -room.d - 0.75); this.scene.add(this.owner.all); } else this.window();
+    if (room.yard) { this.owner.all.position.set(room.window.x, room.window.y - 0.1, -room.d - 0.75); this.scene.add(this.owner.all); } else if (!room.street) this.window();
 
     // ---------- china, whole and broken ----------
     for (const k of KINDS) {
@@ -213,7 +225,7 @@ export class View {
     this.stand.scale.set(room.tower.r / 0.85, 1, room.tower.r / 0.85);
     this.stand.position.set(room.tower.x, 0, room.tower.z);
     this.stand.castShadow = this.stand.receiveShadow = true;
-    this.stand.visible = !room.yard;
+    this.stand.visible = room.tiers.length > 0;
     this.scene.add(this.stand);
     const flat = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity });
     this.glow = new THREE.Mesh(new THREE.TorusGeometry(room.tower.r + 0.22, 0.07, 8, 40).rotateX(Math.PI / 2), flat(0xffd34d));
@@ -300,7 +312,8 @@ export class View {
   }
 
   reset(sim: Sim): void {
-    if (sim.room !== this.room) { this.sim = sim; this.build(sim); this.warm(); }
+    // The street shows what he has done since, so it is always set up again.
+    if (sim.room !== this.room || sim.room.street) { this.sim = sim; this.build(sim); this.warm(); }
     this.sim = sim;
     this.whirl = 0.7;
     this.swing = 0;
@@ -313,8 +326,15 @@ export class View {
     this.court?.fresh(this.shards.heaps!);
     this.bits.count = 0;
     // Straight to where it belongs, without gliding in.
+    this.opening = 0;
     this.follow(99);
   }
+
+  /** The game opens on the whole town, and glides down to him. Not for anybody who wants less motion. */
+  open(): void { if (this.square && !this.calm) { this.opening = 1; this.down = 0; this.follow(0); } }
+  /** Down to him in this many seconds. Until then the camera stays on the town. */
+  descend(seconds: number): void { this.down = 1 / seconds; }
+  get opened(): boolean { return this.opening <= 0; }
 
   /** Everything built and compiled before the first go, so the first crash doesn't stutter. */
   warm(): void { this.gl.compile(this.scene, this.camera); }
@@ -344,6 +364,7 @@ export class View {
     else if (e.type === 'crash') this.shake = 0.1;
     else if (e.type === 'notes' || e.type === 'roll' || e.type === 'swing') this.shake = Math.max(this.shake, 0.05);
     else if (e.type === 'gong') { this.shake = 0.1; this.swing = 1; }
+    else if (e.type === 'splash') this.square?.splash(e.x, e.z);
     else if (e.type === 'sneeze') { this.hero.blow(); this.shake = 0.06; }
   }
 
@@ -370,8 +391,13 @@ export class View {
     }
   }
 
-  /** Where a spot on the screen lies on the floor. */
+  /** Where a spot on the screen lies on the floor. In the street, a front stands for its door. */
   ground(x: number, y: number): { x: number; z: number } {
+    if (this.square) {
+      this.v.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(this.camera).sub(this.camera.position);
+      const p = this.camera.position;
+      return aim({ x: p.x, y: p.y, z: p.z, ux: this.v.x, uy: this.v.y, uz: this.v.z });
+    }
     this.v.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(this.camera).sub(this.camera.position);
     const k = -(this.camera.position.y - 0.6 - this.sim.bull.y) / this.v.y;
     return { x: this.camera.position.x + this.v.x * k, z: this.camera.position.z + this.v.z * k };
@@ -399,7 +425,7 @@ export class View {
       g.position.set(t.x, t.y + TABLE_H / 2, t.z);
       g.quaternion.setFromAxisAngle(this.v.set(Math.cos(t.axis), 0, Math.sin(t.axis)), t.turn);
     });
-    this.stand.visible = sim.tower.state !== 'down' && !this.court;
+    this.stand.visible = sim.tower.state !== 'down' && this.room.tiers.length > 0;
     this.glow.visible = sim.ready && sim.tower.state === 'stand';
     this.glow.scale.setScalar(this.calm ? 1 : 1 + Math.sin(sim.time * 5) * 0.05);
     if (this.ladder) this.ladder.position.set(sim.ladder.x, 0, this.room.ladder!.z);
@@ -433,10 +459,11 @@ export class View {
       if (s) this.brush(s.x + Math.cos(s.a) * 0.85, s.z + Math.sin(s.a) * 0.85, Math.cos(s.a), Math.sin(s.a));
       for (const o of sim.rolling()) this.shards.scatter(o.x, o.z, o.vx, o.vz, 0.85);
     }
+    if (this.square && sim instanceof Street) this.square.draw(sim, dt, this.calm);
     this.drawMarks();
     this.drawMan(owner, real);
     // Only a help while playing. Up close, at the end, it looks odd.
-    this.ghost.visible = this.shot === 'play';
+    this.ghost.visible = this.shot === 'play' && !this.square;
     this.drawArrow();
     this.hero.draw(sim, dt, this.calm);
     this.follow(real);
@@ -543,11 +570,19 @@ export class View {
     // The camera holds as much of the room as fits, and follows him for the rest.
     const back = tall ? wide(PLAY.tall) : Math.max(wide(PLAY.wide), PLAY.back), room = Math.max(0, this.room.w + 0.4 - back * half * camera.aspect);
     let to = { x: Math.max(-room, Math.min(room, b.x)), y: 1, z: b.z * (tall ? 0.55 : PLAY.deep) - 0.35, pitch: PLAY.pitch, back }, k = 5;
-    if (this.shot === 'tower') { to = { x: this.room.tower.x + t.dx * 0.9, y: 1.5, z: this.room.tower.z + t.dz * 0.5, pitch: 0.25, back: Math.max(wide(tall ? 6 : 9), 12) }; k = 2.6; }
+    if (this.square) {
+      // Lower and further off than in a room, so that signs can be read. Upright, the card is at the top, so he stands lower.
+      const far = Math.max(wide(tall ? STROLL.tall : STROLL.wide), STROLL.back), rest = Math.max(0, 16.5 - far * half * camera.aspect);
+      to = { x: Math.max(-rest, Math.min(rest, b.x)), y: tall ? 3.4 : 2.1, z: b.z * 0.5 - 2.6, pitch: STROLL.pitch, back: far };
+    } else if (this.shot === 'tower') { to = { x: this.room.tower.x + t.dx * 0.9, y: 1.5, z: this.room.tower.z + t.dz * 0.5, pitch: 0.25, back: Math.max(wide(tall ? 6 : 9), 12) }; k = 2.6; }
     else if (this.shot === 'window') { to = { x: this.room.window.x, y: this.room.window.y, z: -this.room.d, pitch: 0.12, back: Math.max(wide(3.6), 7) }; k = 4; }
     else if (this.shot === 'bull') { to = { x: b.x, y: 1, z: b.z, pitch: 0.35, back: Math.max(wide(3.4), 6) }; }
     const m = 1 - Math.exp(-k * dt);
-    for (const n of ['x', 'y', 'z', 'pitch', 'back'] as const) cam[n] += (to[n] - cam[n]) * m;
+    if (this.opening > 0) {
+      this.opening = Math.max(0, this.opening - dt * this.down);
+      const q = this.opening, far = q * q * (3 - 2 * q), town = tall ? TOWN.tall : TOWN.wide;
+      for (const n of ['x', 'y', 'z', 'pitch', 'back'] as const) cam[n] = to[n] + (town[n] - to[n]) * far;
+    } else for (const n of ['x', 'y', 'z', 'pitch', 'back'] as const) cam[n] += (to[n] - cam[n]) * m;
     this.shake *= Math.exp(-9 * Math.min(dt, 0.1));
     const s = this.calm ? 0 : this.shake;
     camera.position.set(cam.x + Math.sin(this.sim.time * 71) * s, cam.y + Math.sin(cam.pitch) * cam.back + Math.sin(this.sim.time * 93) * s, cam.z + Math.cos(cam.pitch) * cam.back);
