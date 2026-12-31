@@ -62,9 +62,24 @@ body.street #say { top: 14px; }
 #map:hover { background: #f4e5c6; }
 .street #fps { left: 14px; right: auto; top: 14px; }
 #door { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; align-items: center; gap: 30px; width: max-content; max-width: min(620px, calc(100% - 28px)); padding: 16px 22px 14px; border-radius: 6px; pointer-events: auto; background: var(--card); box-shadow: 0 0 0 2px var(--gold), 0 0 0 5px var(--card), 0 0 0 6px var(--gold), 0 8px 22px 3px #0008; animation: doorstep .22s cubic-bezier(.2, .9, .3, 1); }
-/* While the camera comes down from the whole town, nothing covers it. */
+/* ---------- the title ---------- */
+#opening { position: fixed; z-index: 50; inset: 0; display: grid; place-content: center; justify-items: center; cursor: pointer; touch-action: none; }
+/* The street from the very same spot, already blurred. The camera sees the same height on every screen, and more or less to the sides. */
+#opening i { position: absolute; inset: 0; background: #b9cbd6 url(../assets/opening/day-wide.webp) center / cover; transition: opacity .9s ease-in-out; will-change: opacity; }
+.evening #opening i { background: #2b2f5c url(../assets/opening/evening-wide.webp) center / cover; }
+@media (max-aspect-ratio: 1/1) { #opening i { background-image: url(../assets/opening/day-tall.webp); } .evening #opening i { background-image: url(../assets/opening/evening-tall.webp); } }
+#opening img { position: relative; width: min(95vw, 920px, 200vh); height: auto; will-change: opacity; }
+#opening p { position: relative; margin: 0; font: 400 clamp(28px, 6vmin, 42px)/1.2 Playball, Georgia, serif; color: var(--card); text-shadow: 0 1px 2px #2a1018, 0 0 10px #2a1018, 0 0 18px #2a1018aa; transition: opacity .3s; }
+#opening b { font-weight: 400; will-change: opacity; animation: dot 1.5s infinite; } #opening b:nth-of-type(2) { animation-delay: .25s; } #opening b:nth-of-type(3) { animation-delay: .5s; }
+@keyframes dot { 0%, 15% { opacity: 0; } 35%, 75% { opacity: 1; } 95%, 100% { opacity: 0; } }
+#opening.ready i, #opening.ready p { opacity: 0; }
+#opening.going { pointer-events: none; } #opening.going i { transition-duration: .25s; } #opening.going img { opacity: 0; transition: opacity calc(var(--goes) * .8) ease-in; }
+
+/* Nothing else shows until the title has gone. */
 #door, #map, #moves, #stick { transition: opacity .25s; }
-.opening #door, .opening #map, .opening #say, .opening #moves, .opening #stick { opacity: 0; }
+.opening #map, .opening #say, .opening #moves, .opening #stick, .opening #fps { opacity: 0; }
+/* Out of reach as well: the console's button presses whatever Start it can find. */
+.opening #door { display: none; }
 @keyframes doorstep { from { opacity: 0; transform: translate(-50%, 14px); } }
 #door h2 { margin: 0 0 4px; font: 400 32px/1 Playball, Georgia, serif; color: var(--wine); } #notice { margin: 0 0 4px; color: var(--soft); font-size: 17px; } #notice:empty { display: none; }
 #todo { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; } #todo li { display: flex; gap: 9px; align-items: baseline; } #todo .star { font-size: 19px; line-height: 1; }

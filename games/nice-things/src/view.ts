@@ -21,8 +21,7 @@ const FACING: ReadonlySet<Kind> = new Set<Kind>(['bust', 'poodle', 'swan', 'pigg
 const UP = new THREE.Vector3(0, 1, 0);
 /** Metres of room across the screen when it lies or stands, least distance, and how much the camera moves with him in depth. */
 const PLAY = { pitch: 0.6, wide: 13.6, tall: 8, back: 20.5, deep: 0.35 };
-/** The opening: a moment on the whole town, then down to him. In seconds. */
-const GLIDE = 1.15, OPENING = GLIDE + 0.35;
+/** The whole town, as the game opens. The pictures in assets/opening are taken from here too: see SPEC.md. */
 const TOWN = { wide: { x: 0, y: 6, z: -9, pitch: 0.11, back: 50 }, tall: { x: 0, y: 7, z: -9, pitch: 0.14, back: 84 } };
 const STROLL = { pitch: 0.45, wide: 11.5, tall: 5.2, back: 24 };
 /** Shadows on the floor where juggled things come down, shown at the same time. */
@@ -54,9 +53,9 @@ export class View {
   /** How far the fan has turned, and how fast it goes. */
   private turn = 0;
   private whirl = 0.7;
-  /** Seconds of the opening glide still to come. */
+  /** How much of the way down to him is still to go, from 1 to 0, and how much of it goes by in a second. */
   private opening = 0;
-  private rushed = false;
+  private down = 0;
   private cloths!: Cloths;
   private lift: THREE.Group | null = null;
   private lever: THREE.Group | null = null;
@@ -327,13 +326,14 @@ export class View {
     this.court?.fresh(this.shards.heaps!);
     this.bits.count = 0;
     // Straight to where it belongs, without gliding in.
+    this.opening = 0;
     this.follow(99);
   }
 
   /** The game opens on the whole town, and glides down to him. Not for anybody who wants less motion. */
-  open(): void { if (this.square && !this.calm) { this.opening = OPENING; this.follow(0); } }
-  /** Any press gets it over with. */
-  hurry(): void { this.rushed = true; }
+  open(): void { if (this.square && !this.calm) { this.opening = 1; this.down = 0; this.follow(0); } }
+  /** Down to him in this many seconds. Until then the camera stays on the town. */
+  descend(seconds: number): void { this.down = 1 / seconds; }
   get opened(): boolean { return this.opening <= 0; }
 
   /** Everything built and compiled before the first go, so the first crash doesn't stutter. */
@@ -579,10 +579,9 @@ export class View {
     else if (this.shot === 'bull') { to = { x: b.x, y: 1, z: b.z, pitch: 0.35, back: Math.max(wide(3.4), 6) }; }
     const m = 1 - Math.exp(-k * dt);
     if (this.opening > 0) {
-      this.opening = Math.max(0, this.opening - dt * (this.rushed ? 5 : 1));
-      const q = Math.min(1, this.opening / GLIDE), far = q * q * (3 - 2 * q), town = tall ? TOWN.tall : TOWN.wide;
+      this.opening = Math.max(0, this.opening - dt * this.down);
+      const q = this.opening, far = q * q * (3 - 2 * q), town = tall ? TOWN.tall : TOWN.wide;
       for (const n of ['x', 'y', 'z', 'pitch', 'back'] as const) cam[n] = to[n] + (town[n] - to[n]) * far;
-      if (!this.opening) this.rushed = false;
     } else for (const n of ['x', 'y', 'z', 'pitch', 'back'] as const) cam[n] += (to[n] - cam[n]) * m;
     this.shake *= Math.exp(-9 * Math.min(dt, 0.1));
     const s = this.calm ? 0 : this.shake;

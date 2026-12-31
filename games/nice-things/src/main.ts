@@ -49,12 +49,15 @@ const make = (seed: number): Sim => (room.yard ? new Yard(seed) : new Sim(seed, 
 /** Back in front of the shops, at the door of this room. */
 const outside = (at: Door): Street => {
   const { known, evening } = fame(saved);
+  // Read by early.js the next time, before any of this has loaded.
+  try { localStorage.setItem(`${KEY}-evening`, evening ? 'yes' : 'no'); } catch { /* then it opens on the day */ }
   view.town = { evening, doors: Object.fromEntries(HOUSES.map(({ id }) => [id, { stars: id === 'yard' || id === 'tailor' ? null : saved[id].stars.filter(Boolean).length, shut: id === 'tailor' || !open(saved, id) }])) as Record<Door, { stars: number | null; shut: boolean }> };
   // Every open shop has somebody at the door. Where he has earned a star, they know better by now.
   const keepers: Partial<Record<Door, boolean>> = { tailor: false };
   for (const id of ['front', 'tea', 'store', 'hall'] as const) if (open(saved, id)) keepers[id] = saved[id].stars.some(Boolean);
   return new Street(1 + Math.floor(Math.random() * 1e6), at, known, keepers);
 };
+document.documentElement.classList.toggle('evening', fame(saved).evening);
 let sim = make(1);
 let owner = new Owner();
 // The signs are painted with it. Without it they are still readable.
@@ -439,6 +442,38 @@ function face(): void {
   view.inset({ x: r.x, y: r.y, size: r.width });
 }
 
+// ---------- the title, over a blurred picture of the street until the real one is there ----------
+/** Seconds: the street clears, the title stays, and then it goes while the camera comes down to him. */
+const CLEARS = 0.9, STAYS = 2, GOES = 1.15, QUICK = 0.33;
+let title: 'loading' | 'up' | 'going' | 'gone' = 'loading', shows = 0;
+function opening(dt: number): void {
+  if (title === 'gone') return;
+  shows += dt;
+  if (title === 'loading') {
+    // The very first frames are the slow ones.
+    if (++frames < 3) return;
+    title = 'up';
+    shows = 0;
+    $('opening').classList.add('ready');
+  } else if (title === 'up' && shows > CLEARS + STAYS) lift(GOES);
+  else if (title === 'going' && shows > leaves && view.opened) curtain();
+}
+let frames = 0, leaves = 0;
+function lift(seconds: number): void {
+  if (title === 'going' && seconds >= leaves) return;
+  title = 'going';
+  shows = 0;
+  leaves = seconds;
+  $('opening').style.setProperty('--goes', `${seconds}s`);
+  $('opening').classList.add('ready', 'going');
+  view.descend(seconds);
+}
+function curtain(): void {
+  title = 'gone';
+  $('opening').hidden = true;
+  document.body.classList.remove('opening');
+}
+
 function frame(now: number): void {
   const real = (now - last) / 1000;
   last = now;
@@ -446,7 +481,7 @@ function frame(now: number): void {
     const dt = Math.min(real, 0.1);
     pace(real);
     view.draw(advance(dt), owner, dt);
-    if (view.opened) document.body.classList.remove('opening');
+    opening(dt);
     face();
     if (state === 'play') prices.draw(dt, (x, y, z) => view.place(x, y, z), view.calm);
   }
@@ -510,7 +545,13 @@ addEventListener('keydown', (e) => {
 addEventListener('blur', () => { if (state === 'play') show('pause'); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') show('pause'); if (document.hidden) sound.rest(); else if (woken) sound.wake(); });
 for (const n of ['pointerup', 'keydown'] as const) addEventListener(n, () => { woken = true; sound.wake(); }, true);
-for (const n of ['pointerdown', 'keydown'] as const) addEventListener(n, () => { if (!view.opened) view.hurry(); }, true);
+// The first press only skips the title. Walking keys walk right away.
+for (const n of ['pointerdown', 'keydown'] as const)
+  addEventListener(n, (e) => {
+    if (title === 'gone' || title === 'loading') return;
+    if (title === 'up' && e instanceof KeyboardEvent && !/^(Key[WASD]|Arrow)/.test(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    lift(QUICK);
+  }, true);
 for (const id of ['effects', 'tunes'] as const) {
   const el = $<HTMLInputElement>(id);
   el.value = String(levels[id]);
@@ -529,7 +570,8 @@ if (checking)
       get state() { return state; },
       get owner() { return owner; },
       get slow() { return slow; },
-      view, controls, begin, sound, stroll, houses: HOUSES,
+      get title() { return title; },
+      view, controls, begin, sound, stroll, curtain, houses: HOUSES,
       hold: (on: boolean) => (held = on),
       run: (seconds: number) => { for (let t = 0; t < seconds; t += STEP) { const d = advance(STEP); view.shards.scatter(sim.bull.x, sim.bull.z, sim.bull.vx, sim.bull.vz, 0.6); view.shards.step(d); view.drawMan(owner, STEP); view.follow(STEP); } },
       draw: () => { view.draw(0, owner, 0); face(); prices.draw(0.2, (x, y, z) => view.place(x, y, z), view.calm); },
@@ -538,6 +580,5 @@ if (checking)
 
 view.warm();
 // A check can ask for a room, and gets its card straight away.
-if (asked) show('start'); else { stroll(); view.open(); }
-document.body.classList.toggle('opening', !view.opened);
+if (asked) { show('start'); curtain(); } else { stroll(); view.open(); }
 requestAnimationFrame((t) => { last = t; frame(t); });

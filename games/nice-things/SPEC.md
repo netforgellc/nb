@@ -210,7 +210,11 @@ walking is never needed.
 - **Day at first, evening** once every room has a star.
 - **People get to know him:** fans wave, shopkeepers panic. Passersby always get out of his way.
 - **A tailor** keeps the outfits. Later places, such as a museum or a kitchen, need a side street.
-- **The game opens** on the whole town and glides down to him in about a second. Any press hurries it, and Less motion skips it.
+- **The opening, every time the game is opened:** the title as a shop sign and "Loading" over a blurred picture of the street, by day
+  or in the evening to match his progress. The street clears under it, the title stays for two seconds, then it fades while the
+  camera comes down to him. Any press once it has loaded skips to the street in a third of a second. Less motion leaves out the
+  camera's way down. The blurred pictures in `assets/opening` show the street from the opening camera (`TOWN` in `src/view.ts`):
+  take them again when either changes.
 - **He can send people flying:** a toss goes high, a kick goes far, and a charge goes straight through. They tumble, lose their
   hats, take others along, sit up dizzy and walk off. Nobody is hurt. Fans cheer about it, the others leave in a hurry.
 - **The fountain** splashes when somebody lands in it.
