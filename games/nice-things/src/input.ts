@@ -41,8 +41,8 @@ export class Controls {
   /** True from the moment the mouse is used until a walking key is. */
   pointing = false;
   live = false;
-  /** In the street the mouse works like a finger: click a spot and he goes there. */
-  tapping = false;
+  /** Is the mouse busy with something else at this place on the screen? Then he waits where he is. */
+  busy: (x: number, y: number) => boolean = () => false;
   /** The way to a tapped spot, if it isn't straight. */
   route: (from: Spot, to: Spot) => Spot = (_, to) => to;
 
@@ -68,7 +68,6 @@ export class Controls {
       });
     pad.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      if (e.pointerType === 'mouse' && this.tapping && e.button === 0) { touch(false); this.floor = { id: e.pointerId, x: e.clientX, y: e.clientY, since: e.timeStamp }; return; }
       if (e.pointerType === 'mouse') { touch(false); this.mouse.on = true; this.buttons(e); return; }
       touch(true);
       const r = base.getBoundingClientRect(), middle = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -91,7 +90,6 @@ export class Controls {
       if (e.pointerType === 'mouse') {
         if (!this.follow && (e.movementX || e.movementY) && performance.now() - this.keyed > BACK && !Object.keys(WAYS).some((k) => this.keys.has(k))) this.follow = true;
         this.buttons(e);
-        if (e.pointerId === this.floor?.id) [this.floor.x, this.floor.y] = [e.clientX, e.clientY];
       } else if (e.pointerId === this.floor?.id) [this.floor.x, this.floor.y] = [e.clientX, e.clientY];
       else if (e.pointerId === this.finger) this.slide(e);
     });
@@ -152,6 +150,11 @@ export class Controls {
   }
   /** Give back presses that no step has used yet. */
   again(i: Record<Move, boolean>): void { for (const k of ['charge', 'kick', 'toss'] as const) if (i[k]) this.tapped.add(k); }
+  /** The camera goes along with him, so a mouse at rest would point further and further away. With this he walks to where it pointed when it last moved. */
+  steady = false;
+  private kept: { x: number; y: number; spot: Spot } | null = null;
+  /** Stay put until the mouse moves. */
+  wait(): void { this.follow = false; this.kept = null; }
   /** A new go starts by following the pointer again. */
   fresh(): void { this.clear(); this.follow = true; }
 
@@ -179,13 +182,17 @@ export class Controls {
       const k = Math.min(1, far / (REACH * 0.7)) / far;
       [x, z] = [this.push.x * k, this.push.y * k];
     } else {
-      const mouse = m.seen && !touch && !this.tapping && (this.follow || m.left);
-      const g = mouse ? ground(m.x, m.y) : (touch || this.tapping) && !n ? this.spot(bull, ground, this.thumbs.size > 0) : null;
+      const mouse = m.seen && !touch && (this.follow || m.left);
+      const g = mouse ? ground(m.x, m.y) : touch && !n ? this.spot(bull, ground, this.thumbs.size > 0) : null;
       if (g) {
-        const by = this.route(bull, g), dx = by.x - bull.x, dz = by.z - bull.z, d = Math.hypot(dx, dz);
-        if (d > 0.2) aim = { x: dx / d, z: dz / d };
+        // Charges and tosses go where the mouse is now, straight.
+        const ax = g.x - bull.x, az = g.z - bull.z, straight = Math.hypot(ax, az);
+        if (straight > 0.2) aim = { x: ax / straight, z: az / straight };
+        const still = mouse && this.steady;
+        if (still && (!this.kept || Math.hypot(this.kept.x - m.x, this.kept.y - m.y) > 1.5)) this.kept = { x: m.x, y: m.y, spot: g };
+        const by = this.route(bull, still ? this.kept!.spot : g), dx = by.x - bull.x, dz = by.z - bull.z, d = Math.hypot(dx, dz);
         // He stops a little short of the spot instead of fidgeting on it.
-        if ((!mouse || this.follow) && !n) { const k = d < 0.7 ? 0 : Math.min(1, (d - 0.6) / 0.8) / d; [x, z] = [dx * k, dz * k]; }
+        if ((!mouse || (this.follow && !this.busy(m.x, m.y))) && !n) { const k = d < 0.7 ? 0 : Math.min(1, (d - 0.6) / 0.8) / d; [x, z] = [dx * k, dz * k]; }
       }
     }
     const held = new Set<Move>([...this.thumbs.values(), ...this.tapped]);

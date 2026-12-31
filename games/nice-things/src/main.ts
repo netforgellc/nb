@@ -1,4 +1,5 @@
 import './trouble';
+import { Doorstep } from './doorstep';
 import { Grip } from './grip';
 import { Controls } from './input';
 import { Owner } from './owner';
@@ -106,7 +107,9 @@ function show(next: typeof state): void {
   $('card').hidden = next !== 'start' && next !== 'pause';
   const out = next === 'street';
   controls.live ||= out;
-  controls.tapping = out;
+  controls.busy = out ? reaching : () => false;
+  controls.steady = out;
+  if (out) controls.wait();
   controls.route = out ? route : (_, to) => to;
   document.body.classList.toggle('street', out);
   $('map').hidden = !out;
@@ -194,6 +197,13 @@ function door(h: House | null): void {
   $('todo').replaceChildren(...list);
   $('enter').hidden = !on;
 }
+/** Is the mouse after a button? The card of a door goes when he does, so he waits for it. */
+const doorstep = new Doorstep();
+function reaching(x: number, y: number): boolean {
+  const card = $('door'), rooms = $('map').getBoundingClientRect();
+  const waits = doorstep.waits(x, y, performance.now() / 1000, card.hidden ? null : card.getBoundingClientRect());
+  return waits || (x >= rooms.left && x <= rooms.right && y >= rooms.top && y <= rooms.bottom);
+}
 function enter(): void {
   const r = shown && PLACES.find((q) => q.id === shown!.id);
   if (!r || !open(saved, r.id)) return;
@@ -211,7 +221,7 @@ function stroll(): void {
   Object.assign(rate, { frames: 0, since: 0, low: 0, skip: 2 });
   if (!view.calm) $('view').animate([{ opacity: 0 }, { opacity: 1 }], 350);
   // Only until he has been somewhere.
-  say(PLACES.some((r) => saved[r.id as Level | 'yard'].bill) ? '' : 'Walk to a door, or tap one');
+  say(PLACES.some((r) => saved[r.id as Level | 'yard'].bill) ? '' : document.body.classList.contains('touch') ? 'Tap a door and he walks there' : 'He follows your mouse. Point at a door');
   $('juggle').hidden = true;
   show('street');
 }
@@ -402,10 +412,10 @@ function advance(dt: number): number {
       first = false;
     }
     if (first) controls.again(input);
-    // Left click walks here, so a mouse player has to be told. Once somebody has flown, he knows.
+    // Nobody expects this in a menu, so it is said once. Once somebody has flown, he knows.
     const { people, bull: me } = sim as Street;
     if (!launched && people.some((p) => p.doll)) { launched = true; say(''); try { localStorage.setItem(`${KEY}-flew`, 'yes'); } catch { /* full or forbidden: play on */ } }
-    else if (!launched && saved.front.bill && !document.body.classList.contains('touch')) say(people.some((p) => !p.keeper && Math.hypot(p.x - me.x, p.z - me.z) < 3.2) ? 'Q tosses people, right click kicks them' : '');
+    else if (!launched && saved.front.bill && !document.body.classList.contains('touch')) say(people.some((p) => !p.keeper && Math.hypot(p.x - me.x, p.z - me.z) < 3.2) ? 'Click to toss people, right click to kick them' : '');
     door((sim as Street).at);
     return dt;
   }
