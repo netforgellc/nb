@@ -5,7 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GAMES, isNew } from './games.js';
 import { SCALE, SIZE, makeCase } from './case.js';
 import { CASE, RACK, hasCase } from './row.js';
-import { sfx, isMuted, toggleMute } from './sound.js';
+import { sfx, isMuted, isWaiting, soundStarted, toggleMute, tryStart } from './sound.js';
 import { Crt } from './crt.js';
 import { Player, wait, calm, isDusty, markClean } from './player.js';
 
@@ -99,6 +99,7 @@ const tween = (ms, fn, e = ease.io) =>
     wake();
   });
 
+tryStart();
 await Promise.all([
   document.fonts.load('900 60px Archivo'),
   document.fonts.load('700 20px "Martian Mono"'),
@@ -155,7 +156,8 @@ add(
   false,
 );
 
-scene.add(new THREE.HemisphereLight('#ffe2b8', '#2a1a10', 0.5));
+const sky = new THREE.HemisphereLight('#ffe2b8', '#2a1a10', 0.5);
+scene.add(sky);
 const lamp = new THREE.SpotLight('#ffcf94', 330, 40, 0.62, 0.7, 1.9);
 lamp.position.set(-7.5, 11, 8);
 lamp.target.position.set(0.5, 0, 0.6);
@@ -168,6 +170,13 @@ scene.add(lamp, lamp.target);
 const rim = new THREE.PointLight('#8fb6ff', 18, 18, 1.8);
 rim.position.set(7, 5, -2);
 scene.add(rim);
+/** 0 is night, with only the blue moonlight from behind. 1 is the lamp fully on. */
+const setLamp = (k) => {
+  sky.intensity = 0.5 * k;
+  lamp.intensity = 330 * k;
+  scene.environmentIntensity = 0.012 + 0.268 * k;
+  rim.intensity = 42 - 24 * k;
+};
 
 // ---------- television ----------
 const TV = V(0, 0, -2.35),
@@ -433,6 +442,25 @@ const led = add(
   0.62,
   false,
 );
+// The red light's halo, for the dark room
+const halo = new THREE.Sprite(
+  new THREE.SpriteMaterial({
+    map: canvasTex(64, 64, (c) => {
+      const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, '#ff4a2a');
+      g.addColorStop(0.25, '#8a1408');
+      g.addColorStop(1, '#000');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 64, 64);
+    }),
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  }),
+);
+halo.position.copy(led.position);
+halo.scale.setScalar(0.7);
+halo.visible = false;
+con.add(halo);
 const poke = async (b) => {
   sfx.button();
   await tween(70, (k) => {
@@ -1333,7 +1361,8 @@ if (CASED) {
 }
 
 // ---------- loop: sleeps whenever nothing is moving, so the game gets the whole GPU ----------
-let running = false,
+let unlit = false, // the dark room before the first press
+  running = false,
   last = 0,
   until = 0;
 function wake(ms = 900) {
@@ -1411,6 +1440,11 @@ function frame(now) {
     dust.geometry.attributes.position.needsUpdate = true;
     dust.material.opacity = Math.max(0, 0.9 * (1 - dustT / 1.4));
   }
+  if (unlit) {
+    const k = calm.matches ? 0.8 : 0.55 + 0.45 * Math.sin(now / 480);
+    led.material.emissiveIntensity = 0.4 + 2.6 * k;
+    halo.material.opacity = 0.15 + 0.85 * k;
+  }
   if (crt.draw(now)) crtTex.needsUpdate = true;
   glow.intensity +=
     (glowBase * (crt.mode === 'clear' || crt.mode === 'off' ? 1 : 0.86 + Math.random() * 0.24) -
@@ -1432,9 +1466,41 @@ function frame(now) {
 addEventListener('resize', resize);
 setFlaps(0);
 resize();
-tvIdle();
-cap();
+// Browsers allow no sound before the first press. So the room starts dark, and that press switches on
+// the lamp, the TV and the sound together. Browsers that do allow sound get a moment to start it.
+if (!isMuted()) await Promise.race([soundStarted, wait(250)]);
+if (isWaiting() && !isMuted()) {
+  unlit = busy = true; // busy: nothing in the room can be used yet
+  document.body.classList.add('unlit');
+  setLamp(0);
+  halo.visible = true;
+  cap('Press anything', '');
+  soundStarted.then(lightsOn);
+} else {
+  tvIdle();
+  cap();
+}
+async function lightsOn() {
+  unlit = false;
+  halo.visible = false;
+  led.material.emissiveIntensity = 0;
+  cap('', '');
+  document.body.classList.remove('unlit');
+  sfx.lamp();
+  const lit = tween(700, setLamp, ease.in);
+  if (!calm.matches) await wait(500);
+  sfx.power();
+  if (!calm.matches) {
+    crt.set('warm');
+    await wait(330);
+  }
+  tvIdle();
+  await lit;
+  busy = false;
+  cap();
+  if (link) insert(link);
+}
 wake(); // Handy in the browser's dev tools: __nb.insert(0) plays the first cartridge.
 window.__nb = { insert: (i) => insert(carts[i]), crt, player, blow, eject, carts, cam, slotPos, toggleCase, spot: () => spot, opened: () => opened, busy: () => busy };
 const link = carts.find((o) => '#' + o.userData.game.slug === location.hash);
-if (link) insert(link);
+if (link && !unlit) insert(link);
