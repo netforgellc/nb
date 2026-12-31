@@ -29,7 +29,7 @@ if not bpy.app.background:
 for ob in list(bpy.data.objects):
     bpy.data.objects.remove(ob, do_unlink=True)
 TAU = math.tau
-MATS = ["toy", "gloss", "gold", "matt", "glow", "paint", "china"]
+MATS = ["toy", "gloss", "gold", "matt", "glow", "paint", "china", "glass"]
 for n in MATS:
     bpy.data.materials.new(n)
 
@@ -850,6 +850,299 @@ bm.faces.new(rows[0])
 bm.faces.new(rows[-1])
 m.bm(bm, "c8404a", "toy", (0, 0, 0), (0, 0, 0))
 m.ball(0.1, (0.11, -0.07, -1.17), "ffc23a", "gold", scale=(1.4, 0.75, 0.35), n=12)
+
+# ---------- the yard: what is delivered there, and the yard itself ----------
+def sheet(m, pts, z0, z1, col, mat="toy", hole=None):
+    """A flat shape with straight sides, seen from above. `hole` cuts out the same shape, smaller: a rim."""
+    bm = bmesh.new()
+    n = len(pts)
+    a, b = ([bm.verts.new((x, y, z)) for x, y in pts] for z in (z0, z1))
+    for i in range(n):
+        bm.faces.new([a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]])
+    if hole:
+        c, d = ([bm.verts.new((x, y, z)) for x, y in hole] for z in (z0, z1))
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new([c[j], c[i], d[i], d[j]])
+            bm.faces.new([b[i], b[j], d[j], d[i]])
+            bm.faces.new([a[j], a[i], c[i], c[j]])
+    else:
+        bm.faces.new(a[::-1])
+        bm.faces.new(b)
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    return m.bm(bm, col, mat, (0, 0, 0), (0, 0, 0), False)
+
+
+def curve(a, b, c, d, n=10):
+    return [tuple((1 - t) ** 3 * a[k] + 3 * (1 - t) ** 2 * t * b[k] + 3 * (1 - t) * t * t * c[k] + t ** 3 * d[k] for k in (0, 1)) for t in (i / n for i in range(n))]
+
+
+def inset(pts, by):
+    """The same outline, `by` further in."""
+    out = []
+    for i, p in enumerate(pts):
+        a, b = Vector(p) - Vector(pts[i - 1]), Vector(pts[(i + 1) % len(pts)]) - Vector(p)
+        n = (Vector((-a.y, a.x)).normalized() + Vector((-b.y, b.x)).normalized()).normalized()
+        out.append(tuple(Vector(p) + n * by / max(0.6, n.dot(Vector((-a.y, a.x)).normalized()))))
+    return out
+
+
+GILT, MAHO, MAHO2 = "f0b440", "8a2a22", "5e1a18"
+# The keys face -y. The strings lie at 1.0, where the cups go. The lid turns on the left side: see piano_lid.
+SIDE = [(-0.95, -0.7), (0.95, -0.7), (0.95, -0.15)] + curve((0.95, -0.15), (0.95, 0.5), (0.4, 0.35), (0.26, 0.8)) + curve((0.26, 0.8), (0.12, 1.24), (-0.95, 1.22), (-0.95, 0.72)) + [(-0.95, 0.72)]
+m = Model("piano", 0.5, 0.35)
+sheet(m, SIDE, 0.7, 0.97, MAHO, "gloss")
+sheet(m, SIDE, 0.95, 1.1, MAHO, "gloss", inset(SIDE, 0.055))
+sheet(m, inset(SIDE, -0.018), 0.69, 0.725, GILT, "gold")
+sheet(m, inset(SIDE, -0.012), 1.075, 1.1, GILT, "gold", inset(SIDE, 0.02))
+sheet(m, inset(SIDE, 0.06), 0.965, 0.98, "e8a83a", "gold")
+for k in range(17):
+    x = -0.82 + k * 0.1
+    m.tube([(x, -0.42, 0.997), (x - 0.05, 0.98 - max(0, x + 0.35) * 1.15 - (0.12 if x < -0.75 else 0), 0.997)], 0.005, "fff0c0", "gold", 4)
+m.box((1.8, 0.1, 0.03), (0, -0.42, 1.0), MAHO2, "gloss", edge=0.008, seg=1)
+m.box((1.96, 0.42, 0.13), (0, -0.87, 0.82), MAHO, "gloss", edge=0.03)
+for q in (-1, 1):
+    m.box((0.12, 0.42, 0.26), (q * 0.92, -0.87, 0.94), MAHO, "gloss", edge=0.045)
+    m.lathe([(0, 0), (0.05, 0), (0.05, 0.02), (0, 0.03)], (q * 0.92, -1.08, 0.94), GILT, "gold", (90, 0, 0), 14)
+for k in range(24):
+    m.box((0.066, 0.27, 0.035), (-0.805 + k * 0.07, -0.93, 0.9), "fff8ea", "gloss", edge=0.008, seg=1)
+    if k % 7 not in (2, 6) and k < 23:
+        m.box((0.036, 0.16, 0.04), (-0.77 + k * 0.07, -0.87, 0.925), "1c1418", "gloss", edge=0.008, seg=1)
+m.box((1.7, 0.03, 0.17), (0, -0.735, 0.99), MAHO, "gloss", edge=0.01, seg=1)
+m.box((0.5, 0.012, 0.07), (0, -0.754, 0.99), GILT, "gold", edge=0.004, seg=1)
+# the music stand, with a page of notes
+m.box((0.86, 0.03, 0.36), (0, -0.52, 1.27), MAHO, "gloss", (-16, 0, 0), edge=0.012, seg=2)
+m.box((0.9, 0.09, 0.03), (0, -0.58, 1.11), GILT, "gold", edge=0.01, seg=1)
+for q in (-1, 1):
+    m.box((0.27, 0.008, 0.31), (q * 0.14, -0.547, 1.275), "fff6e0", "matt", (-16, 0, q * 5), edge=0.0)
+    for r in range(4):
+        m.box((0.21, 0.006, 0.009), (q * 0.14, -0.562 + r * 0.019, 1.18 + r * 0.066), "5a4a52", "matt", (-16, 0, q * 5), edge=0.0)
+        for k in range(3):
+            m.ball(0.013, (q * 0.14 - 0.07 + k * 0.07 + r % 2 * 0.02, -0.564 + r * 0.019, 1.192 + r * 0.066 + k % 2 * 0.014), "2a1f28", "matt", scale=(1.2, 0.4, 1), n=6)
+for x, y in ((-0.78, -0.62), (0.78, -0.62), (-0.36, 0.86)):
+    m.lathe([(0, 0.7), (0.1, 0.7), (0.105, 0.66), (0.065, 0.63), (0.1, 0.55), (0.085, 0.42), (0.045, 0.2), (0.06, 0.15), (0.04, 0.12), (0, 0.12)], (x, y, 0), MAHO2, "gloss", n=14)
+    m.lathe([(0.05, -0.012), (0.074, 0), (0.05, 0.012)], (x, y, 0.62), GILT, "gold", n=14)
+    m.lathe([(0, -0.03), (0.05, -0.03), (0.06, 0), (0.05, 0.03), (0, 0.03)], (x, y, 0.06), GILT, "gold", (0, 90, 0), 12)
+for q in (-1, 1):
+    m.tube([(q * 0.06, -0.55, 0.7), (q * 0.13, -0.55, 0.5), (q * 0.05, -0.55, 0.3), (q * 0.09, -0.55, 0.14)], 0.02, GILT, "gold", 7)
+    m.box((0.05, 0.16, 0.02), (q * 0.06, -0.63, 0.1), GILT, "gold", edge=0.008, seg=1)
+m.box((0.26, 0.09, 0.05), (0, -0.55, 0.12), MAHO2, "gloss", edge=0.012, seg=1)
+m = Model("piano_lid", 0.25, 0.3)  # its origin is the hinge on the left side, at 1.11. Closed, it lies flat towards +x
+LID = [(1.93, -0.42)] + [(x + 0.95, y) for x, y in inset(SIDE, -0.03) if y > -0.4] + [(-0.03, -0.42)]
+sheet(m, LID, 0, 0.035, MAHO, "gloss")
+sheet(m, inset(LID, 0.09), -0.006, 0.002, "a8382c", "gloss")
+sheet(m, inset(LID, 0.075), -0.012, 0.0, GILT, "gold", inset(LID, 0.095))
+m = Model("piano_prop", 0, 0.1)  # holds up the lid, from its own foot
+m.tube([(0, 0, 0), (0, 0, 1)], 0.016, GILT, "gold", 7)
+
+m = Model("chandelier_cart", 0.5, 0.35)  # the arm turns at 2.7, see chandelier_arm
+m.lathe([(0, 0.2), (0.56, 0.2), (0.6, 0.23), (0.6, 0.29), (0.56, 0.32), (0, 0.32)], col="2f5f8a", mat="toy", n=36)
+m.lathe([(0.59, -0.018), (0.618, 0), (0.59, 0.018)], (0, 0, 0.26), GILT, "gold", n=36)
+m.lathe([(0, 0.32), (0.46, 0.32), (0.465, 0.332), (0, 0.334)], col="fff1df", mat="matt", n=32, wave=lambda a, z: 1 + 0.05 * abs(math.cos(a * 7)))
+for i in range(4):
+    a = i / 4 * TAU + TAU / 8
+    c, s_ = math.cos(a) * 0.43, math.sin(a) * 0.43
+    m.lathe([(0, -0.035), (0.075, -0.035), (0.1, -0.02), (0.1, 0.02), (0.075, 0.035), (0, 0.035)], (c, s_, 0.1), "2a2220", "matt", (90, 0, 20 * i), 16)
+    m.ball(0.045, (c, s_, 0.1), GILT, "gold", scale=(1, 1.1, 1), n=8)
+    m.tube([(math.cos(a) * 0.4, math.sin(a) * 0.4, 0.33), (math.cos(a) * 0.27, math.sin(a) * 0.27, 0.42), (math.cos(a) * 0.12, math.sin(a) * 0.12, 0.62), (math.cos(a) * 0.05, math.sin(a) * 0.05, 0.95)], 0.032, GILT, "gold", 8, 0.02)
+m.lathe([(0, 0.32), (0.17, 0.32), (0.18, 0.37), (0.1, 0.42), (0.08, 0.55), (0.12, 0.66), (0.065, 0.78), (0.05, 1.2), (0.075, 1.28), (0.05, 1.36), (0.045, 2.2), (0.08, 2.3), (0.05, 2.42), (0.05, 2.62), (0, 2.63)], col="d99a34", mat="gold", n=18)
+m = Model("chandelier_arm", 0.2, 0.3)  # reaches 2.3 along +x, with a weight at the other end
+m.lathe([(0, -0.1), (0.09, -0.09), (0.11, 0), (0.08, 0.09), (0.03, 0.14), (0.05, 0.2), (0, 0.26)], col=GILT, mat="gold", n=16)
+m.tube([(-0.5, 0, 0.03), (0, 0, 0.02), (0.9, 0, 0.06), (1.7, 0, 0.07), (2.2, 0, 0.03), (2.32, 0, -0.04)], 0.045, GILT, "gold", 9, 0.032)
+m.tube([(0.05, 0, -0.42), (0.35, 0, -0.38), (0.75, 0, -0.2), (1.15, 0, -0.02), (1.4, 0, 0.05)], 0.03, "d99a34", "gold", 8, 0.02)
+for x, r in ((0.42, 0.13), (0.78, 0.085)):
+    m.tube([(x + math.cos(t) * r * (1 - t / 12), 0, -0.12 + math.sin(t) * r * (1 - t / 12)) for t in (k * 0.6 for k in range(16))], 0.017, GILT, "gold", 6)
+m.ball(0.15, (-0.55, 0, 0.03), "b8323a", "gloss", n=16)
+m.lathe([(0.147, -0.015), (0.163, 0), (0.147, 0.015)], (-0.55, 0, 0.03), GILT, "gold", n=18)
+m = Model("chandelier", 0.12, 0.2)  # hangs from its origin
+ICE = "dff2ff"
+m.tube([(0, 0, 0), (0, 0, -0.42)], 0.02, GILT, "gold", 7)
+m.lathe([(0, -0.34), (0.05, -0.36), (0.13, -0.42), (0.06, -0.47), (0.04, -0.55), (0.1, -0.64), (0.12, -0.72), (0.05, -0.8), (0.05, -0.92), (0.15, -1.0), (0.17, -1.08), (0.08, -1.17), (0.03, -1.21), (0, -1.21)], col="d99a34", mat="gold", n=18)
+def crystal(x, y, z, r=0.04, long=1.7):
+    m.lathe([(0, -long * r), (r, -0.3 * r), (0.6 * r, r), (0, 1.2 * r)], (x, y, z), ICE, "glass", n=5)
+def swag(p, q, sag, n):
+    """Beads on a string between two points."""
+    for k in range(n + 1):
+        t = k / n
+        v = Vector(p).lerp(Vector(q), t)
+        m.ball(0.02, (v.x, v.y, v.z - sag * 4 * t * (1 - t)), ICE, "glass", n=5)
+for n, r, z, up in ((8, 0.66, -0.98, 0.0), (5, 0.4, -0.62, 0.3)):
+    tips = []
+    for i in range(n):
+        a = i / n * TAU + up
+        c, s_ = math.cos(a), math.sin(a)
+        m.tube([(c * 0.08, s_ * 0.08, z), (c * r * 0.4, s_ * r * 0.4, z - 0.13), (c * r * 0.8, s_ * r * 0.8, z - 0.09), (c * r, s_ * r, z + 0.05)], 0.02, GILT, "gold", 7, 0.015)
+        m.lathe([(0, 0.03), (0.035, 0.035), (0.08, 0.065), (0.085, 0.075), (0.04, 0.07), (0, 0.07)], (c * r, s_ * r, z), GILT, "gold", n=10)
+        m.lathe([(0, 0.06), (0.024, 0.06), (0.024, 0.2), (0, 0.205)], (c * r, s_ * r, z), "fff6e0", "toy", n=8)
+        m.lathe([(0, 0.2), (0.022, 0.235), (0.012, 0.28), (0, 0.31)], (c * r, s_ * r, z), "ffe9a8", "glow", n=7)
+        tips.append((c * r, s_ * r, z + 0.05))
+        crystal(c * r, s_ * r, z - 0.06, 0.045)
+        crystal(c * r * 0.62, s_ * r * 0.62, z - 0.2, 0.038)
+    for i in range(n):
+        swag(tips[i], tips[(i + 1) % n], 0.13, 7)
+        if n == 8:
+            swag(tips[i], (0, 0, -0.45), 0.16, 9)
+for i in range(9):
+    a = i / 9 * TAU
+    crystal(math.cos(a) * 0.17, math.sin(a) * 0.17, -1.13, 0.036)
+m.ball(0.085, (0, 0, -1.29), ICE, "glass", n=10)
+crystal(0, 0, -1.42, 0.045)
+
+m = Model("elephant_cart", 0.5, 0.35)  # the elephant stands on it at 0.43. Its wheels are apart: 0.6 along x, 0.5 along y, 0.22 high
+m.box((1.72, 0.82, 0.12), (0, 0, 0.36), "b8323a", "toy", edge=0.035)
+m.box((1.78, 0.88, 0.035), (0, 0, 0.415), GILT, "gold", edge=0.012, seg=2)
+m.box((1.62, 0.72, 0.02), (0, 0, 0.432), "2f5f8a", "toy", edge=0.0)
+for q in (-1, 1):
+    n = 9
+    for i in range(n):
+        x = (i + 0.5 - n / 2) * 1.7 / n
+        m.lathe([(0, 0), (0.088, 0), (0.088, 0.02), (0, 0.02)], (x, q * 0.405, 0.32), "ffd27a" if i % 2 else "f6efe0", "toy", (-90 * q, 0, 0), 14)
+        m.ball(0.018, (x, q * 0.425, 0.235), GILT, "gold", n=6)
+for x in (-0.6, 0.6):
+    m.tube([(x, -0.48, 0.22), (x, 0.48, 0.22)], 0.03, "4a5560", "gold", 8)
+    for q in (-1, 1):
+        m.box((0.1, 0.05, 0.16), (x, q * 0.36, 0.28), "7c1c22", "toy", edge=0.012, seg=1)
+m.tube([(0.86, 0, 0.36), (1.02, 0, 0.3), (1.12, 0, 0.17), (1.26, 0, 0.1)], 0.022, "f6efe0", "matt", 7)
+m.ball(0.05, (1.29, 0, 0.09), "ffd27a", "toy", n=9)
+m = Model("cart_wheel", 0.35, 0.15)  # turns round y, radius 0.22
+m.lathe([(0.17, -0.04), (0.205, -0.045), (0.22, -0.02), (0.22, 0.02), (0.205, 0.045), (0.17, 0.04), (0.17, -0.04)], col=GILT, mat="gold", rot=(90, 0, 0), n=26)
+for i in range(8):
+    a = i / 8 * TAU
+    m.tube([(0, 0, 0), (math.cos(a) * 0.18, 0, math.sin(a) * 0.18)], 0.02, "f6efe0" if i % 2 else "ffd27a", "toy", 6)
+m.lathe([(0, -0.06), (0.04, -0.055), (0.055, -0.03), (0.055, 0.03), (0.04, 0.055), (0, 0.06)], col="b8323a", mat="gloss", rot=(90, 0, 0), n=12)
+
+m = Model("giantplate", 0.2, 0.2)  # as tall as the bull. It stands on its edge and faces -y
+P = 0.625
+china(m, [(0, 0, C), (0.26, 0, C), (0.27, 0.025, G), (0.4, 0.043, C), (0.6, 0.1, B), (P, 0.115, G), (0.6, 0.13, G), (0.59, 0.127, G), (0.43, 0.074, B), (0.412, 0.068, G), (0.29, 0.05, C), (0.275, 0.045, G), (0, 0.042, C)], 32, lambda a, z: 1 + (0.02 * abs(math.cos(a * 8)) - 0.02 if z > 0.085 else 0))
+flower(m, (0, 0, 0.052), (0, 0, 0), 0.13)
+for i in range(8):
+    a = i / 8 * TAU
+    m.ball(0.042, (math.cos(a) * 0.355, math.sin(a) * 0.355, 0.062), WHITE, "gold" if i % 2 else "paint", scale=(1, 1, 0.4), n=6)
+    b = a + TAU / 16
+    m.ball(0.032, (math.cos(b) * 0.505, math.sin(b) * 0.505, 0.1), WHITE, "china", scale=(1, 1, 0.4), n=5)
+t = Matrix.Translation((0, 0.05, P)) @ Euler((math.radians(86), 0, 0)).to_matrix().to_4x4()
+m.v = [t @ v for v in m.v]
+
+m = Model("balloons", 0, 0.1)  # three on strings, tied to the crate at the origin
+for x, y, z, r in ((0.0, 0.05, 1.12, 0.36), (-0.33, -0.06, 0.83, 0.3), (0.33, -0.1, 0.78, 0.29)):
+    m.lathe([(0, -1.28), (0.09, -1.3), (0.05, -1.2), (0.2, -1.05), (0.55, -0.72), (0.86, -0.28), (0.98, 0.1), (0.95, 0.42), (0.76, 0.76), (0.42, 0.97), (0, 1.04)], (x, y, z), WHITE, "paint", n=18, scale=(r, r, r))
+    m.tube([(x, y, z - r * 1.25), (x * 0.75, y, z * 0.45), (0, 0, 0)], 0.011, "f6efe0", "matt", 4)
+for q in (-1, 1):
+    m.tube([(0, 0, 0.02), (q * 0.13, 0, 0.11), (q * 0.17, 0, 0.02), (0, 0, 0.02)], 0.022, WHITE, "gold", 6)
+
+GREEN, GREEN2, STONE, IRON = "3f7f6c", "2c5c4f", "d6c8b4", "2b3038"
+m = Model("sweeper", 0.5, 0.35)  # a little street sweeper, facing +x. Its broom is apart: at 0.85, 0.2 high
+m.lathe([(0, -0.5), (0.27, -0.48), (0.33, -0.38), (0.35, 0), (0.33, 0.38), (0.27, 0.48), (0, 0.5)], (-0.08, 0, 0.56), "46897a", "toy", (0, 90, 0), 26)
+for x in (-0.42, -0.08, 0.26):
+    m.lathe([(0.338, -0.022), (0.362, -0.012), (0.362, 0.012), (0.338, 0.022)], (x, 0, 0.56), GILT, "gold", (0, 90, 0), 26)
+m.lathe([(0, 0), (0.17, 0), (0.18, 0.03), (0.12, 0.07), (0.05, 0.1), (0, 0.13)], (-0.08, 0, 0.88), GILT, "gold", n=16)
+for q in (-1, 1):
+    m.lathe([(0, -0.05), (0.17, -0.05), (0.22, -0.03), (0.22, 0.03), (0.17, 0.05), (0, 0.05)], (-0.32, q * 0.37, 0.22), "2a2220", "matt", (90, 0, 0), 20)
+    m.lathe([(0, 0), (0.12, 0), (0.1, 0.02), (0, 0.025)], (-0.32, q * 0.42, 0.22), GILT, "gold", (-90 * q, 0, 0), 14)
+    m.tube([(0.2, q * 0.25, 0.5), (0.5, q * 0.6, 0.42), (0.78, q * 1.2, 0.36), (0.85, q * 1.63, 0.3), (0.85, q * 1.63, 0.2)], 0.035, "b8323a", "toy", 8)
+    m.ball(0.075, (0.4, q * 0.17, 0.74), "fff3c4", "glow", scale=(0.6, 1, 1), n=10)
+    m.tube([(-0.5, q * 0.17, 0.7), (-0.78, q * 0.2, 0.95), (-0.92, q * 0.2, 1.0)], 0.024, "b8323a", "toy", 7)
+m.box((0.3, 3.2, 0.05), (0.8, 0, 0.47), "b8323a", "toy", (0, 14, 0), edge=0.02, seg=2)
+m.box((0.05, 3.22, 0.04), (0.95, 0, 0.43), GILT, "gold", (0, 14, 0), edge=0.01, seg=1)
+m.tube([(-0.5, 0, 0.85), (-0.5, 0, 1.55)], 0.014, GILT, "gold", 6)
+m.leaf(0.42, 0.13, (-0.5, 0, 1.45), (90, 0, 180), "e8505a", 0.15)
+m = Model("sweeper_brush", 0.25, 0.12)  # turns round y, radius 0.2, 3.2 wide
+m.lathe([(0, -1.6), (0.08, -1.6), (0.08, 1.6), (0, 1.6)], (0, 0, 0), "8a5a34", "matt", (90, 0, 0), 10)
+for k in range(17):
+    m.lathe([(0.07, -0.085), (0.2, -0.08), (0.2, 0.08), (0.07, 0.085)], (0, -1.52 + k * 0.19, 0), "f0c860" if k % 2 else "d9a640", "matt", (90, k * 14, 0), 14, wave=lambda a, z: 1 + 0.09 * math.cos(a * 7))
+m = Model("trolley", 0.5, 0.35)  # a rack on wheels, the same size as the shelf
+for q in (-1, 1):
+    y = q * (L / 2)
+    for x in (-0.21, 0.21):
+        m.box((0.06, 0.06, H), (x, y, H / 2 + 0.06), GREEN, "toy", edge=0.014, seg=1)
+        m.ball(0.05, (x, y, H + 0.13), GILT, "gold", n=9)
+        m.lathe([(0, -0.025), (0.055, -0.025), (0.07, -0.012), (0.07, 0.012), (0.055, 0.025), (0, 0.025)], (x, y, 0.07), "2a2220", "matt", (90, 0, 0), 14)
+    m.tube([(-0.2, y, 1.95), (0, y, 2.06), (0.2, y, 1.95)], 0.02, GILT, "gold", 6)
+    for z in (0.4, 0.9, 1.4):
+        m.tube([(-0.2, y, z), (0.2, y, z)], 0.014, GILT, "gold", 5)
+for z in BOARDS:
+    m.box((D, L - 0.04, 0.035), (0, 0, z - 0.02), WOOD3, "matt", edge=0.008, seg=1)
+    for s_ in (-1, 1):
+        m.box((0.025, L - 0.05, 0.075), (s_ * (D / 2 + 0.004), 0, z - 0.045), GREEN, "toy", edge=0.008, seg=1)
+        m.box((0.03, L - 0.05, 0.012), (s_ * (D / 2 + 0.005), 0, z - 0.012), GILT, "gold", edge=0.0)
+for s_ in (-1, 1):
+    m.box((0.045, L, 0.06), (s_ * 0.21, 0, H + 0.03), GREEN, "toy", edge=0.01, seg=1)
+
+m = Model("gate_door", 0.45, 0.3)  # hinged at the origin, 1.68 along +x, 3.05 high, the same on both sides
+for k in range(8):
+    m.box((0.2, 0.08, 2.98), (0.115 + k * 0.207, 0, 1.52), GREEN if k % 2 else "46897a", "matt", edge=0.014, seg=1)
+for q in (-1, 1):
+    for z in (0.45, 1.55, 2.62):
+        m.box((1.6, 0.04, 0.17), (0.84, q * 0.055, z), GREEN2, "matt", edge=0.012, seg=1)
+        m.box((1.05, 0.02, 0.06), (0.53, q * 0.082, z), IRON, "toy", edge=0.006, seg=1)
+        m.lathe([(0, 0), (0.07, 0), (0.05, 0.02), (0, 0.022)], (1.08, q * 0.075, z), IRON, "toy", (-90 * q, 0, 0), 10)
+        for k in range(4):
+            m.ball(0.026, (0.16 + k * 0.26, q * 0.094, z), GILT, "gold", scale=(1, 0.6, 1), n=7)
+    m.lathe([(0.075, -0.016), (0.1, 0), (0.075, 0.016)], (1.5, q * 0.1, 1.2), GILT, "gold", (90, 0, 0), 16)
+    m.ball(0.035, (1.5, q * 0.09, 1.3), GILT, "gold", n=8)
+m = Model("gate_frame", 0.45, 0.4)  # round an opening 3.4 wide and 3.1 high. The wall is at y 0, the yard towards -y
+for q in (-1, 1):
+    for k in range(7):
+        w_ = 0.5 if k % 2 else 0.42
+        m.box((w_, 0.56 if k % 2 else 0.5, 0.45), (q * (1.72 + w_ / 2), 0, 0.225 + k * 0.45), STONE if k % 2 else "c7b8a2", "matt", edge=0.03, seg=1)
+    m.box((0.62, 0.66, 0.12), (q * 1.97, 0, 3.2), STONE, "matt", edge=0.03, seg=2)
+    m.lathe([(0, 0), (0.16, 0), (0.1, 0.06), (0.09, 0.1), (0.2, 0.2), (0.24, 0.34), (0.2, 0.47), (0.1, 0.55), (0, 0.57)], (q * 1.97, 0, 3.58), STONE, "matt", n=18)
+m.box((4.5, 0.5, 0.3), (0, 0, 3.4), STONE, "matt", edge=0.03, seg=2)
+m.box((4.8, 0.62, 0.09), (0, 0, 3.57), "c7b8a2", "matt", edge=0.025, seg=2)
+m = Model("sign", 0.4, 0.2)  # a painted board, 2.5 wide. The game writes on its front, at y -0.06
+m.box((2.5, 0.08, 0.5), (0, 0, 0), GREEN2, "matt", edge=0.03, seg=2)
+m.box((2.6, 0.06, 0.6), (0, 0.02, 0), GILT, "gold", edge=0.03, seg=2)
+m = Model("lantern", 0.3, 0.2)  # on a wall at y 0, sticking out towards -y
+m.lathe([(0, 0), (0.09, 0), (0.075, 0.03), (0, 0.035)], (0, 0, 0.3), IRON, "toy", (90, 0, 0), 14)
+m.tube([(0, 0, 0.3), (0, -0.16, 0.42), (0, -0.29, 0.38), (0, -0.3, 0.27)], 0.02, IRON, "toy", 7)
+m.lathe([(0, 0.28), (0.03, 0.27), (0.06, 0.21), (0.17, 0.13), (0.165, 0.11), (0, 0.11)], (0, -0.3, 0), IRON, "toy", n=6)
+m.lathe([(0, -0.17), (0.085, -0.17), (0.125, 0.11), (0, 0.11)], (0, -0.3, 0), "ffe2a0", "glow", n=6)
+m.lathe([(0, -0.24), (0.03, -0.23), (0.1, -0.19), (0.1, -0.165), (0, -0.165)], (0, -0.3, 0), IRON, "toy", n=6)
+for i in range(6):
+    a = i / 6 * TAU
+    m.tube([(math.cos(a) * 0.09, -0.3 + math.sin(a) * 0.09, -0.17), (math.cos(a) * 0.132, -0.3 + math.sin(a) * 0.132, 0.12)], 0.01, IRON, "toy", 4)
+m = Model("bell_post", 0.45, 0.3)  # the bell hangs at y -0.48, 2.42 high
+m.lathe([(0, 0), (0.24, 0), (0.24, 0.1), (0.17, 0.14), (0.15, 0.24), (0, 0.24)], col=STONE, mat="matt", n=8)
+m.lathe([(0, 0.2), (0.085, 0.2), (0.075, 0.5), (0.1, 0.55), (0.065, 0.62), (0.06, 2.35), (0.1, 2.42), (0.06, 2.5), (0.05, 2.62), (0, 2.63)], col=GREEN2, mat="toy", n=14)
+m.ball(0.085, (0, 0, 2.7), GILT, "gold", n=12)
+m.tube([(0, 0, 2.52), (0, -0.25, 2.56), (0, -0.48, 2.53), (0, -0.6, 2.58), (0, -0.62, 2.68), (0, -0.55, 2.7)], 0.034, GREEN2, "toy", 8, 0.02)
+m.tube([(0, -0.03, 2.05), (0, -0.1, 2.25), (0, -0.25, 2.42), (0, -0.4, 2.52)], 0.024, GILT, "gold", 7)
+m = Model("yard_bell", 0.35, 0.2)  # swings round its origin
+m.tube([(0, 0, 0.1), (0, 0, -0.06)], 0.022, IRON, "toy", 6)
+m.lathe([(0, -0.03), (0.09, -0.04), (0.16, -0.12), (0.185, -0.28), (0.23, -0.42), (0.31, -0.51), (0.32, -0.54), (0.29, -0.54), (0.2, -0.4), (0.15, -0.14), (0, -0.09)], col="e8a83a", mat="gold", n=28)
+m.lathe([(0.183, -0.012), (0.2, 0), (0.183, 0.012)], (0, 0, -0.26), "b87820", "gold", n=28)
+m.tube([(0, 0, -0.1), (0, 0, -0.5)], 0.016, IRON, "toy", 6)
+m.ball(0.07, (0, 0, -0.55), IRON, "toy", n=10)
+m = Model("flowerbox", 0.5, 0.2)  # under a window, 1.5 wide, sticking out towards -y
+m.box((1.5, 0.3, 0.26), (0, -0.17, 0), "8a5a34", "matt", edge=0.02, seg=2)
+random.seed(4)
+for k in range(46):
+    x, y, z = random.uniform(-0.7, 0.7), random.uniform(-0.34, -0.04), random.uniform(0.12, 0.3)
+    m.leaf(0.2, 0.05, (x, y, z), (0, random.uniform(-50, 20), random.uniform(180, 360)), random.choice(("4f8f4a", "3d7a44", "6aa552")), 0.4)
+for k in range(20):
+    x = -0.68 + k * 0.0715
+    m.ball(random.uniform(0.055, 0.08), (x, random.uniform(-0.36, -0.1), random.uniform(0.24, 0.4)), ("e8505a", "ff9db0", "ffd05a")[k % 3], scale=(1, 1, 0.75), n=8)
+m = Model("ivy", 0.5, 0.2)  # climbs a wall at y 0, 1.6 wide and 3.4 high
+for k in range(95):
+    t = random.random() ** 0.8
+    x = math.sin(t * 7) * 0.25 + random.gauss(0, 0.32 * (1.15 - t))
+    m.leaf(0.28, 0.105, (x, -0.03 - random.random() * 0.1, t * 3.3), (random.uniform(-35, 35), 62 + random.uniform(-22, 22), 270 + random.uniform(-45, 45)), random.choice(("3d7a44", "2f6338", "5a9550", "4a8646")), 0.25)
+m = Model("van", 0.5, 0.5)  # an old delivery van seen from behind. Its open back is at y 0, it stands towards +y
+VAN, VAN2 = "f2e2c4", "9c3440"
+for q in (-1, 1):
+    m.box((0.08, 2.3, 1.75), (q * 1.06, 1.15, 1.42), VAN, "toy", edge=0.02, seg=2)
+    m.box((0.1, 2.32, 0.5), (q * 1.065, 1.15, 0.78), VAN2, "toy", edge=0.02, seg=2)
+    m.box((0.82, 0.06, 1.6), (q * 1.46, -0.03, 1.42), VAN, "toy", (0, 0, q * 14), edge=0.02, seg=2)
+    m.box((0.6, 0.07, 0.4), (q * 1.46, -0.04, 1.0), VAN2, "toy", (0, 0, q * 14), edge=0.02, seg=1)
+    m.lathe([(0, -0.1), (0.3, -0.1), (0.38, -0.07), (0.38, 0.07), (0.3, 0.1), (0, 0.1)], (q * 0.98, 0.7, 0.38), "20242a", "matt", (0, 90, 0), 20)
+    m.ball(0.07, (q * 0.98, -0.02, 0.62), "ff5a48", "glow", scale=(1, 0.5, 1), n=10)
+m.box((2.2, 2.3, 0.1), (0, 1.15, 0.55), "6b4a30", "matt", edge=0.0)
+m.box((2.2, 0.06, 1.7), (0, 2.28, 1.42), "4a3328", "matt", edge=0.0)
+m.lathe([(0, 0), (1.12, 0), (1.12, 2.4), (0, 2.4)], (0, 2.35, 2.24), VAN2, "toy", (90, 0, 0), 28, scale=(1, 0.32, 1))
+m.box((2.3, 0.14, 0.14), (0, -0.02, 0.5), "c9c2b6", "gold", edge=0.04, seg=2)
+for x, y, z in ((-0.6, 0.7, 0.98), (0.2, 0.6, 0.98), (-0.2, 1.3, 1.5), (0.65, 1.2, 1.2)):
+    m.box((0.68, 0.6, 0.68 if z < 1.1 else 1.1), (x, y, z), "b98a52", "matt", edge=0.02, seg=1)
+    m.box((0.72, 0.05, 0.09), (x, y - 0.3, z), "8d6234", "matt", edge=0.0)
 
 # ---------- what is left of it: a bent piece of china, about 2 across, and a splintered board, 1 long ----------
 m = Model("shard", 0, 0.1)

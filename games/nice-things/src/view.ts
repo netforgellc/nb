@@ -3,14 +3,17 @@ import * as THREE from 'three';
 import { Bull } from './bull';
 import { Man } from './man';
 import { Cloths } from './cloth';
+import { Court, yardFurniture } from './court';
+import { DEEP, Heaps } from './heaps';
 import { chinaLook, chinaShape, model, reflections } from './models';
 import type { Owner } from './owner';
 import { KINDS, SHELF_D, TABLE_H, TOUGH, type Kind, type Room } from './room';
-import { Shards } from './shards';
+import { Shards, stretches } from './shards';
 import { buildShop } from './shop';
 import type { Event, Sim } from './sim';
+import { TINTS } from './tints';
+import { BROOM, Yard } from './yard';
 
-const TINTS = [0x2f6fd6, 0x2f6fd6, 0xff86a4, 0x58c9a2, 0xffc736, 0xe64a3e, 0x8f5fd0, 0x1f3f8f, 0xff9a4d].map((c) => new THREE.Color(c));
 /** Animals and people look into the room, more or less. */
 const FACING: ReadonlySet<Kind> = new Set<Kind>(['bust', 'poodle', 'swan', 'piggy', 'samovar', 'flamingo', 'clock', 'lion', 'likeness']);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -18,6 +21,9 @@ const UP = new THREE.Vector3(0, 1, 0);
 const PLAY = { pitch: 0.6, wide: 13.6, tall: 8, back: 20.5, deep: 0.35 };
 /** Shadows on the floor where juggled things come down, shown at the same time. */
 const MARKS = 16;
+/** Boards lying about, and from how many on the oldest are cleared away off the screen. */
+const PLANKS = 600;
+const ENOUGH = 420;
 
 export class View {
   readonly gl: THREE.WebGLRenderer;
@@ -30,7 +36,7 @@ export class View {
   private kinds = new Map<Kind, THREE.InstancedMesh>();
   private bits!: THREE.InstancedMesh;
   private wood!: THREE.InstancedMesh;
-  private planks: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3; axis: THREE.Vector3; spin: number }[] = [];
+  private planks: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3; axis: THREE.Vector3; spin: number; /** Cleared away, so its place is free. */ gone?: boolean }[] = [];
   private shelves: THREE.Group[] = [];
   private tables: THREE.Group[] = [];
   private stand!: THREE.Mesh;
@@ -51,6 +57,7 @@ export class View {
   private gong: THREE.Group | null = null;
   private swing = 0;
   private spot: THREE.Group | null = null;
+  private court: Court | null = null;
   private ghost!: THREE.MeshBasicMaterial;
   private hero = new Bull();
   private owner = new Man();
@@ -81,6 +88,7 @@ export class View {
     this.reset(sim);
   }
 
+  private litter(): Shards { return new Shards(this.phone ? 5000 : 9000, this.room.w, this.room.d, (x, z) => this.sim.ground(x, z), this.room.yard ? new Heaps(this.room) : null); }
   /** Clears the last room out of the graphics card's memory. */
   private clear(): void {
     this.scene.remove(this.hero.all, this.owner.all);
@@ -103,11 +111,13 @@ export class View {
     this.tables = [];
     this.marks = [];
     this.ladder = this.fan = this.lift = this.lever = this.gong = this.spot = null;
+    this.court = null;
     this.band = null;
     this.scene.background = new THREE.Color(0x2a1f2b);
     this.scene.environment = this.glints;
     this.scene.environmentIntensity = 0.6;
-    this.scene.add(new THREE.HemisphereLight(0xfff4e6, 0x8a6a5a, 1.45));
+    const above = new THREE.HemisphereLight(0xfff4e6, 0x8a6a5a, 1.45);
+    this.scene.add(above);
     const sun = new THREE.DirectionalLight(0xfff0d8, 2.4);
     sun.position.set(-6, 13, 8);
     sun.castShadow = true;
@@ -118,7 +128,8 @@ export class View {
     this.scene.add(sun);
 
     // ---------- the shop ----------
-    const shop = buildShop(this.scene, room);
+    if (room.yard) this.court = new Court(this.scene, room, sun, above);
+    const shop = room.yard ? yardFurniture() : buildShop(this.scene, room);
     sim.shelves.forEach((s, i) => { const g = new THREE.Group(); g.add(shop.shelf(sim.half(i) * 2, s.free)); this.shelves.push(g); this.scene.add(g); });
     sim.tables.forEach((t) => {
       // Turned round its middle, so that it flips like a table.
@@ -178,23 +189,23 @@ export class View {
       this.spot.children.forEach((o) => (o.renderOrder = 4));
       this.scene.add(this.spot);
     }
-    this.window();
+    if (room.yard) { this.owner.all.position.set(room.window.x, room.window.y - 0.1, -room.d - 0.75); this.scene.add(this.owner.all); } else this.window();
 
     // ---------- china, whole and broken ----------
     for (const k of KINDS) {
-      const mesh = new THREE.InstancedMesh(chinaShape(k), chinaLook(), TOUGH.has(k) ? 60 : sim.pieces.filter((p) => p.kind === k).length + (k === 'crate' ? 30 : 150));
+      const mesh = new THREE.InstancedMesh(chinaShape(k), chinaLook(), TOUGH.has(k) ? 60 : room.yard ? 280 : sim.pieces.filter((p) => p.kind === k).length + (k === 'crate' ? 30 : 150));
       mesh.castShadow = true;
       mesh.receiveShadow = !phone;
       mesh.frustumCulled = false;
       this.kinds.set(k, mesh);
       this.scene.add(mesh);
     }
-    this.shards = new Shards(phone ? 2400 : 4000, room.w, room.d, (x, z) => this.sim.ground(x, z));
+    this.shards = this.litter();
     const dull = chinaLook(), board = chinaLook();
     dull.roughness = 0.42;
     this.bits = new THREE.InstancedMesh(chinaShape('shard'), dull, this.shards.max);
     this.bits.setColorAt(0, TINTS[0]!);
-    this.wood = new THREE.InstancedMesh(chinaShape('plank'), board, 320);
+    this.wood = new THREE.InstancedMesh(chinaShape('plank'), board, PLANKS);
     for (const x of [this.bits, this.wood]) { x.count = 0; x.frustumCulled = false; x.receiveShadow = true; this.scene.add(x); }
     this.wood.castShadow = true;
 
@@ -202,6 +213,7 @@ export class View {
     this.stand.scale.set(room.tower.r / 0.85, 1, room.tower.r / 0.85);
     this.stand.position.set(room.tower.x, 0, room.tower.z);
     this.stand.castShadow = this.stand.receiveShadow = true;
+    this.stand.visible = !room.yard;
     this.scene.add(this.stand);
     const flat = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity });
     this.glow = new THREE.Mesh(new THREE.TorusGeometry(room.tower.r + 0.22, 0.07, 8, 40).rotateX(Math.PI / 2), flat(0xffd34d));
@@ -297,7 +309,8 @@ export class View {
     this.hero.reset();
     this.planks = [];
     this.wood.count = 0;
-    Object.assign(this.shards, new Shards(this.shards.max, this.room.w, this.room.d, (x, z) => this.sim.ground(x, z)));
+    this.shards = this.litter();
+    this.court?.fresh(this.shards.heaps!);
     this.bits.count = 0;
     // Straight to where it belongs, without gliding in.
     this.follow(99);
@@ -315,17 +328,46 @@ export class View {
   take(e: Event): void {
     if (e.type === 'break') this.shards.burst(e, this.phone ? 0.65 : 1);
     else if (e.type === 'wood') {
-      for (let k = 0; k < (e.w > 1 ? 7 : 3) && this.planks.length < 320; k++) {
+      for (let k = 0; k < (e.w > 1 ? 7 : 3); k++) {
         const r = () => Math.random() - 0.5;
-        this.planks.push({ p: new THREE.Vector3(e.x + r() * e.w, Math.max(0.1, e.y), e.z + r() * e.d), v: new THREE.Vector3(e.vx + r() * 3, 1.5 + Math.random() * 2, e.vz + r() * 3), q: new THREE.Quaternion().setFromAxisAngle(UP, r() * 3), s: new THREE.Vector3(0.5 + Math.random() * 0.8, 0.06, 0.16), axis: new THREE.Vector3(r(), r(), r()).normalize(), spin: 6 * r() });
+        const plank = { p: new THREE.Vector3(e.x + r() * e.w, Math.max(0.1, e.y), e.z + r() * e.d), v: new THREE.Vector3(e.vx + r() * 3, 1.5 + Math.random() * 2, e.vz + r() * 3), q: new THREE.Quaternion().setFromAxisAngle(UP, r() * 3), s: new THREE.Vector3(0.5 + Math.random() * 0.8, 0.06, 0.16), axis: new THREE.Vector3(r(), r(), r()).normalize(), spin: 6 * r() };
+        const gone = this.planks.length < PLANKS ? -1 : this.planks.findIndex((q) => q.gone);
+        if (gone >= 0) this.planks[gone] = plank; else if (this.planks.length < PLANKS) this.planks.push(plank);
       }
       this.shake = Math.max(this.shake, 0.05);
     } else if (e.type === 'clump') for (let k = 0; k < (this.phone ? 5 : 8); k++) this.shards.add(e.x, 0.2, e.z, 0, e.power ? 0.5 : 1.5, 0, 0.12, k % 6, 2);
     else if (e.type === 'bump' || e.type === 'flip' || e.type === 'drive') this.shake = Math.max(this.shake, 0.04);
     else if (e.type === 'fall' || e.type === 'spin' || e.type === 'ram' || e.type === 'lever') this.shake = 0.08;
     else if (e.type === 'flop') this.shake = 0.07 + e.power * 0.05;
+    // Scraps of the balloons.
+    else if (e.type === 'pop') for (let k = 0; k < 9; k++) this.shards.add(e.x + (k % 3 - 1) * 0.3, 3.9, e.z, 0, 1, 0, 0.09, e.power, 3);
+    else if (e.type === 'crash') this.shake = 0.1;
+    else if (e.type === 'notes' || e.type === 'roll' || e.type === 'swing') this.shake = Math.max(this.shake, 0.05);
     else if (e.type === 'gong') { this.shake = 0.1; this.swing = 1; }
     else if (e.type === 'sneeze') { this.hero.blow(); this.shake = 0.06; }
+  }
+
+  /** Where a spot in the room is on the screen, in pixels. */
+  place(x: number, y: number, z: number): { x: number; y: number } {
+    this.v.set(x, y, z).project(this.camera);
+    return { x: ((this.v.x + 1) / 2) * innerWidth, y: ((1 - this.v.y) / 2) * innerHeight };
+  }
+  /** Is this spot on the floor on the screen, or close to it? */
+  private seen(x: number, z: number): boolean {
+    this.v.set(x, 0.2, z).project(this.camera);
+    return Math.abs(this.v.x) < 1.12 && Math.abs(this.v.y) < 1.12;
+  }
+  /** The broom goes over (x, z): off to the walls with shards and boards. */
+  private brush(x: number, z: number, ux: number, uz: number): void {
+    this.shards.sweep(x, z, ux, uz, BROOM);
+    for (const k of this.planks) {
+      const dx = k.p.x - x, dz = k.p.z - z;
+      if (k.gone || k.v.y || Math.abs(dx * ux + dz * uz) > 0.6 || Math.abs(dx * uz - dz * ux) > BROOM || Math.min(this.room.w - Math.abs(k.p.x), this.room.d - Math.abs(k.p.z)) < DEEP) continue;
+      // One hop, and it comes down at the wall.
+      const to = this.shards.heaps!.spot(k.p.x, k.p.z), t = 0.75;
+      k.v.set((to.x - k.p.x) / t, (9.8 * t) / 2, (to.z - k.p.z) / t);
+      k.spin = 9;
+    }
   }
 
   /** Where a spot on the screen lies on the floor. */
@@ -340,6 +382,7 @@ export class View {
     const { sim } = this, b = sim.bull;
     this.crunched = this.shards.scatter(b.x, b.z, b.vx, b.vz, b.mode === 'run' || b.mode === 'skid' ? 0.75 : 0.5);
     this.shards.step(dt);
+    this.shards.thin((x, z) => this.seen(x, z));
     this.drawPieces();
     this.drawShards();
     this.drawPlanks(dt);
@@ -356,7 +399,7 @@ export class View {
       g.position.set(t.x, t.y + TABLE_H / 2, t.z);
       g.quaternion.setFromAxisAngle(this.v.set(Math.cos(t.axis), 0, Math.sin(t.axis)), t.turn);
     });
-    this.stand.visible = sim.tower.state !== 'down';
+    this.stand.visible = sim.tower.state !== 'down' && !this.court;
     this.glow.visible = sim.ready && sim.tower.state === 'stand';
     this.glow.scale.setScalar(this.calm ? 1 : 1 + Math.sin(sim.time * 5) * 0.05);
     if (this.ladder) this.ladder.position.set(sim.ladder.x, 0, this.room.ladder!.z);
@@ -382,6 +425,13 @@ export class View {
       this.spot.visible = !!sim.lot && sim.tower.state === 'stand';
       // It follows the lot, gliding from one to the next.
       if (sim.lot) { const { x, z } = sim.lot, k = 1 - Math.exp(-9 * dt), p = this.spot.position; p.x += (x - p.x) * k; p.z += (z - p.z) * k; p.y += (Math.max(sim.ground(x, z), sim.lot.home.y - TABLE_H) - p.y) * k; }
+    }
+    if (this.court && sim instanceof Yard) {
+      this.court.draw(sim, this.calm);
+      // What rolls in pushes the wreckage aside.
+      const s = sim.sweeper;
+      if (s) this.brush(s.x + Math.cos(s.a) * 0.85, s.z + Math.sin(s.a) * 0.85, Math.cos(s.a), Math.sin(s.a));
+      for (const o of sim.rolling()) this.shards.scatter(o.x, o.z, o.vx, o.vz, 0.85);
     }
     this.drawMarks();
     this.drawMan(owner, real);
@@ -424,8 +474,9 @@ export class View {
     }
     for (const [kind, mesh] of this.kinds) {
       mesh.count = Math.min((n[kind] ?? -1) + 1, mesh.instanceMatrix.count);
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      if (!mesh.count) continue;
+      // Only what is there has to go to the graphics card.
+      for (const [b, size] of [[mesh.instanceMatrix, 16], [mesh.instanceColor, 3]] as const) if (b) { b.clearUpdateRanges(); b.addUpdateRange(0, mesh.count * size); b.needsUpdate = true; }
     }
   }
 
@@ -439,15 +490,22 @@ export class View {
       this.bits.setMatrixAt(i, this.m.compose(this.v.set(s.pos[a]!, s.pos[a + 1]!, s.pos[a + 2]!), this.q, scale.setScalar(s.look[a + 2]!)));
       this.bits.setColorAt(i, TINTS[s.tint[i]!]!);
     }
+    // Only the stretches that changed go to the graphics card. Three.js empties the list once they are there.
+    for (const [from, n] of stretches(s.changed, s.max))
+      for (const [b, size] of [[this.bits.instanceMatrix, 16], [this.bits.instanceColor!, 3]] as const) { b.addUpdateRange(from * size, n * size); b.needsUpdate = true; }
     s.changed.length = 0;
     this.bits.count = s.used;
-    this.bits.instanceMatrix.needsUpdate = true;
-    this.bits.instanceColor!.needsUpdate = true;
   }
 
   private drawPlanks(dt: number): void {
     let moved = false;
+    // Too many: the oldest goes, but only while it is off the screen.
+    if (dt && this.planks.filter((k) => !k.gone).length > (this.court ? 200 : ENOUGH)) {
+      const i = this.planks.findIndex((q) => !q.gone && !q.spin && !q.v.y && !this.seen(q.p.x, q.p.z)), k = this.planks[i];
+      if (k) { k.gone = moved = true; this.wood.setMatrixAt(i, this.m.compose(k.p, k.q, this.v.set(0, 0, 0))); }
+    }
     this.planks.forEach((k, i) => {
+      if (k.gone) return;
       if (!k.spin && !k.v.y) return;
       moved = true;
       k.v.y -= 9.8 * dt;
@@ -455,7 +513,7 @@ export class View {
       k.p.x = Math.max(-this.room.w + 0.3, Math.min(this.room.w - 0.3, k.p.x));
       k.p.z = Math.max(-this.room.d + 0.3, Math.min(this.room.d - 0.3, k.p.z));
       k.q.premultiply(this.q2.setFromAxisAngle(k.axis, k.spin * dt));
-      const floor = this.sim.ground(k.p.x, k.p.z);
+      const floor = this.sim.ground(k.p.x, k.p.z) + (this.shards.heaps?.height(k.p.x, k.p.z) ?? 0);
       if (k.p.y < floor + 0.05 && k.v.y < 0) {
         // Down it goes flat, with a slight tilt so that a heap looks like one.
         k.p.y = floor + 0.05 + (i % 5) * 0.035;

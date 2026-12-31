@@ -1,91 +1,143 @@
+/* The shop's stationery: cream card, gold edges, price tags, wax seals. */
+@font-face { font-family: Playball; src: url(../assets/fonts/playball.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: Josefin; font-weight: 600; src: url(../assets/fonts/josefin-600.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: Josefin; font-weight: 700; src: url(../assets/fonts/josefin-700.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'Courier Prime'; font-weight: 700; src: url(../assets/fonts/courier-prime-700.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'Courier Prime'; font-weight: 400; src: url(../assets/fonts/courier-prime-400.woff2) format('woff2'); font-display: swap; }
+:root { --card: #fdf5e6; --ink: #3b2431; --soft: #735861; --gold: #b8892f; --gilt: #e3b64f; --wine: #8f2640; --wine2: #6d1a30; --leaf: #2f6b60; --sky: #355f94; --line: #b8892f80; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #2a1f2b; color: #fff8ec; font: 600 17px/1.35 system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #2a1f2b; color: var(--ink); font: 600 18px/1.25 Josefin, system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 [hidden] { display: none !important; }
 #view, #view canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-#hud { position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); pointer-events: none; text-shadow: 0 2px 4px #0009, 0 0 2px #000; }
-#money { position: absolute; top: 8px; left: 14px; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
-#until { position: absolute; top: 48px; left: 14px; font-size: 14px; }
-#until i { display: block; width: 110px; height: 8px; border-radius: 4px; margin-bottom: 2px; background: linear-gradient(90deg, #ffd34d calc(var(--k, 0) * 100%), #0008 0); }
-#until.full { color: #ffd34d; }
-#fps { position: absolute; top: 58px; right: 14px; font-size: 13px; }
-#combo { position: absolute; top: 8px; left: 50%; width: 84px; height: 84px; margin-left: -42px; border-radius: 50%; opacity: 0; transition: opacity .25s; text-align: center; background: conic-gradient(#ffd34d calc(var(--k, 0) * 360deg), #0007 0); }
-#combo::before { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: #3a2233; }
-#combo.on { opacity: 1; }
-#count { position: absolute; inset: 0; line-height: 84px; font-size: 32px; font-weight: 800; }
-#times { position: absolute; top: 86px; left: -30px; right: -30px; font-size: 15px; }
-#say { position: absolute; top: 132px; left: 50%; transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100% - 28px); padding: 7px 15px; border-radius: 10px; background: #3a2233e6; text-align: center; }
-button { font: inherit; font-weight: 800; color: #3a2233; background: #ffd34d; border: 0; border-radius: 12px; padding: 12px 20px; cursor: pointer; }
-button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-#pause { position: absolute; top: 8px; right: 12px; width: 44px; height: 44px; padding: 0; pointer-events: auto; background: #3a2233cc; color: #fff8ec; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+button:disabled { cursor: default; }
+/* The letters of this font sit high, so buttons have more room above than below. */
+.first { min-height: 52px; padding: 10px 30px 6px; border-radius: 4px; background: var(--wine); color: #fff3dc; font-size: 22px; font-weight: 700; box-shadow: inset 0 0 0 2px var(--wine), inset 0 0 0 3px var(--gilt), 0 3px 0 var(--wine2); }
+.first:hover { background: #a12c49; } .first:active { transform: translateY(2px); } .first:disabled { opacity: .6; }
+.second { min-height: 48px; padding: 10px 18px 6px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--gold); } .second:hover { background: #f4e5c6; }
+.star { color: #3b243130; font-family: system-ui, sans-serif; } .star.on { color: var(--gold); }
+
+/* ---------- while you play ---------- */
+#hud { position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); pointer-events: none; transition: opacity .2s; }
+body:not(.playing) #hud { opacity: 0; } body:not(.playing) #hud * { pointer-events: none !important; }
+/* A price tag: gold underneath, cream a little smaller on top. */
+#money, .price { isolation: isolate; background: var(--gold); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#money::after, .price::after { content: ''; position: absolute; z-index: -1; inset: 1.5px; background: var(--card); }
+#money { position: absolute; top: 12px; left: 12px; min-width: 156px; padding: 12px 18px 6px 40px; font-size: 29px; } #money, #money::after { clip-path: polygon(17px 0, 100% 0, 100% 100%, 17px 100%, 0 70%, 0 30%); }
+#money::before { content: ''; position: absolute; left: 14px; top: 50%; width: 11px; height: 11px; margin-top: -6px; border-radius: 50%; background: #5d4038; box-shadow: 0 0 0 2.5px var(--gilt); }
+#until { position: absolute; top: 66px; left: 12px; width: 190px; padding: 9px 11px 8px; border-radius: 4px; background: var(--card); box-shadow: 0 0 0 1.5px var(--gold), 0 3px 7px #0007; font-size: 16px; line-height: 1; }
+#until div { display: flex; justify-content: space-between; align-items: center; min-height: 18px; } #got { font-size: 18px; margin-top: -3px; }
+#until i { display: block; height: 9px; margin-top: 5px; border-radius: 5px; background: linear-gradient(90deg, var(--wine) calc(var(--k, 0) * 100%), #e7d6b7 0); box-shadow: 0 0 0 1px var(--line); }
+#until.full { box-shadow: 0 0 0 3px var(--gilt), 0 3px 9px #000a; } #until.full i { background: var(--gilt); }
+#face { position: absolute; top: 134px; left: 15px; width: 80px; height: 80px; border-radius: 3px; box-shadow: 0 0 0 4px var(--card), 0 0 0 5.5px var(--gold), 0 4px 9px 4px #0007; }
+/* The combo is a wax seal on a ribbon, with a gold ring that runs out. */
+#combo { position: absolute; top: 12px; left: 50%; width: 96px; height: 96px; margin-left: -48px; opacity: 0; transform: scale(.7); transition: opacity .2s, transform .2s; } #combo.on { opacity: 1; transform: none; }
+#combo::before, #combo::after { content: ''; position: absolute; top: 68px; width: 30px; height: 50px; background: var(--wine2); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); } #combo::before { left: 14px; transform: rotate(14deg); } #combo::after { right: 14px; transform: rotate(-14deg); }
+#combo b { position: absolute; z-index: 1; inset: 0; display: grid; place-items: center; border-radius: 50%; background: conic-gradient(var(--gilt) calc(var(--k, 0) * 360deg), #6b4c2a 0); box-shadow: 0 3px 8px #0008; }
+#count { display: grid; place-items: center; width: 80px; height: 80px; padding-top: 7px; border-radius: 50%; background: var(--wine); color: #fff3dc; font-size: 36px; line-height: 1; box-shadow: inset 0 0 0 3px var(--wine), inset 0 0 0 4px #e3b64f90; } #count.long { font-size: 28px; }
+#times { position: absolute; z-index: 2; top: 84px; left: 50%; transform: translateX(-50%); padding: 7px 12px 3px; border-radius: 3px; background: var(--card); box-shadow: 0 0 0 1.5px var(--gold), 0 2px 5px #0006; font-size: 18px; font-style: normal; line-height: 1; white-space: nowrap; }
+#juggle { position: absolute; top: 34px; left: calc(50% + 62px); padding: 8px 12px 4px; border-radius: 3px; background: var(--sky); color: #fff6e4; font-size: 20px; line-height: 1; white-space: nowrap; box-shadow: 0 0 0 1.5px var(--card), 0 2px 5px #0007; }
+#say { position: absolute; top: 142px; left: 50%; transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100% - 28px); padding: 11px 20px 7px; border-radius: 4px; background: var(--card); box-shadow: 0 0 0 1.5px var(--gold), 0 4px 10px #0007; text-align: center; }
+#pause { position: absolute; top: 12px; right: 12px; width: 48px; height: 48px; padding: 0; border-radius: 50%; pointer-events: auto; background: var(--card); box-shadow: 0 0 0 1.5px var(--gold), 0 3px 7px #0007; } #pause::before { content: ''; position: absolute; inset: 16px 17px; border: solid var(--ink); border-width: 0 5px; } #pause.lit { outline: 3px solid var(--gilt); outline-offset: 2px; }
+#fps:empty { display: none; } #fps { position: absolute; top: 68px; right: 14px; padding: 4px 7px 1px; border-radius: 3px; background: var(--card); font-size: 14px; }
+#prices { position: absolute; inset: 0; overflow: hidden; }
+.price { position: absolute; left: 0; top: 0; padding: 6px 10px 2px 20px; font-size: 19px; opacity: 0; } .price, .price::after { clip-path: polygon(9px 0, 100% 0, 100% 100%, 9px 100%, 0 50%); } .price::before { content: ''; position: absolute; left: 9px; top: 50%; width: 5px; height: 5px; margin-top: -3px; border-radius: 50%; background: var(--gold); } .price.big { font-size: 27px; color: var(--wine); }
+/* Thumbs */
 #stick, #moves { display: none; }
-.touch.playing #stick { display: block; position: absolute; left: 22px; bottom: 26px; width: 124px; height: 124px; border-radius: 50%; background: #fff2; border: 2px solid #fff7; }
-#stick i { position: absolute; left: 34px; top: 34px; width: 52px; height: 52px; border-radius: 50%; background: #fffc; }
+.touch.playing #stick { display: block; position: absolute; left: 22px; bottom: 26px; width: 124px; height: 124px; border-radius: 50%; background: #fdf5e61f; box-shadow: inset 0 0 0 2px #e3b64fb0; }
+#stick i { position: absolute; left: 36px; top: 36px; width: 52px; height: 52px; border-radius: 50%; background: var(--card); box-shadow: 0 0 0 1.5px var(--gold), 0 3px 7px #0007; }
 .touch.playing #moves { display: block; }
-#moves button { position: absolute; padding: 0; border-radius: 50%; pointer-events: auto; touch-action: none; color: #fff; text-shadow: none; border: 2px solid #fff8; }
-#charge { right: 18px; bottom: 26px; width: 104px; height: 104px; background: #d9483bd9; font-size: 19px; }
-#kick { right: 128px; bottom: 22px; width: 72px; height: 72px; background: #2f7fa8d9; }
-#toss { right: 26px; bottom: 140px; width: 72px; height: 72px; background: #3d9468d9; }
-#moves .on { filter: brightness(1.35); transform: scale(.94); }
-#card { position: fixed; inset: 0; display: grid; place-items: center; overflow: auto; padding: 14px; background: #2a1f2b99; touch-action: pan-y; }
-#card > div { width: min(430px, 100%); padding: 18px 22px 20px; border-radius: 18px; background: #fff8ec; color: #3a2233; text-align: center; }
-h1 { margin: 0 0 4px; font-size: 30px; }
-#info { margin: 0 0 10px; font-weight: 500; }
-#info:empty { display: none; }
-dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 0 0 14px; text-align: left; font-size: 15px; font-weight: 500; }
-dt { font-weight: 800; } dd { margin: 0; }
-.touch .mouse, body:not(.touch) .thumb { display: none; }
-#card nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-#test, #leave, #home { background: #ead9c4; }
-@media (max-width: 480px) { #money { font-size: 21px; top: 12px; } #until i { width: 90px; } }
-#got { position: absolute; top: 86px; left: 10px; padding: 3px 5px 4px 7px; border-radius: 8px; background: #3a2233cc; font-size: 20px; line-height: 1; letter-spacing: 2px; }
-.star { color: #fffb; } .star.on { color: #ffd34d; }
-#face { position: absolute; top: 120px; left: 12px; width: 84px; height: 84px; border-radius: 10px; box-shadow: 0 0 0 4px #fff3dc, 0 3px 8px 3px #0007; }
-#goals { list-style: none; margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: #f3e2c8; text-align: left; font-size: 16px; }
-#goals .star { color: #3a223333; font-size: 20px; margin-right: 8px; } #goals .star.on { color: #e09a00; }
-/* The receipt: comes up out of the till, a line at a time. */
-#bill { position: fixed; inset: 0; overflow: auto; padding: 14px 14px 24px; background: #2a1f2b66; touch-action: pan-y; }
-#paper { width: min(360px, 100%); margin: auto; padding: 16px 22px 24px; background: #fffdf6; color: #2b2430; text-align: center; font: 600 16px/1.3 ui-monospace, Menlo, Consolas, monospace; filter: drop-shadow(0 6px 14px #0008); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), 95% 100%, 90% calc(100% - 9px), 85% 100%, 80% calc(100% - 9px), 75% 100%, 70% calc(100% - 9px), 65% 100%, 60% calc(100% - 9px), 55% 100%, 50% calc(100% - 9px), 45% 100%, 40% calc(100% - 9px), 35% 100%, 30% calc(100% - 9px), 25% 100%, 20% calc(100% - 9px), 15% 100%, 10% calc(100% - 9px), 5% 100%, 0 calc(100% - 9px)); }
-#paper h2 { margin: 0; font-size: 24px; } #paper p { margin: 0 0 6px; font-size: 14px; }
-#paper table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; border-top: 2px dashed #2b243055; }
-#paper td { padding: 3px 0 0; text-align: right; } #paper td:first-child { text-align: left; }
-#paper .note td { padding: 0; font-size: 13px; font-style: italic; font-weight: 500; }
-#sum { margin-top: 6px; border-top: 2px dashed #2b243055; font-size: 32px; font-weight: 800; }
-#stamps { display: flex; justify-content: center; gap: 8px; margin: 4px 0 8px; }
-#stamps div { flex: 1; font-size: 13px; line-height: 1.2; } #stamps b { display: block; font-size: 42px; line-height: 1; color: #2b243026; } #stamps b.had { color: #e0b96a; }
-#stamps b.new { color: #d0362c; animation: stamp .35s ease-out; }
-@keyframes stamp { from { transform: scale(2.6) rotate(-25deg); opacity: 0; } 70% { transform: scale(.9); } }
-@media (prefers-reduced-motion: reduce) { #stamps b.new { animation: none; } }
-#paper .row { display: flex; justify-content: center; gap: 10px; } #paper button { font-family: system-ui, sans-serif; font-size: 17px; }
-#paper .late { visibility: hidden; }
-@media (max-height: 420px) { #card > div { width: min(700px, 100%); padding: 8px 20px 10px; } h1 { font-size: 24px; } #info { margin-bottom: 6px; } #goals { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; margin-bottom: 6px; padding: 4px 12px; } #say { top: 116px; } #face { left: 150px; top: 10px; } dl { margin-bottom: 8px; } }
-@media (max-width: 480px) { #face { left: auto; right: 12px; top: 84px; } #say { top: 182px; } }
-/* A phone on its side: what was broken on the left, what it comes to on the right. */
-@media (max-height: 420px) and (min-width: 560px) {
-  #paper { width: min(660px, 100%); padding: 10px 20px 20px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto auto 1fr; column-gap: 22px; }
-  #paper h2 { font-size: 20px; } #paper table { grid-column: 1; grid-row: 1 / 7; border-top: 0; font-size: 15px; align-self: start; }
-  #paper h2, #shop, #sum, #stamps, #facts, #paper .row { grid-column: 2; } #sum { margin: 0; font-size: 28px; }
-}
-#juggle { position: absolute; top: 22px; left: calc(50% + 56px); font-size: 24px; color: #7df0ff; white-space: nowrap; }
-@media (max-width: 480px) { #juggle { top: 116px; left: 0; right: 0; text-align: center; font-size: 26px; } }
-#levels { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0 0 12px; font-size: 15px; text-align: left; } #levels input { display: block; width: 100%; height: 30px; margin: 0; accent-color: #d9483b; touch-action: none; }
-@media (max-height: 420px) { #levels { margin-bottom: 4px; } #levels label { display: flex; align-items: center; gap: 8px; } }
-#rooms { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 10px; } #rooms button { padding: 8px 3px; font-size: 16px; background: #ead9c4; line-height: 1.2; } #rooms button[aria-pressed=true] { background: #d9483b; color: #fff; } #rooms button:disabled { opacity: .55; cursor: default; }
-#rooms span { display: block; font-size: 14px; } #rooms .star { display: inline; font-size: 17px; color: inherit; } #rooms .star.on { color: #ffc21a; } #rooms button:not([aria-pressed=true]) .star.on { color: #c97e00; }
-@media (max-height: 420px) { #rooms { margin-bottom: 6px; } #rooms button { padding: 4px 6px; } #rooms span { display: inline; margin-left: 8px; } }
-@media (max-height: 420px) { #info { display: none; } }
-@media (max-height: 420px) and (min-width: 560px) { #rooms { grid-template-columns: repeat(4, 1fr); } #rooms button { padding: 4px 2px; font-size: 14px; line-height: 1.15; } #rooms span { display: block; margin: 0; font-size: 12px; } #rooms .star { display: inline; font-size: 14px; } }
-@media (max-width: 500px) { #money.long { font-size: 17px; } }
-/* On a small phone the hints in the game explain the moves, so that Start stays in view. */
-@media (max-width: 500px) and (max-height: 700px) { #how, [data-ready] #info { display: none; } #card > div { padding: 12px 18px 14px; } #goals { margin-bottom: 8px; } #levels, #still { margin-bottom: 6px; } }
-@media (max-height: 420px) { #goals { margin-bottom: 4px; } #levels { margin: 4px 0; } }
+#moves button { position: absolute; display: grid; place-content: center; justify-items: center; padding: 0; border-radius: 50%; pointer-events: auto; touch-action: none; color: #fff6e4; font-size: 16px; line-height: 1; box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--gold), 0 5px 10px 3px #0006; }
+#moves svg { width: 34px; height: 34px; margin-bottom: 3px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+#moves #charge { right: 20px; bottom: 26px; width: 106px; height: 106px; background: var(--wine); font-size: 19px; } #charge svg { width: 46px; height: 46px; } #kick { right: 140px; bottom: 24px; width: 78px; height: 78px; background: var(--sky); } #toss { right: 32px; bottom: 148px; width: 78px; height: 78px; background: var(--leaf); }
+#moves .on { filter: brightness(1.3); transform: scale(.94); }
 /* Where the mouse is while it is locked in the window. */
 #pointer { position: fixed; left: -13px; top: -13px; width: 26px; height: 26px; border: 3px solid #ffd34d; border-radius: 50%; box-shadow: 0 0 0 2px #3a2233b0, inset 0 0 0 2px #3a2233b0; pointer-events: none; }
 #pointer::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #ffd34d; }
-#pause.lit { outline: 3px solid #ffd34d; outline-offset: 2px; }
-#still { display: flex; justify-content: center; gap: 6px 20px; margin: 0 0 12px; font-size: 15px; } #still label { display: flex; align-items: center; gap: 8px; } #still input { width: 22px; height: 22px; margin: 0; accent-color: #d9483b; }
-.touch #still .mouse { display: none; }
-#exit { background: #ead9c4; } button:disabled { opacity: .55; cursor: default; }
-#card button:focus-visible, #card input:focus-visible, #paper button:focus-visible { outline: 3px solid #3a2233; outline-offset: 2px; }
-.keys #card button:focus, .keys #card input:focus, .keys #paper button:focus { outline: 3px solid #3a2233; outline-offset: 2px; }
-/* On its side, the settings share a line. */
-@media (max-height: 420px) and (min-width: 560px) { #card > div { display: grid; grid-template-columns: 2fr 1fr; column-gap: 14px; } #card > div > * { grid-column: 1 / 3; } #card #levels { grid-column: 1; } #card #still { grid-column: 2; margin: 0; } #how { grid-template-columns: auto 1fr auto 1fr; font-size: 13px; margin-bottom: 4px; } #card nav button { padding: 8px 18px; } }
+
+/* ---------- the card ---------- */
+#card, #bill { position: fixed; inset: 0; display: grid; place-items: center; overflow: auto; padding: 18px max(16px, env(safe-area-inset-right)) 18px max(16px, env(safe-area-inset-left)); touch-action: pan-y; }
+#card > div { width: min(430px, 100%); padding: 22px 26px 12px; border-radius: 6px; background: var(--card); box-shadow: 0 0 0 2px var(--gold), 0 0 0 5px var(--card), 0 0 0 6px var(--gold), 0 14px 34px 6px #0009; text-align: center; }
+#card.start:not(.page) > div { width: min(900px, 100%); } #card.page > div { width: min(520px, 100%); }
+h1 { margin: 0; font: 400 46px/1 Playball, Georgia, serif; color: var(--wine); } .start:not(.page) h1 { font-size: 58px; }
+#info { margin: 4px 0 14px; color: var(--soft); font-size: 17px; } .pause #info, .page #info { display: none; } .pause h1, .page h1 { margin-bottom: 14px; }
+#rooms { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 16px; }
+#rooms button { position: relative; padding: 5px 5px 7px; border-radius: 3px; background: #fffdf7; box-shadow: 0 0 0 1px var(--line), 0 2px 5px #3b243130; } #rooms button:hover:enabled { background: #fff8e4; }
+#rooms img { display: block; width: 100%; aspect-ratio: 8 / 5; object-fit: cover; border-radius: 2px; } #rooms b { display: block; margin-top: 8px; font-weight: 600; line-height: 1.05; } #rooms small { display: block; min-height: 22px; font-size: 15px; line-height: 22px; color: var(--soft); } #rooms .star { font-size: 18px; }
+#rooms [aria-pressed=true] { box-shadow: 0 0 0 3px var(--wine), 0 5px 12px #3b243150; } #rooms [aria-pressed=true] b { color: var(--wine); }
+#rooms :disabled img { filter: grayscale(1) brightness(1.15) contrast(.55); } #rooms :disabled b { color: var(--soft); }
+#rooms i { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%) rotate(-5deg); padding: 7px 14px 3px; border-radius: 3px; background: var(--wine); color: #fff3dc; font-size: 17px; font-style: normal; line-height: 1.2; box-shadow: inset 0 0 0 1.5px var(--gilt), 0 2px 5px #0006; }
+#about { display: grid; grid-template-columns: 1fr auto; gap: 8px 30px; align-items: center; margin-bottom: 6px; padding-top: 14px; border-top: 1px solid var(--line); text-align: left; }
+#about h2 { margin: 0 0 4px; font: 400 29px/1 Playball, Georgia, serif; } #task { margin: 0 0 6px; font-size: 17px; color: var(--soft); } #task:empty { display: none; }
+#goals { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; } #goals li { display: flex; gap: 9px; align-items: baseline; } #goals .star { font-size: 20px; line-height: 1; }
+#about nav { display: grid; gap: 10px; min-width: 170px; }
+.pause #rooms, .pause #place, .pause #task { display: none; } .pause #about { grid-template-columns: 1fr; gap: 16px; padding-top: 12px; }
+.links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 22px; } .links button { min-height: 40px; padding: 8px 4px 4px; text-decoration: underline; text-decoration-color: var(--gilt); text-decoration-thickness: 2px; text-underline-offset: 5px; }
+#how p { margin: 0 0 12px; text-align: left; } dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0 0 16px; padding: 12px 0 8px; border: solid var(--line); border-width: 1px 0; text-align: left; } dt { font-weight: 700; color: var(--wine); } dd { margin: 0; }
+.touch .mouse, body:not(.touch) .thumb { display: none !important; }
+#settings { text-align: left; } #settings label { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 12px; min-height: 48px; } #settings .tick { grid-template-columns: 26px 1fr; } input { accent-color: var(--wine); margin: 0; } input[type=range] { width: 100%; height: 34px; touch-action: none; } input[type=checkbox] { width: 24px; height: 24px; }
+.back { display: block; width: 100%; margin: 10px 0 12px; text-align: center; }
+
+/* ---------- the bill: comes up out of the till, a line at a time ---------- */
+#wrap { width: min(400px, 100%); filter: drop-shadow(0 12px 20px #000a); }
+#paper { padding: 20px 24px 28px; background: #fffdf6; text-align: center; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), 97.5% calc(100% - 0px), 95% calc(100% - 8px), 92.5% calc(100% - 0px), 90% calc(100% - 8px), 87.5% calc(100% - 0px), 85% calc(100% - 8px), 82.5% calc(100% - 0px), 80% calc(100% - 8px), 77.5% calc(100% - 0px), 75% calc(100% - 8px), 72.5% calc(100% - 0px), 70% calc(100% - 8px), 67.5% calc(100% - 0px), 65% calc(100% - 8px), 62.5% calc(100% - 0px), 60% calc(100% - 8px), 57.5% calc(100% - 0px), 55% calc(100% - 8px), 52.5% calc(100% - 0px), 50% calc(100% - 8px), 47.5% calc(100% - 0px), 45% calc(100% - 8px), 42.5% calc(100% - 0px), 40% calc(100% - 8px), 37.5% calc(100% - 0px), 35% calc(100% - 8px), 32.5% calc(100% - 0px), 30% calc(100% - 8px), 27.5% calc(100% - 0px), 25% calc(100% - 8px), 22.5% calc(100% - 0px), 20% calc(100% - 8px), 17.5% calc(100% - 0px), 15% calc(100% - 8px), 12.5% calc(100% - 0px), 10% calc(100% - 8px), 7.5% calc(100% - 0px), 5% calc(100% - 8px), 2.5% calc(100% - 0px), 0% calc(100% - 8px)); }
+#paper h2 { margin: 0; font: 400 44px/1 Playball, Georgia, serif; color: var(--wine); } #shop { margin: 3px 0 10px; color: var(--soft); font-size: 16px; }
+#rows { padding: 9px 0 7px; border: dashed #3b243155; border-width: 1.5px 0; font: 700 16px/1.42 'Courier Prime', Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+#rows div { display: flex; align-items: baseline; text-align: left; } #rows div::after { content: ''; order: 1; flex: 1; min-width: 10px; margin: 0 6px; border-bottom: 2px dotted #3b243145; } #rows span { order: 2; } #rows p { margin: -2px 0 2px; font-size: 14px; font-weight: 400; text-align: left; color: var(--soft); }
+#total { display: flex; justify-content: space-between; align-items: baseline; margin: 11px 0 2px; font-size: 21px; } #sum { font-size: 37px; line-height: 1; } #sum.long { font-size: 27px; }
+#ribbons { display: grid; justify-items: center; gap: 5px; margin: 3px 0 8px; } #ribbons span { padding: 6px 13px 2px; background: var(--wine); color: #fff3dc; font-size: 16px; }
+#stamps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 12px; font-size: 15px; line-height: 1.1; }
+#stamps b { display: grid; place-items: center; width: 54px; height: 54px; margin: 0 auto 7px; border-radius: 50%; color: #3b243130; font: 27px/1 system-ui, sans-serif; box-shadow: inset 0 0 0 2px #3b243126; } #stamps .had { color: #fff3dc; background: var(--gold); box-shadow: inset 0 0 0 3px var(--gold), inset 0 0 0 4px #fff3dc90; } #stamps .new { color: #fff3dc; background: var(--wine); box-shadow: inset 0 0 0 3px var(--wine), inset 0 0 0 4px var(--gilt); transform: rotate(-9deg); animation: stamp .35s ease-out; }
+@keyframes stamp { from { transform: scale(2.4) rotate(-30deg); opacity: 0; } 70% { transform: scale(.92) rotate(-9deg); } }
+#facts { margin: 0 0 14px; color: var(--soft); font-size: 16px; } #paper .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } #next { grid-column: 1 / 3; }
+.late { visibility: hidden; }
+
+/* ---------- from one screen to the next ---------- */
+/* Cards go at once: the console presses any Start button it can still find. Only the shade behind them fades. */
+body::after { content: ''; position: fixed; z-index: 1; inset: 0; background: #2a1f2b; opacity: 0; pointer-events: none; transition: opacity .25s; } body:has(#card:not([hidden]))::after { opacity: .55; } body:has(#bill:not([hidden]))::after { opacity: .4; }
+#card, #bill, #pointer { z-index: 2; }
+#card { animation: show .2s ease-out; } #card > div { animation: rise .28s cubic-bezier(.2, .9, .3, 1); } #wrap { animation: till .45s cubic-bezier(.2, .9, .3, 1); }
+@keyframes show { from { opacity: 0; } } @keyframes rise { from { transform: translateY(24px); } } @keyframes till { from { transform: translateY(70vh); } }
+#card section { animation: turn .2s ease-out; } @keyframes turn { from { opacity: 0; transform: translateX(14px); } }
+.calm *, .calm *::before, .calm *::after { animation: none !important; transition: none !important; }
+
+/* ---------- which one is chosen, for keys and the console ---------- */
+button, input { outline: none; }
+.keys #card button:focus, .keys #card input:focus, .keys #paper button:focus { outline: 3px solid var(--sky); outline-offset: 3px; }
+
+/* ---------- upright phones ---------- */
+@media (max-width: 600px) {
+  #card, #bill { padding: 14px; } #card > div { padding: 18px 18px 8px; } #card.start:not(.page) > div { padding: 14px 14px 6px; }
+  .start:not(.page) h1 { font-size: 44px; } #info { margin: 2px 0 10px; font-size: 16px; }
+  #rooms { grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 12px; } #rooms img { aspect-ratio: 2.35; } #rooms button:last-child { grid-column: 1 / 3; } #rooms button:last-child img { aspect-ratio: 5.2; object-position: 50% 45%; }
+  #about { grid-template-columns: 1fr; padding-top: 11px; } #about nav { min-width: 0; } .links { gap: 0 14px; } .links button { min-height: 38px; padding-inline: 2px; font-size: 16px; }
+  #money { min-width: 0; padding: 11px 13px 5px 33px; font-size: 22px; } #money::before { left: 12px; } #money.long { font-size: 18px; } #money.huge { padding: 13px 9px 6px 28px; font-size: 15px; }
+  #until { top: 57px; width: 132px; font-size: 15px; } #got { font-size: 16px; letter-spacing: -1px; }
+  #combo { width: 84px; height: 84px; margin-left: -32px; } #count { width: 70px; height: 70px; font-size: 30px; } #count.long { font-size: 25px; } #combo::before, #combo::after { top: 58px; } #times { top: 74px; font-size: 16px; }
+  #face { left: auto; right: 16px; top: 118px; width: 78px; height: 78px; } #say { top: 212px; } #juggle { top: 128px; left: 14px; font-size: 18px; } #fps { top: 66px; right: 10px; }
+  .price { font-size: 17px; } .price.big { font-size: 23px; }
+  #paper { padding: 16px 18px 24px; }
+}
+@media (max-width: 350px) { #money.huge { padding-left: 25px; font-size: 12px; } #until { width: 118px; } #combo { margin-left: -20px; } #rooms b { font-size: 16px; } #stick { left: 8px !important; } #moves #charge { right: 12px; width: 96px; height: 96px; } #kick { right: 118px; width: 68px; height: 68px; } #how { font-size: 16px; } }
+/* Small ones: the pictures get flat, so that Start stays in view. */
+@media (max-width: 600px) and (max-height: 760px) { #task { display: none; } #rooms img { aspect-ratio: 3.6; } #rooms button:last-child img { aspect-ratio: 8; } #rooms i { top: 24%; } #rooms { gap: 7px; } #rooms b { margin-top: 6px; } }
+@media (max-width: 600px) and (max-height: 700px) { #info { display: none; } .start:not(.page) h1 { margin-bottom: 7px; font-size: 32px; } #rooms img { display: none; } #rooms i { display: none; } #rooms button { padding: 7px 5px 2px; } #rooms b { margin: 0; } #goals { font-size: 16px; } #card { padding: 9px; } }
+
+/* A bill on a small phone: the big button should be in view. */
+@media (max-width: 600px) and (max-height: 760px) { #bill { padding: 8px 10px; } #paper { padding: 12px 16px 18px; } #paper h2 { font-size: 34px; } #shop { display: none; } #rows { margin-top: 5px; padding: 6px 0 4px; line-height: 1.3; } #rows p { font-size: 13px; } #total { margin-top: 7px; } #sum { font-size: 31px; } #stamps { margin: 3px 0 7px; font-size: 14px; } #stamps b { width: 44px; height: 44px; margin-bottom: 5px; font-size: 22px; } #facts { margin-bottom: 9px; font-size: 15px; } #ribbons { margin: 1px 0 4px; } #paper .row { gap: 8px; } }
+
+/* ---------- phones on their side ---------- */
+@media (max-height: 480px) {
+  #card, #bill { padding-top: 10px; padding-bottom: 10px; } #card > div, #card.start:not(.page) > div { width: min(760px, 100%); padding: 9px 18px 2px; }
+  .start:not(.page) h1 { display: inline-block; font-size: 32px; } .start:not(.page) #info { display: inline-block; margin: 0 0 6px 14px; font-size: 16px; } .pause h1, .page h1 { margin-bottom: 7px; font-size: 32px; }
+  #rooms { gap: 9px; margin-bottom: 9px; } #rooms button { padding: 4px 4px 3px; } #rooms img { aspect-ratio: 2.5; } #rooms b { margin-top: 6px; font-size: 16px; } #rooms small { min-height: 18px; font-size: 14px; line-height: 18px; } #rooms i { top: 26%; font-size: 15px; }
+  #about { padding-top: 8px; margin-bottom: 0; } #about h2 { font-size: 24px; } #task { display: none; } #goals { gap: 1px; font-size: 16px; line-height: 1.15; } #goals .star { font-size: 17px; } .pause #about { grid-template-columns: 1fr auto; } .links button { min-height: 36px; padding-top: 6px; }
+  #how p { margin-bottom: 6px; font-size: 16px; line-height: 1.15; } dl { gap: 2px 14px; margin-bottom: 6px; padding: 7px 0 4px; font-size: 16px; line-height: 1.15; } .back { min-height: 44px; margin: 6px 0 8px; } #settings { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; } #settings .back { grid-column: 1 / 3; }
+  #say { top: 134px; } #face { top: 12px; left: 226px; width: 72px; height: 72px; } #combo { width: 84px; height: 84px; margin-left: -20px; } #count { width: 70px; height: 70px; font-size: 30px; } #count.long { font-size: 25px; } #combo::before, #combo::after { top: 58px; } #times { top: 74px; font-size: 16px; } #juggle { left: calc(50% + 76px); }
+  /* What was broken on the left, what it comes to on the right. */
+  #wrap { width: min(740px, 100%); } #paper { display: grid; grid-template-columns: 1.1fr 1fr; grid-template-rows: auto auto auto auto auto 1fr; column-gap: 24px; padding: 12px 20px 20px; } #rows { grid-column: 1; grid-row: 1 / 8; align-self: start; border: 0; padding: 0; font-size: 15px; line-height: 1.36; } #paper > :not(#rows) { grid-column: 2; }
+  #paper h2 { font-size: 32px; } #shop { display: none; } #total { margin-top: 4px; } #sum { font-size: 30px; } #sum.long { font-size: 22px; } #stamps { margin: 2px 0 6px; font-size: 14px; } #stamps b { width: 42px; height: 42px; margin-bottom: 4px; font-size: 21px; } #facts { margin-bottom: 7px; font-size: 15px; } .first { min-height: 46px; } .second { min-height: 44px; } #ribbons { margin: 2px 0 4px; }
+}
+@media (max-height: 480px) and (max-width: 700px) { #face { left: 212px; width: 64px; height: 64px; } #money { min-width: 0; font-size: 24px; } #until { width: 170px; } }
+@media (max-height: 480px) { #money.huge { min-width: 0; padding-right: 12px; font-size: 20px; } }
+@media (max-width: 400px) { #rows { font-size: 15px; } }

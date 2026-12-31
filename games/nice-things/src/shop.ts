@@ -1,17 +1,17 @@
 // The shop around the action: floor, walls, window and furniture.
 import * as THREE from 'three';
 import { model } from './models';
-import type { Room } from './room';
+import type { Level, Room } from './room';
 
 const HIGH = 4.1;
 interface Theme { paper: [ground: string, stripe: string, sprig: string]; panel: number; pale: number; rug: [string, string, string]; floor: 'boards' | 'tiles' | 'concrete'; /** Names of the models. */ shelf: string; table: string; stand: string }
-const THEMES: Record<Room['id'], Theme> = {
+const THEMES: Record<Level, Theme> = {
   front: { paper: ['#ecd6b2', '#e3c89d', '#d8b585'], panel: 0x4f8f86, pale: 0x67a89d, rug: ['#c99a55', '#6e2433', '#7d2b3a'], floor: 'boards', shelf: 'shelf', table: 'table', stand: 'stand' },
   tea: { paper: ['#efcfc0', '#e6bcae', '#d79c90'], panel: 0x5f4670, pale: 0x7a5e8c, rug: ['#d8a95c', '#23504d', '#2d625d'], floor: 'tiles', shelf: 'shelf', table: 'teatable', stand: 'stand' },
   store: { paper: ['#9c6a52', '#8c5b46', '#a97a60'], panel: 0x3d5a63, pale: 0x4c6f79, rug: ['#e0a92e', '#2b2f36', '#3a4048'], floor: 'concrete', shelf: 'rack', table: 'drum', stand: 'post' },
   hall: { paper: ['#7d8f78', '#72856d', '#8c9d84'], panel: 0x5a2630, pale: 0x6d323c, rug: ['#d8a94a', '#27305a', '#333e70'], floor: 'boards', shelf: 'shelf', table: 'table', stand: 'plinth' },
 };
-function drawn(w: number, h: number, paint: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+export function drawn(w: number, h: number, paint: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const el = document.createElement('canvas');
   [el.width, el.height] = [w, h];
   paint(el.getContext('2d')!);
@@ -22,7 +22,7 @@ function drawn(w: number, h: number, paint: (c: CanvasRenderingContext2D) => voi
   return t;
 }
 /** The same numbers every time, so the floor doesn't change between visits. */
-function dice(seed: number): () => number { return () => ((seed = (seed * 16807) % 2147483647) / 2147483647); }
+export function dice(seed: number): () => number { return () => ((seed = (seed * 16807) % 2147483647) / 2147483647); }
 
 /** Dark boards, 4 metres by 4. */
 const boards = () => drawn(1024, 1024, (c) => {
@@ -80,7 +80,7 @@ const concrete = () => drawn(1024, 1024, (c) => {
   for (const at of [0, 512]) { c.fillRect(at, 0, 5, 1024); c.fillRect(0, at, 1024, 5); }
 });
 /** Brick, 1 metre by 1. */
-const brick = ([ground, dark, light]: Theme['paper']) => drawn(256, 256, (c) => {
+export const brick = ([ground, dark, light]: Theme['paper']) => drawn(256, 256, (c) => {
   const r = dice(9);
   c.fillStyle = '#6d4a3c';
   c.fillRect(0, 0, 256, 256);
@@ -109,7 +109,7 @@ const paper = ([ground, stripe, leaf]: Theme['paper']) => drawn(256, 256, (c) =>
 });
 
 export function buildShop(scene: THREE.Scene, room: Room): { shelf: (long: number, free: boolean) => THREE.Group; table: (r: number) => THREE.Group } {
-  const theme = THEMES[room.id], { w: W, d: D } = room;
+  const theme = THEMES[room.id as Level], { w: W, d: D } = room;
   const slab = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material) => {
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
     b.position.set(x, y, z);

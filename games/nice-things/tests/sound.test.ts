@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FRANTIC, frantic, SCORE, untilBar, type Tune } from '../src/music';
 import { KINDS } from '../src/room';
 import type { Event } from '../src/sim';
+import { PIANO_HITS } from '../src/yard';
 
 vi.stubGlobal('fetch', () => Promise.reject(new Error('no network in tests')));
 const { CLIPS, LOOPS, soundsOf } = await import('../src/sound');
@@ -44,10 +45,17 @@ describe('sounds', () => {
     expect(pitch(3)).toBeGreaterThan(pitch(2));
     expect(pitch(50)).toBe(2);
   });
+  it('gives the yard its own sounds', () => {
+    const clips = (type: string, power = 1) => soundsOf({ type, x: 0, z: 0, power } as Event, false).map(([c]) => c);
+    for (const [type, clip] of [['delivery', 'gate'], ['bell', 'bell'], ['notes', 'piano_hit'], ['swing', 'swing'], ['roll', 'roll'], ['pop', 'pop']] as const) expect(clips(type)).toEqual([clip]);
+    expect([1, 2, 3].flatMap((n) => clips('crash', n))).toEqual(['piano_burst', 'chandelier_crash', 'elephant_crash']);
+    expect(clips('notes', PIANO_HITS)).toEqual([]);
+    expect(soundsOf({ type: 'break', kind: 'platter', tint: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, bits: 12, giant: true }, false)).toEqual([['giant_plate']]);
+  });
   it('gives crates, barrels and the forklift their own sounds', () => {
     const at = { x: 0, y: 0, z: 0, vx: 0, vz: 0 }, clips = (e: Event) => soundsOf(e, false).map(([c]) => c);
     expect(clips({ type: 'break', kind: 'crate', tint: 0, ...at, vy: 0, bits: 3 })).toEqual(['crate']);
-    expect(clips({ type: 'wood', ...at, w: 0.7, d: 0.7, crate: true })).toEqual([]);
+    expect(clips({ type: 'wood', ...at, w: 0.7, d: 0.7, quiet: true })).toEqual([]);
     expect(clips({ type: 'wood', ...at, w: 0.7, d: 0.7 })).toEqual(['shelf_crash']);
     expect(clips({ type: 'knock', x: 0, z: 0, power: 0, kind: 'barrel' })).toEqual(['barrel']);
     expect(clips({ type: 'knock', x: 0, z: 0, power: 0, kind: 'stool' })).toEqual(['table_hit']);

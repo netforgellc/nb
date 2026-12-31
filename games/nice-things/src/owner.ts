@@ -13,7 +13,8 @@ export class Owner {
   /** 0 to 1: how close the bull is to the secret nobody should find. */
   static dread(sim: Sim): number {
     if (sim.secret) return 0;
-    const { ladder, fan, belt, gong } = sim.room, at = ladder ? { x: sim.ladder.x, z: ladder.z } : (fan ?? gong ?? belt!.lever);
+    const { ladder, fan, belt, gong } = sim.room, at = ladder ? { x: sim.ladder.x, z: ladder.z } : (fan ?? gong ?? belt?.lever);
+    if (!at) return 0;
     return Math.max(0, Math.min(1, 1 - (Math.hypot(sim.bull.x - at.x, sim.bull.z - at.z) - 1.3) / 3.4));
   }
 

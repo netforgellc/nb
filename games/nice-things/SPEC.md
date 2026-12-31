@@ -3,8 +3,8 @@
 This is why we can't have them. A dainty, well-meaning bull takes a stroll through a very expensive
 china shop, and at the end somebody gets the bill.
 
-**Status:** the first release has the four rooms, with look, sound and music. Still to come: endless deliveries, then the street
-with outfits and sharing.
+**Status:** the first release has the four rooms, with look, sound and music. The endless deliveries
+are in too. Still to come: the street with outfits and sharing.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.
@@ -169,21 +169,36 @@ The second star used to be a bill target. Scripted players never got it without 
 
 ## Endless: deliveries
 
-- Through the yard door at the side of the building. Opens once the front shop has been finished.
-  **[assumed]**
-- New stock keeps rolling in while you smash. Each delivery is odder and more fragile than the last: a
-  trolley of teacups, a piano full of teacups, a chandelier on a trolley.
-- The bill never stops. There is no tower. You walk out when you have had enough, and get the total.
-- A delivery comes when about two thirds of the last one is broken, so you never wait. **[assumed]**
-- **Old wreckage is pushed to the edges** by each arriving trolley and settles into heaps. The mess stays,
-  but the middle keeps room for new stock and a phone keeps up. **[assumed]**
-- After about 12 hand-made deliveries they repeat in new mixes, stacked higher. **[assumed]**
+- In the walled yard behind the building, 24 by 15 metres. It opens with the first bill from the front shop.
+- **The bill is the record.** Everything in a delivery costs its usual price, plus half of that again for each delivery before
+  it, and the kinds of china get grander. There is no tower and there are no stars.
+- **Deliveries** roll in through the gate one load at a time: racks on wheels, tables, crates, big pieces. The next one comes by itself
+  when two thirds of what stood there is broken. **The bell** beside the gate brings it sooner, unless more than 480 pieces
+  still stand. A running combo gets a little longer when one arrives.
+- From the second delivery on each brings **a showpiece,** from the seventh two. All four come in a random order before one repeats.
+  - *Piano:* five hits. Each pours out teacups, and the last bursts it.
+  - *Chandelier:* one hit and its arm swings round for about two seconds, then it drops.
+  - *Elephant on wheels:* rolls where it is hit, bounces off the walls, and breaks at the fourth hit.
+  - *Giant plates:* up to 30 on edge in one long bow. Tip one and the rest follow.
+- **Balloons** carry crates that only something tossed or flying reaches. What is in them costs ten times as much.
+- **A little sweeper** goes ahead of every delivery and clears about half of the middle. It pushes shards and boards to the walls, where
+  heaps grow. He can smash it, and then nothing gets swept that time. What is deep in a heap is really gone, and nobody sees it go.
+- **Shards and boards never vanish in view.** What the sweeper brings to a full heap slides in under it, and a growing heap buries what
+  lies on it. Apart from that, only what is off the screen is cleared away. If it gets really full, things break into fewer shards.
+  Rules of the heaps: `src/heaps.ts`.
+- Empty racks and tables are cleared away when a delivery comes. **[assumed]**
+- **Afternoon turns to dusk** in about 7 minutes. The lamps and windows light up.
+- He goes home by walking into the gate for about a second, not by charging at it, or with Finish now in the pause card. Either
+  way it counts.
+- Rules: `src/yard.ts`. Drawing: `src/court.ts`. `npm run measure:yard` plays 5 minute visits: a delivery about every 17 seconds
+  for a sharp player and 21 for a clumsy one. Tossing and kicking hardly change the bill of scripted players.
+- The gate, the bell, the balloons and each showpiece have recordings of their own.
 
 ## The street
 
 The start screen and the level choice are one place: a small street in front of the building.
 
-- Until the street is built, the rooms are buttons on the start card.
+- Until the street is built, the rooms are pictures on the start card.
 - The bull trots along it, and you walk him through a door. Closed rooms have a "Closed" sign that says one
   star is needed.
 - Each door shows its stars and best bill on a small slate. **[assumed]**
@@ -222,6 +237,16 @@ The models come from `tools/models.py`, and `src/shop.ts` furnishes the room.
   angles. The bull shows through whatever hides him. It follows gently and never turns, except for the
   tower's fall. On an upright phone it shows less of the room and follows more closely. **[assumed]**
 - No pause on big hits. There was one, but in a chain the pauses ran together and looked like a poor frame rate.
+
+## Menus and score
+
+The shop's own stationery: cream card, gold edges, wine-red buttons. Plain words on every button.
+
+- The bill is a price tag and the combo a wax seal, with a gold ring that runs out.
+- **Price tags pop up only for expensive pieces** (list price from $200) and showpieces, at most six at once: `src/prices.ts`.
+- How to play and Settings are pages of the same card. On the bill, the big button leads to the next open room.
+- A closed card must disappear at once, without fading out: the arcade console presses any Start button it can still find.
+- Fonts: Playball, Josefin Sans and Courier Prime, under the SIL Open Font License (`assets/fonts/OFL.txt`).
 
 ## Sound
 
@@ -286,7 +311,7 @@ Its own step, once smashing feels good without it. Everything is picked by ear b
 
 ## Saved in the browser
 
-Stars, best combos and bills, settings. Later the endless record and outfits. With `?test` in the address the game keeps separate
+Stars, best combos and bills, the yard's records, settings. Later the outfits. With `?test` in the address the game keeps separate
 progress for scripted checks, and `?speed` shows the frame rate and a speed test.
 
 ## How it is built
@@ -319,7 +344,7 @@ TypeScript, Three.js and Vite, like the arcade's other 3D games. Full window (`f
 | Frame rate, tower falling | 60 | 60, never under 50 |
 | Breakable pieces in a room | 800 | 800 |
 | Pieces moving at once | 500 | 500 |
-| Shards lying about | 4,000 | 2,400 |
+| Shards lying about | 9,000 | 5,000 |
 
 ## Build order
 

@@ -52,7 +52,7 @@ export const STUFF: Record<Kind, { price: number; r: number; h: number; bits: nu
 
 export interface ShelfSpot { x: number; z: number; /** Behind the counter, and shorter. */ caged?: boolean; /** Long side along z, so it can tip over sideways. */ free: boolean }
 export interface Room {
-  id: 'front' | 'tea' | 'store' | 'hall';
+  id: 'front' | 'tea' | 'store' | 'hall' | 'yard';
   name: string;
   /** Half the width and half the depth. */
   w: number; d: number;
@@ -92,6 +92,8 @@ export interface Room {
   stage?: { x: number; z: number; hw: number; hd: number; h: number; ramp: number };
   /** The gong on the stage: its disc hangs at height y. */
   gong?: { x: number; y: number; z: number; r: number };
+  /** Endless deliveries: the gate in the back wall they come through, and the bell beside it. There is no tower. */
+  yard?: { gate: { x: number; hw: number }; bell: { x: number; z: number } };
   /** The combo for the first star, and what the second one asks for. */
   combo: number;
   feat: string;
@@ -276,4 +278,20 @@ export const HALL: Room = {
   need: 'the stage',
   hint: 'Up the ramp, then charge off the stage',
 };
-export const ROOMS: Record<Room['id'], Room> = { front: FRONT, tea: TEA, store: STORE, hall: HALL };
+/** Behind the building. Everything in it comes through the gate: see yard.ts. */
+export const YARD: Room = {
+  id: 'yard', name: 'Endless deliveries', w: 12, d: 7.5,
+  start: { x: 0, z: 2.6, a: -Math.PI / 2 },
+  // There is none. It is only far away, so that nothing ever meets it.
+  tower: { x: 0, z: -60, r: 0.01, h: 1, base: 0 }, tiers: [],
+  // Furniture is used again for each delivery, so that the yard never holds more than this.
+  tables: [...Array.from({ length: 5 }, () => ({ x: 0, z: -60, r: 0.9 })), ...Array.from({ length: 12 }, () => ({ x: 0, z: -60, r: 0.36 }))],
+  shelves: Array.from({ length: 10 }, () => ({ x: 0, z: -60, free: true })),
+  counters: [], highs: [], floor: [], sturdy: [],
+  mix: [['cup', 1]], high: [], big: { edge: ['plate', 'cup'], inner: ['plate', 'cup'], middle: ['bigpot'] }, small: { edge: ['bowl', 'cup'], middle: ['urn'] },
+  window: { x: 7.4, y: 3.05, w: 2.3, h: 1.5 },
+  yard: { gate: { x: 0, hw: 1.7 }, bell: { x: 3, z: -6.9 } },
+  combo: 0, feat: '', need: '',
+};
+export type Level = Exclude<Room['id'], 'yard'>;
+export const ROOMS: Record<Level, Room> = { front: FRONT, tea: TEA, store: STORE, hall: HALL };

@@ -12,7 +12,8 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "measure": "esbuild tools/measure.ts --bundle --platform=node --format=esm --log-level=error --outfile=node_modules/.cache/measure.mjs && node node_modules/.cache/measure.mjs"
+    "measure": "esbuild tools/measure.ts --bundle --platform=node --format=esm --log-level=error --outfile=node_modules/.cache/measure.mjs && node node_modules/.cache/measure.mjs",
+    "measure:yard": "esbuild tools/yard.ts --bundle --platform=node --format=esm --log-level=error --outfile=node_modules/.cache/yard.mjs && node node_modules/.cache/yard.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"
