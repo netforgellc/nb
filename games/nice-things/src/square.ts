@@ -40,10 +40,10 @@ export class Square {
   private lamps = new THREE.MeshBasicMaterial({ color: 0xffca78, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
 
   constructor(scene: THREE.Scene, sim: Street, town: Town, sun: THREE.DirectionalLight, sky: THREE.HemisphereLight) {
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: cobbles(), roughness: 0.85, envMapIntensity: 0.35, color: 0xd8c8d0 }));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(110, 100).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: cobbles(), roughness: 0.85, envMapIntensity: 0.35, color: 0xd8c8d0 }));
     const { map } = ground.material as THREE.MeshStandardMaterial;
     map!.wrapS = map!.wrapT = THREE.RepeatWrapping;
-    map!.repeat.set(90 / 5, 60 / 5);
+    map!.repeat.set(110 / 5, 100 / 5);
     ground.position.set(0, -0.02, 0);
     ground.receiveShadow = true;
     scene.add(ground);

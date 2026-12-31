@@ -62,6 +62,9 @@ body.street #say { top: 14px; }
 #map:hover { background: #f4e5c6; }
 .street #fps { left: 14px; right: auto; top: 14px; }
 #door { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; align-items: center; gap: 30px; width: max-content; max-width: min(620px, calc(100% - 28px)); padding: 16px 22px 14px; border-radius: 6px; pointer-events: auto; background: var(--card); box-shadow: 0 0 0 2px var(--gold), 0 0 0 5px var(--card), 0 0 0 6px var(--gold), 0 8px 22px 3px #0008; animation: doorstep .22s cubic-bezier(.2, .9, .3, 1); }
+/* While the camera comes down from the whole town, nothing covers it. */
+#door, #map, #moves, #stick { transition: opacity .25s; }
+.opening #door, .opening #map, .opening #say, .opening #moves, .opening #stick { opacity: 0; }
 @keyframes doorstep { from { opacity: 0; transform: translate(-50%, 14px); } }
 #door h2 { margin: 0 0 4px; font: 400 32px/1 Playball, Georgia, serif; color: var(--wine); } #notice { margin: 0 0 4px; color: var(--soft); font-size: 17px; } #notice:empty { display: none; }
 #todo { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; } #todo li { display: flex; gap: 9px; align-items: baseline; } #todo .star { font-size: 19px; line-height: 1; }

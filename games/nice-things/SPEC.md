@@ -210,6 +210,7 @@ walking is never needed.
 - **Day at first, evening** once every room has a star.
 - **People get to know him:** fans wave, shopkeepers panic. Passersby always get out of his way.
 - **A tailor** keeps the outfits. Later places, such as a museum or a kitchen, need a side street.
+- **The game opens** on the whole town and glides down to him in about a second. Any press hurries it, and Less motion skips it.
 - **He can send people flying:** a toss goes high, a kick goes far, and a charge goes straight through. They tumble, lose their
   hats, take others along, sit up dizzy and walk off. Nobody is hurt. Fans cheer about it, the others leave in a hurry.
 - **The fountain** splashes when somebody lands in it.

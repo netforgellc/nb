@@ -21,6 +21,9 @@ const FACING: ReadonlySet<Kind> = new Set<Kind>(['bust', 'poodle', 'swan', 'pigg
 const UP = new THREE.Vector3(0, 1, 0);
 /** Metres of room across the screen when it lies or stands, least distance, and how much the camera moves with him in depth. */
 const PLAY = { pitch: 0.6, wide: 13.6, tall: 8, back: 20.5, deep: 0.35 };
+/** The opening: a moment on the whole town, then down to him. In seconds. */
+const GLIDE = 1.15, OPENING = GLIDE + 0.35;
+const TOWN = { wide: { x: 0, y: 6, z: -9, pitch: 0.11, back: 50 }, tall: { x: 0, y: 7, z: -9, pitch: 0.14, back: 84 } };
 const STROLL = { pitch: 0.45, wide: 11.5, tall: 5.2, back: 24 };
 /** Shadows on the floor where juggled things come down, shown at the same time. */
 const MARKS = 16;
@@ -51,6 +54,9 @@ export class View {
   /** How far the fan has turned, and how fast it goes. */
   private turn = 0;
   private whirl = 0.7;
+  /** Seconds of the opening glide still to come. */
+  private opening = 0;
+  private rushed = false;
   private cloths!: Cloths;
   private lift: THREE.Group | null = null;
   private lever: THREE.Group | null = null;
@@ -324,6 +330,12 @@ export class View {
     this.follow(99);
   }
 
+  /** The game opens on the whole town, and glides down to him. Not for anybody who wants less motion. */
+  open(): void { if (this.square && !this.calm) { this.opening = OPENING; this.follow(0); } }
+  /** Any press gets it over with. */
+  hurry(): void { this.rushed = true; }
+  get opened(): boolean { return this.opening <= 0; }
+
   /** Everything built and compiled before the first go, so the first crash doesn't stutter. */
   warm(): void { this.gl.compile(this.scene, this.camera); }
 
@@ -566,7 +578,12 @@ export class View {
     else if (this.shot === 'window') { to = { x: this.room.window.x, y: this.room.window.y, z: -this.room.d, pitch: 0.12, back: Math.max(wide(3.6), 7) }; k = 4; }
     else if (this.shot === 'bull') { to = { x: b.x, y: 1, z: b.z, pitch: 0.35, back: Math.max(wide(3.4), 6) }; }
     const m = 1 - Math.exp(-k * dt);
-    for (const n of ['x', 'y', 'z', 'pitch', 'back'] as const) cam[n] += (to[n] - cam[n]) * m;
+    if (this.opening > 0) {
+      this.opening = Math.max(0, this.opening - dt * (this.rushed ? 5 : 1));
+      const q = Math.min(1, this.opening / GLIDE), far = q * q * (3 - 2 * q), town = tall ? TOWN.tall : TOWN.wide;
+      for (const n of ['x', 'y', 'z', 'pitch', 'back'] as const) cam[n] = to[n] + (town[n] - to[n]) * far;
+      if (!this.opening) this.rushed = false;
+    } else for (const n of ['x', 'y', 'z', 'pitch', 'back'] as const) cam[n] += (to[n] - cam[n]) * m;
     this.shake *= Math.exp(-9 * Math.min(dt, 0.1));
     const s = this.calm ? 0 : this.shake;
     camera.position.set(cam.x + Math.sin(this.sim.time * 71) * s, cam.y + Math.sin(cam.pitch) * cam.back + Math.sin(this.sim.time * 93) * s, cam.z + Math.cos(cam.pitch) * cam.back);

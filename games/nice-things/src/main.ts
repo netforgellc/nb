@@ -446,6 +446,7 @@ function frame(now: number): void {
     const dt = Math.min(real, 0.1);
     pace(real);
     view.draw(advance(dt), owner, dt);
+    if (view.opened) document.body.classList.remove('opening');
     face();
     if (state === 'play') prices.draw(dt, (x, y, z) => view.place(x, y, z), view.calm);
   }
@@ -509,6 +510,7 @@ addEventListener('keydown', (e) => {
 addEventListener('blur', () => { if (state === 'play') show('pause'); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') show('pause'); if (document.hidden) sound.rest(); else if (woken) sound.wake(); });
 for (const n of ['pointerup', 'keydown'] as const) addEventListener(n, () => { woken = true; sound.wake(); }, true);
+for (const n of ['pointerdown', 'keydown'] as const) addEventListener(n, () => { if (!view.opened) view.hurry(); }, true);
 for (const id of ['effects', 'tunes'] as const) {
   const el = $<HTMLInputElement>(id);
   el.value = String(levels[id]);
@@ -536,5 +538,6 @@ if (checking)
 
 view.warm();
 // A check can ask for a room, and gets its card straight away.
-if (asked) show('start'); else stroll();
+if (asked) show('start'); else { stroll(); view.open(); }
+document.body.classList.toggle('opening', !view.opened);
 requestAnimationFrame((t) => { last = t; frame(t); });
