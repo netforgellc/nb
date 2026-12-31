@@ -139,7 +139,25 @@ describe('repair crates', () => {
     c.state = 'gone';
     expect(crates(again())).toHaveLength(before - 1);
   });
-  it('come from about one wrecked truck in five', () => {
+  it('never turn up in a game saved before there were any', () => {
+    const s = start();
+    clear(s);
+    const { left: _, ...old } = JSON.parse(JSON.stringify(s.jobs!.store())) as Save;
+    const again = new Sim(coast, gear(s.gear.slots, none()), old);
+    expect(crates(again)).toHaveLength(0);
+    // Nor after the next landing
+    expect(crates(new Sim(coast, gear(s.gear.slots, none()), JSON.parse(JSON.stringify(again.jobs!.store())) as Save))).toHaveLength(0);
+  });
+  it('lie at no more than six outposts of a map', () => {
+    for (const zone of [coast, canyon]) {
+      const s = start(zone);
+      zone.sites.forEach((_, i) => guns(s, i).forEach((f) => s.quiet(f)));
+      const n = crates(new Sim(zone, gear(s.gear.slots, none()), JSON.parse(JSON.stringify(s.jobs!.store())) as Save)).length;
+      expect(n).toBeGreaterThan(2);
+      expect(n).toBeLessThan(7);
+    }
+  });
+  it('come from about one wrecked truck in ten', () => {
     const s = start();
     let n = 0;
     for (let i = 0; i < 300; i++) {
@@ -147,7 +165,7 @@ describe('repair crates', () => {
       s.strike(f, 9999);
       n = crates(s).length;
     }
-    expect(n).toBeGreaterThan(38);
-    expect(n).toBeLessThan(85);
+    expect(n).toBeGreaterThan(14);
+    expect(n).toBeLessThan(48);
   });
 });

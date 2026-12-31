@@ -105,7 +105,9 @@ export class Missions {
     });
     for (const q of save.jobs) this.recall(q);
     if (zone.mercy) {
-      zone.sites.forEach((_, i) => this.cleared(i));
+      // Saved before there were repair crates: nothing for what was cleared back then
+      const old = !save.left && save.dead.length > 0;
+      zone.sites.forEach((_, i) => (old ? this.empty(i) && save.used.push(`sr${i}`) : this.cleared(i)));
       const { left = [] } = save;
       for (let i = 0; i + 1 < left.length; i += 2) sim.load('repair', { x: left[i], z: left[i + 1] }, 'r');
     }
@@ -271,17 +273,21 @@ export class Missions {
     const { sim } = this;
     if (!sim.zone.mercy) return;
     if (f.site >= 0) this.cleared(f.site);
-    // One truck in five carried something useful
+    // One truck in ten carried something useful
     const { land } = sim;
-    if (['lorry', 'tanker', 'pickup'].includes(f.kind) && this.luck() < 0.2 && !land.wet(f.x, f.z)) sim.load('repair', this.firm(f), 'r');
+    if (['lorry', 'tanker', 'pickup'].includes(f.kind) && this.luck() < 0.1 && !land.wet(f.x, f.z)) sim.load('repair', this.firm(f), 'r');
   }
-  /** An outpost without any guns left has a repair crate for you, once. */
+  /** An outpost that had at least two guns, and has none left. Most have one, and a crate at each was far too many. */
+  private empty(i: number): boolean {
+    const guns = this.sim.foes.filter((f) => f.site === i && SPECS[f.kind].range && f.kind !== 'trooper' && !f.mount && f.car === undefined);
+    return guns.length > 1 && !guns.some((f) => f.alive);
+  }
+  /** It has a repair crate for you, once. */
   private cleared(i: number): void {
     const { sim } = this;
     const id = `sr${i}`;
     if (this.save.used.includes(id) || sim.cargo.some((c) => c.id === id)) return;
-    const guns = sim.foes.filter((f) => f.site === i && SPECS[f.kind].range && f.kind !== 'trooper' && !f.mount && f.car === undefined);
-    if (guns.length && !guns.some((f) => f.alive)) sim.load('repair', this.firm(sim.zone.sites[i]), id);
+    if (this.empty(i)) sim.load('repair', this.firm(sim.zone.sites[i]), id);
   }
 
   // ---------- every step ----------

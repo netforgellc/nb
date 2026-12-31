@@ -517,8 +517,9 @@ time with top upgrades. The goal: most first-timers finish the coast and lose 1 
   first rounds pass on one side and walk closer; nothing else shows it. About 3 seconds out of its sight and it starts over. The harm of a
   hit is unchanged, on purpose: that is the next thing to tune if this isn't enough.
 - **Missiles** take 4 seconds to lock on at the coast instead of 2, and a bit longer than before in the canyon. A hit costs the same.
-- **Repair crates** (coast and canyon) give back 60 armor. Hover for about 2 seconds to winch one up. There is one at each outpost once
-  its guns and vehicles are gone, and about 1 in 5 wrecked trucks leaves one. Both maps show them, and they stay in a saved game.
+- **Repair crates** (coast and canyon) give back 60 armor. Hover for about 2 seconds to winch one up. There is one at each outpost
+  that had at least two guns or fighting vehicles, once those are gone, and about 1 in 10 wrecked trucks leaves one. A crate at every
+  outpost and 1 in 5 trucks was tried first and was far too many. Both maps show them, and they stay in a saved game.
 - **Upgrades** cost $400, $1,800 and $4,300, still $6,500 for all three levels.
 - **Losing the last helicopter** costs half the money earned in the zone, not all of it.
 - Hunter helicopters, the launcher off the map, the oil fields and the delta are as they were. Prices and the money rule count everywhere.
@@ -526,9 +527,9 @@ time with top upgrades. The goal: most first-timers finish the coast and lose 1 
 
 | Player and zone | Won at the first try | Helicopters lost, median |
 |---|---|---|
-| Clumsy, coast | 1 of 12, now 7 of 12 | 6, now 1 |
-| Clumsy, canyon | 0 of 12, now 3 of 12 | 18, now 5 |
-| Sharp, coast | 7 of 12, now 12 of 12 | 1, now 0 |
+| Clumsy, coast | 1 of 12, now 8 of 12 | 6, now 1 |
+| Clumsy, canyon | 0 of 12, now 4 of 12 | 18, now 8 |
+| Sharp, coast (with more crates than now) | 7 of 12, now 12 of 12 | 1, now 0 |
 
 **Stop condition for step 1:** if the grounded look can't be made readable, or the iPhone can't hold 45 fps after tuning,
 stop and revisit the look ([style B](docs/style-B.jpg) is the fallback) before building anything else.
