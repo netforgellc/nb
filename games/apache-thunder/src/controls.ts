@@ -92,6 +92,8 @@ export function guard(b: HTMLButtonElement, note: HTMLElement, warn: () => strin
     clearTimeout(timer);
     if (b.ariaExpanded === 'false') return;
     b.ariaExpanded = 'false';
+    // Once it's thrown, the page it is on goes away
+    if (!b.matches('.thrown')) play('cover_shut');
     b.classList.remove('thrown');
     note.classList.remove('warn');
     // Unless the page has been drawn again meanwhile
@@ -105,6 +107,7 @@ export function guard(b: HTMLButtonElement, note: HTMLElement, warn: () => strin
       note.textContent = warned = warn();
       note.classList.add('warn');
       b.ariaExpanded = 'true';
+      play('cover_open');
       timer = window.setTimeout(shut, WAITS * 1000);
       return;
     }

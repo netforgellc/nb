@@ -1,7 +1,7 @@
 """Cockpit controls, seen straight from above, each with its own shadow on a clear background. 100 screen px = 1 unit, drawn at 2x.
 blender -b --factory-startup --python cockpit.py -- <out dir> [name,name]
 The pictures in src/panel are these as webp, quality 90; 40 px are cut off each side of the plate.
-guard.webp is guard-0 to guard-7 side by side."""
+guard.webp is guard-0 to guard-7 side by side, the outer 70 px of each faded out."""
 import bpy, math, os, random, sys
 argv = sys.argv[sys.argv.index('--') + 1:]
 OUT, ONLY = argv[0], set(argv[1].split(',')) if len(argv) > 1 else None
@@ -163,7 +163,7 @@ def bat(a, y=0):
     b = loft('bat', [circ(r, z, 32) for r, z in ((.034, -.02), (.036, .06), (.044, .2), (.056, .33), (.060, .37), (.056, .40), (.040, .42), (.015, .43))], steel); b.location = (0, y, .13); b.rotation_euler = (-a * math.radians(30), 0, 0)
 for n, open_, a in (('guard-0', 0, -1), ('guard-1', 22, -1), ('guard-2', 50, -1), ('guard-3', 80, -1), ('guard-4', 106, -1), ('guard-5', 122, -1), ('guard-6', 122, 0), ('guard-7', 122, 1)):
     if want(n):
-        stage(1.4, 2.4); catcher(); black = paint('br', (.022, .023, .024), .42, wear=.6, bare=(.16, .16, .155), seed=11)
+        stage(3, 3.6); catcher(); black = paint('br', (.022, .023, .024), .42, wear=.6, bare=(.16, .16, .155), seed=11)
         # 1.1 below the middle to 1.2 above it. The switch sits at -.38, the hinge at +.18
         rbox('base', .60, 1.24, .05, 0, .05, black, y=-.38); HY, HZ = .16, .17
         for x in (-.27, .27): rbox('ear', .045, .20, .02, .03, .27, black, x=x, y=HY)

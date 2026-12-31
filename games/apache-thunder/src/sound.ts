@@ -6,8 +6,8 @@ const LOOPS = {rotor: [0.5, 6.5571], winch: [0.5, 3.0644], siren: [0.5, 15.1324]
 type LoopName = keyof typeof LOOPS;
 type Name = LoopName | 'gun' | 'mg' | 'cannon' | 'rocket' | 'missile' | 'boom_small' | 'boom_big' | 'boom_far' | 'hit' | 'radio' | 'horn' | 'creak' | 'case' | Panel;
 /** The cockpit controls of the menus. */
-export type Panel = 'key_down' | 'key_up' | 'main' | 'switch_on' | 'switch_off' | 'knob_1' | 'knob_2' | 'knob_3';
-const SHOTS: Name[] = ['gun', 'mg', 'cannon', 'rocket', 'missile', 'boom_small', 'boom_big', 'boom_far', 'hit', 'radio', 'horn', 'creak', 'case', 'key_down', 'key_up', 'main', 'switch_on', 'switch_off', 'knob_1', 'knob_2', 'knob_3'];
+export type Panel = 'key_down' | 'key_up' | 'main' | 'switch_on' | 'switch_off' | 'cover_open' | 'cover_shut' | 'knob_1' | 'knob_2' | 'knob_3';
+const SHOTS: Name[] = ['gun', 'mg', 'cannon', 'rocket', 'missile', 'boom_small', 'boom_big', 'boom_far', 'hit', 'radio', 'horn', 'creak', 'case', 'key_down', 'key_up', 'main', 'switch_on', 'switch_off', 'cover_open', 'cover_shut', 'knob_1', 'knob_2', 'knob_3'];
 /** How many of the same may sound at once. */
 const MOST: Partial<Record<Name, number>> = { gun: 5, mg: 7, hit: 3, boom_small: 5, boom_big: 4, boom_far: 3, case: 6 };
 /** Seconds a fight goes on in the music after the last enemy has lost sight of you. */

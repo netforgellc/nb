@@ -494,7 +494,7 @@ as arcade-like, so every part is modeled after photos of the real cockpit (`tool
   over were the other choice.
 - **Knobs** for sound and music: drag, scroll or arrow keys. **Bat switches** for everything that is on or off.
 - **Sounds** are recordings chosen by ear: a push button, down and up, for the keys, a circuit breaker for the big ones, a metal toggle
-  switch, and the dial of a multimeter, one click for each mark. They follow the sound volume.
+  switch, the dial of a multimeter, one click for each mark, and the lid of a lighter for the covers. They follow the sound volume.
 - **Guarded switches** for War zones, Start over and Main menu on the pause map, always, even with nothing to lose. The first press
   flips the red cover up and says what it costs, the second throws the switch. It shuts after 5 seconds or when you do anything else.
   A guard over the key itself, and one SAFE/ARM switch for all three, were the other choices.

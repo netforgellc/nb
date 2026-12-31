@@ -663,10 +663,11 @@ button:disabled > .key {
   content: '';
   position: absolute;
   left: 50%;
-  top: calc(-95px * var(--s));
-  width: calc(140px * var(--s));
-  height: calc(240px * var(--s));
-  margin-left: calc(-70px * var(--s));
+  /* Far larger than the switch, for the whole shadow of the open cover */
+  top: calc(-155px * var(--s));
+  width: calc(300px * var(--s));
+  height: calc(360px * var(--s));
+  margin-left: calc(-150px * var(--s));
   background: url('./panel/guard.webp') 0 0 / 800% 100%;
   /* The spring pulls it shut faster than you lift it */
   transition: background-position 0.11s steps(5);
