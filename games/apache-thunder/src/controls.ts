@@ -86,8 +86,6 @@ export function guard(b: HTMLButtonElement, note: HTMLElement, warn: () => strin
   b.dataset.label = b.ariaLabel!;
   b.ariaExpanded = 'false';
   let timer = 0;
-  let said = '';
-  let warned = '';
   const shut = () => {
     clearTimeout(timer);
     if (b.ariaExpanded === 'false') return;
@@ -95,17 +93,15 @@ export function guard(b: HTMLButtonElement, note: HTMLElement, warn: () => strin
     // Once it's thrown, the page it is on goes away
     if (!b.matches('.thrown')) play('cover_shut');
     b.classList.remove('thrown');
-    note.classList.remove('warn');
-    // Unless the page has been drawn again meanwhile
-    if (note.textContent === warned) note.textContent = said;
+    note.textContent = '';
   };
   b.addEventListener('click', () => {
     if (b.matches('.thrown')) return;
     clearTimeout(timer);
     if (b.ariaExpanded === 'false') {
-      said = note.textContent!;
-      note.textContent = warned = warn();
-      note.classList.add('warn');
+      note.textContent = warn();
+      // Right beside the open cover
+      note.style.right = `calc(100% - ${b.offsetLeft - 2}px)`;
       b.ariaExpanded = 'true';
       play('cover_open');
       timer = window.setTimeout(shut, WAITS * 1000);

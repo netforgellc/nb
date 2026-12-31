@@ -77,7 +77,7 @@ def paint(name, col, rough=.55, wear=0.0, bare=(.20, .20, .19), grain=.10, seed=
 
 def stage(w, h):
     wipe()
-    S.render.engine = 'CYCLES'; S.cycles.samples = 160; S.cycles.use_denoising = True; S.cycles.device = 'CPU'
+    S.render.engine = 'CYCLES'; S.cycles.samples = int(os.environ.get('SAMPLES', 160)); S.cycles.use_denoising = True; S.cycles.device = 'CPU'
     S.render.film_transparent = True; S.render.resolution_x, S.render.resolution_y = round(w*200), round(h*200); S.render.resolution_percentage = 100
     S.render.image_settings.file_format = 'PNG'; S.render.image_settings.color_mode = 'RGBA'; S.view_settings.view_transform = 'Standard'
     c = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); S.collection.objects.link(c); c.location = (0, 0, 10); c.data.type = 'ORTHO'; c.data.ortho_scale = max(w, h); S.camera = c
@@ -161,20 +161,59 @@ def bat(a, y=0):
     L = [loft('nut', [circ(.18, .05, k=1), circ(.18, .105, k=1), circ(.17, .115, k=1)], nut), loft('collar', [circ(.115, .08), circ(.115, .18), circ(.105, .19), circ(.075, .19), circ(.065, .15)], steel)]
     for o in L: o.location = (0, y, 0)
     b = loft('bat', [circ(r, z, 32) for r, z in ((.034, -.02), (.036, .06), (.044, .2), (.056, .33), (.060, .37), (.056, .40), (.040, .42), (.015, .43))], steel); b.location = (0, y, .13); b.rotation_euler = (-a * math.radians(30), 0, 0)
+def smooth(p, k):
+    """Rounds the corners of a side view: each point (y, z, radius)"""
+    out = []
+    for i, (y, z, r) in enumerate(p):
+        if not r: out.append((y, z)); continue
+        a, b = p[i-1], p[(i+1) % len(p)]
+        def to(q):
+            d = math.hypot(q[0]-y, q[1]-z); return (y + (q[0]-y)*min(r/d, .48), z + (q[1]-z)*min(r/d, .48))
+        s, e = to(a), to(b)
+        for j in range(k + 1):
+            t = j / k; out.append(((1-t)**2*s[0] + 2*t*(1-t)*y + t*t*e[0], (1-t)**2*s[1] + 2*t*(1-t)*z + t*t*e[1]))
+    return out
+def prism(name, side, w, mat):
+    n = len(side); v = [(x, y, z) for x in (-w/2, w/2) for y, z in side]
+    f = [tuple(range(n)), tuple(range(2*n - 1, n - 1, -1))] + [(i, i + n, (i+1) % n + n, (i+1) % n) for i in range(n)]
+    m = bpy.data.meshes.new(name); m.from_pydata(v, [], f); m.materials.append(mat)
+    import bmesh
+    b = bmesh.new(); b.from_mesh(m); bmesh.ops.recalc_face_normals(b, faces=b.faces); b.to_mesh(m); b.free()
+    o = bpy.data.objects.new(name, m); S.collection.objects.link(o); return o
+def cut(o, tool):
+    m = o.modifiers.new('c', 'BOOLEAN'); m.operation = 'DIFFERENCE'; m.solver = 'EXACT'; m.object = tool
+    bake(o); bpy.data.objects.remove(tool, do_unlink=True)
+def bake(o):
+    d = bpy.context.evaluated_depsgraph_get(); m = bpy.data.meshes.new_from_object(o.evaluated_get(d)); o.modifiers.clear(); o.data = m
+# Molded like the real ones: a channel with a flat top, straight sides and tight corners. It slopes down to the hinge, with a notch
+# between its two arms, and is open under the nose, where a finger lifts it
+WIDE = .58
+def cover(red):
+    side = smooth([(.25, .07, .06), (.25, .27, .07), (-.16, .68, .10), (-.98, .68, .05), (-1.03, .64, .04), (-1.03, .50, .05), (-.90, .47, .06), (-.86, .34, .10), (-.93, .08, .05), (-.62, .08, .06), (-.30, .16, .15), (.02, .07, .10)], 6)
+    o = prism('cover', side, WIDE, red)
+    # Hollow: only the two sides and the top are left
+    cut(o, prism('hollow', [(.60, -.2), (.60, -.13), (-.19, .625), (-1.3, .625), (-1.3, -.2)], WIDE - .11, red))
+    notch = loft('notch', [[(.115 * math.cos(math.tau*i/40), .25 + .15 * math.sin(math.tau*i/40), z) for i in range(40)] for z in (-.5, 1.5)], red); notch.data.polygons[-1].flip()
+    import bmesh
+    b = bmesh.new(); b.from_mesh(notch.data); bmesh.ops.holes_fill(b, edges=b.edges); bmesh.ops.recalc_face_normals(b, faces=b.faces); b.to_mesh(notch.data); b.free(); cut(o, notch)
+    # The dimple the mold leaves
+    dot = loft('dot', [[(.016 * math.cos(math.tau*i/24), -.90 + .016 * math.sin(math.tau*i/24), z) for i in range(24)] for z in (.655, .8)], red)
+    b = bmesh.new(); b.from_mesh(dot.data); bmesh.ops.holes_fill(b, edges=b.edges); bmesh.ops.recalc_face_normals(b, faces=b.faces); b.to_mesh(dot.data); b.free(); cut(o, dot)
+    # A little narrower towards the hinge
+    for v in o.data.vertices: v.co.x *= 1 - .10 * max(0, min(1, (v.co.y + 1.03) / 1.25))
+    m = o.modifiers.new('b', 'BEVEL'); m.width = .022; m.segments = 4; m.limit_method = 'ANGLE'; m.angle_limit = math.radians(40); m.use_clamp_overlap = True
+    bake(o)
+    for p in o.data.polygons: p.use_smooth = True
+    o.data.set_sharp_from_angle(angle=math.radians(30)); return o
 for n, open_, a in (('guard-0', 0, -1), ('guard-1', 22, -1), ('guard-2', 50, -1), ('guard-3', 80, -1), ('guard-4', 106, -1), ('guard-5', 122, -1), ('guard-6', 122, 0), ('guard-7', 122, 1)):
     if want(n):
-        stage(3, 3.6); catcher(); black = paint('br', (.022, .023, .024), .42, wear=.6, bare=(.16, .16, .155), seed=11)
-        # 1.1 below the middle to 1.2 above it. The switch sits at -.38, the hinge at +.18
-        rbox('base', .60, 1.24, .05, 0, .05, black, y=-.38); HY, HZ = .16, .17
-        for x in (-.27, .27): rbox('ear', .045, .20, .02, .03, .27, black, x=x, y=HY)
-        rod('pin', .035, .64, paint('pin', (.4, .4, .39), .3, metal=1, grain=0), HY, HZ)
+        stage(3, 3.6); catcher(); black = paint('br', (.022, .023, .024), .5, wear=.5, bare=(.12, .12, .115), seed=11, spec=.3)
+        # The switch sits at -.38, the hinge at +.18
+        rbox('base', .66, 1.32, .04, 0, .045, black, y=-.40); HY, HZ = .16, .17
+        for x in (-.31, .31): rbox('ear', .04, .24, .02, .03, .29, black, x=x, y=HY)
+        rod('pin', .042, .70, paint('pin', (.3, .3, .29), .42, metal=1, grain=0), HY, HZ)
         bat(a, -.38)
-        red = paint('red', RED, .38, wear=.75, bare=(.50, .12, .09), seed=5, grain=.05); inside = paint('in', (.20, .008, .007), .55, seed=5)
-        w, h, cy = .47, 1.17, -.40; q = [(0, .075), (.012, .58), (.05, .66), (.075, .685), (.12, .70)]
-        parts = [loft('cover', [ring(w - 2*i, h - 2*i, .13 - i*.4, z) for i, z in q], red), loft('hollow', [ring(w, h, .13, .075), ring(w - .06, h - .06, .10, .075), ring(w - .08, h - .08, .09, .58), ring(w - .14, h - .14, .06, .63)], inside)]
-        # The lip you lift it by, and grips for a gloved finger
-        parts.append(rbox('lip', .30, .13, .05, .075, .16, red, y=cy - h/2 - .02))
-        for i in range(4): parts.append(rbox('grip', .27, .028, .012, .69, .722, red, y=cy - .30 + i*.075))
-        for o in parts: o.location.y += 0 if o.name.startswith(('lip', 'grip')) else cy
-        if open_: hinge(parts, HY, HZ, -open_)
+        # Matt, like the keys: a dull sheen, no highlights
+        c = cover(paint('red', (.30, .016, .012), .72, wear=.45, bare=(.36, .07, .055), seed=5, grain=.12, spec=.18))
+        if open_: hinge([c], HY, HZ, -open_)
         shot(n)

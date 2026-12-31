@@ -465,12 +465,12 @@ $('retry').onclick = () => {
 };
 // Only what is settled at the base is saved
 const lost = () => (started && save && !sim.over && !sim.jobs!.settled ? 'You keep what you had at your last landing.' : 'Everything is saved.');
-guard($('leave'), $('opsNote'), () => `Leave for the war zones? ${lost()}`, leave);
-guard($('home'), $('opsNote'), () => `Leave for the main menu? ${lost()}`, () => {
+guard($('leave'), $('cost'), () => `Leave for the war zones? ${lost()}`, leave);
+guard($('home'), $('cost'), () => `Leave for the main menu? ${lost()}`, () => {
   leave();
   $('worldBack').onclick!(new PointerEvent('click'));
 });
-guard($('again'), $('opsNote'), () => 'Start this map over? You lose what you did and earned here.', () => {
+guard($('again'), $('cost'), () => 'Start this map over? You lose your progress and half the money earned here.', () => {
   if (save) {
     save = again(sim.jobs!.store());
     keepGame(save);
