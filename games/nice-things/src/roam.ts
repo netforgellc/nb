@@ -25,7 +25,8 @@ export function roam(e: KeyboardEvent, within: HTMLElement): boolean {
     return true;
   }
   if (!at) {
-    all[0]?.focus({ preventScroll: true });
+    // The big button first, wherever it is.
+    (all.find((q) => q.classList.contains('first')) ?? all[0])?.focus({ preventScroll: true });
     return true;
   }
   const a = at.getBoundingClientRect(),
@@ -43,4 +44,5 @@ export function roam(e: KeyboardEvent, within: HTMLElement): boolean {
   next?.focus();
   return true;
 }
+addEventListener('keydown', (e) => { if (e.code === 'Tab') document.body.classList.add('keys'); });
 addEventListener('pointerdown', () => document.body.classList.remove('keys'));

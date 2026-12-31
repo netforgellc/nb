@@ -460,10 +460,10 @@ export class Yard extends Sim {
 
   private shatter(s: Show): void {
     this.shows = this.shows.filter((q) => q !== s);
-    this.count(s.type, PRICE[s.type] * s.worth);
+    const paid = this.count(s.type, PRICE[s.type] * s.worth);
     if (s.type === 'piano') this.pour(s, 22, 5);
     for (const p of this.near(s.x, s.z, 2)) if (!TOUGH.has(p.kind) && p.state === 'still') this.smash(p, (p.x - s.x) * 3, 3, (p.z - s.z) * 3);
-    this.events.push({ type: 'crash', x: s.x, z: s.z, power: { piano: 1, chandelier: 2, roller: 3 }[s.type] });
+    this.events.push({ type: 'crash', x: s.x, z: s.z, power: { piano: 1, chandelier: 2, roller: 3 }[s.type], paid });
     if (s.type === 'piano') this.events.push({ type: 'wood', x: s.x, y: 0.8, z: s.z, w: 2, d: 2, vx: s.vx, vz: s.vz, quiet: true });
   }
 

@@ -197,7 +197,7 @@ The second star used to be a bill target. Scripted players never got it without 
 
 The start screen and the level choice are one place: a small street in front of the building.
 
-- Until the street is built, the rooms are buttons on the start card.
+- Until the street is built, the rooms are pictures on the start card.
 - The bull trots along it, and you walk him through a door. Closed rooms have a "Closed" sign that says one
   star is needed.
 - Each door shows its stars and best bill on a small slate. **[assumed]**
@@ -236,6 +236,16 @@ The models come from `tools/models.py`, and `src/shop.ts` furnishes the room.
   angles. The bull shows through whatever hides him. It follows gently and never turns, except for the
   tower's fall. On an upright phone it shows less of the room and follows more closely. **[assumed]**
 - No pause on big hits. There was one, but in a chain the pauses ran together and looked like a poor frame rate.
+
+## Menus and score
+
+The shop's own stationery: cream card, gold edges, wine-red buttons. Plain words on every button.
+
+- The bill is a price tag and the combo a wax seal, with a gold ring that runs out.
+- **Price tags pop up only for expensive pieces** (list price from $200) and showpieces, at most six at once: `src/prices.ts`.
+- How to play and Settings are pages of the same card. On the bill, the big button leads to the next open room.
+- A closed card must disappear at once, without fading out: the arcade console presses any Start button it can still find.
+- Fonts: Playball, Josefin Sans and Courier Prime, under the SIL Open Font License (`assets/fonts/OFL.txt`).
 
 ## Sound
 

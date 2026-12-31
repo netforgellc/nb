@@ -5,6 +5,9 @@ import type { Sim } from './sim';
 export type Stars = [combo: boolean, challenge: boolean, secret: boolean];
 export const names = (r: Room): [string, string, string] => [`Combo of ${r.combo}`, r.feat, 'The secret'];
 
+/** The same in few words, for the bill. */
+export const brief = (r: Room): [string, string, string] => [`Combo of ${r.combo}`, { front: 'Flying stool', tea: 'Slung table', store: 'Forklift', hall: 'Belly flop', yard: '' }[r.id], 'The secret'];
+
 export const earned = (s: Pick<Sim, 'best' | 'feat' | 'secret' | 'room'>): Stars => [s.best >= s.room.combo, s.feat, s.secret];
 
 export interface Best { stars: Stars; combo: number; bill: number }

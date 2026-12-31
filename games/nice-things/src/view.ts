@@ -347,6 +347,11 @@ export class View {
     else if (e.type === 'sneeze') { this.hero.blow(); this.shake = 0.06; }
   }
 
+  /** Where a spot in the room is on the screen, in pixels. */
+  place(x: number, y: number, z: number): { x: number; y: number } {
+    this.v.set(x, y, z).project(this.camera);
+    return { x: ((this.v.x + 1) / 2) * innerWidth, y: ((1 - this.v.y) / 2) * innerHeight };
+  }
   /** The broom goes over (x, z): off to the walls with shards and boards. */
   private brush(x: number, z: number, ux: number, uz: number): void {
     this.shards.sweep(x, z, ux, uz, BROOM);

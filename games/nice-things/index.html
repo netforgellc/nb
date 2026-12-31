@@ -10,44 +10,66 @@
     <div id="view"></div>
     <div id="hud">
       <output id="money">$0</output>
-      <div id="until"><i></i>Tower</div>
-      <div id="got" role="img"></div>
+      <div id="until"><div><span id="what">Tower</span><span id="got" role="img"></span></div><i></i></div>
       <div id="face" hidden></div>
-      <div id="combo"><b id="count"></b><span id="times"></span></div>
+      <div id="combo"><b><span id="count"></span></b><em id="times"></em></div>
       <b id="juggle" hidden></b>
-      <button id="pause" aria-label="Pause">II</button>
+      <button id="pause" aria-label="Pause"></button>
       <output id="fps"></output>
       <p id="say" aria-live="polite" hidden></p>
+      <div id="prices" aria-hidden="true"></div>
       <div id="stick"><i></i></div>
-      <div id="moves"><button id="charge">Charge</button><button id="kick">Kick</button><button id="toss">Toss</button></div>
+      <div id="moves">
+        <button id="charge"><svg viewBox="0 0 32 32"><path d="M4 5c0 8 4 11 9 11M28 5c0 8-4 11-9 11M11 15c0 9 2 12 5 12s5-3 5-12c-3-2-7-2-10 0M14 22h.1M18 22h.1" /></svg>Charge</button>
+        <button id="kick"><svg viewBox="0 0 32 32"><path d="M10 4v11l-3 8h12l2-5-5-4V4M3 27h20M25 9l4-2M26 14h4" /></svg>Kick</button>
+        <button id="toss"><svg viewBox="0 0 32 32"><path d="M5 27C7 13 14 7 24 8M18 3l7 5-5 7M4 27h9" /></svg>Toss</button>
+      </div>
     </div>
     <div id="pointer" hidden></div>
-    <div id="card">
+    <div id="card" class="start">
       <div>
         <h1 id="title">Nice Things</h1>
-        <p id="info"></p>
-        <div id="rooms"></div>
-        <ul id="goals"></ul>
-        <dl id="how">
-          <dt>Walk</dt><dd class="mouse">He follows the mouse, or W A S D</dd><dd class="thumb">Tap or hold a spot, or use the circle</dd>
-          <dt>Charge</dt><dd class="mouse">Hold left button or Space, let go</dd><dd class="thumb">Hold the big button, let go</dd>
-          <dt>Toss</dt><dd class="mouse">Left click or Q, throws what is in front</dd><dd class="thumb">Throws what is in front</dd>
-          <dt>Kick</dt><dd class="mouse">Right click or E, hits what is behind</dd><dd class="thumb">Hits what is behind him</dd>
-        </dl>
-        <div id="levels"><label>Sounds <input id="effects" type="range" min="0" max="1" step="0.05" /></label><label>Music <input id="tunes" type="range" min="0" max="1" step="0.05" /></label></div>
-        <div id="still"><label><input id="calm" type="checkbox" /> Less motion</label><label class="mouse"><input id="hold" type="checkbox" checked /> Keep mouse in window</label></div>
-        <nav><button id="go" disabled>Loading</button><button id="leave" hidden>Finish now</button><button id="test" hidden>Speed test</button><button id="exit" hidden>Back to the console</button></nav>
+        <p id="info">Fine china. Please do not touch.</p>
+        <section id="main">
+          <div id="rooms"></div>
+          <div id="about">
+            <div><h2 id="place"></h2><p id="task"></p><ul id="goals"></ul></div>
+            <nav><button id="go" class="first" disabled>Loading</button><button id="leave" class="second" hidden>Finish now</button><button id="test" class="second" hidden>Speed test</button></nav>
+          </div>
+          <div class="links"><button data-page="how">How to play</button><button data-page="settings">Settings</button><button id="exit" hidden>Back to the console</button></div>
+        </section>
+        <section id="how" hidden>
+          <p>Wreck the room. When the ring under the tower glows, bring it down and collect the bill. Keep breaking things without a pause and the prices climb.</p>
+          <dl>
+            <dt>Walk</dt><dd class="mouse">He follows the mouse, or use W&nbsp;A&nbsp;S&nbsp;D</dd><dd class="thumb">Tap or hold a spot, or use the circle</dd>
+            <dt>Charge</dt><dd class="mouse">Hold the left button or Space, then let go</dd><dd class="thumb">Hold the big button, then let go</dd>
+            <dt>Toss</dt><dd class="mouse">Left click or Q: throws what is in front of him</dd><dd class="thumb">Throws what is in front of him</dd>
+            <dt>Kick</dt><dd class="mouse">Right click or E: hits what is behind him</dd><dd class="thumb">Hits what is behind him</dd>
+            <dt>Juggle</dt><dd>Stools and tables come back. Hit them again before they land</dd>
+          </dl>
+          <button class="second back">Back</button>
+        </section>
+        <section id="settings" hidden>
+          <label>Sounds <input id="effects" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Music <input id="tunes" type="range" min="0" max="1" step="0.05" /></label>
+          <label class="tick"><input id="calm" type="checkbox" /> Less motion</label>
+          <label class="tick mouse"><input id="hold" type="checkbox" checked /> Keep mouse in window</label>
+          <button class="second back">Back</button>
+        </section>
       </div>
     </div>
     <div id="bill" role="dialog" aria-label="The bill" hidden>
-      <div id="paper">
-        <h2>Nice Things</h2>
-        <p id="shop">Fine china. Please do not touch.</p>
-        <table><tbody id="rows"></tbody></table>
-        <div id="sum"></div>
-        <div id="stamps"></div>
-        <p id="facts"></p>
-        <div class="row"><button id="again">Again</button><button id="home">Start screen</button></div>
+      <div id="wrap">
+        <div id="paper">
+          <h2>Nice Things</h2>
+          <p id="shop">Fine china. Please do not touch.</p>
+          <div id="rows"></div>
+          <div id="total"><span>To pay</span><b id="sum"></b></div>
+          <div id="ribbons"></div>
+          <div id="stamps"></div>
+          <p id="facts"></p>
+          <div class="row"><button id="next" class="first" hidden></button><button id="again" class="second">Again</button><button id="home" class="second">All rooms</button></div>
+        </div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
