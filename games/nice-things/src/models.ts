@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import file from '../assets/models.glb?url';
+import street from '../assets/street.glb?url';
 
 /** Skin and cloth are soft, eyes and hooves shine, and what glows ignores the light. */
 export const LOOKS: Record<string, THREE.Material> = {
@@ -12,6 +13,8 @@ export const LOOKS: Record<string, THREE.Material> = {
   /** Crystal: nearly a mirror, and never quite dark. */
   glass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.04, envMapIntensity: 1.6, emissive: 0x36485c }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
+  /** Windows in the street. They light up in the evening. */
+  pane: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, envMapIntensity: 0.9 }),
 };
 interface Piece { geometry: THREE.BufferGeometry; look: string }
 const kit = new Map<string, Piece[]>();
@@ -30,9 +33,8 @@ function unpack(g: THREE.BufferGeometry, m: THREE.Matrix4): THREE.BufferGeometry
 }
 
 export async function loadModels(): Promise<void> {
-  const { scene } = await new GLTFLoader().loadAsync(file);
-  scene.updateMatrixWorld(true);
-  for (const o of scene.children) {
+  const files = await Promise.all([file, street].map((f) => new GLTFLoader().loadAsync(f)));
+  for (const o of files.flatMap(({ scene }) => { scene.updateMatrixWorld(true); return [...scene.children]; })) {
     const list: Piece[] = [];
     o.traverse((m) => { if (m instanceof THREE.Mesh) list.push({ geometry: unpack(m.geometry, m.matrixWorld), look: (m.material as THREE.Material).name }); });
     kit.set(o.name, list);

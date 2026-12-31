@@ -41,6 +41,10 @@ export class Controls {
   /** True from the moment the mouse is used until a walking key is. */
   pointing = false;
   live = false;
+  /** In the street the mouse works like a finger: click a spot and he goes there. */
+  tapping = false;
+  /** The way to a tapped spot, if it isn't straight. */
+  route: (from: Spot, to: Spot) => Spot = (_, to) => to;
 
   constructor(pad: HTMLElement, private base: HTMLElement, buttons: Record<Move, HTMLElement>, private grip: Grip) {
     const touch = (on: boolean) => document.body.classList.toggle('touch', on);
@@ -64,6 +68,7 @@ export class Controls {
       });
     pad.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      if (e.pointerType === 'mouse' && this.tapping && e.button === 0) { touch(false); this.floor = { id: e.pointerId, x: e.clientX, y: e.clientY, since: e.timeStamp }; return; }
       if (e.pointerType === 'mouse') { touch(false); this.mouse.on = true; this.buttons(e); return; }
       touch(true);
       const r = base.getBoundingClientRect(), middle = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -86,6 +91,7 @@ export class Controls {
       if (e.pointerType === 'mouse') {
         if (!this.follow && (e.movementX || e.movementY) && performance.now() - this.keyed > BACK && !Object.keys(WAYS).some((k) => this.keys.has(k))) this.follow = true;
         this.buttons(e);
+        if (e.pointerId === this.floor?.id) [this.floor.x, this.floor.y] = [e.clientX, e.clientY];
       } else if (e.pointerId === this.floor?.id) [this.floor.x, this.floor.y] = [e.clientX, e.clientY];
       else if (e.pointerId === this.finger) this.slide(e);
     });
@@ -173,10 +179,10 @@ export class Controls {
       const k = Math.min(1, far / (REACH * 0.7)) / far;
       [x, z] = [this.push.x * k, this.push.y * k];
     } else {
-      const mouse = m.seen && !touch && (this.follow || m.left);
-      const g = mouse ? ground(m.x, m.y) : touch && !n ? this.spot(bull, ground, this.thumbs.size > 0) : null;
+      const mouse = m.seen && !touch && !this.tapping && (this.follow || m.left);
+      const g = mouse ? ground(m.x, m.y) : (touch || this.tapping) && !n ? this.spot(bull, ground, this.thumbs.size > 0) : null;
       if (g) {
-        const dx = g.x - bull.x, dz = g.z - bull.z, d = Math.hypot(dx, dz);
+        const by = this.route(bull, g), dx = by.x - bull.x, dz = by.z - bull.z, d = Math.hypot(dx, dz);
         if (d > 0.2) aim = { x: dx / d, z: dz / d };
         // He stops a little short of the spot instead of fidgeting on it.
         if ((!mouse || this.follow) && !n) { const k = d < 0.7 ? 0 : Math.min(1, (d - 0.6) / 0.8) / d; [x, z] = [dx * k, dz * k]; }

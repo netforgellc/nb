@@ -29,7 +29,7 @@ if not bpy.app.background:
 for ob in list(bpy.data.objects):
     bpy.data.objects.remove(ob, do_unlink=True)
 TAU = math.tau
-MATS = ["toy", "gloss", "gold", "matt", "glow", "paint", "china", "glass"]
+MATS = ["toy", "gloss", "gold", "matt", "glow", "paint", "china", "glass", "pane"]
 for n in MATS:
     bpy.data.materials.new(n)
 
@@ -1172,17 +1172,6 @@ bm.faces.new(rows[-1])
 m.bm(bm, WOOD3, "matt", (0, 0, 0), (0, 0, 0), False)
 
 # ---------- shadows, export ----------
-total = 0
-obs = {k: m.make() for k, m in Model.all.items()}
-for k, ob in obs.items():
-    ob.data.calc_loop_triangles()
-    n = len(ob.data.loop_triangles)
-    total += n
-    print("MODEL %-14s %6d triangles" % (k, n))
-print("TOTAL %d" % total)
-bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "models.glb"), export_format="GLB", export_image_format="NONE", export_vertex_color="ACTIVE", export_yup=True, export_animations=False, export_apply=True)
-
-
 def pack(path):
     """Store corners as small whole numbers (KHR_mesh_quantization) instead of floats. About a third of the size."""
     raw = open(path, "rb").read()
@@ -1242,5 +1231,26 @@ def pack(path):
     print("PACKED %d KB" % (os.path.getsize(path) // 1024))
 
 
-pack(os.path.join(OUT, "models.glb"))
+def export(models, file):
+    total = 0
+    obs = {k: m.make() for k, m in models.items()}
+    for k, ob in obs.items():
+        ob.data.calc_loop_triangles()
+        n = len(ob.data.loop_triangles)
+        total += n
+        print("MODEL %-14s %6d triangles" % (k, n))
+    print("TOTAL %d" % total)
+    path = os.path.join(OUT, file)
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_image_format="NONE", export_vertex_color="ACTIVE", export_yup=True, export_animations=False, export_apply=True)
+    pack(path)
+    for ob in obs.values():
+        bpy.data.objects.remove(ob, do_unlink=True)
+
+
+export(Model.all, "models.glb")
+# The street in front of the shops has a file of its own.
+KIT, Model.all = Model.all, {}
+street = os.path.join(os.path.dirname(os.path.abspath(__file__)), "street.py")
+exec(compile(open(street, encoding="utf8").read(), street, "exec"))
+export(Model.all, "street.glb")
 print("DONE")

@@ -7,7 +7,7 @@ export const TABLE_H = 0.85;
 /** High shelves start here, out of reach of everything but a toss. */
 export const HIGH_Y = 2.7;
 
-export const KINDS = ['cup', 'plate', 'bowl', 'teapot', 'vase', 'jug', 'swan', 'piggy', 'cakestand', 'platter', 'tureen', 'bigpot', 'urn', 'bust', 'poodle', 'floorvase', 'teaset', 'caddy', 'samovar', 'cake', 'flamingo', 'gnome', 'throne', 'bath', 'elephant', 'egg', 'clock', 'lion', 'likeness', 'crate', 'barrel', 'chair', 'stool'] as const;
+export const KINDS = ['cup', 'plate', 'bowl', 'teapot', 'vase', 'jug', 'swan', 'piggy', 'cakestand', 'platter', 'tureen', 'bigpot', 'urn', 'bust', 'poodle', 'floorvase', 'teaset', 'caddy', 'samovar', 'cake', 'flamingo', 'gnome', 'throne', 'bath', 'elephant', 'egg', 'clock', 'lion', 'likeness', 'crate', 'barrel', 'chair', 'stool', 'pot', 'milk'] as const;
 export type Kind = (typeof KINDS)[number];
 /** The big showpieces. */
 export const GRAND: ReadonlySet<Kind> = new Set<Kind>(['platter', 'tureen', 'bigpot', 'urn', 'bust', 'poodle', 'floorvase', 'samovar', 'cake', 'flamingo', 'throne', 'bath', 'elephant', 'egg', 'clock', 'lion', 'likeness']);
@@ -48,11 +48,14 @@ export const STUFF: Record<Kind, { price: number; r: number; h: number; bits: nu
   barrel: { price: 0, r: 0.29, h: 0.72, bits: 0 },
   chair: { price: 0, r: 0.25, h: 0.9, bits: 0 },
   stool: { price: 0, r: 0.2, h: 0.4, bits: 0 },
+  // Out in the street. Nobody charges for these.
+  pot: { price: 0, r: 0.24, h: 0.6, bits: 8 },
+  milk: { price: 0, r: 0.3, h: 0.46, bits: 10 },
 };
 
 export interface ShelfSpot { x: number; z: number; /** Behind the counter, and shorter. */ caged?: boolean; /** Long side along z, so it can tip over sideways. */ free: boolean }
 export interface Room {
-  id: 'front' | 'tea' | 'store' | 'hall' | 'yard';
+  id: 'front' | 'tea' | 'store' | 'hall' | 'yard' | 'street';
   name: string;
   /** Half the width and half the depth. */
   w: number; d: number;
@@ -94,6 +97,8 @@ export interface Room {
   gong?: { x: number; y: number; z: number; r: number };
   /** Endless deliveries: the gate in the back wall they come through, and the bell beside it. There is no tower. */
   yard?: { gate: { x: number; hw: number }; bell: { x: number; z: number } };
+  /** The street in front of the shops: see street.ts. */
+  street?: boolean;
   /** The combo for the first star, and what the second one asks for. */
   combo: number;
   feat: string;
@@ -293,5 +298,5 @@ export const YARD: Room = {
   yard: { gate: { x: 0, hw: 1.7 }, bell: { x: 3, z: -6.9 } },
   combo: 0, feat: '', need: '',
 };
-export type Level = Exclude<Room['id'], 'yard'>;
+export type Level = Exclude<Room['id'], 'yard' | 'street'>;
 export const ROOMS: Record<Level, Room> = { front: FRONT, tea: TEA, store: STORE, hall: HALL };

@@ -6,7 +6,7 @@ export type Stars = [combo: boolean, challenge: boolean, secret: boolean];
 export const names = (r: Room): [string, string, string] => [`Combo of ${r.combo}`, r.feat, 'The secret'];
 
 /** The same in few words, for the bill. */
-export const brief = (r: Room): [string, string, string] => [`Combo of ${r.combo}`, { front: 'Flying stool', tea: 'Slung table', store: 'Forklift', hall: 'Belly flop', yard: '' }[r.id], 'The secret'];
+export const brief = (r: Room): [string, string, string] => [`Combo of ${r.combo}`, { front: 'Flying stool', tea: 'Slung table', store: 'Forklift', hall: 'Belly flop', yard: '', street: '' }[r.id], 'The secret'];
 
 export const earned = (s: Pick<Sim, 'best' | 'feat' | 'secret' | 'room'>): Stars => [s.best >= s.room.combo, s.feat, s.secret];
 
@@ -42,7 +42,13 @@ export function visited(old: Saved, s: { best: number; bill: number; deliveries:
 }
 /** One star in a room opens the next. The yard opens with the first bill from the front shop. */
 export function open(saved: Saved, id: Room['id']): boolean {
+  if (id === 'street') return true;
   if (id === 'yard') return saved.front.bill > 0;
   const order = Object.keys(ROOMS) as Level[], before = order[order.indexOf(id) - 1];
   return !before || saved[before].stars.some(Boolean);
+}
+/** How well he is known, from 0 to 1, and whether every room has a star: then it is evening in the street. */
+export function fame(saved: Saved): { known: number; evening: boolean } {
+  const all = (Object.keys(ROOMS) as Level[]).map((id) => saved[id].stars.filter(Boolean).length);
+  return { known: all.reduce((a, b) => a + b, 0) / (all.length * 3), evening: all.every((n) => n > 0) };
 }

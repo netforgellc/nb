@@ -1,0 +1,252 @@
+"""The street: shopfronts, street furniture, passersby and damage. models.py runs this after its own models and writes street.glb.
+
+Fronts stand on the ground at y 0 and face -y, towards the street. Their widths are in src/street.ts as well.
+What is made of `pane` is glass by day and lit in the evening.
+"""
+CREAM, WINE, SLATE = "fbeeda", "8f2640", "5b6478"
+rnd = random.Random(7)
+
+
+def prism(m, pts, y0, y1, col, mat="toy", smooth=False):
+    """A flat outline in x and z, given depth along y."""
+    bm = bmesh.new()
+    a = [bm.verts.new((x, y0, z)) for x, z in pts]; b = [bm.verts.new((x, y1, z)) for x, z in pts]
+    bm.faces.new(a); bm.faces.new(b)
+    for i in range(len(a)): j = (i + 1) % len(a); bm.faces.new([a[i], a[j], b[j], b[i]])
+    return m.bm(bm, col, mat, (0, 0, 0), (0, 0, 0), smooth)
+
+
+# ---------- parts of a front. The street is towards -y ----------
+def pane(m, x, z, w, h, frame=CREAM, arch=False, y=0):
+    col, mat = "7fa3bd", "pane"
+    if arch:
+        ring = lambda q: [(x - w / 2 - q, z - h / 2 - q), (x + w / 2 + q, z - h / 2 - q)] + [(x + math.cos(i / 14 * math.pi) * (w / 2 + q), z + h / 2 - w / 2 + math.sin(i / 14 * math.pi) * (w / 2 + q)) for i in range(15)]
+        prism(m, ring(.1), y - .07, y, frame); prism(m, ring(0), y - .085, y, col, mat)
+    else:
+        m.box((w + .2, .09, h + .2), (x, y - .03, z), frame, "toy", edge=.02, seg=1); m.box((w, .03, h), (x, y - .075, z), col, mat, edge=0)
+    m.box((.05, .05, h), (x, y - .09, z), frame, "toy", edge=.01, seg=1); m.box((w, .05, .05), (x, y - .09, z), frame, "toy", edge=.01, seg=1)
+    m.box((w + .34, .2, .09), (x, y - .08, z - h / 2 - .12), frame, "toy", edge=.02, seg=1)
+
+
+def door(m, x, col, w=1.5, h=2.5, y=0, glass=True):
+    """The bull has to fit through."""
+    m.box((w + .3, .14, h + .16), (x, y - .05, h / 2 + .08), CREAM, "toy", edge=.03, seg=2)
+    for q in (-1, 1):
+        cx = x + q * w / 4
+        m.box((w / 2 - .03, .1, h), (cx, y - .1, h / 2 + .02), col, "toy", edge=.025, seg=2)
+        if glass: m.box((w / 2 - .26, .03, h * .46), (cx, y - .15, h * .67), "86aac2", "pane", edge=0)
+        m.box((w / 2 - .26, .03, h * .24), (cx, y - .155, h * .22), mix(col, "000000", .18), "toy", edge=.02, seg=1)
+        m.ball(.045, (x + q * .09, y - .19, h * .45), GILT, "gold", n=10)
+
+
+def bay(m, x, w, col, h=1.55, z=.75, deep=.62):
+    """A shop window to look into. Returns where its shelves are."""
+    m.box((w + .16, deep + .1, z), (x, -deep / 2, z / 2), col, "toy", edge=.03, seg=2)
+    for k in range(3): m.box((w / 3 - .12, .03, z * .55), (x + (k - 1) * w / 3, -deep - .055, z / 2), mix(col, "000000", .2), "toy", edge=.02, seg=1)
+    m.box((w, .04, h), (x, -.03, z + h / 2), "f3dcb4", "pane", edge=0)
+    for q in (-1, 1): m.box((.09, .09, h), (x + q * w / 2, -deep, z + h / 2), col, "toy", edge=.02, seg=1)
+    m.box((.05, .05, h), (x, -deep, z + h / 2), col, "toy", edge=.01, seg=1); m.box((w, .05, .05), (x, -deep, z + h * .72), col, "toy", edge=.01, seg=1)
+    m.box((w, .3, .045), (x, -.2, z + h * .5), "a8703f", "toy", edge=.01, seg=1)
+    m.box((w + .2, deep + .16, .14), (x, -deep / 2, z + h + .06), col, "toy", edge=.03, seg=2)
+
+
+def fascia(m, w, z, col, y=-.1, h=.62):
+    m.box((w, .26, h), (0, y, z), col, "toy", edge=.03, seg=2)
+    for q in (-1, 1): m.box((w + .12, .36, .1), (0, y - .03, z + q * h / 2), CREAM, "toy", edge=.03, seg=2)
+    m.box((w - .4, .02, .025), (0, y - .135, z + h / 2 - .1), GILT, "gold", edge=0); m.box((w - .4, .02, .025), (0, y - .135, z - h / 2 + .1), GILT, "gold", edge=0)
+
+
+def awning(m, x, w, z, a, b, deep=1.15):
+    n = max(4, round(w / .34))
+    for k in range(n):
+        c = a if k % 2 else b; cx = x - w / 2 + (k + .5) * w / n
+        m.box((w / n, deep, .045), (cx, -.3 - deep / 2 * .93, z - .2), c, "matt", (22, 0, 0), edge=.008, seg=1)
+        m.lathe([(0, 0), (w / n / 2, 0), (w / n / 2, .04), (0, .04)], (cx, -.3 - deep * .935, z - .47), c, "matt", (90, 0, 0), 12)
+
+
+def body(m, w, h, col, deep=5):
+    m.box((w, deep, h), (0, deep / 2, h / 2), col, "matt", edge=.04, seg=1)
+
+
+def cornice(m, w, z, col=CREAM):
+    m.box((w + .2, .3, .16), (0, -.06, z), col, "toy", edge=.03, seg=2); m.box((w + .36, .44, .1), (0, -.1, z + .13), col, "toy", edge=.03, seg=2)
+    for k in range(int(w / .4)): m.box((.13, .16, .13), (-w / 2 + .25 + k * .4, -.12, z - .14), col, "toy", edge=.02, seg=1)
+
+
+def mansard(m, w, z, h, col, dormers, deep=5):
+    m.box((w + .1, deep, h), (0, deep / 2, z + h / 2), col, "matt", edge=.05, seg=1, taper=.84)
+    for x in dormers:
+        m.box((1.0, 1.4, 1.15), (x, .62, z + .66), CREAM, "toy", edge=.03, seg=1); pane(m, x, z + .68, .62, .72, y=-.08)
+        prism(m, [(x - .66, z + 1.2), (x + .66, z + 1.2), (x, z + 1.62)], -.2, 1.4, col, "matt")
+
+
+def chimney(m, x, z, col="b0604a"):
+    m.box((.7, .6, 1.3), (x, 2, z), col, "matt", edge=.03, seg=1); m.box((.84, .74, .14), (x, 2, z + .66), CREAM, "matt", edge=.03, seg=1)
+    for q in (-1, 1): m.lathe([(0, 0), (.13, 0), (.1, .36), (.13, .4), (0, .4)], (x + q * .17, 2, z + .72), "c9714f", "matt", n=12)
+
+
+# ---------- the six buildings: name, width, build(model), signs(matrix) ----------
+W = {}
+def tailor():
+    w = W["tailor"] = 5.2; m = Model("house_tailor", 0, .6); c = "6a4a86"
+    body(m, w, 6.4, "e9d3ea"); fascia(m, w - .1, 2.95, c); bay(m, -.85, 2.9, c); door(m, 1.65, c, 1.4, 2.35); awning(m, -.85, 3.1, 2.75, "fbeeda", "b48ccf")
+    for x in (-1.5, 0, 1.5): pane(m, x, 4.75, .85, 1.5)
+    cornice(m, w, 6.3); mansard(m, w, 6.45, 1.9, "6f6485", (-1.2, 1.2)); chimney(m, 2, 8.3)
+    # Scissors, two metres long.
+    for q in (-1, 1):
+        m.tube([(q * .06, -.62, 4.0), (-q * .16, -.62, 3.62)], .05, "dfe5ea", "gloss", 6)
+        m.lathe([(.12, -.03), (.175, 0), (.12, .03)], (-q * .24, -.62, 3.46), GILT, "gold", (90, 0, 0), 16)
+        m.box((.07, .03, 1.0), (q * .17, -.62, 4.35), "dfe5ea", "gloss", (0, q * 14, 0), edge=.012, seg=1, taper=.2)
+    # A dummy in a tutu, and a small top hat.
+    x = -1.35
+    m.lathe([(0, 0), (.16, 0), (.03, .06), (.03, .42), (.1, .46), (.17, .6), (.13, .78), (.19, .98), (.1, 1.08), (.05, 1.16), (0, 1.17)], (x, -.3, .76), "f0c08a", "toy", n=18)
+    m.lathe([(.12, .62), (.42, .54), (.44, .57), (.14, .72)], (x, -.3, .76), "ff9db0", "matt", n=26, wave=lambda a, z: 1 + .09 * math.cos(a * 13))
+    m.lathe([(0, 0), (.24, 0), (.24, .03), (.15, .04), (.16, .3), (0, .3)], (-.3, -.36, .78), "2a2430", "toy", n=20); m.lathe([(.158, .05), (.163, .11)], (-.3, -.36, .78), "c23b4a", "toy", n=20)
+    for k, col in enumerate(("e8505a", "ffd05a", "58b99a", "4a8be0")): m.lathe([(0, 0), (.08, 0), (.08, .3), (0, .3)], (-.62 + k * .2, -.2, 1.56), col, "matt", n=12)
+def front():
+    w = W["front"] = 7.4; m = Model("house_front", 0, .6); c = WINE
+    body(m, w, 6.8, "f3dfc2"); fascia(m, w - .1, 3.05, c, h=.72)
+    bay(m, -2.3, 2.5, c); bay(m, 2.3, 2.5, c); door(m, 0, c, 1.6, 2.55)
+    for x in (-2.7, -.9, .9, 2.7): pane(m, x, 5.0, .95, 1.65)
+    cornice(m, w, 6.7); mansard(m, w, 6.85, 2.0, SLATE, (-2.2, 0, 2.2)); chimney(m, -3, 8.9); chimney(m, 3, 8.9)
+def tea():
+    w = W["tea"] = 6.2; m = Model("house_tea", 0, .6); c = "3f8f80"
+    body(m, w, 5.6, "ffd9d4"); fascia(m, w - .1, 2.95, c); bay(m, -1.35, 3.0, c); door(m, 1.7, c, 1.5, 2.4); awning(m, -1.35, 3.2, 2.75, "ffffff", "ff8fa3")
+    for x in (-1.9, 0, 1.9): pane(m, x, 4.3, .95, 1.5, arch=True)
+    cornice(m, w, 5.55)
+    prism(m, [(-3.2, 5.75), (3.2, 5.75), (2.2, 7.1), (.9, 7.35), (0, 8.2), (-.9, 7.35), (-2.2, 7.1)], -.02, 4.5, "ffd9d4", "matt"); prism(m, [(-3.3, 5.7), (-2.3, 7.15), (-.95, 7.42), (0, 8.32), (.95, 7.42), (2.3, 7.15), (3.3, 5.7), (3.1, 5.7), (2.15, 7.0), (.85, 7.25), (0, 8.05), (-.85, 7.25), (-2.15, 7.0), (-3.1, 5.7)], -.14, .1, CREAM)
+    # The cup over the gable.
+    m.lathe([(0, 0), (.36, .02), (.4, .06), (.26, .12), (.3, .2), (.62, .5), (.72, .95), (.66, .95), (.55, .5), (.3, .3), (0, .28)], (0, -.75, 6.05), "ffffff", "gloss", n=30); m.lathe([(.7, .82), (.735, .9), (.72, .955)], (0, -.75, 6.05), GILT, "gold", n=30)
+    m.lathe([(0, .8), (.66, .8)], (0, -.75, 6.05), "8a4a22", "gloss", n=30)
+    m.tube([(.62, -.75, 6.8), (.95, -.75, 6.85), (1.0, -.75, 6.55), (.55, -.75, 6.4)], .06, "ffffff", "gloss", 8)
+    m.lathe([(0, 0), (.95, .05), (1.0, .1), (.4, .06), (0, .05)], (0, -.75, 5.98), "ffffff", "gloss", n=30)
+def store():
+    w = W["store"] = 7.2; m = Model("house_store", 0, .6); c = "2f5d6b"
+    prism(m, [(-w / 2, 0), (w / 2, 0), (w / 2, 5.4), (0, 8.1), (-w / 2, 5.4)], 0, 5, "b8614a", "matt")
+    r = random.Random(3)
+    for _ in range(150):
+        x, z = round(r.uniform(-3.4, 3.4) / .36) * .36, round(r.uniform(.2, 7.4) / .19) * .19
+        if z < 5.4 + 2.7 * (1 - abs(x) / 3.6) - .35: m.box((.33, .03, .16), (x, -.005, z), r.choice(("a4513d", "c97560", "cf8069", "9a4a38")), "matt", edge=.01, seg=1)
+    for q in (-1, 1): m.box((4.62, .4, .22), (q * 1.85, .05, 6.82), CREAM, "toy", (0, q * 36.87, 0), edge=.03, seg=1)
+    m.box((3.5, .16, 3.05), (0, -.03, 1.52), CREAM, "toy", edge=.03, seg=1)
+    for q in (-1, 1):
+        for k in range(5): m.box((.31, .09, 2.8), (q * (.17 + k * .325), -.12, 1.42), c if k % 2 else mix(c, "ffffff", .1), "matt", edge=.012, seg=1)
+        for z in (.5, 2.3): m.box((1.6, .05, .16), (q * .82, -.18, z), mix(c, "000000", .3), "matt", edge=.01, seg=1)
+        m.box((1.8, .04, .15), (q * .82, -.17, 1.4), mix(c, "000000", .3), "matt", (0, q * 48, 0), edge=.01, seg=1); m.box((.08, .09, .5), (q * .16, -.2, 1.45), GILT, "gold", edge=.02, seg=1)
+        pane(m, q * 2.6, 4.25, .9, 1.3)
+    m.box((5.2, .2, .74), (0, -.12, 3.55), c, "toy", edge=.03, seg=2); m.box((5.3, .14, .84), (0, -.08, 3.55), GILT, "gold", edge=.03, seg=2)
+    # The hoist.
+    m.box((1.5, .1, 1.6), (0, -.02, 5.25), "5a3420", "matt", edge=.02, seg=1); m.box((.22, 1.9, .22), (0, -.6, 6.7), "7a4a2a", "matt", edge=.02, seg=1)
+    m.lathe([(0, -.05), (.17, -.05), (.17, .05), (0, .05)], (0, -1.4, 6.5), "3a3a44", "toy", (0, 90, 0), 16); m.tube([(0, -1.4, 6.45), (0, -1.4, 5.55)], .02, "d9b98a", "matt", 5)
+def hall():
+    w = W["hall"] = 8.2; m = Model("house_hall", 0, .7); st = "efe6d8"
+    body(m, w, 5.9, st)
+    for k in range(3): m.box((w - 1 - k * .5, 1.6 - k * .45, .16), (0, -.8 + k * .225, .08 + k * .16), "ded2c0", "matt", edge=.03, seg=1)
+    for x in (-3.1, -1.75, 1.75, 3.1):
+        m.lathe([(0, 0), (.4, 0), (.4, .14), (.32, .2), (.29, .3), (.25, 4.0), (.33, 4.1), (.4, 4.28), (0, 4.28)], (x, -.62, .48), "fffaf0", "toy", n=20, wave=lambda a, z: 1 + .035 * math.cos(a * 14))
+        m.box((.9, .9, .16), (x, -.62, 4.8), "fffaf0", "toy", edge=.03, seg=1)
+    m.box((w - .5, 1.25, .8), (0, -.45, 5.25), st, "toy", edge=.04, seg=1); m.box((w - .2, 1.5, .16), (0, -.5, 5.72), "fffaf0", "toy", edge=.03, seg=1)
+    prism(m, [(-4.0, 5.8), (4.0, 5.8), (0, 7.75)], -1.1, 4.6, st, "matt"); prism(m, [(-4.15, 5.78), (0, 7.98), (4.15, 5.78), (3.6, 5.78), (0, 7.6), (-3.6, 5.78)], -1.22, -1.0, "fffaf0")
+    door(m, 0, "7a2438", 1.9, 3.1, y=-.02); m.box((2.2, .5, .5), (0, -.02, 0), "ded2c0", "matt", edge=.02, seg=1)
+    for x in (-2.45, 2.45): pane(m, x, 2.6, .8, 2.2)
+    # A gavel in the gable.
+    m.lathe([(0, -.5), (.2, -.5), (.23, -.42), (.2, -.36), (.2, .36), (.23, .42), (.2, .5), (0, .5)], (-.12, -1.25, 6.75), GILT, "gold", (0, 65, 0), 18); m.tube([(-.05, -1.25, 6.65), (.65, -1.25, 6.15)], .06, GILT, "gold", 8)
+def gate():
+    w = W["gate"] = 5.8; m = Model("house_gate", .5, .5)
+    r = random.Random(5)
+    for q in (-1, 1):
+        m.box((.75, .4, 3.2), (q * 2.55, 0, 1.6), "c07a5c", "matt", edge=.02, seg=1); m.box((.85, .55, .12), (q * 2.55, 0, 3.25), "ded2c0", "matt", edge=.02, seg=1)
+        for _ in range(14): m.box((.3, .02, .13), (q * 2.55 + r.uniform(-.2, .2), -.205, round(r.uniform(.2, 3) / .17) * .17), r.choice(("a9654a", "cf8f72")), "matt", edge=.008, seg=1)
+ORDER = [("tailor", tailor), ("front", front), ("tea", tea), ("store", store), ("hall", hall), ("gate", gate)]
+for _, f in ORDER: f()
+
+# ---------- street furniture ----------
+m = Model("lamp", .4, .3)
+m.lathe([(0, 0), (.2, 0), (.2, .1), (.12, .2), (.1, .5), (.13, .56), (.06, .66), (.05, 2.9), (.09, 2.95), (.05, 3.05), (0, 3.05)], col="2f4a4a", n=14); m.tube([(-.35, 0, 2.8), (.35, 0, 2.8)], .025, "2f4a4a", n=6)
+m.lathe([(0, 3.05), (.11, 3.07), (.19, 3.5), (0, 3.5)], col="ffe9b0", mat="glow", n=8); m.lathe([(0, 3.5), (.24, 3.5), (.1, 3.68), (.03, 3.72), (.04, 3.8), (0, 3.83)], col="2f4a4a", n=8)
+m = Model("tree", .45, .4)
+m.box((.8, .8, .62), (0, 0, .31), "3f7f86", "toy", edge=.04, seg=2); m.box((.9, .9, .08), (0, 0, .6), CREAM, "toy", edge=.03, seg=1); m.lathe([(0, .6), (.07, .6), (.05, 1.6), (0, 1.6)], col="8a5a34", mat="matt", n=9)
+m.ball(.62, (0, 0, 2.05), "5fa554", "matt", n=20, paint=lambda p: mix("3d7a44", "86c46a", p.z + .5))
+for k in range(26):
+    a, b = rnd.random() * TAU, rnd.uniform(-.6, 1.3); m.ball(.075, (math.cos(a) * math.cos(b) * .6, math.sin(a) * math.cos(b) * .6, 2.05 + math.sin(b) * .6), rnd.choice(("ff9db0", "ffffff", "ffd05a")), "matt", n=7)
+m = Model("pot", .4, .25)
+m.lathe([(0, 0), (.15, 0), (.22, .3), (.26, .3), (.26, .38), (.21, .38), (.2, .33), (0, .33)], col="d07a4f", mat="matt", n=16)
+for k in range(18): m.leaf(.28, .055, (0, 0, .33), (0, rnd.uniform(-75, -25), k * 61), rnd.choice(("4f8f4a", "6aa552")), .5, "matt")
+for k in range(9): m.ball(.075, (math.cos(k * 2.4) * .16, math.sin(k * 2.4) * .16, .56 + (k % 3) * .06), ("e8505a", "ffd05a", "ff9db0")[k % 3], "matt", n=8)
+m = Model("milk", .4, .25)
+for q in (-1, 1): m.box((.62, .04, .26), (0, q * .22, .16), "a8703f", "matt", edge=.01, seg=1); m.box((.04, .44, .26), (q * .3, 0, .16), "a8703f", "matt", edge=.01, seg=1)
+for i in range(3):
+    for j in range(2): m.lathe([(0, .02), (.075, .02), (.078, .3), (.035, .4), (.035, .46), (0, .46)], (-.19 + i * .19, -.1 + j * .2, 0), "ffffff", "gloss", n=10); m.lathe([(.04, .45), (.04, .49), (0, .5)], (-.19 + i * .19, -.1 + j * .2, 0), "4a8be0", "toy", n=10)
+m = Model("letterbox", .4, .3)
+m.lathe([(0, 0), (.3, 0), (.3, .16), (.26, .2), (.26, 1.3), (.32, 1.34), (.32, 1.42), (.2, 1.56), (0, 1.6)], col="d8323c", mat="toy", n=24); m.box((.28, .04, .05), (0, -.26, 1.12), "2a2024", "matt", edge=0); m.box((.22, .03, .26), (0, -.258, .82), CREAM, "toy", edge=.01, seg=1)
+m = Model("bench", .45, .3)
+for q in (-1, 1): m.tube([(q * .75, -.25, 0), (q * .75, -.2, .45), (q * .75, .2, .45), (q * .75, .32, .95)], .035, "2f4a4a", n=7); m.tube([(q * .75, .2, .45), (q * .75, .25, 0)], .035, "2f4a4a", n=7)
+for k in range(4): m.box((1.8, .11, .045), (0, -.2 + k * .13, .48), "b0743f", "toy", edge=.015, seg=1)
+for k in range(3): m.box((1.8, .04, .1), (0, .24 + k * .035, .62 + k * .14), "b0743f", "toy", (-14, 0, 0), edge=.015, seg=1)
+m = Model("fountain", .5, .5)
+m.lathe([(0, 0), (2.1, 0), (2.1, .42), (2.2, .46), (2.2, .56), (1.95, .56), (1.9, .3), (0, .3)], col="e6dac8", mat="matt", n=40); m.lathe([(0, .43), (1.92, .43)], col="7cc4dc", mat="gloss", n=40)
+m.lathe([(0, .3), (.5, .3), (.35, .6), (.24, 1.0), (.3, 1.25), (1.0, 1.45), (1.05, 1.55), (.95, 1.55), (.3, 1.42), (0, 1.42)], col="f4ebdc", mat="toy", n=30); m.lathe([(0, 1.5), (.96, 1.5)], col="7cc4dc", mat="gloss", n=30)
+for k in range(10): a = k / 10 * TAU; m.tube([(math.cos(a) * q, math.sin(a) * q, z) for q, z in ((1.02, 1.55), (1.2, 1.5), (1.32, 1.2), (1.38, .45))], .028, "bfe6f2", "gloss", 6)
+
+
+def person(name, coat, skin, hair, hat, skirt=None):
+    m = Model(name, .4, .3)
+    if skirt: m.lathe([(0, .06), (.36, .06), (.38, .1), (.2, .95), (0, .95)], col=skirt, mat="matt", n=22, wave=lambda a, z: 1 + .05 * math.cos(a * 9))
+    else:
+        for q in (-1, 1): m.tube([(0, q * .11, .9), (0, q * .12, .08)], .095, "4a4458", "matt", 9, .075); m.ball(.1, (.05, q * .12, .06), "2a2024", "toy", scale=(1.5, 1, .7), n=10)
+    m.lathe([(0, .8), (.25, .8), (.27, .95), (.23, 1.15), (.25, 1.35), (.12, 1.48), (0, 1.5)], col=coat, mat="matt", n=20, scale=(.85, 1, 1))
+    for k in range(3): m.ball(.022, (.215, 0, .98 + k * .13), GILT, "gold", n=6)
+    m.ball(.27, (.02, 0, 1.72), skin, "toy", n=22); m.ball(.275, (-.04, 0, 1.77), hair, "matt", scale=(1, 1.03, .95), n=18); m.ball(.05, (.29, 0, 1.68), mix(skin, "ff7a6a", .35), "toy", n=9)
+    for q in (-1, 1): m.ball(.052, (.245, q * .1, 1.77), "ffffff", "gloss", n=10); m.ball(.028, (.288, q * .1, 1.77), "17120f", "gloss", n=8); m.ball(.05, (.2, q * .17, 1.65), "ff9d92", "toy", scale=(.4, 1, .7), n=8)
+    m.ball(.05, (.262, 0, 1.58), "7a2030", "toy", scale=(.4, 1, 1), n=9)
+    # One arm points at him, one is at the mouth.
+    m.tube([(0, .24, 1.36), (.2, .32, 1.3), (.55, .24, 1.42)], .065, coat, "matt", 8, .055); m.ball(.07, (.6, .23, 1.43), skin, "toy", n=9)
+    m.tube([(0, -.24, 1.36), (.12, -.36, 1.14), (.27, -.17, 1.45)], .065, coat, "matt", 8, .055); m.ball(.065, (.29, -.13, 1.49), skin, "toy", n=9)
+    if hat == "top": m.lathe([(0, 1.93), (.36, 1.93), (.36, 1.965), (.235, 1.975), (.25, 2.32), (0, 2.32)], col="2f2836", n=22); m.lathe([(.24, 1.98), (.245, 2.06)], col="c23b4a", n=22); [m.leaf(.2, .035, (.27, 0, 1.64), (0, 5, q * 75), hair, .1) for q in (-1, 1)]
+    else: m.lathe([(0, 1.94), (.5, 1.9), (.51, 1.93), (.26, 1.98), (.2, 2.12), (0, 2.14)], col=hat, mat="matt", n=24); [m.ball(.075, (.18, -.12 + k * .11, 2.02), c, "matt", n=8) for k, c in enumerate(("ff9db0", "ffffff", "e8505a"))]
+person("gent", "4f6b8f", "f0c4a0", "6a4a34", "top"); person("lady", "d8587a", "c98a62", "3a2620", "ffe2a0", "e88aa0"); person("lad", "5fa08a", "f6d2b4", "c9793a", "e2b448")
+
+
+# The teapot on the fountain: the giant one from the shop, in blue.
+old, m = KIT["bigpot"], Model("fountain_pot", 0, 0.2)
+blue = {i for f, k in zip(old.f, old.m) if MATS[k] == "paint" for i in f}
+m.v, m.f, m.s = list(old.v), list(old.f), list(old.s)
+m.c = [lin("2f6fd6") if i in blue else c for i, c in enumerate(old.c)]
+m.m = [MATS.index("gold" if MATS[k] == "gold" else "gloss") for k in old.m]
+
+# ---------- pavement ----------
+R = 17.5
+for n, w in W.items():
+    m = Model("pave_" + n, 0, 0.2)
+    deep, rows = 2.3, 4
+    for i in range(rows):
+        w0, cnt = w * (1 - deep / R * i / rows), round(w / 1.05)
+        for j in range(cnt):
+            m.box((w0 / cnt - 0.03, deep / rows - 0.03, 0.1), (-w0 / 2 + (j + 0.5) * w0 / cnt, -deep * (i + 0.5) / rows, -0.03), mix("d8c8b6", rnd.choice(("c4b2a2", "e4d6c6")), rnd.random()), "matt", edge=0.015, seg=1)
+    m.box((w * (1 - deep / R), 0.16, 0.12), (0, -deep - 0.06, -0.03), "b5a698", "matt", edge=0.02, seg=1)
+
+# ---------- damage: 1 boards, 2 scaffolding, 3 the way he left ----------
+HOLE = [(-0.95, 0.1), (-0.95, 1.0), (-1.02, 1.35), (-0.85, 1.75), (-0.5, 1.86), (0.1, 1.85), (0.34, 1.95), (0.3, 2.25), (0.2, 2.45), (0.42, 2.38), (0.55, 2.12), (0.82, 2.12), (0.98, 2.38), (1.2, 2.45), (1.08, 2.22), (1.05, 1.95), (1.24, 1.7), (1.22, 1.42), (0.98, 1.28), (0.84, 1.05), (0.8, 0.1), (0.45, 0.1), (0.42, 0.72), (-0.35, 0.72), (-0.4, 0.1)]
+for n, panes, door_x, size, top in (("front", [(-2.3, 1.5, 2.6, 1.6, 0.7), (2.3, 1.5, 2.6, 1.6, 0.7)], 0, 1.0, 4.4), ("tea", [(-1.35, 1.5, 3.1, 1.6, 0.7)], 1.7, 0.92, 3.6),
+                                    ("store", [(-2.6, 4.25, 1.2, 1.4, 0.12), (2.6, 4.25, 1.2, 1.4, 0.12)], 0, 1.1, 4.7), ("hall", [(-2.45, 2.6, 1.1, 2.2, 0.12), (2.45, 2.6, 1.1, 2.2, 0.12)], 0, 1.15, 3.9)):
+    m = Model("harm1_" + n, 0, 0.2)
+    for x, z, w, h, out in panes:
+        for k in range(4):
+            m.box((w * rnd.uniform(0.95, 1.12), 0.06, 0.25), (x + rnd.uniform(-0.05, 0.05), -out - 0.03 - k * 0.012, z + (k - 1.5) * h / 4), rnd.choice(("c99860", "b5834d", "d6aa74")), "matt", (0, rnd.uniform(-13, 13), 0), edge=0.012, seg=1)
+    m = Model("harm2_" + n, 0, 0.2)
+    w = W[n] / 2 - 0.25
+    for x in (-w, -w / 3 if door_x == 0 else -w / 4, w / 3 if door_x == 0 else door_x - 1.0, w):
+        for y in (-0.85, -1.35):
+            m.tube([(x, y, 0), (x, y, top + 2.1)], 0.045, "c9a13a", "toy", 6)
+    for z in (top, top + 1.9):
+        for y in (-0.85, -1.35):
+            m.tube([(-w - 0.15, y, z), (w + 0.15, y, z)], 0.04, "c9a13a", "toy", 6)
+    for k in range(2):
+        m.box((2 * w, 0.26, 0.05), (0, -0.96 - k * 0.28, top + 0.08), ("c99860", "b5834d")[k], "matt", edge=0.01, seg=1)
+    m = Model("harm3_" + n, 0, 0.2)
+    grow = lambda k: [(door_x + ((x - 0.1) * k) * size, max(0.05, ((z - 1.2) * k + 1.2) * size)) for x, z in HOLE]
+    y = -0.45 if n == "hall" else -0.24
+    for k in range(8):
+        m.box((0.335 * size, 0.08, 2.75 * size), (door_x + (k - 3.5) * 0.345 * size, y, 1.38 * size), rnd.choice(("9a6238", "8a5430", "a56c40")), "matt", edge=0.012, seg=1)
+    prism(m, grow(1.1), y - 0.06, y - 0.04, "f1d9b0", "matt")
+    prism(m, grow(1.0), y - 0.075, y - 0.04, "1c1418", "matt")

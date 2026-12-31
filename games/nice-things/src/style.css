@@ -55,6 +55,17 @@ body:not(.playing) #hud { opacity: 0; } body:not(.playing) #hud * { pointer-even
 #pointer { position: fixed; left: -13px; top: -13px; width: 26px; height: 26px; border: 3px solid #ffd34d; border-radius: 50%; box-shadow: 0 0 0 2px #3a2233b0, inset 0 0 0 2px #3a2233b0; pointer-events: none; }
 #pointer::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #ffd34d; }
 
+/* ---------- the street: a small card at each door ---------- */
+.street #money, .street #until, .street #combo, .street #face, .street #pause, .street #prices { display: none; }
+#map { position: absolute; top: 12px; right: 12px; min-height: 48px; padding: 10px 20px 6px; border-radius: 4px; pointer-events: auto; background: var(--card); box-shadow: 0 0 0 1.5px var(--gold), 0 3px 7px #0007; font-size: 20px; }
+body.street #say { top: 14px; }
+#map:hover { background: #f4e5c6; }
+.street #fps { left: 14px; right: auto; top: 14px; }
+#door { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; align-items: center; gap: 30px; width: max-content; max-width: min(620px, calc(100% - 28px)); padding: 16px 22px 14px; border-radius: 6px; pointer-events: auto; background: var(--card); box-shadow: 0 0 0 2px var(--gold), 0 0 0 5px var(--card), 0 0 0 6px var(--gold), 0 8px 22px 3px #0008; animation: doorstep .22s cubic-bezier(.2, .9, .3, 1); }
+@keyframes doorstep { from { opacity: 0; transform: translate(-50%, 14px); } }
+#door h2 { margin: 0 0 4px; font: 400 32px/1 Playball, Georgia, serif; color: var(--wine); } #notice { margin: 0 0 4px; color: var(--soft); font-size: 17px; } #notice:empty { display: none; }
+#todo { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; } #todo li { display: flex; gap: 9px; align-items: baseline; } #todo .star { font-size: 19px; line-height: 1; }
+
 /* ---------- the card ---------- */
 #card, #bill { position: fixed; inset: 0; display: grid; place-items: center; overflow: auto; padding: 18px max(16px, env(safe-area-inset-right)) 18px max(16px, env(safe-area-inset-left)); touch-action: pan-y; }
 #card > div { width: min(430px, 100%); padding: 22px 26px 12px; border-radius: 6px; background: var(--card); box-shadow: 0 0 0 2px var(--gold), 0 0 0 5px var(--card), 0 0 0 6px var(--gold), 0 14px 34px 6px #0009; text-align: center; }
@@ -118,6 +129,8 @@ button, input { outline: none; }
   .price { font-size: 17px; } .price.big { font-size: 23px; }
   #paper { padding: 16px 18px 24px; }
 }
+/* Upright, the thumbs are at the bottom, so the card goes to the top. */
+@media (max-width: 600px) { body.street #say { top: 318px; width: max-content; font-size: 16px; } #door { top: 70px; bottom: auto; gap: 14px; width: calc(100% - 28px); padding: 13px 14px 11px 16px; } #door > div { flex: 1; } #door h2 { font-size: 28px; } #door p, #todo { font-size: 16px; line-height: 1.2; } #enter { padding-inline: 20px; } }
 @media (max-width: 350px) { #money.huge { padding-left: 25px; font-size: 12px; } #until { width: 118px; } #combo { margin-left: -20px; } #rooms b { font-size: 16px; } #stick { left: 8px !important; } #moves #charge { right: 12px; width: 96px; height: 96px; } #kick { right: 118px; width: 68px; height: 68px; } #how { font-size: 16px; } }
 /* Small ones: the pictures get flat, so that Start stays in view. */
 @media (max-width: 600px) and (max-height: 760px) { #task { display: none; } #rooms img { aspect-ratio: 3.6; } #rooms button:last-child img { aspect-ratio: 8; } #rooms i { top: 24%; } #rooms { gap: 7px; } #rooms b { margin-top: 6px; } }
@@ -138,6 +151,7 @@ button, input { outline: none; }
   #wrap { width: min(740px, 100%); } #paper { display: grid; grid-template-columns: 1.1fr 1fr; grid-template-rows: auto auto auto auto auto 1fr; column-gap: 24px; padding: 12px 20px 20px; } #rows { grid-column: 1; grid-row: 1 / 8; align-self: start; border: 0; padding: 0; font-size: 15px; line-height: 1.36; } #paper > :not(#rows) { grid-column: 2; }
   #paper h2 { font-size: 32px; } #shop { display: none; } #total { margin-top: 4px; } #sum { font-size: 30px; } #sum.long { font-size: 22px; } #stamps { margin: 2px 0 6px; font-size: 14px; } #stamps b { width: 42px; height: 42px; margin-bottom: 4px; font-size: 21px; } #facts { margin-bottom: 7px; font-size: 15px; } .first { min-height: 46px; } .second { min-height: 44px; } #ribbons { margin: 2px 0 4px; }
 }
+@media (max-height: 480px) { body.street #say { top: auto; bottom: 12px; font-size: 15px; } #door { top: 12px; bottom: auto; max-width: min(520px, calc(100% - 250px)); padding: 9px 14px 7px; gap: 18px; } #door h2 { font-size: 25px; } #door p, #todo { font-size: 15px; line-height: 1.15; } }
 @media (max-height: 480px) and (max-width: 700px) { #face { left: 212px; width: 64px; height: 64px; } #money { min-width: 0; font-size: 24px; } #until { width: 170px; } }
 @media (max-height: 480px) { #money.huge { min-width: 0; padding-right: 12px; font-size: 20px; } }
 @media (max-width: 400px) { #rows { font-size: 15px; } }

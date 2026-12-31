@@ -11,14 +11,14 @@ const HIGH = 4.1;
 /** Afternoon turns to dusk in this many seconds. */
 const DAY = 420;
 /** Afternoon, sunset and dusk: sky, sun, how strong it is, light from above, from below, and how strong. */
-const HOURS = [
+export const HOURS = [
   [0x8fc4dd, 0xfff0d8, 2.5, 0xeaf4ff, 0x8a7a6a, 1.35],
   [0xe8a06c, 0xffb877, 2.3, 0xffd9c0, 0x7a5a5a, 1.2],
   [0x3a3560, 0xa9b4ff, 1.35, 0x9fa6e8, 0x4a3a55, 1.25],
 ] as const;
 const BALLOONS = [0xe64a3e, 0xffc736, 0x58c9a2, 0x5b8fe0, 0xff86a4].map((c) => new THREE.Color(c));
 
-const cobbles = () => drawn(1024, 1024, (c) => {
+export const cobbles = () => drawn(1024, 1024, (c) => {
   const r = dice(31), n = 16, s = 1024 / n;
   c.fillStyle = '#231f25';
   c.fillRect(0, 0, 1024, 1024);

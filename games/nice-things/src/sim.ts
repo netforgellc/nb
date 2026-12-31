@@ -330,7 +330,7 @@ export class Sim {
     }
     this.events.push({ type: 'break', kind: p.kind, tint: p.tint, x: p.x, y: p.y, z: p.z, vx, vy, vz, bits: STUFF[p.kind].bits, paid, lot });
     if (p.kind === 'crate') this.spill(p, vx, vy, vz);
-    if (!this.ready && !this.room.yard && this.spoiled >= this.stock * READY_AT) {
+    if (!this.ready && this.room.tiers.length && this.spoiled >= this.stock * READY_AT) {
       this.ready = true;
       this.events.push({ type: 'ready', x: this.room.tower.x, z: this.room.tower.z, power: 1 });
     }

@@ -1,0 +1,117 @@
+// Draws the street: fronts, signs, damage, passersby and the time of day. The rules are in street.ts.
+import * as THREE from 'three';
+import { HOURS } from './court';
+import { chinaLook, chinaShape, LOOKS, model } from './models';
+import type { Kind } from './room';
+import { drawn } from './shop';
+import { cobbles } from './court';
+import { before, FIXED, FOUNTAIN, HOUSES, type Door, type Street } from './street';
+import { TINTS } from './tints';
+
+/** What is known about each door: its stars, or null where there are none to earn, and whether it is open. */
+export interface Town { doors: Record<Door, { stars: number | null; shut: boolean }>; evening: boolean }
+const SIGNS: Record<Door, [text: string, up: number, out: number, wide: number, color: string]> = {
+  tailor: ['Tailor', 2.95, 0.25, 4.4, '#ffe6a8'], front: ['Nice Things', 3.05, 0.25, 6, '#ffe6a8'], tea: ['Tea Room', 2.95, 0.25, 5, '#ffe6a8'],
+  store: ['Warehouse', 3.55, 0.24, 4.6, '#ffe6a8'], hall: ['Auction Hall', 5.25, 1.1, 5.6, '#8a5a1c'], yard: ['Deliveries', 3.4, 0.28, 3.6, '#8f2640'],
+};
+/** China in the windows: front, along, up, back from the glass, and what. */
+const SHOWN: [Door, number, number, number, Kind[]][] = [
+  ['front', -2.3, 0.8, 0.36, ['teapot', 'swan', 'urn', 'bigpot']], ['front', -2.3, 1.6, 0.2, ['cup', 'vase', 'teapot', 'jug', 'cup']], ['front', 2.3, 0.8, 0.36, ['bust', 'vase', 'tureen', 'piggy']], ['front', 2.3, 1.6, 0.2, ['jug', 'cup', 'swan', 'cup', 'vase']],
+  ['tea', -1.35, 0.8, 0.36, ['cakestand', 'teapot', 'cake', 'teapot']], ['tea', -1.35, 1.6, 0.2, ['cup', 'cup', 'teapot', 'cup', 'cup']],
+];
+const PEOPLE = ['gent', 'lady', 'lad', 'lady', 'gent'];
+
+/** Letters or stars on a clear board. */
+function board(w: number, h: number, px: number, paint: (c: CanvasRenderingContext2D, w: number, h: number) => void): THREE.Mesh {
+  const map = drawn(Math.round(w * px), Math.round(h * px), (c) => paint(c, w * px, h * px));
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+}
+
+export class Square {
+  private people: THREE.Group[] = [];
+  private lamps = new THREE.MeshBasicMaterial({ color: 0xffca78, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+
+  constructor(scene: THREE.Scene, sim: Street, town: Town, sun: THREE.DirectionalLight, sky: THREE.HemisphereLight) {
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: cobbles(), roughness: 0.85, envMapIntensity: 0.35, color: 0xd8c8d0 }));
+    const { map } = ground.material as THREE.MeshStandardMaterial;
+    map!.wrapS = map!.wrapT = THREE.RepeatWrapping;
+    map!.repeat.set(90 / 5, 60 / 5);
+    ground.position.set(0, -0.02, 0);
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // ---------- the fronts ----------
+    const put = (name: string, h: { a: number }, to: THREE.Object3D = scene) => { const g = model(name, to), { x, z } = before(h.a, 0, 0); g.position.set(x, 0, z); g.rotation.y = -h.a; return g; };
+    const on = (o: THREE.Object3D, a: number, along: number, up: number, out: number) => { const { x, z } = before(a, along, out); o.position.set(x, up, z); o.rotation.y = -a; scene.add(o); };
+    for (const h of HOUSES) {
+      put(`house_${h.model}`, h);
+      put(`pave_${h.model}`, h);
+      const [text, up, out, wide, color] = SIGNS[h.id];
+      on(board(wide, 0.72, 128, (c, w, hi) => { c.font = `${hi * 0.8}px Playball, Georgia, serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#0005'; c.fillText(text, w / 2 + 2, hi * 0.54 + 3, w); c.fillStyle = color; c.fillText(text, w / 2, hi * 0.54, w); }), h.a, 0, up, out);
+      const { stars, shut } = town.doors[h.id];
+      for (let k = 1; k <= Math.min(3, stars ?? 0); k++) put(`harm${k}_${h.model}`, h);
+      // A little slate beside the door: its stars, or that it is closed.
+      const at = h.id === 'hall' ? 1.75 : h.id === 'store' ? 2.2 : h.id === 'tea' ? 2.75 : h.id === 'front' ? 0.98 : h.id === 'yard' ? 2.55 : 2.46;
+      if (shut) on(board(1.25, 0.5, 160, (c, w, hi) => { c.fillStyle = '#8f2640'; c.beginPath(); c.roundRect(4, 4, w - 8, hi - 8, 10); c.fill(); c.strokeStyle = '#e3b64f'; c.lineWidth = 5; c.stroke(); c.fillStyle = '#fff3dc'; c.font = `${hi * 0.62}px Playball, Georgia, serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Closed', w / 2, hi * 0.54); }), h.a, h.id === 'tea' ? 1.7 : h.id === 'tailor' ? 1.65 : 0, 1.55, 0.5);
+      else if (stars !== null) on(board(0.78, 0.36, 160, (c, w, hi) => { c.fillStyle = '#2f3b45'; c.beginPath(); c.roundRect(2, 2, w - 4, hi - 4, 8); c.fill(); c.strokeStyle = '#a8703f'; c.lineWidth = 6; c.stroke(); c.font = `${hi * 0.62}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; for (let k = 0; k < 3; k++) { c.fillStyle = k < stars ? '#ffcf4a' : '#5d6c78'; c.fillText('★', w * (0.22 + k * 0.28), hi * 0.54); } }), h.a, at, 1.75, h.id === 'front' ? 0.75 : 0.3);
+    }
+    // The yard behind its gate.
+    const gate = HOUSES.at(-1)!, inner = new THREE.Group(), g0 = before(gate.a, 0, 0);
+    inner.position.set(g0.x, 0, g0.z);
+    inner.rotation.y = -gate.a;
+    scene.add(inner);
+    model('gate_frame', inner);
+    model('ivy', inner, 2.6, 0, 0.2);
+    model('van', inner, 0, 0, -3.2);
+    for (const q of [-1, 1]) { const d = model('gate_door', inner, q * 1.69); d.rotation.y = q < 0 ? 0.35 : Math.PI - 0.35; model('lantern', inner, q * 2.55, 2.5, 0.2); }
+
+    for (const f of FIXED) { const g = model(f.model, scene, f.x, 0, f.z); g.rotation.y = -f.a; g.scale.setScalar(f.size ?? 1); }
+    model('fountain', scene, FOUNTAIN.x, 0, FOUNTAIN.z);
+    const pot = model('fountain_pot', scene, FOUNTAIN.x, 1.5, FOUNTAIN.z);
+    pot.scale.setScalar(1.5);
+    pot.rotation.y = -0.7;
+
+    // ---------- china in the windows ----------
+    const all = new Map<Kind, { x: number; y: number; z: number; a: number; tint: number }[]>();
+    SHOWN.forEach(([id, along, up, back, kinds], row) => kinds.forEach((kind, k) => {
+      const h = HOUSES.find((q) => q.id === id)!, wide = id === 'tea' ? 2.7 : 2.2, p = before(h.a, along - wide / 2 + ((k + 0.5) * wide) / kinds.length, back);
+      all.set(kind, [...(all.get(kind) ?? []), { ...p, y: up, a: Math.PI / 2 - h.a - Math.PI + Math.sin(k * 7) * 0.5, tint: (k * 2 + row * 3) % TINTS.length }]);
+    }));
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), size = new THREE.Vector3(1.3, 1.3, 1.3);
+    for (const [kind, list] of all) {
+      const mesh = new THREE.InstancedMesh(chinaShape(kind), chinaLook(), list.length);
+      list.forEach((o, i) => { mesh.setMatrixAt(i, m.compose(new THREE.Vector3(o.x, o.y, o.z), q.setFromAxisAngle(UP, o.a), size)); mesh.setColorAt(i, TINTS[o.tint]!); });
+      scene.add(mesh);
+    }
+
+    for (let i = 0; i < sim.people.length; i++) this.people.push(model(PEOPLE[i % PEOPLE.length]!, scene));
+
+    // ---------- the time of day ----------
+    const [back, sunny, strong, over, under, soft] = HOURS[town.evening ? 2 : 0];
+    scene.background = new THREE.Color(back);
+    sun.color.setHex(sunny); sun.intensity = strong;
+    sky.color.setHex(over); sky.groundColor.setHex(under); sky.intensity = soft;
+    if (town.evening) sun.position.set(-9, 11, 7);
+    const panes = LOOKS.pane as THREE.MeshStandardMaterial;
+    panes.emissive.setHex(town.evening ? 0xffa21a : 0);
+    panes.color.setHex(town.evening ? 0x6a5a40 : 0xffffff);
+    panes.emissiveIntensity = town.evening ? 0.85 : 0;
+    this.lamps.opacity = town.evening ? 0.34 : 0;
+    if (!town.evening) return;
+    // Pools of light under the lamps, and in front of the lit windows.
+    const pool = drawn(128, 128, (c) => { const f = c.createRadialGradient(64, 64, 2, 64, 64, 64); f.addColorStop(0, '#ffffff'); f.addColorStop(0.4, '#ffffff80'); f.addColorStop(1, '#ffffff00'); c.fillStyle = f; c.fillRect(0, 0, 128, 128); });
+    this.lamps.map = pool;
+    const lay = (x: number, z: number, r: number) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2), this.lamps); o.position.set(x, 0.05, z); o.renderOrder = 1; scene.add(o); };
+    for (const f of FIXED) if (f.model === 'lamp') { lay(f.x, f.z, 3); const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: pool, color: 0xffca78, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); halo.position.set(f.x, 3.3, f.z); halo.scale.setScalar(1.7); scene.add(halo); }
+    for (const [id, along] of [['front', -2.3], ['front', 2.3], ['tea', -1.35], ['tailor', -0.85]] as const) { const p = before(HOUSES.find((h) => h.id === id)!.a, along, 2); lay(p.x, p.z, 2.4); }
+  }
+
+  draw(sim: Street, calm: boolean): void {
+    sim.people.forEach((p, i) => {
+      const g = this.people[i]!, bob = calm ? 0 : p.waving ? Math.abs(Math.sin(sim.time * 7 + i)) * 0.12 : Math.abs(Math.sin(p.steps * 4.5)) * 0.05;
+      g.position.set(p.x, p.y + bob, p.z);
+      // Placeholder for real arms and legs: they rock as they walk, and sway when they wave.
+      g.rotation.set(0, -p.a, calm ? 0 : p.waving ? Math.sin(sim.time * 7 + i) * 0.12 : Math.sin(p.steps * 4.5) * 0.05);
+    });
+  }
+}
