@@ -99,6 +99,21 @@ a:focus-visible {
   right: 16px;
   top: 16px;
 }
+/* The dark room before the first press */
+.unlit #mute {
+  display: none;
+}
+.unlit #stage {
+  cursor: default;
+}
+.unlit #cap {
+  animation: appear 0.8s 1s both;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
 #fix {
   position: fixed;
   left: 50%;

@@ -3,7 +3,9 @@ let ctx,
   out,
   muted = false,
   pressed = false,
-  tell = () => {};
+  begin;
+/** Settles once the sound runs, or at the first press if this computer has nothing to play it on. */
+export const soundStarted = new Promise((ok) => (begin = ok));
 try {
   muted = localStorage.getItem('nb-mute') === '1';
 } catch {}
@@ -13,7 +15,7 @@ function ac() {
     out = ctx.createGain();
     out.gain.value = muted ? 0 : 0.5;
     out.connect(ctx.destination);
-    ctx.onstatechange = () => tell();
+    ctx.onstatechange = () => ctx.state === 'running' && begin();
   }
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;
@@ -21,23 +23,21 @@ function ac() {
 
 // Browsers keep a page silent until the first click, tap or key press, and no code can change that.
 // So start the sound on the very first press, wherever it lands. A finger only counts once it lifts.
-for (const type of ['pointerdown', 'pointerup', 'keydown'])
+for (const type of ['pointerdown', 'pointerup', 'click', 'keydown'])
   globalThis.addEventListener?.(
     type,
     () => {
       // Keys like Shift and Escape do not count
       pressed ||= type !== 'keydown' || (navigator.userActivation?.hasBeenActive ?? true);
       ac();
+      if (pressed) setTimeout(begin, 300);
     },
     true,
   );
 /** Is the browser still keeping us silent? */
 export const isWaiting = () => !!ctx && ctx.state !== 'running';
-/** Try to start the sound now (some browsers allow it), and call `f` whenever it starts or stops. */
-export function onSound(f) {
-  tell = f;
-  ac();
-}
+/** Try to start the sound without a press. Some browsers allow it. */
+export const tryStart = () => void ac();
 /** Noises made before the first press would pile up and all play at once later, so skip them. */
 const silent = () => !pressed && ac().state !== 'running';
 
@@ -112,6 +112,11 @@ export const sfx = {
   button() {
     noise(0.022, { f: 2600, g: 0.3 });
     tone(180, 0.03, { type: 'square', g: 0.05 });
+  },
+  lamp() {
+    noise(0.015, { f: 4200, q: 1.5, g: 0.35 });
+    noise(0.03, { f: 1500, g: 0.45, at: 0.03 });
+    tone(240, 0.05, { type: 'triangle', f2: 140, g: 0.12, at: 0.03 });
   },
   power() {
     noise(0.03, { f: 1900, g: 0.45 });

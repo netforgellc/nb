@@ -38,11 +38,10 @@ globalThis.AudioContext = class {
   createBiquadFilter = node;
   createBuffer = (_, n) => ({ getChannelData: () => new Float32Array(n) });
 };
-const { sfx, isWaiting, onSound } = await import('../src/sound.js');
+const { sfx, isWaiting, soundStarted, tryStart } = await import('../src/sound.js');
 
-test('noises before the first press are skipped, and any press starts the sound', () => {
-  let told = 0;
-  onSound(() => told++);
+test('noises before the first press are skipped, and any press starts the sound', async () => {
+  tryStart();
   assert.equal(isWaiting(), true);
   for (let i = 0; i < 5; i++) sfx.tick();
   assert.equal(started, 0, 'nothing piles up to play later');
@@ -51,7 +50,7 @@ test('noises before the first press are skipped, and any press starts the sound'
   hear.pointerdown({ type: 'pointerdown' });
   assert.equal(ctx.state, 'running');
   assert.equal(isWaiting(), false);
-  assert.equal(told, 1, 'the button hears about it');
+  await soundStarted; // the room waits for this to switch its lights on
   sfx.tick();
   assert.equal(started, 1);
 });
