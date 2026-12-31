@@ -9,6 +9,8 @@ export const LOOKS: Record<string, THREE.Material> = {
   gloss: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, envMapIntensity: 1.1 }),
   gold: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.55, envMapIntensity: 1.8 }),
   matt: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, envMapIntensity: 0.4 }),
+  /** Crystal: nearly a mirror, and never quite dark. */
+  glass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.04, envMapIntensity: 1.6, emissive: 0x36485c }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
 };
 interface Piece { geometry: THREE.BufferGeometry; look: string }

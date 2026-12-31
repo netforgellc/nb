@@ -62,6 +62,8 @@ export class Yard extends Sim {
   leaving = 0;
   bell = { swing: 0, rest: 0 };
   private loads: Load[] = [];
+  /** Crates that hang on balloons. */
+  private hung: Piece[] = [];
   private size = 1;
   private bag: Showpiece[] = [];
   private goods = STOCK[0]!;
@@ -217,7 +219,7 @@ export class Yard extends Sim {
   private aloft(): number { return this.pieces.filter((p) => p.state === 'still' && p.on === null && p.y > 2).length; }
   private balloon(): void {
     const x = (this.rnd() * 2 - 1) * (this.room.w - 1.5), z = -2.6 + this.rnd() * 6.4;
-    this.send(x, z, () => { const d = this.door, p = this.place('crate', d.x, ALOFT, d.z, null, 0.9); p.worth = this.worth * RARE; return { at: p, alive: () => p.state === 'still', move: (dx, dz) => this.carry(p, dx, dz) }; });
+    this.send(x, z, () => { const d = this.door, p = this.place('crate', d.x, ALOFT, d.z, null, 0.9); p.worth = this.worth * RARE; this.hung.push(p); return { at: p, alive: () => p.state === 'still', move: (dx, dz) => this.carry(p, dx, dz) }; });
   }
   private crates(n: number, taken: Spot[]): void {
     const at = this.spot(0.5, taken);
@@ -276,6 +278,7 @@ export class Yard extends Sim {
     this.arrive();
     if (!this.loads.length && this.size < 0) this.size = Math.max(1, this.whole());
     if (!this.loads.length && this.deliveries && this.size > 0 && this.size < 1e9 && this.whole() <= this.size * LEFT) this.deliver();
+    this.hung = this.hung.filter((p) => { if (p.state !== 'still') this.events.push({ type: 'pop', x: p.x, z: p.z, power: p.tint }); return p.state === 'still'; });
     this.moveShows();
     this.movePlates();
     // Walking into the gate, not charging at it, takes him home.
@@ -480,7 +483,7 @@ export class Yard extends Sim {
       const x = clamp(p.x + ux * 0.6, -this.room.w, this.room.w), z = clamp(p.z + uz * 0.6, -this.room.d, this.room.d);
       this.broken++;
       this.count('giantplate', PRICE.plate * p.worth);
-      this.events.push({ type: 'break', kind: 'platter', tint: p.tint, x, y: 0.15, z, vx: ux * 2, vy: 1.5, vz: uz * 2, bits: 12 });
+      this.events.push({ type: 'break', kind: 'platter', tint: p.tint, x, y: 0.15, z, vx: ux * 2, vy: 1.5, vz: uz * 2, bits: 12, giant: true });
       for (const q of this.near(x, z, 0.75)) if (!TOUGH.has(q.kind) && q.y < 1) this.smash(q, ux * 3, 2, uz * 3);
     });
   }

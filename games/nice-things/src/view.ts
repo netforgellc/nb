@@ -10,9 +10,9 @@ import { KINDS, SHELF_D, TABLE_H, TOUGH, type Kind, type Room } from './room';
 import { Shards } from './shards';
 import { buildShop } from './shop';
 import type { Event, Sim } from './sim';
+import { TINTS } from './tints';
 import { Yard } from './yard';
 
-const TINTS = [0x2f6fd6, 0x2f6fd6, 0xff86a4, 0x58c9a2, 0xffc736, 0xe64a3e, 0x8f5fd0, 0x1f3f8f, 0xff9a4d].map((c) => new THREE.Color(c));
 /** Animals and people look into the room, more or less. */
 const FACING: ReadonlySet<Kind> = new Set<Kind>(['bust', 'poodle', 'swan', 'piggy', 'samovar', 'flamingo', 'clock', 'lion', 'likeness']);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -335,6 +335,8 @@ export class View {
     else if (e.type === 'bump' || e.type === 'flip' || e.type === 'drive') this.shake = Math.max(this.shake, 0.04);
     else if (e.type === 'fall' || e.type === 'spin' || e.type === 'ram' || e.type === 'lever') this.shake = 0.08;
     else if (e.type === 'flop') this.shake = 0.07 + e.power * 0.05;
+    // Scraps of the balloons.
+    else if (e.type === 'pop') for (let k = 0; k < 9; k++) this.shards.add(e.x + (k % 3 - 1) * 0.3, 3.9, e.z, 0, 1, 0, 0.09, e.power, 3);
     else if (e.type === 'crash') this.shake = 0.1;
     else if (e.type === 'notes' || e.type === 'roll' || e.type === 'swing') this.shake = Math.max(this.shake, 0.05);
     else if (e.type === 'gong') { this.shake = 0.1; this.swing = 1; }

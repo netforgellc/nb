@@ -3,8 +3,8 @@
 This is why we can't have them. A dainty, well-meaning bull takes a stroll through a very expensive
 china shop, and at the end somebody gets the bill.
 
-**Status:** the first release has the four rooms, with look, sound and music. The endless deliveries can be played in a rough
-version. Still to come: their final models and sounds, then the street with outfits and sharing.
+**Status:** the first release has the four rooms, with look, sound and music. The endless deliveries can be played
+and have their final models. Still to come: their sounds, then the street with outfits and sharing.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.
@@ -187,7 +187,7 @@ The second star used to be a bill target. Scripted players never got it without 
   way it counts.
 - Rules: `src/yard.ts`. Drawing: `src/court.ts`. `npm run measure:yard` plays 5 minute visits: a delivery about every 17 seconds
   for a sharp player and 21 for a clumsy one. Tossing and kicking hardly change the bill of scripted players.
-- **Status:** rough version. The showpieces are simple shapes, and the sounds are borrowed.
+- **Status:** the models are final. The sounds are borrowed from the other rooms until its own are picked.
 
 ## The street
 
