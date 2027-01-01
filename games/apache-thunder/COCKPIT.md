@@ -1,0 +1,31 @@
+# Apache Thunder · Cockpit flight
+
+Design agreed for a private desktop proof. The existing campaign stays one game. Start overhead on first use, remember the last chosen view on this desktop, and switch instantly with V. No changes to touch play, saves, objectives, lives, rewards or enemy rules. No new campaign, unlock, score bonus or sharing mode.
+
+## The flight
+
+Skim the ground on terrain following. Hold Shift above a ridge, find a truck in a stabilized daylight or thermal sight, slide sideways while keeping the gun on it, then release Shift to sink behind cover. Fly to a pickup, slow down and center it by hand with the downward camera. Take the load home as usual. Radar shows nearby contacts subject to the existing sensors; directional warnings cover things out of sight. Terrain still blocks sight and rounds.
+
+| Desktop control | Action |
+|---|---|
+| V | Toggle overhead / cockpit. Preserve motion, altitude, damage, ammunition, cargo, mission and time. Keep the old movement direction until movement keys change. |
+| WASD / mouse | Move relative to sight in cockpit, world axes overhead. Sight responds immediately; nose turns smoothly after it. Bank and pitch the view with the aircraft. Only the gunner sight is stabilized. |
+| Shift / B | Hold to rise above automatic clearance in either view, release to settle. Boost moves to B. Normal landing and pickup need low flight [assumed]. |
+| Left / right / middle mouse | Cannon / rockets / missiles, independent of selected weapon. Both desktop views get a wide cannon arc, light shot assist, no camera tracking. Rockets require nose alignment; show readiness. Preserve missile locks. |
+| Space / X / Q / F / G | Selected weapon (initially gun), rockets, missile, flares, drop. X replaces the old E rocket shortcut. |
+| E / T | Toggle full-screen stabilized magnified gunner sight / toggle daylight and thermal in that sight. Keep strafing. No target memory, automatic tracking or new lead cue. |
+| Hold panel key [assumed: C] | Glance down and free a cursor; keep heading and WASD, no time slowdown, block mouse fire. Release for immediate aiming. Radar range, map, objective selection, weapon selection/readiness, ammo and flares work from panel. Keep keyboard alternatives. |
+| Tab / Esc | Existing operations map / pause. Preserve exit and resume. |
+
+## From the seat
+
+Balanced A framing normally; glance down toward C (full panel) during interaction and winching. Start with a simple 3D canopy and working screens, not final art. Heading, speed, ground clearance, reticle and readiness stay readable against sand. Radar/map and weapons occupy separate screens. On a slow pickup approach automatically show the downward view with centering and drift cues; the player lines up, existing winch handles lift. Keep a threat cue available. Avoid an automatic camera swing during a combat pass [assumed].
+
+Use existing text co-pilot with short threat bearings and rescue corrections, directional warning tones, muffled exterior sounds and rotor vibration. Respect volume and reduced motion [assumed: limit bank and remove vibration]. No recorded dialogue, hands, damage overlays, startup checklist or new failures. On shootdown show warning and first spin inside, cut outside for the existing crash, restore preferred view at respawn.
+
+## Proof and release gates
+
+1. Private Desert Coast flight: one-key switch, FPS aim, banking, pop up, gun versus rockets. Offer repeatable convoy, ridge and rescue starts isolated from campaign saves [assumed].
+2. Test the stabilized sight, thermal visibility, radar, live panel and downward camera in those flights. Use shared simulation and renderer; derive aim from the view ray, not an overhead ground cursor. Keep HUD and cockpit out of sensor feeds. Tune angles, zoom and rise by play [assumed].
+3. Stop for desktop flight feedback. Can you keep a truck in sight in a bank, duck out of view, and line up a pickup without switching overhead? Does switching mid-strafe preserve intent? Check real hardware frame rate and comfort before commissioning detailed cockpit art or final sound. Check browser focus, live panel input and crash recovery.
+4. Before release test every campaign environment, progression, old saves, touch regression, pause/help and controls, high terrain, night, ship and heavy cargo. No publishing as part of this proof.
