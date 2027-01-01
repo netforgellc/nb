@@ -23,5 +23,11 @@ they loop, joined end to start. The beats of `rotor.mp3` were moved onto an even
 | `music_calm.mp3` | [Electric City (part 1)](https://opengameart.org/content/electric-city) | Tsorthan Grove |
 | `music_fight.mp3` | [Electric City (part 2)](https://opengameart.org/content/electric-city) | Tsorthan Grove |
 | `case.mp3` | [Brass bullet shell casing drop onto concrete, multiple takes](https://freesound.org/people/GrayJoy/sounds/210102/) | GrayJoy |
+| `key_down.mp3`, `key_up.mp3` | [Push button](https://freesound.org/people/xkeril/sounds/613919/) | xkeril |
+| `main.mp3` | [Breaker-1.wav](https://freesound.org/people/Deathscyp/sounds/404049/) | Deathscyp |
+| `switch_on.mp3`, `switch_off.mp3` | [Switch Click](https://freesound.org/people/adamdavidsmith/sounds/877181/) | adamdavidsmith |
+| `cover_open.mp3` | [zippoopen.WAV](https://freesound.org/people/jjastr1/sounds/134966/) | jjastr1 |
+| `cover_shut.mp3` | [zippoclose.WAV](https://freesound.org/people/jjastr1/sounds/134959/) | jjastr1 |
+| `knob_1.mp3` to `knob_3.mp3` | [multimeter button clicks.wav](https://freesound.org/people/apanmax/sounds/516323/) | apanmax |
 
 The missile warning, the pings and the empty click are made in code (`src/sound.ts`).

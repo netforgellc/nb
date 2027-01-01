@@ -28,9 +28,9 @@
         <div id="taskSide"><b id="taskCount"></b><span id="taskFar"></span></div>
         <div id="taskBar"><i></i></div>
       </div>
-      <button id="pick" type="button" hidden>Pick your next job</button>
+      <button id="pick" class="key" type="button" hidden>Pick your next job</button>
       <div id="right">
-        <button id="menu" aria-label="Pause">II</button>
+        <button id="menu" class="key" type="button" aria-label="Pause">II</button>
         <canvas id="map" width="400" height="400"></canvas>
         <div id="homeward" hidden><span class="ico"></span><b></b></div>
       </div>
@@ -40,8 +40,8 @@
       </div>
       <div id="news" role="status" hidden></div>
       <div id="bays" hidden>
-        <button id="toWeapons" type="button">Weapons <span>what hangs on the wings</span></button>
-        <button id="toUpgrades" type="button">Upgrades <span>spend your money</span></button>
+        <button id="toWeapons" class="key" type="button">Weapons <span>what hangs on the wings</span></button>
+        <button id="toUpgrades" class="key" type="button">Upgrades <span>spend your money</span></button>
       </div>
       <output id="fps" hidden></output>
       <div id="sticks">
@@ -58,25 +58,25 @@
       <div id="poster"><img src="/src/title.webp" alt="" fetchpriority="high" /></div>
       <section id="title" class="page" aria-labelledby="name">
         <h1 id="name">Apache <span>Thunder</span></h1>
-        <nav>
-          <button id="start" class="main" type="button">Start</button>
-          <button id="setup" type="button">Settings and controls</button>
-          <button id="exit" type="button" hidden>Back to the console</button>
+        <nav class="panel">
+          <i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i>
+          <button id="start" class="key main" type="button">Start</button>
+          <button id="setup" class="key" type="button">Settings</button>
+          <button id="exit" class="key" type="button" hidden>Back to the console</button>
         </nav>
       </section>
 
       <section id="world" class="page" aria-labelledby="where" hidden>
         <div class="panel" data-plate="War zones">
           <i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i>
-          <div class="glass">
-        <div id="country">
-          <img alt="" />
-          <svg viewBox="0 0 1600 1000" aria-hidden="true"></svg>
-          <div id="zones" role="radiogroup" aria-label="War zone"></div>
-        </div>
+          <div id="country" class="glass">
+            <img alt="" />
+            <svg viewBox="0 0 1600 1000" aria-hidden="true"></svg>
+            <div id="zones" aria-hidden="true"></div>
+          </div>
         <div id="about">
-          <div id="zoneCard">
-            <div class="photo"><img id="zonePic" alt="" /></div>
+          <div id="zoneCard" class="glass">
+            <img id="zonePic" alt="" />
             <h2 id="where"></h2>
             <dl id="zoneFacts"></dl>
             <p id="renewed" hidden>Upgrades now have up to six levels, so everyone starts over. Your maps are safe.</p>
@@ -86,89 +86,88 @@
             <form id="seeds">
               <label for="seed">Map number or word</label>
               <input id="seed" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" enterkeyhint="done" />
-              <button type="button" id="dice">Random</button>
+              <button type="button" id="dice" class="key">Random</button>
             </form>
             <label id="old" hidden>Saved <select id="saves"></select></label>
             <label><input type="checkbox" id="free" /> Free flight, no missions</label>
             <label><input type="checkbox" id="quiet" /> Enemies leave me alone</label>
           </div>
           <p id="wait" role="status"></p>
-          <button id="deploy" class="main" type="button">Deploy</button>
-          <div class="pair">
-            <button id="worldBack" type="button">Back</button>
-            <button id="more" type="button" aria-expanded="false">Other maps</button>
+          <div id="zoneKeys" role="radiogroup" aria-label="War zone"></div>
+          <div class="foot">
+            <button id="deploy" class="key main" type="button">Deploy</button>
+            <div>
+              <button id="more" class="key" type="button" aria-expanded="false">Other maps</button>
+              <button id="worldBack" class="key" type="button">Back</button>
+            </div>
           </div>
         </div>
-          </div>
         </div>
       </section>
 
       <section id="ops" class="page" aria-labelledby="opsName" hidden>
         <div class="panel" data-plate="Operations">
           <i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i>
-          <div class="glass">
-        <div id="chart"><canvas id="big" width="400" height="400" aria-label="Map of the zone. Pick a job here or in the list."></canvas></div>
+        <div id="chart" class="glass"><canvas id="big" width="400" height="400" aria-label="Map of the zone. Pick a job here or in the list."></canvas></div>
         <div id="side">
           <header>
             <h2 id="opsName"></h2>
             <p id="opsFacts"></p>
           </header>
           <div class="tabs" role="tablist" id="opsTabs">
-            <button type="button" role="tab" id="tabJobs" aria-controls="jobs">Jobs</button>
-            <button type="button" role="tab" id="tabParts" aria-controls="parts">Enemy network</button>
+            <button type="button" role="tab" id="tabJobs" class="key" aria-controls="jobs">Jobs</button>
+            <button type="button" role="tab" id="tabParts" class="key" aria-controls="parts">Enemy network</button>
           </div>
           <div class="scroll">
             <p id="opsNote"></p>
             <ul id="jobs" role="tabpanel"></ul>
             <ul id="parts" role="tabpanel" hidden></ul>
           </div>
-          <footer>
-            <button id="go" class="main" type="button">Fly</button>
-            <div>
-              <button id="opsSetup" type="button">Settings</button>
-              <button id="again" type="button" hidden>Start over</button>
-              <button id="leave" type="button">War zones</button>
-            </div>
+          <footer class="foot">
+            <button id="go" class="key main" type="button">Fly</button>
+            <p id="cost" class="glass" role="status"></p>
+            <button id="opsSetup" class="key" type="button">Settings</button>
+            <button id="leave" class="guard" type="button" aria-label="War zones"></button>
+            <button id="again" class="guard" type="button" aria-label="Start over"></button>
+            <button id="home" class="guard" type="button" aria-label="Main menu"></button>
           </footer>
         </div>
-          </div>
         </div>
       </section>
 
       <section id="bay" class="page" hidden>
         <div class="panel">
         <i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i>
-        <div class="glass">
         <header>
           <div class="tabs" role="tablist">
-            <button type="button" role="tab" id="tabWeapons" aria-controls="hangar">Weapons</button>
-            <button type="button" role="tab" id="tabUpgrades" aria-controls="hangar">Upgrades</button>
+            <button type="button" role="tab" id="tabWeapons" class="key" aria-controls="hangar">Weapons</button>
+            <button type="button" role="tab" id="tabUpgrades" class="key" aria-controls="hangar">Upgrades</button>
           </div>
           <p id="purse"></p>
-          <button id="bayDone" class="main" type="button">Done</button>
+          <button id="bayDone" class="key" type="button">Done</button>
         </header>
         <div id="hangar" class="scroll" role="tabpanel"></div>
-        </div>
         </div>
       </section>
 
       <section id="settings" class="page" aria-labelledby="setName" hidden>
         <div class="panel" data-plate="Systems">
           <i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i>
-          <div class="glass">
-        <header>
-          <h2 id="setName">Settings and controls</h2>
-          <button id="setBack" class="main" type="button">Done</button>
-        </header>
-        <div class="scroll two">
-          <div>
-            <label class="vol">Sound <input type="range" id="vol" min="0" max="1" step="0.05" value="0.8" /></label>
-            <label class="vol">Music <input type="range" id="music" min="0" max="1" step="0.05" value="0.5" /></label>
+          <div id="switches">
+            <div id="knobs">
+              <label><span class="knob"><i></i><input type="range" id="vol" min="0" max="1" step="0.01" value="0.8" /></span>Sound</label>
+              <label><span class="knob"><i></i><input type="range" id="music" min="0" max="1" step="0.01" value="0.5" /></span>Music</label>
+            </div>
             <label><input type="checkbox" id="soft" /> Less screen shake and flashing</label>
             <label><input type="checkbox" id="rate" /> Show frame rate</label>
             <label class="mouse"><input type="checkbox" id="hold" /> Keep the mouse in the window while flying</label>
           </div>
-          <div>
+          <div class="glass">
+            <header>
+              <h2 id="setName">Controls</h2>
+              <button id="setBack" class="key" type="button">Done</button>
+            </header>
+            <div class="scroll">
             <dl class="keys">
               <dt>Fly</dt><dd>W A S D or arrows</dd>
               <dt>Aim</dt><dd>Mouse</dd>
@@ -194,8 +193,7 @@
               <dt>Weapons, upgrades</dt><dd>Let go over your pad</dd>
               <dt>Map, jobs</dt><dd>Tap the small map</dd>
             </dl>
-          </div>
-        </div>
+            </div>
           </div>
         </div>
       </section>
@@ -206,8 +204,10 @@
           <div class="glass">
           <h2 id="endName"></h2>
           <div id="result"></div>
-          <button id="retry" class="main" type="button">Play again</button>
-          <button id="endWorld" type="button">War zones</button>
+          </div>
+          <div class="foot">
+            <button id="retry" class="key main" type="button">Play again</button>
+            <div><button id="endWorld" class="key" type="button">War zones</button></div>
           </div>
         </div>
       </section>

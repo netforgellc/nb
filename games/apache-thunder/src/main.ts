@@ -5,6 +5,7 @@ import { drawMap } from './ground';
 import { lampPosts } from './lamps';
 import { hangar, type Bay } from './hangar';
 import { Hud } from './hud';
+import { controls, guard } from './controls';
 import { Controls } from './input';
 import { IDLE, Sim, STEP, type Command, type Happening } from './sim';
 import { asset } from './asset';
@@ -190,13 +191,11 @@ function halt(): void {
 function pause(): void {
   halt();
   look(sim.jobs?.current?.id ?? '');
-  $('again').textContent = 'Start over';
-  $('again').hidden = !started;
   tab(sim.jobs ? 'jobs' : 'parts');
   turn('ops');
   showMap();
   document.querySelector('#side .scroll')!.scrollTop = 0;
-  document.querySelector('#jobs .open')?.scrollIntoView({ block: 'nearest' });
+  document.querySelector('#jobs .picked')?.scrollIntoView({ block: 'nearest' });
 }
 function show(kind: 'pause' | 'end'): void {
   if (kind === 'pause') return pause();
@@ -464,17 +463,22 @@ $('retry').onclick = () => {
   started = false;
   pause();
 };
-let certain = 0;
-$('leave').onclick = () => {
-  // Only what is settled at the base is saved
-  if (started && save && !sim.over && !sim.jobs!.settled && performance.now() - certain > 4000) {
-    certain = performance.now();
-    $('opsNote').textContent = 'You keep what you had at your last landing. Press War zones again to leave.';
-    return;
-  }
-  certain = 0;
+// Only what is settled at the base is saved
+const lost = () => (started && save && !sim.over && !sim.jobs!.settled ? 'You keep what you had at your last landing.' : 'Everything is saved.');
+guard($('leave'), $('cost'), () => `Leave for the war zones? ${lost()}`, leave);
+guard($('home'), $('cost'), () => `Leave for the main menu? ${lost()}`, () => {
   leave();
-};
+  $('worldBack').onclick!(new PointerEvent('click'));
+});
+guard($('again'), $('cost'), () => 'Start this map over? You lose your progress and half the money earned here.', () => {
+  if (save) {
+    save = again(sim.jobs!.store());
+    keepGame(save);
+  }
+  restart();
+  started = false;
+  pause();
+});
 $('endWorld').onclick = leave;
 $('free').onchange = () => {
   keep();
@@ -488,23 +492,6 @@ $('saves').onchange = () => {
   seed = s.slice(s.indexOf(' ') + 1);
   others(false);
   world();
-};
-let sure = 0;
-$('again').onclick = () => {
-  // Throwing away a campaign takes two presses
-  if (save && performance.now() - sure > 4000) {
-    sure = performance.now();
-    $('again').textContent = 'Sure? Press again';
-    return;
-  }
-  sure = 0;
-  if (save) {
-    save = again(sim.jobs!.store());
-    keepGame(save);
-  }
-  restart();
-  started = false;
-  pause();
 };
 $('menu').onclick = $('map').onclick = $('pick').onclick = pause;
 $('seeds').onsubmit = (e) => {
@@ -529,7 +516,7 @@ $('big').onclick = (e) => {
     if (j) look(j.id);
     tab('jobs');
     showMap();
-    document.querySelector('#jobs .open')?.scrollIntoView({ block: 'nearest' });
+    document.querySelector('#jobs .picked')?.scrollIntoView({ block: 'nearest' });
     return;
   }
   sim.jump(p);
@@ -602,6 +589,7 @@ $<HTMLInputElement>('free').checked = query.has('free') || (saved.free ?? false)
 $<HTMLInputElement>('vol').value = String(clamp(saved.vol ?? 0.8));
 $<HTMLInputElement>('music').value = String(clamp(saved.music ?? 0.5));
 for (const id of ['soft', 'rate', 'hold', 'vol', 'music', 'quiet']) $(id).oninput = () => (options(), keep());
+controls((n) => sound.panel(n));
 
 options();
 // Checks and the old mission go straight to a map

@@ -3,7 +3,19 @@
   src: url('/fonts/saira-stencil.woff2') format('woff2');
   font-display: swap;
 }
-/* A field kit: olive paint, stenciled names, amber for what you can do or should look at */
+@font-face {
+  font-family: B612;
+  src: url('/fonts/b612-400.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: B612;
+  src: url('/fonts/b612-700.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+/* A cockpit: matt black panels, engraved words, amber for what is lit or what you should look at */
 :root {
   --sand: #ece4cd;
   --dim: #b9b498;
@@ -11,10 +23,9 @@
   --amber: #ffb938;
   --red: #ff5a36;
   --teal: #8fe3dc;
-  --olive: #23281a;
   --deep: #14170e;
-  --raised: #333a26;
-  --edge: #4c5639;
+  --edge: #3a3d3c;
+  --plain: B612, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --stencil: 'Saira Stencil One', 'Arial Narrow', system-ui, sans-serif;
   --l: max(14px, env(safe-area-inset-left));
   --r: max(14px, env(safe-area-inset-right));
@@ -297,25 +308,6 @@ h2 {
   height: 100%;
   background: var(--amber);
 }
-#pick,
-#bays button {
-  pointer-events: auto;
-  border: 0;
-  border-radius: 7px;
-  background: var(--amber);
-  color: var(--ink);
-  font: 400 18px/1.1 var(--stencil);
-  text-shadow: none;
-  cursor: pointer;
-}
-#pick {
-  position: absolute;
-  left: 50%;
-  top: 12px;
-  min-height: 46px;
-  padding: 0 24px;
-  transform: translateX(-50%);
-}
 #bays {
   position: absolute;
   left: 50%;
@@ -326,16 +318,6 @@ h2 {
 }
 #bays[hidden] {
   display: none;
-}
-#bays button {
-  min-width: 168px;
-  min-height: 56px;
-  padding: 7px 18px;
-}
-#bays span {
-  display: block;
-  margin-top: 2px;
-  font: 600 12.5px/1.2 system-ui;
 }
 #right {
   position: absolute;
@@ -370,20 +352,6 @@ h2 {
 }
 #homeward .ico {
   font-size: 17px;
-}
-#menu {
-  position: absolute;
-  right: calc(100% + 8px);
-  top: 0;
-  width: 46px;
-  height: 46px;
-  pointer-events: auto;
-  border: 0;
-  border-radius: 7px;
-  background: rgba(20, 23, 14, 0.75);
-  font-weight: 750;
-  letter-spacing: 2px;
-  cursor: pointer;
 }
 #fps {
   position: absolute;
@@ -491,48 +459,11 @@ h2 {
 .touch #sticks {
   display: block;
 }
-#fly,
-#aim {
-  position: absolute;
-  bottom: max(22px, env(safe-area-inset-bottom));
-  width: 116px;
-  height: 116px;
-  border: 2px solid rgba(236, 228, 205, 0.4);
-  border-radius: 50%;
-  background: rgba(20, 23, 14, 0.22);
-}
 #fly {
   left: calc(var(--l) + 14px);
 }
 #aim {
   right: max(34px, calc(env(safe-area-inset-right) + 14px));
-}
-#sticks i {
-  position: absolute;
-  inset: 33px;
-  border-radius: 50%;
-  background: rgba(236, 228, 205, 0.55);
-}
-#aim i {
-  display: grid;
-  place-items: center;
-  background: rgba(255, 185, 56, 0.7);
-  color: var(--ink);
-  font: 750 12px system-ui;
-  text-shadow: none;
-}
-#rocket,
-#missile,
-#flare,
-#drop {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  border: 2px solid var(--amber);
-  border-radius: 50%;
-  background: rgba(20, 23, 14, 0.55);
-  font-size: 12.5px;
-  font-weight: 700;
 }
 #rocket {
   right: max(168px, calc(env(safe-area-inset-right) + 148px));
@@ -562,88 +493,796 @@ h2 {
 #drop {
   right: max(108px, calc(env(safe-area-inset-right) + 88px));
 }
+
+/* ---------- every full screen ---------- */
+.keys #card :focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 2px;
+}
+/* ---------- cockpit controls: pictures of modeled parts (tools/cockpit.py), cut in nine so that they fit any size ---------- */
+#card,
+.key {
+  font-family: var(--plain);
+}
+#card button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+#card :focus {
+  outline: none;
+}
+.key {
+  --up: url('./panel/key-up-1.webp');
+  --down: url('./panel/key-down-1.webp');
+  --cut: 27px;
+  --out: -15px;
+  position: relative;
+  /* The cap is drawn behind the words */
+  isolation: isolate;
+  display: inline-grid;
+  place-items: center;
+  align-content: center;
+  min-width: 46px;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: #d3d4cb;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.5px;
+  text-align: center;
+  text-shadow: none;
+  text-transform: uppercase;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.key:nth-of-type(3n + 2),
+li:nth-child(3n + 2) .key {
+  --up: url('./panel/key-up-2.webp');
+  --down: url('./panel/key-down-2.webp');
+}
+.key:nth-of-type(3n),
+li:nth-child(3n) .key {
+  --up: url('./panel/key-up-3.webp');
+  --down: url('./panel/key-down-3.webp');
+}
+.key::before,
+.key::after {
+  content: '';
+  position: absolute;
+  inset: var(--out);
+  z-index: -1;
+  border: var(--cut) solid transparent;
+  border-image: var(--up) 54 fill stretch;
+  pointer-events: none;
+}
+/* Both are there from the start, or the first press would wait for its picture */
+.key::after {
+  border-image-source: var(--down);
+  visibility: hidden;
+}
+/* Pressed, or on: its words are lit then */
+.key:not(:disabled):active,
+button:not(:disabled):active > .key,
+.key.down,
+.key[aria-selected='true'],
+.key[aria-checked='true'],
+.key[aria-expanded='true'],
+[aria-expanded='true'] > .key,
+[aria-pressed='true'] > .key {
+  padding-top: 1.5px;
+}
+.key:not(:disabled):active::after,
+button:not(:disabled):active > .key::after,
+.key.down::after,
+.key[aria-selected='true']::after,
+.key[aria-checked='true']::after,
+.key[aria-expanded='true']::after,
+[aria-expanded='true'] > .key::after,
+[aria-pressed='true'] > .key::after {
+  visibility: visible;
+}
+.key:not(:disabled):active::before,
+button:not(:disabled):active > .key::before,
+.key.down::before,
+.key[aria-selected='true']::before,
+.key[aria-checked='true']::before,
+.key[aria-expanded='true']::before,
+[aria-expanded='true'] > .key::before,
+[aria-pressed='true'] > .key::before {
+  visibility: hidden;
+}
+.key[aria-selected='true'],
+.key[aria-checked='true'],
+.key[aria-expanded='true'],
+[aria-expanded='true'] > .key,
+[aria-pressed='true'] > .key {
+  color: #ffae2e;
+  text-shadow: 0 0 4px rgba(255, 150, 20, 0.45);
+}
+.key:disabled,
+button:disabled > .key {
+  color: #7d807b;
+  cursor: default;
+}
+/* The big one of each screen */
+.key.main {
+  --up: url('./panel/main-up.webp');
+  --down: url('./panel/main-down.webp');
+  --cut: 38px;
+  --out: -20px;
+  min-width: 124px;
+  min-height: 96px;
+  padding: 0 18px;
+  color: #f59f22;
+  font-size: 19px;
+  line-height: 1.12;
+  letter-spacing: 1.4px;
+  text-shadow: 0 0 5px rgba(255, 140, 10, 0.4);
+}
+.key.main::before,
+.key.main::after {
+  border-image-slice: 76 fill;
+}
+.key.main:not(:disabled):active,
+.key.main.down {
+  padding-top: 3px;
+  color: #ffc65c;
+  text-shadow: 0 0 8px rgba(255, 160, 30, 0.75);
+}
+/* It stays down while the map is made */
+#deploy:disabled {
+  padding-top: 3px;
+  color: #a8742a;
+}
+#deploy:disabled::after {
+  visibility: visible;
+}
+#deploy:disabled::before {
+  visibility: hidden;
+}
+
+/* A switch under a cover that flips up. Eight pictures in a row: 0 shut, 5 open, 7 thrown */
+.guard {
+  --s: 0.78;
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 76px;
+  height: 120px;
+  padding: 0;
+  color: #c9cac0;
+  font: 700 10.5px/1.1 var(--plain);
+  text-transform: uppercase;
+  touch-action: manipulation;
+}
+.guard::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  /* Far larger than the switch, for the whole shadow of the open cover */
+  top: calc(-155px * var(--s));
+  width: calc(300px * var(--s));
+  height: calc(360px * var(--s));
+  margin-left: calc(-150px * var(--s));
+  background: url('./panel/guard.webp') 0 0 / 800% 100%;
+  /* The spring pulls it shut faster than you lift it */
+  transition: background-position 0.11s steps(5);
+  pointer-events: none;
+}
+.guard::after {
+  content: attr(data-label);
+  position: absolute;
+  inset: auto 0 0;
+}
+.guard[aria-expanded='true'] {
+  z-index: 5;
+  color: #ffae2e;
+}
+.guard[aria-expanded='true']::before {
+  background-position-x: calc(500% / 7);
+  transition-duration: 0.17s;
+}
+.guard.thrown::before {
+  background-position-x: 100%;
+  transition: background-position 0.06s steps(2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .guard::before {
+    transition: none !important;
+  }
+}
+
+/* Panels: a thick plate with a screw in each corner. Screens are set into it */
+.panel,
+.plate {
+  position: relative;
+  z-index: 0;
+  display: flex;
+  gap: 18px;
+  padding: 30px;
+  filter: drop-shadow(0 16px 26px rgba(0, 0, 0, 0.55));
+}
+.panel {
+  width: min(1160px, calc(100vw - 48px));
+  max-height: calc(100vh - 28px);
+}
+.panel::after,
+.plate::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 24px solid transparent;
+  border-image: url('./panel/plate.webp') 48 fill stretch;
+}
+.panel::before {
+  content: attr(data-plate);
+  position: absolute;
+  left: 50%;
+  top: 9px;
+  transform: translateX(-50%);
+  color: #c9cac0;
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.screw {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  background: url('./panel/screw.webp') center / 100%;
+}
+.screw:nth-child(1) {
+  left: -1px;
+  top: -1px;
+}
+.screw:nth-child(2) {
+  right: -1px;
+  top: -1px;
+  transform: rotate(54deg);
+}
+.screw:nth-child(3) {
+  left: -1px;
+  bottom: -1px;
+  transform: rotate(117deg);
+}
+.screw:nth-child(4) {
+  right: -1px;
+  bottom: -1px;
+  transform: rotate(28deg);
+}
+.glass {
+  min-width: 0;
+  border-radius: 3px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.035), transparent 34%), #080a0a;
+  box-shadow: 0 0 0 2px #040505, 0 0 0 3px #3a3d3c, inset 0 3px 10px #000;
+}
+.foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+}
+.foot > div {
+  display: grid;
+  flex: 1;
+  gap: 11px;
+}
+.tabs {
+  display: flex;
+  gap: 11px;
+}
+
+/* A bat switch. ON stands above it, OFF below */
+input[type='checkbox'] {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 78px;
+  margin: 0 4px 0 0;
+  appearance: none;
+  cursor: pointer;
+}
+input[type='checkbox']::before {
+  content: '';
+  position: absolute;
+  left: -48px;
+  top: -41px;
+  width: 140px;
+  height: 160px;
+  background: url('./panel/switch-off.webp') center / 100%;
+  -webkit-mask: radial-gradient(closest-side, #000 62%, transparent 98%);
+  mask: radial-gradient(closest-side, #000 62%, transparent 98%);
+  pointer-events: none;
+}
+input[type='checkbox']:checked::before {
+  background-image: url('./panel/switch-on.webp');
+}
+input[type='checkbox']::after {
+  content: 'ON\A OFF';
+  position: absolute;
+  inset: -34px 0 auto;
+  color: #b9bab1;
+  font: 700 8.5px/69px var(--plain);
+  letter-spacing: 0.6px;
+  text-align: center;
+  white-space: pre;
+  pointer-events: none;
+}
+/* A knob. The slider lies on top, unseen */
+#knobs {
+  display: flex;
+  justify-content: center;
+  gap: 26px;
+}
+#knobs label {
+  flex-direction: column;
+  gap: 0;
+  font-size: 12px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+.knob {
+  position: relative;
+  isolation: isolate;
+  width: 126px;
+  height: 118px;
+}
+.knob::before {
+  content: '';
+  position: absolute;
+  left: -37px;
+  top: -37px;
+  z-index: -1;
+  width: 200px;
+  height: 200px;
+  background: url('./panel/knob.webp') center / 100%;
+}
+.knob svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 126px;
+  height: 126px;
+}
+.knob line {
+  stroke: #6d7274;
+}
+.knob .on {
+  stroke: #ffae2e;
+}
+.knob i {
+  position: absolute;
+  left: 61.5px;
+  top: 36px;
+  width: 3px;
+  height: 19px;
+  background: #dcdccf;
+  transform-origin: 1.5px 27px;
+}
+.knob input {
+  position: absolute;
+  inset: 0;
+  width: 126px;
+  height: 126px;
+  margin: 0;
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.keys .knob:has(:focus-visible) {
+  border-radius: 50%;
+  outline: 3px solid var(--teal);
+}
+
+/* Over the game */
+#pick {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  pointer-events: auto;
+  transform: translateX(-50%);
+}
+#bays .key {
+  min-width: 176px;
+  min-height: 58px;
+  pointer-events: auto;
+}
+#bays span {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+#menu {
+  position: absolute;
+  right: calc(100% + 12px);
+  top: 2px;
+  pointer-events: auto;
+}
+/* Round push buttons in a metal ring, for thumbs. See-through, because the ground is under them */
+#fly,
+#aim {
+  position: absolute;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  background: rgba(20, 22, 22, 0.3);
+  box-shadow: inset 0 0 0 3px rgba(190, 196, 198, 0.4);
+}
+#aim i,
+#fly i,
+#rocket,
+#missile,
+#flare,
+#drop {
+  --ring: conic-gradient(from 40deg, rgba(190, 196, 198, 0.75), rgba(80, 86, 88, 0.75), rgba(205, 210, 212, 0.75), rgba(70, 76, 78, 0.75), rgba(190, 196, 198, 0.75));
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: 5px solid transparent;
+  border-radius: 50%;
+  background: radial-gradient(circle at 42% 32%, rgba(92, 98, 100, 0.62), rgba(28, 31, 32, 0.7)) padding-box, var(--ring) border-box;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.5);
+  color: #e6e6dc;
+  font: 700 11px/1 var(--plain);
+  letter-spacing: 0.3px;
+  text-shadow: 0 1px 2px #000;
+  text-transform: uppercase;
+}
+#fly i,
+#aim i {
+  inset: 29px;
+}
 #rocket.on,
 #missile.on,
 #flare.on,
 #drop.on {
-  background: var(--amber);
-  border-color: var(--sand);
-  color: var(--ink);
-  text-shadow: none;
+  color: #ffb33a;
+  text-shadow: 0 0 8px #ffaa28, 0 1px 2px #000;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.6), inset 0 0 14px rgba(255, 170, 40, 0.6);
 }
 
-/* ---------- every full screen ---------- */
-#card button {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 1px solid var(--edge);
-  border-radius: 6px;
-  background: var(--raised);
-  color: var(--sand);
-  font-weight: 650;
+/* Title */
+#title nav {
+  gap: 20px;
+  align-items: center;
+  align-self: flex-start;
+  width: auto;
+  padding: 32px 38px;
+}
+
+/* War zones */
+#country {
+  position: relative;
+  flex: none;
+  align-self: center;
+  width: min(calc(100vw - 420px), calc((100vh - 100px) * 1.6), 1500px);
+  aspect-ratio: 1.6;
+  overflow: hidden;
+  container-type: inline-size;
+}
+#card #zones button {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 2.4cqw 1.9cqw;
+  color: #fff8e6;
+  text-align: left;
+  text-shadow: 0 1px 2px #000, 0 0 9px rgba(0, 0, 0, 0.95);
+}
+#about {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 13px;
+  width: 288px;
+}
+#zoneCard {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 13px 15px;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+#zonePic {
+  display: block;
+  width: 100%;
+  /* It gives way first in a low window */
+  max-height: min(25vh, max(0px, 100vh - 590px));
+  object-fit: cover;
+}
+#zoneFacts {
+  font-size: 13.5px;
+}
+#zoneKeys {
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 11px;
+}
+
+/* Jobs: a key for each, and its line on the screen beside it */
+#chart {
+  flex: none;
+  align-self: center;
+  width: min(calc(100vh - 92px), 890px, 52vw);
+}
+#big {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
   cursor: pointer;
 }
-#card button.main {
-  border-color: transparent;
-  background: var(--amber);
-  color: var(--ink);
-  font: 400 21px/1.1 var(--stencil);
+#side .scroll {
+  /* Room for the shadows of the keys */
+  margin: 0 -8px -8px;
+  padding: 3px 8px 12px;
 }
-#card button:disabled {
-  cursor: default;
-  opacity: 0.55;
+#jobs,
+#parts {
+  padding: 0;
+  list-style: none;
 }
-#card :focus-visible {
-  outline: 3px solid var(--teal);
-  outline-offset: 2px;
+#jobs li {
+  --screen: linear-gradient(90deg, transparent 53px, #040505 53px 55px, #080a0a 55px);
+  background: var(--screen);
+}
+#jobs li + li {
+  border-top: 1px solid #252827;
+}
+#jobs li.picked {
+  background: linear-gradient(90deg, transparent 55px, rgba(255, 185, 56, 0.13) 55px), var(--screen);
+}
+#card #jobs button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 52px;
+  padding: 4px 12px 4px 1px;
+  text-align: left;
+}
+#jobs .key {
+  flex: none;
+  width: 44px;
+  min-width: 0;
+  min-height: 42px;
+  padding-inline: 0;
+  margin-right: 8px;
+}
+#jobs .ico {
+  flex: none;
+  color: var(--amber);
+  font-size: 25px;
+}
+#jobs .side .ico {
+  color: var(--teal);
+}
+#jobs button > div {
+  flex: 1;
+  min-width: 0;
+}
+#jobs b,
+#jobs button div span {
+  display: block;
+}
+#jobs button div span {
+  color: var(--dim);
+  font-size: 12.5px;
+}
+#jobs .own b {
+  color: var(--amber);
+}
+.more {
+  padding: 0 14px 11px 65px;
+  font-size: 13.5px;
+}
+#parts {
+  padding: 8px 14px;
+  background: #080a0a;
+}
+#go {
+  flex: none;
+  width: 168px;
+  font-size: 17px;
+}
+
+/* Workshop */
+#bay .panel {
+  flex-direction: column;
+  gap: 14px;
+}
+#hangar {
+  /* The shadows of the outer keys count as content: with less room there would be scrollbars for nothing */
+  margin: 0 -16px -16px;
+  padding: 3px 16px 16px;
+}
+.bench {
+  position: relative;
+  border-radius: 3px 3px 0 0;
+  background: radial-gradient(ellipse at 50% 45%, #4b5250, #141717 76%);
+}
+.wings {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: #080a0a;
+  border-radius: 0 0 3px 3px;
+}
+#card .slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 9px 6px 14px;
+  font-size: 12.5px;
+  line-height: 1.2;
+}
+.slot + .slot {
+  border-left: 1px solid #252827 !important;
+}
+.slot .key {
+  min-height: 38px;
+  min-width: 104px;
+  margin-top: 9px;
+}
+.choose {
+  margin-top: 14px;
+}
+#card .pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 74px;
+  padding: 6px 12px 6px 8px;
+  background: #080a0a;
+  font-size: 12.5px;
+  line-height: 1.3;
+  text-align: left;
+}
+.pick em {
+  color: var(--amber);
+  font-style: normal;
+}
+.pick .key {
+  flex: none;
+  min-width: 68px;
+  min-height: 42px;
+  padding-inline: 6px;
+  font-size: 11.5px;
+}
+.ups li {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
+.ups .glass {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 11px;
+  min-height: 80px;
+  padding: 7px 10px 7px 7px;
+}
+.buy {
+  flex: none;
+  width: 90px;
+  padding: 0 4px;
+}
+.buy b {
+  font-size: 16px;
+  letter-spacing: 0;
+}
+.buy span {
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.full .buy {
+  color: #ffae2e;
+}
+.full .buy b {
+  font-size: 11.5px;
+}
+.bars i {
+  width: 18px;
+  height: 8px;
+  background: #2a302e;
+}
+.bars .on {
+  background: #ffae2e;
+}
+
+/* Settings */
+#settings .panel {
+  width: min(1040px, calc(100vw - 48px));
+  gap: 26px;
+}
+#switches {
+  display: flex;
+  flex: 0 0 400px;
+  flex-direction: column;
+  gap: 12px;
+}
+#switches label {
+  min-height: 78px;
+}
+#settings .glass {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px 20px;
+}
+#settings header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+#settings dl {
+  font-size: 13.5px;
+}
+#others {
+  min-height: 0;
+  /* Room for the shadows, or they count as content and bring scrollbars */
+  margin: 0 -16px -44px;
+  padding: 0 16px 44px;
+  overflow: hidden auto;
+  touch-action: pan-y;
+}
+#others label:has([type='checkbox']) {
+  min-height: 88px;
+}
+
+/* In a low window there is no room for both. The zones on the photo still work */
+@media (max-height: 640px) {
+  #others:not([hidden]) ~ #zoneKeys {
+    display: none;
+  }
+}
+
+/* The end of a zone */
+#end .panel {
+  flex-direction: column;
+}
+#end .glass {
+  padding: 18px 22px;
+  overflow-y: auto;
+}
+#retry {
+  min-width: 190px;
+  font-size: 17px;
 }
 .page {
   position: absolute;
   inset: 0;
 }
-/* Painted sheet metal with a rivet in each corner */
-.plate {
-  --rivet: radial-gradient(circle at 40% 35%, #8d9772 0 1.4px, #57613f 2px 3.2px, transparent 3.8px);
-  background: var(--rivet) 5px 5px / 9px 9px no-repeat, var(--rivet) calc(100% - 5px) 5px / 9px 9px no-repeat, var(--rivet) 5px calc(100% - 5px) / 9px 9px no-repeat, var(--rivet) calc(100% - 5px) calc(100% - 5px) / 9px 9px no-repeat, var(--olive);
-}
+
 .scroll {
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
-}
-.tabs {
-  display: flex;
-  gap: 6px;
-}
-#card .tabs button {
-  min-height: 42px;
-  padding: 0 15px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--dim);
-  font: 400 17px/1 var(--stencil);
-}
-#card .tabs button[aria-selected='true'] {
-  background: var(--raised);
-  box-shadow: inset 0 -3px var(--amber);
-  color: var(--sand);
 }
 label {
   display: flex;
   align-items: center;
   gap: 9px;
   min-height: 42px;
-}
-input[type='checkbox'] {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--amber);
-}
-input[type='range'] {
-  flex: 1;
-  min-width: 0;
-  accent-color: var(--amber);
 }
 dl {
   display: grid;
@@ -695,19 +1334,6 @@ dt {
   display: block;
   color: var(--amber);
 }
-#title nav {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: min(280px, 60vw);
-}
-#card #start {
-  min-height: 60px;
-  font-size: 27px;
-}
-#title nav button:not(.main) {
-  background: rgba(35, 40, 26, 0.82);
-}
 
 /* ---------- campaign map ---------- */
 #world,
@@ -721,21 +1347,6 @@ dt {
 #world .panel {
   width: auto;
   min-height: 0;
-}
-#world .glass,
-#ops .glass {
-  flex-direction: row;
-  gap: 16px;
-}
-#country {
-  position: relative;
-  flex: none;
-  align-self: center;
-  width: min(calc(100vw - 460px), calc((100vh - 136px) * 1.6), 1500px);
-  aspect-ratio: 1.6;
-  overflow: hidden;
-  border-radius: 4px;
-  container-type: inline-size;
 }
 #country img,
 #country svg {
@@ -763,19 +1374,6 @@ dt {
   stroke-dasharray: 16 13;
   stroke-width: 3;
   filter: none;
-}
-#card #zones button {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-end;
-  padding: 2.4cqw 1.9cqw;
-  border: 0;
-  background: none;
-  color: #fff8e6;
-  text-align: left;
-  text-shadow: 0 1px 2px #000, 0 0 9px rgba(0, 0, 0, 0.95);
 }
 #zones b {
   font: 400 max(15px, 2.35cqw) / 1.05 var(--stencil);
@@ -812,58 +1410,10 @@ dt {
   font: 400 max(12px, 1.7cqw) / 1.1 var(--stencil);
   text-align: center;
 }
-.pair {
-  display: flex;
-  flex: none;
-  gap: 8px;
-}
-#card .pair button {
-  padding: 0 14px;
-}
-#card .pair #more {
-  flex: 1;
-}
-#about {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 9px;
-  width: 300px;
-  padding-top: 8px;
-  overflow-y: auto;
-  touch-action: pan-y;
-}
-#zoneCard {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 #about h2 {
   font-size: 29px;
 }
-.photo {
-  position: relative;
-  border: 5px solid #ddd5bd;
-  border-radius: 2px;
-}
-.photo img {
-  display: block;
-  width: 100%;
-  max-height: 34vh;
-  object-fit: cover;
-}
-/* A bit of tape */
-.photo::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: -13px;
-  width: 74px;
-  height: 19px;
-  margin-left: -37px;
-  transform: rotate(-2deg);
-  background: rgba(214, 200, 150, 0.82);
-}
+
 #zoneFacts dd {
   font-weight: 600;
 }
@@ -888,11 +1438,6 @@ dt {
   color: var(--amber);
   text-align: center;
 }
-#card #deploy {
-  flex: none;
-  min-height: 56px;
-  font-size: 24px;
-}
 #seeds {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -911,8 +1456,8 @@ dt {
   height: 44px;
   padding: 0 10px;
   border: 1px solid var(--edge);
-  border-radius: 6px;
-  background: var(--deep);
+  border-radius: 2px;
+  background: #080a0a;
   /* Smaller than 16px and an iPhone zooms in */
   font-size: 16px;
   font-weight: 600;
@@ -928,20 +1473,6 @@ dt {
   width: min(1500px, calc(100vw - 48px));
   height: calc(100vh - 40px);
   max-height: 1000px;
-}
-#chart {
-  flex: none;
-  align-self: center;
-  width: min(calc(100vh - 130px), 890px, 52vw);
-}
-#big {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  border: 5px solid #ddd5bd;
-  border-radius: 2px;
-  background: #6d5638;
-  cursor: pointer;
 }
 #side {
   display: flex;
@@ -983,67 +1514,27 @@ dt {
   margin-bottom: 9px;
   color: var(--dim);
 }
-#jobs,
-#parts {
-  padding: 0;
-  list-style: none;
+/* What an open guard would cost you: a small display beside the open covers */
+#side .foot {
+  position: relative;
 }
-#jobs li {
-  margin-bottom: 6px;
-  border: 1px solid var(--edge);
-  border-radius: 7px;
-  background: var(--raised);
-}
-#jobs li.open {
-  border-color: var(--amber);
-  background: #434b2f;
-}
-#card #jobs button {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  width: 100%;
-  min-height: 54px;
-  padding: 6px 12px 6px 8px;
-  border: 0;
-  background: none;
-  text-align: left;
-}
-#jobs .ico {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 5px;
-  background: rgba(255, 185, 56, 0.16);
+#cost {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  z-index: 4;
+  width: 270px;
+  padding: 10px 13px;
+  background-color: #080a0a;
   color: var(--amber);
-  font-size: 24px;
+  font-size: 14px;
+  line-height: 1.35;
 }
-#jobs .own .ico {
-  background: var(--amber);
-  color: var(--ink);
-}
-#jobs .side .ico {
-  background: rgba(143, 227, 220, 0.13);
-  color: var(--teal);
-}
-#jobs button > div {
-  flex: 1;
-  min-width: 0;
-}
-#jobs b,
-#jobs button div span {
-  display: block;
+#cost:empty {
+  display: none;
 }
 #jobs b {
   font-size: 16px;
   line-height: 1.25;
-}
-#jobs button div span {
-  color: var(--dim);
-  font-size: 13px;
-  font-weight: 500;
 }
 #jobs em {
   color: var(--amber);
@@ -1053,16 +1544,8 @@ dt {
 #jobs .done b {
   text-decoration: line-through;
 }
-#jobs .done,
-#jobs .failed {
-  background: none;
-}
 #jobs .failed div span {
   color: #ff8a70;
-}
-.more {
-  padding: 0 14px 11px 57px;
-  font-size: 14.5px;
 }
 .more .now {
   color: var(--amber);
@@ -1070,24 +1553,6 @@ dt {
 }
 .warn {
   color: #ffa287;
-}
-#side footer {
-  display: grid;
-  gap: 8px;
-}
-#card #go {
-  min-height: 54px;
-  font-size: 23px;
-}
-#side footer div {
-  display: flex;
-  gap: 8px;
-}
-#side footer div button {
-  flex: 1;
-  min-height: 40px;
-  padding: 0 6px;
-  font-size: 14px;
 }
 #parts li {
   display: grid;
@@ -1115,81 +1580,8 @@ dt {
 }
 
 /* ---------- weapons, upgrades, settings ---------- */
-/* An instrument panel: a dark metal bezel with a screw in each corner, a small engraved plate, and the screen set into it */
-.panel {
-  --rim: 30px;
-  position: relative;
-  display: flex;
-  width: min(1120px, calc(100vw - 60px));
-  min-height: min(620px, calc(100vh - 48px));
-  max-height: calc(100vh - 40px);
-  padding: var(--rim);
-  border-radius: 16px;
-  background: linear-gradient(115deg, rgba(255, 255, 255, 0.07), transparent 30%, rgba(0, 0, 0, 0.22) 78%), repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 3px), #34372f;
-  box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.24), inset 0 -3px 2px rgba(0, 0, 0, 0.6), inset 2px 0 1px rgba(255, 255, 255, 0.08), 0 0 0 2px #0b0c09, 0 26px 70px rgba(0, 0, 0, 0.65);
-}
-.glass {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  padding: 12px 16px;
-  border-radius: 7px;
-  background: #1a1e13;
-  box-shadow: 0 0 0 2px #0a0b08, 0 0 0 5px #23251f, 0 1px 0 6px rgba(255, 255, 255, 0.13), inset 0 6px 16px rgba(0, 0, 0, 0.75);
-}
-.screw {
-  --turn: 24deg;
-  position: absolute;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  background: linear-gradient(var(--turn), transparent 43%, #11120e 43% 57%, transparent 57%), radial-gradient(circle at 36% 30%, #a9ab9f, #5b5d54 58%, #35372f);
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5), 0 1px 0 2.5px rgba(255, 255, 255, 0.12);
-}
-.screw:nth-child(1) {
-  left: 7px;
-  top: 7px;
-}
-.screw:nth-child(2) {
-  --turn: 78deg;
-  right: 7px;
-  top: 7px;
-}
-.screw:nth-child(3) {
-  --turn: 141deg;
-  left: 7px;
-  bottom: 7px;
-}
-.screw:nth-child(4) {
-  --turn: 52deg;
-  right: 7px;
-  bottom: 7px;
-}
-/* Engraved labels in the rim */
-.panel::before,
-.panel::after {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  color: #c9c8b4;
-  font: 400 12.5px/1 var(--stencil);
-  letter-spacing: 1.2px;
-  text-shadow: 0 -1px 0 #000, 0 1px 0 rgba(255, 255, 255, 0.1);
-  white-space: nowrap;
-}
-.panel::before {
-  content: attr(data-plate);
-  top: 8px;
-}
-.panel::after {
-  bottom: 8px;
-  opacity: 0.55;
-}
-#bay .panel::after {
-  content: 'Bay 2';
-}
+
+
 #bay .panel {
   max-height: calc(100vh - var(--top) - 20px);
 }
@@ -1205,18 +1597,6 @@ dt {
   display: flex;
   align-items: center;
   gap: 18px;
-}
-#settings .panel {
-  width: min(960px, calc(100vw - 60px));
-  min-height: 0;
-}
-#settings header {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-#bay header .tabs button {
-  font-size: 22px;
 }
 #settings h2 {
   flex: 1;
@@ -1236,11 +1616,6 @@ dt {
 #hangar {
   flex: 1;
 }
-.bench {
-  position: relative;
-  background: radial-gradient(ellipse at 50% 45%, #6b7350, #2b3120 74%);
-  border-radius: 8px 8px 0 0;
-}
 .bench canvas {
   display: block;
   width: 100%;
@@ -1257,26 +1632,6 @@ dt {
 .spot.on {
   background: var(--amber);
 }
-.wings {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 7px;
-  padding: 7px;
-  background: #2b3120;
-  border-radius: 0 0 8px 8px;
-}
-#card .slot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-height: 124px;
-  padding: 7px 4px;
-  font: 500 12.5px/1.2 system-ui;
-}
-#card .slot[aria-expanded='true'] {
-  border-color: var(--amber);
-  background: #525b39;
-}
 .slot i {
   color: var(--dim);
   font-style: normal;
@@ -1290,25 +1645,6 @@ dt {
   flex: 1;
   font-size: 14.5px;
 }
-.slot .act {
-  margin-top: 5px;
-  padding: 4px 13px;
-  background: var(--amber);
-  border-radius: 5px;
-  color: var(--ink);
-  font-weight: 700;
-}
-.slot:disabled .act {
-  padding: 0;
-  background: none;
-  color: inherit;
-}
-.choose {
-  margin-top: 9px;
-  padding: 10px;
-  border: 1.5px solid var(--amber);
-  border-radius: 8px;
-}
 .choose p {
   margin-bottom: 8px;
   font-size: 15px;
@@ -1316,20 +1652,8 @@ dt {
 }
 .choose > div {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 7px;
-}
-#card .pick {
-  display: flex;
-  align-items: center;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
   gap: 9px;
-  min-height: 68px;
-  padding: 5px 9px;
-  font: 500 13px/1.25 system-ui;
-  text-align: left;
-}
-#card .pick[aria-pressed='true'] {
-  border-color: var(--amber);
 }
 .pick img {
   flex: none;
@@ -1348,12 +1672,6 @@ dt {
 .pick b {
   font-size: 14.5px;
 }
-.pick em,
-.pick i {
-  color: var(--amber);
-  font-style: normal;
-  font-weight: 650;
-}
 .sums {
   display: flex;
   flex-wrap: wrap;
@@ -1370,19 +1688,10 @@ dt {
 }
 .ups {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-  gap: 9px;
+  grid-template-columns: repeat(auto-fill, minmax(430px, 1fr));
+  gap: 13px 20px;
   padding: 0;
   list-style: none;
-}
-.ups li {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 9px;
-  border: 1px solid var(--edge);
-  border-radius: 7px;
-  background: #2b3120;
 }
 .ups img {
   flex: none;
@@ -1407,14 +1716,8 @@ dt {
   display: flex;
   gap: 3px;
 }
-.bars i {
-  width: 14px;
-  height: 8px;
-  border-radius: 2px;
-  background: rgba(236, 228, 205, 0.22);
-}
 /* The note takes the picture's place, or it would push the button off a low screen */
-#about:has(#renewed:not([hidden])) :is(#zonePic, :has(> #zonePic):not(#zoneCard, #about)) {
+#about:has(#renewed:not([hidden])) #zonePic {
   display: none;
 }
 #renewed {
@@ -1424,9 +1727,6 @@ dt {
   background: rgba(0, 0, 0, 0.25);
   font-size: 13px;
   line-height: 1.3;
-}
-.bars .on {
-  background: var(--amber);
 }
 .ups .words span {
   display: block;
@@ -1441,38 +1741,6 @@ dt {
   content: 'Next: ';
   color: var(--amber);
 }
-#card .buy {
-  flex: none;
-  width: 92px;
-  min-height: 56px;
-  padding: 4px;
-  border-color: transparent;
-  background: var(--amber);
-  color: var(--ink);
-  font: 500 12.5px/1.2 system-ui;
-}
-.buy b,
-.buy span {
-  display: block;
-}
-.buy b {
-  font-size: 17px;
-}
-#card .full .buy {
-  background: none;
-  color: var(--amber);
-  opacity: 1;
-}
-.full .buy b {
-  font-size: 13.5px;
-}
-.two {
-  display: grid;
-  flex: 1;
-  grid-template-columns: 1fr 1.35fr;
-  align-content: start;
-  gap: 10px 44px;
-}
 dl.thumbs,
 .touch label.mouse,
 .touch dl.keys {
@@ -1486,11 +1754,6 @@ dl.thumbs,
 #end .panel {
   width: min(540px, 92vw);
   min-height: 0;
-}
-#end .glass {
-  gap: 12px;
-  padding: 18px 22px;
-  overflow-y: auto;
 }
 #endName {
   color: var(--amber);
@@ -1582,22 +1845,8 @@ dl.thumbs,
   #taskSide b {
     font-size: 14px;
   }
-  #pick {
-    top: 8px;
-    min-height: 44px;
-    font-size: 16px;
-  }
   #bays {
     top: 25%;
-  }
-  #bays button {
-    min-width: 140px;
-    min-height: 50px;
-    padding: 5px 12px;
-    font-size: 16px;
-  }
-  #bays span {
-    font-size: 11.5px;
   }
   #right {
     top: 8px;
@@ -1650,37 +1899,8 @@ dl.thumbs,
   #title {
     gap: 4vh;
   }
-  #card #start {
-    min-height: 52px;
-    font-size: 24px;
-  }
-  #title nav {
-    gap: 8px;
-  }
-  #country {
-    width: min(calc(100vw - 262px), calc((100dvh - 40px) * 1.6));
-  }
-  #about {
-    flex: 1;
-    gap: 5px;
-    width: auto;
-    min-width: 0;
-    padding-top: 0;
-  }
   #about h2 {
     font-size: 20px;
-  }
-  #zoneCard {
-    gap: 6px;
-  }
-  .photo {
-    border-width: 3px;
-  }
-  .photo img {
-    max-height: 24vh;
-  }
-  .photo::before {
-    display: none;
   }
   #zoneFacts {
     gap: 2px 9px;
@@ -1691,25 +1911,9 @@ dl.thumbs,
     min-height: 0;
     font-size: 13px;
   }
-  #card #deploy {
-    min-height: 46px;
-    font-size: 20px;
-  }
   .land,
   .land + dd {
     display: none;
-  }
-  #card .pair button {
-    min-height: 40px;
-  }
-  #side {
-    gap: 5px;
-  }
-  #chart {
-    width: min(calc(100dvh - 40px), 48vw);
-  }
-  #big {
-    border-width: 3px;
   }
   #side h2 {
     font-size: 20px;
@@ -1719,117 +1923,245 @@ dl.thumbs,
     font-size: 12.5px;
     line-height: 1.3;
   }
-  #card .tabs button {
-    min-height: 38px;
-    font-size: 14.5px;
-  }
-  #card #jobs button {
-    min-height: 46px;
-    padding-block: 3px;
-  }
-  #jobs .ico {
-    width: 32px;
-    height: 32px;
-    font-size: 20px;
-  }
   #jobs b {
     font-size: 14px;
   }
-  .more {
-    padding: 0 10px 8px 51px;
-    font-size: 13px;
-    line-height: 1.3;
+  #purse b {
+    font-size: 20px;
   }
-  #side footer {
-    grid-template-columns: 1fr auto;
-    gap: 6px;
+  .slot img {
+    height: 40px;
   }
-  #side footer div {
-    gap: 6px;
+  .choose > div {
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
   }
-  #card #go {
-    min-height: 44px;
-    font-size: 19px;
+  #result dl {
+    grid-template-columns: max-content 1fr max-content 1fr;
   }
-  #side footer div button {
-    min-height: 44px;
-    padding: 0 9px;
-    font-size: 12.5px;
+  .key {
+    min-height: 40px;
+    padding-inline: 10px;
+    font-size: 12px;
   }
-  #world .glass,
-  #ops .glass {
-    gap: 11px;
-    padding: 6px 9px;
+  .key.main {
+    min-width: 104px;
+    min-height: 76px;
+    padding-inline: 12px;
+    font-size: 15px;
+    letter-spacing: 1px;
+  }
+  .panel::before {
+    display: none;
+  }
+  .panel {
+    --rim: 16px;
+    gap: 12px;
+    padding: var(--rim);
   }
   #world .panel,
   #ops .panel,
   #bay .panel,
   #settings .panel {
-    --rim: 13px;
     width: 100vw;
     height: 100vh;
     height: 100dvh;
     min-height: 0;
     max-height: none;
     padding: var(--rim) max(var(--rim), env(safe-area-inset-right)) max(var(--rim), env(safe-area-inset-bottom)) max(var(--rim), env(safe-area-inset-left));
-    border-radius: 0;
-  }
-  .panel::before,
-  .panel::after {
-    display: none;
-  }
-  .glass {
-    gap: 6px;
-    padding: 6px 12px;
   }
   .screw {
-    width: 9px;
-    height: 9px;
-    margin: -5px;
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+    width: 22px;
+    height: 22px;
+    margin: -1px;
   }
-  #bay header .tabs button {
-    font-size: 18px;
+  .foot {
+    gap: 11px;
   }
-  #purse b {
+  .foot > div,
+  .tabs,
+  #zoneKeys {
+    gap: 7px;
+  }
+  #pick {
+    top: 9px;
+  }
+  #bays .key {
+    min-width: 164px;
+    min-height: 50px;
+  }
+  #bays span {
+    font-size: 10.5px;
+  }
+  #title nav {
+    gap: 16px;
+    padding: 20px 28px;
+  }
+  #country {
+    width: min(calc(100vw - 280px), calc((100dvh - 38px) * 1.6));
+  }
+  #about {
+    flex: 1;
+    gap: 9px;
+    width: auto;
+    min-width: 0;
+  }
+  #zoneCard {
+    flex: 1;
+    gap: 5px;
+    padding: 8px 11px;
+  }
+  #others {
+    flex: 1;
+  }
+  #zonePic {
+    display: none;
+  }
+  #zoneFacts {
+    font-size: 11.5px;
+  }
+  #side {
+    gap: 8px;
+  }
+  #chart {
+    width: min(calc(100dvh - 38px), 47vw);
+  }
+  #card #jobs button {
+    gap: 8px;
+    min-height: 46px;
+    padding-block: 2px;
+  }
+  #jobs .key {
+    min-height: 40px;
+  }
+  #jobs .ico {
     font-size: 20px;
   }
+  .more {
+    padding: 0 10px 8px 62px;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  #go {
+    width: 128px;
+    min-height: 62px;
+    font-size: 12.5px;
+  }
+  #side .foot {
+    gap: 7px;
+  }
+  #cost {
+    bottom: calc(100% + 3px);
+    width: 182px;
+    padding: 6px 8px;
+    font-size: 11.5px;
+    line-height: 1.25;
+  }
+  #side .foot #go {
+    flex: 0 1 112px;
+    width: auto;
+    min-width: 0;
+    padding-inline: 8px;
+  }
+  .guard {
+    --s: 0.5;
+    max-width: 64px;
+    height: 80px;
+    font-size: 8.5px;
+  }
+  #side .foot .key:not(.main) {
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+  #bay .panel {
+    gap: 9px;
+  }
   #card .slot {
-    min-height: 0;
-    padding: 4px;
+    padding-block: 5px 8px;
   }
-  .slot img {
-    height: 40px;
-  }
-  .choose > div {
-    grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
+  .slot .key {
+    min-height: 34px;
+    min-width: 88px;
+    margin-top: 3px;
   }
   .ups {
-    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    grid-template-columns: 1fr 1fr;
+    gap: 9px 12px;
+  }
+  .ups li {
+    gap: 8px;
+  }
+  .ups .glass {
+    gap: 7px;
+    min-height: 66px;
+    padding: 5px 7px 5px 4px;
   }
   .ups img {
-    width: 68px;
-    height: 50px;
+    width: 46px;
+    height: 40px;
   }
-  .two {
-    font-size: 13.5px;
+  .ups .words {
+    font-size: 11px;
+  }
+  .ups .head {
+    font-size: 12.5px;
+  }
+  .buy {
+    width: 68px;
+  }
+  .buy b {
+    font-size: 13px;
+  }
+  .full .buy b {
+    font-size: 9.5px;
+  }
+  .bars i {
+    width: 11px;
+    height: 6px;
+  }
+  #settings .panel {
+    gap: 16px;
+  }
+  #switches {
+    flex: 0 0 min(370px, 46vw);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-content: center;
+    gap: 12px;
+    overflow-y: auto;
+    padding: 6px 0;
+  }
+  #knobs {
+    grid-column: 1 / -1;
+    gap: 34px;
+  }
+  .knob {
+    zoom: 0.8;
+  }
+  #switches label,
+  #others label:has([type='checkbox']) {
+    min-height: 74px;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  /* Two of them fit under each other */
+  #others [type='checkbox'] {
+    zoom: 0.8;
+  }
+  #others label:has([type='checkbox']) {
+    min-height: 69px;
+  }
+  #settings .glass {
+    padding: 9px 13px;
+  }
+  #settings dl {
+    gap: 3px 12px;
+    font-size: 12px;
+  }
+  #settings h2 {
+    font-size: 20px;
   }
   #end .panel {
     width: min(680px, 96vw);
-    max-height: calc(100dvh - 12px);
-  }
-  /* The buttons side by side, and the numbers in two columns */
-  #end .glass {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px 12px;
-    padding: 10px 18px;
-  }
-  #endName,
-  #result {
-    grid-column: 1 / -1;
-  }
-  #result dl {
-    grid-template-columns: max-content 1fr max-content 1fr;
+    max-height: calc(100dvh - 8px);
   }
 }
