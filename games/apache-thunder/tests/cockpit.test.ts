@@ -163,3 +163,14 @@ it('can lift straight off the pad and will not start a rescue until low', () => 
   run(s, 320);
   expect(a.state).toBe('aboard');
 });
+it('steep sensor shots are cannon only until the sight comes back to the nose', () => {
+  const s = flight();
+  const sight = { yaw: 0, pitch: -1.4, nose: -0.1 };
+  const stock = s.me.rockets;
+  run(s, 1, { sight, wide: true, gun: true, rocket: true });
+  expect(s.me.rockets).toBe(stock);
+  expect(s.me.gun).toBeLessThan(700);
+  expect(rocketReady(s)).toBe(false);
+  run(s, 1, { sight: { ...sight, pitch: -0.13 }, wide: true });
+  expect(rocketReady(s)).toBe(true);
+});

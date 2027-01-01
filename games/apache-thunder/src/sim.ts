@@ -53,7 +53,7 @@ export interface Command {
   /** Desktop cannon traverse, independent of the rocket pods. */
   wide?: boolean;
   /** Cockpit center ray in world radians. Zero looks down +Z; positive pitch looks up. */
-  sight?: { yaw: number; pitch: number };
+  sight?: { yaw: number; pitch: number; nose?: number };
 }
 export const IDLE: Command = { x: 0, z: 0, at: null, way: null, auto: false, gun: false, rocket: false, missile: false, flare: false, drop: false, boost: false };
 
@@ -277,10 +277,11 @@ function offNose({ me, aimAt }: Sim): number {
 const ROCKET_ARC = 0.2;
 export function rocketReady(sim: Sim): boolean {
   const { me } = sim;
-  return me.state === 'flying' && me.rockets >= 1 && me.reload <= 0 && offNose(sim) < ROCKET_ARC;
+  return !sim.gunOnly && me.state === 'flying' && me.rockets >= 1 && me.reload <= 0 && offNose(sim) < ROCKET_ARC;
 }
 
 export class Sim {
+  gunOnly = false;
   readonly land: Land;
   private r = rng(7);
   t = 0;
@@ -848,6 +849,7 @@ export class Sim {
   }
 
   private aim(c: Command): void {
+    this.gunOnly = c.sight?.nose !== undefined && Math.abs(c.sight.pitch - c.sight.nose) >= ROCKET_ARC;
     if (c.sight) return this.sight(direction(c.sight));
     const me = this.me;
     if (c.wide || ((this.t * 60) | 0) % 6 === 0 || !this.target?.alive) {
@@ -907,7 +909,7 @@ export class Sim {
         this.events.push({ k: 'empty' });
       }
     }
-    if (c.rocket && off < (c.wide || c.sight ? ROCKET_ARC : 0.6) && me.reload <= 0) {
+    if (c.rocket && !this.gunOnly && off < (c.wide || c.sight ? ROCKET_ARC : 0.6) && me.reload <= 0) {
       if (me.rockets >= 1) {
         me.rockets--;
         me.side = -me.side;
@@ -940,7 +942,7 @@ export class Sim {
       for (const s of near) s.fooled = true;
       this.events.push({ k: 'flare', x: me.x, y: me.y, z: me.z });
     }
-    if (!c.missile || me.again > 0) {
+    if (this.gunOnly || !c.missile || me.again > 0) {
       [me.hold, me.on] = [0, null];
       return;
     }

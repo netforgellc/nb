@@ -32,6 +32,12 @@ Use existing text co-pilot with short threat bearings and rescue corrections, di
 - Warship: show the current phase, count and escape timer where applicable. Identify vulnerable parts under the sight, not a field of pins. Warn when the ship's deck masks a shot.
 - First review target: finish the normal coast from base to warship. Other campaigns have not been tuned for cockpit play yet.
 
+## Vertical handling
+
+Desktop windshield pitch stops at 22° down and 15° up, including acceleration dip, cruise trim and braking. The sight leads by up to 8° down or 10° up before the nose follows. Movement shifts both. After four idle seconds, ease back over two seconds to 5° below level plus motion trim. Hold while firing, sighted on a target, acquiring a lock or using C, E or L. No flight-height input comes from the mouse.
+
+E opens the independently stabilized sensor (85° down to 25° up) and restores prior windshield pitch on exit. Outside the vertical weapon arc, GUN ONLY inhibits rockets and missile acquisition. No change to yaw, banking, terrain following, touch or overhead firing.
+
 ## Interior art pass
 
 One modeled seat. Keep the forward framing, bank and yaw tuning. C leans toward the screens for clicks; L plus mouse looks around without steering or firing. Release L to return to the sight. Look down for the stick, pedals and consoles, sideways for the fitted stores. No pilot body. Main screens stay left map/down camera, right weapons. Amber annunciator handles mission, range and pad service. The optics retain deadlines, not routine messages. Acknowledge MASTER CAUTION with C and a click; the active lamp stays lit and new alerts sound again. Hit shudder and brief screen interference respect reduced motion. The cockpit uses longer-range scenery without changing engagement rules.
