@@ -8,6 +8,7 @@ import { Court, yardFurniture } from './court';
 import { DEEP, Heaps } from './heaps';
 import { chinaLook, chinaShape, model, reflections } from './models';
 import { Market } from './grocery';
+import { buildMarket, look } from './fifties';
 import type { Owner } from './owner';
 import { Rolls } from './roll';
 import { GOODS, KINDS, SHELF_D, TABLE_H, TOUGH, type Kind, type Room } from './room';
@@ -146,7 +147,7 @@ export class View {
     // ---------- the shop ----------
     if (room.yard) this.court = new Court(this.scene, room, sun, above);
     if (sim instanceof Street) this.square = new Square(this.scene, sim, this.town!, sun, above);
-    const shop = room.yard || room.street ? yardFurniture() : buildShop(this.scene, room);
+    const shop = room.yard || room.street ? yardFurniture() : room.carts ? buildMarket(this.scene, room) : buildShop(this.scene, room);
     sim.shelves.forEach((s, i) => { const g = new THREE.Group(); g.add(shop.shelf(sim.half(i) * 2, s.free)); this.shelves.push(g); this.scene.add(g); });
     sim.tables.forEach((t) => {
       // Turned round its middle, so that it flips like a table.
@@ -228,7 +229,7 @@ export class View {
     for (const x of [this.bits, this.wood]) { x.count = 0; x.frustumCulled = false; x.receiveShadow = true; this.scene.add(x); }
     this.wood.castShadow = true;
 
-    this.stand = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.9, 0], [0.9, 0.08], [0.82, 0.12], [0.76, 0.2], [0.8, 0.28], [0.86, 0.3], [0.86, 0.36], [0, 0.36]].map(([x, y]) => new THREE.Vector2(x, y)), 40), new THREE.MeshStandardMaterial({ color: 0x6d2a4a, roughness: 0.35, envMapIntensity: 0.7 }));
+    this.stand = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.9, 0], [0.9, 0.08], [0.82, 0.12], [0.76, 0.2], [0.8, 0.28], [0.86, 0.3], [0.86, 0.36], [0, 0.36]].map(([x, y]) => new THREE.Vector2(x, y)), 40), new THREE.MeshStandardMaterial({ color: room.carts ? look().stand : 0x6d2a4a, roughness: 0.35, envMapIntensity: 0.7 }));
     this.stand.scale.set(room.tower.r / 0.85, 1, room.tower.r / 0.85);
     this.stand.position.set(room.tower.x, 0, room.tower.z);
     this.stand.castShadow = this.stand.receiveShadow = true;

@@ -95,7 +95,7 @@ export function skin(parts: string[]): THREE.BufferGeometry {
 /** Simple shapes for the grocery store, until its models are made. */
 const ROUGH: Record<string, () => [THREE.BufferGeometry, band: number, own?: number][]> = {
   // Label and metal never share a surface, or they would flicker.
-  can: () => [[new THREE.CylinderGeometry(0.1, 0.1, 0.17, 18).translate(0, 0.115, 0), 1], ...[0.015, 0.215].map((y): [THREE.BufferGeometry, number, number] => [new THREE.CylinderGeometry(0.095, 0.095, 0.03, 18).translate(0, y, 0), 3, 0xc9d2d8])],
+  can: () => [[new THREE.CylinderGeometry(0.1, 0.1, 0.06, 18).translate(0, 0.06, 0), 1], [new THREE.CylinderGeometry(0.1, 0.1, 0.055, 18).translate(0, 0.1175, 0), 3, 0xfff1d6], [new THREE.CylinderGeometry(0.1, 0.1, 0.055, 18).translate(0, 0.1725, 0), 1], ...[0.015, 0.215].map((y): [THREE.BufferGeometry, number, number] => [new THREE.CylinderGeometry(0.095, 0.095, 0.03, 18).translate(0, y, 0), 3, 0xc9d2d8])],
   dented: () => [[new THREE.CylinderGeometry(0.1, 0.085, 0.16, 9).translate(0.01, 0.115, 0), 1], [new THREE.CylinderGeometry(0.08, 0.088, 0.035, 9).translate(0.01, 0.0175, 0), 3, 0xaab3ba], [new THREE.CylinderGeometry(0.096, 0.093, 0.035, 9).translate(0.01, 0.2125, 0), 3, 0xaab3ba]],
   cereal: () => [[new THREE.BoxGeometry(0.1, 0.38, 0.26).translate(0, 0.19, 0), 1], [new THREE.BoxGeometry(0.112, 0.16, 0.2).translate(0, 0.17, 0), 0]],
   jam: () => [[new THREE.CylinderGeometry(0.09, 0.09, 0.16, 16).translate(0, 0.08, 0), 1], [new THREE.CylinderGeometry(0.098, 0.098, 0.045, 16).translate(0, 0.18, 0), 3, 0xf6f0e0]],
