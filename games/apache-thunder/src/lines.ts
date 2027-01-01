@@ -55,6 +55,23 @@ export const LINES = {
     'That was some poor fella\u2019s car! My mama would tan your hide.',
     'Civilian! They\u2019re the ones not shootin\u2019. It\u2019s a real good clue.',
   ],
+  oasis: [
+    'Would you look at that. Water, shade, dates. I could retire here.',
+    'An oasis! And me with my trunks at home.',
+    'That there\u2019s an oasis. First green thing I seen all week that wasn\u2019t my lunch.',
+  ],
+  camp: [
+    'Bedouin camp. Friendly folks, so mind your trigger finger.',
+    'Them black tents are Bedouins. Wave back, it\u2019s only manners.',
+    'Bedouins. Been livin\u2019 out here a couple thousand years without air conditionin\u2019. Respect.',
+  ],
+  caravan: [
+    'A camel caravan! No gas, no spare parts. And they still beat the mail.',
+    'Camels, all in a row. Don\u2019t spook \u2019em, they spit.',
+    'There goes a caravan. Bet their paperwork\u2019s simpler than ours.',
+  ],
+  camelHit: ['You shot a camel! What\u2019d he ever do to you?', 'That was somebody\u2019s camel! That comes outta our pay.', 'Easy! That one had humps, not guns!'],
+  nomadHit: ['Them\u2019s just herders! Hold your fire!', 'That was no soldier! Mind what you\u2019re shootin\u2019 at.', 'Civilians down there! Lord have mercy, check your fire!'],
   property: [
     'That was somebody\u2019s house! That comes outta our pay.',
     'Easy! Folks live here! Well. They did.',

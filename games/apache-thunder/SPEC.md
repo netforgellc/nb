@@ -153,8 +153,8 @@ Check in step 4 with the scripted pilot: the share of hunter fights won should c
 
 ## 6. Making the maps
 
-One campaign seed makes all five zones. A new campaign means new maps; the seed is shown and can be typed in or shared as
-a link. A zone is about 2.4 km square **[assumed]**, roughly a minute to cross.
+Every zone has one main map, the same for everybody, picked by the maintainer from a shortlist (`MAIN` in `src/campaign.ts`).
+All other maps are random: any number or word makes one, and it can be shared. A zone is about 2.4 km square **[assumed]**, roughly a minute to cross.
 
 **Order of work.** Each step uses the results of the one before.
 
@@ -209,7 +209,7 @@ Rules for all of them:
 
 | | Zone | Land | New here | Final target |
 |---|---|---|---|---|
-| 1 | **Desert coast** | Dunes, beach, wadi, fishing town, coast road | Basics, winch, radar and SAMs | **Warship:** strip its guns and radar, then sink it before it leaves |
+| 1 | **Desert coast** | Dunes, beach, wadis, oases, Bedouin camps, fishing town, coast road | Basics, winch, radar and SAMs | **Warship:** strip its guns and radar, then sink it before it leaves |
 | 2 | **Canyon badlands** | Mesas, slot canyons, a railway | Hiding behind land, capture jobs | **Armored train:** runs a loop; cut track, kill it car by car |
 | 3 | **River delta** | Channels, villages, rice fields, many bridges | Boats, civilians, protecting towns | **Dam and gunboats:** clear the lake, then breach the dam gates without flooding the town |
 | 4 | **Oil fields at night** | Flares, pipelines, tanks, thick smoke | Searchlights, power cuts, enemy helicopters | **Burning refinery and an ace pilot:** a duel through smoke and exploding tanks |
@@ -418,7 +418,8 @@ town's defense and in the warship's chase; it has its own volume control.
 - **The delta's own danger is three things, each in its own part of the map:** gunboats that hunt along the channels and call each
   other over (sinking them, or dropping a bridge into a channel, makes that area safer); guns hidden in reeds and under palms that
   show themselves only when they fire; armed boats mixed in with fishing boats, so you look before you shoot.
-- **Weather:** morning mist over the water that burns off to sun as jobs get done.
+- **Weather:** a light haze in the distance. It began as morning mist that burned off as jobs got done, but that washed out the
+  colors at the start. Enemies still see less far at first (`Sim.mist`).
 - **Special jobs:** lift a small patrol boat off the water and swing it home; escort a hospital boat down the channels past the
   gunboats.
 - Breaching the dam with the town's flood gate still open is possible, floods the town and costs a heavy fine. The co-pilot warns
@@ -442,6 +443,14 @@ town's defense and in the warship's chase; it has its own volume control.
 - **Traffic** is about twice what it was, military and civilian. [assumed] Gun trucks get less of a zone's extra strength in return.
   Measured on maps 1 to 12 without upgrades, before and after all of this, average restarts: oil fields 2.3 and 2.7, canyon 3.8 and
   4.2, delta 2.3 and 3.3. Single maps swing by several restarts either way, so only the delta may really be harder.
+- **The coast's desert** (`src/desert.ts`, `src/nomads.ts`): up to five fields of crescent dunes, 8 to 10 m tall with up to three of
+  about 15 m in each; you fly 13 m above the ground, so only the big ones hide you well. Two or three wadis with steep sides and a flat
+  floor, 6 m deep on the plain and up to 14 m in the high country. Two oases, three Bedouin camps, a caravan on its way
+  between two of them, wells, a tomb and half-buried trucks. All of it is peaceful: people wave, and hitting one costs 400, a camel
+  150, a goat 20. The oil fields share the coast's map maker but have none of this, and their maps must not change.
+- **When a zone's land changes**, raise its number in `LAND` (`src/campaign.ts`): its maps under way start over, money and upgrades stay.
+- **The warship's water** (`src/foam.ts`): jets at the bow and stern thrusters while it pushes off, then a bow wave and a trail that
+  stays where it was made and fades.
 - **At sea** on the coast and in the oil fields: two gunboats and three longboats wander about, with a few fishermen who mean no harm.
 - **Trees, bushes and reeds** lean away from a low helicopter, and move in a light breeze.
 
@@ -459,8 +468,11 @@ town's defense and in the warship's chase; it has its own volume control.
   -0.35 in the canyon, 2.4 in the delta. Measured without upgrades on 24 maps each (the coast 12), average restarts: coast 0.5, canyon
   1.0, oil fields 2.4, delta 3.6.
 - **Campaign map** after Start: a satellite photo of the country with a glowing outline round each zone. Tap one for its picture,
-  difficulty, last target and your progress, then Deploy. Map number, random map and saved maps sit behind "Other maps".
-  [assumed] Zone 5 shows as not open yet; free flight sits under "Other maps" too.
+  difficulty, last target and your progress, then Deploy. Zone 5 shows as not open yet. The main map can be flown again
+  after it is won.
+- **Random maps** have a screen of their own. It opens with a new map every time; "New map" makes another, and a number, a word or a
+  saved map brings back an old one. The picture shows the land, roads, towns and your base, never what the enemy has there. Money and
+  upgrades are shared with the main maps, and only main maps count as won. There is no free flight anymore.
 - **Operations map** on arrival, before takeoff, and again whenever the small map is tapped: job pins on the map, a list beside it, tap
   one for its details, then "Accept and fly".
 - **The base commander, "November Romeo actual"**, speaks only on the radio, with his own portrait: a stocky man in his sixties, gray

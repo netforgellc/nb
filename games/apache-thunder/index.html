@@ -81,23 +81,12 @@
             <dl id="zoneFacts"></dl>
             <p id="renewed" hidden>Upgrades now have up to six levels, so everyone starts over. Your maps are safe.</p>
           </div>
-          <div id="others" hidden>
-            <h2>Other maps</h2>
-            <form id="seeds">
-              <label for="seed">Map number or word</label>
-              <input id="seed" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" enterkeyhint="done" />
-              <button type="button" id="dice" class="key">Random</button>
-            </form>
-            <label id="old" hidden>Saved <select id="saves"></select></label>
-            <label><input type="checkbox" id="free" /> Free flight, no missions</label>
-            <label><input type="checkbox" id="quiet" /> Enemies leave me alone</label>
-          </div>
           <p id="wait" role="status"></p>
           <div id="zoneKeys" role="radiogroup" aria-label="War zone"></div>
           <div class="foot">
             <button id="deploy" class="key main" type="button">Deploy</button>
             <div>
-              <button id="more" class="key" type="button" aria-expanded="false">Other maps</button>
+              <button id="more" class="key" type="button">Random maps</button>
               <button id="worldBack" class="key" type="button">Back</button>
             </div>
           </div>
@@ -105,6 +94,36 @@
         </div>
       </section>
 
+      <section id="random" class="page" aria-labelledby="landName" hidden>
+        <div class="panel" data-plate="Random maps">
+          <i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i>
+          <div id="sketch" class="glass">
+            <canvas role="img" aria-label="The land, without what the enemy has there"></canvas>
+            <p id="drawing" role="status"></p>
+          </div>
+          <div id="maker">
+            <div class="glass">
+              <h2 id="landName"></h2>
+              <dl id="landFacts"></dl>
+              <div id="which">
+                <form id="seeds">
+                  <label for="seed">Map number or word</label>
+                  <input id="seed" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" enterkeyhint="done" />
+                </form>
+                <label id="old" hidden>Saved maps <select id="saves"></select></label>
+              </div>
+            </div>
+            <div id="landKeys" role="radiogroup" aria-label="War zone"></div>
+            <div class="foot">
+              <button id="land" class="key main" type="button">Deploy</button>
+              <div>
+                <button id="dice" class="key" type="button">New map</button>
+                <button id="randomBack" class="key" type="button">Back</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
       <section id="ops" class="page" aria-labelledby="opsName" hidden>
         <div class="panel" data-plate="Operations">
           <i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i>

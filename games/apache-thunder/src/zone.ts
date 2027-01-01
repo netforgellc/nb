@@ -1,4 +1,5 @@
 // What a map is. A recipe (coast.ts) or a hand-made plan (proof.ts) fills this in, and everything else reads it.
+import type { Settled } from './nomads';
 import type { Pipe } from './pipes';
 import type { Kind } from './sim';
 import { rng, type Point, type Spot } from './util';
@@ -104,6 +105,9 @@ export interface Zone {
   lean?: Record<string, Float32Array>;
   /** The lines behind the pipeline pieces. */
   pipes?: Pipe[];
+  /** Oases and Bedouin camps with everybody who lives there, and the way a caravan takes. */
+  settled?: Settled[];
+  trail?: Spot[];
   home: Spot;
   /** Where the zone's final target will lie. */
   anchorage: Spot | null;

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { again, renewed, buy, fresh, hangar, none, open, readAll, write, type Save } from '../src/campaign';
+import { again, renewed, buy, fresh, hangar, LIVES, main, MAIN, none, open, readAll, write, type Save } from '../src/campaign';
 
 const KEY = 'apache-thunder.campaigns';
 let kept: Map<string, string>;
@@ -54,10 +54,10 @@ describe('one hangar for everything', () => {
 
 describe('saved games from the first release', () => {
   const two = () => [old('3', { cash: 800, cash0: 300, ups: { ...none(), gun: 2 }, kills: 4 }), old('5', { cash: 200, ups: { ...none(), gun: 1, armor: 3 } })];
-  it('carry on, but upgrades and money start over with the six levels', () => {
+  it('start over on the new coast, and so do upgrades and money with the six levels', () => {
     kept.set(KEY, JSON.stringify(two()));
     const s = open(store, 'coast', '3');
-    expect(s.kills).toBe(4);
+    expect(s.kills).toBe(0);
     expect([s.cash, s.cash0]).toEqual([0, 0]);
     expect(s.ups).toEqual(none());
     expect(renewed(store)).toBe(true);
@@ -86,6 +86,32 @@ describe('saved games from the first release', () => {
   });
 });
 
+describe('a zone whose land has changed', () => {
+  /** As it was stored before maps knew which land they were played on. */
+  const before = (s: Save) => {
+    write(store, s);
+    kept.set(KEY, JSON.stringify((JSON.parse(kept.get(KEY)!) as Save[]).map(({ land: _, ...q }) => q)));
+  };
+  it('starts its maps over and keeps all money and upgrades', () => {
+    before({ ...open(store, 'coast', '7'), cash: 1500, cash0: 200, kills: 9, dead: [1, 2], jobs: [{ id: 'radar', state: 'done' } as never], lives: 1, felled: 'x', ups: { ...none(), gun: 2 } });
+    const s = open(store, 'coast', '7');
+    expect([s.kills, s.dead, s.jobs, s.lives, s.felled]).toEqual([0, [], [], LIVES, undefined]);
+    expect([s.cash, s.cash0, s.ups.gun]).toEqual([1500, 1500, 2]);
+    expect(readAll(store)).toHaveLength(1);
+  });
+  it('does that once', () => {
+    before({ ...open(store, 'coast', '7'), cash: 1500, kills: 9 });
+    write(store, { ...open(store, 'coast', '7'), kills: 3, cash: 1800 });
+    const s = open(store, 'coast', '7');
+    expect([s.kills, s.cash, s.cash0]).toEqual([3, 1800, 1500]);
+  });
+  it('leaves the other zones alone', () => {
+    before({ ...open(store, 'canyon', '7'), kills: 9 });
+    write(store, open(store, 'coast', '1'));
+    expect(open(store, 'canyon', '7').kills).toBe(9);
+  });
+});
+
 it('survives nonsense in storage', () => {
   for (const bad of ['', '{', 'null', '[null, 3, {}]', '{"a":1}']) {
     kept.set(KEY, bad);
@@ -93,4 +119,18 @@ it('survives nonsense in storage', () => {
     expect(readAll(store)).toEqual([]);
     expect(open(store, 'canyon', '1').cash).toBe(0);
   }
+});
+
+describe('main and random maps', () => {
+  it('never loses a main map to random ones, and keeps the twelve random ones played last', () => {
+    write(store, { ...open(store, 'canyon', MAIN.canyon), kills: 9 });
+    for (let i = 0; i < 20; i++) write(store, open(store, 'coast', `random ${i}`));
+    const all = readAll(store);
+    expect(all.find(main)).toMatchObject({ zone: 'canyon', kills: 9 });
+    expect(all.filter((s) => !main(s)).map((s) => s.seed)).toEqual(Array.from({ length: 12 }, (_, i) => `random ${19 - i}`));
+  });
+  it('tells the same number in another zone apart', () => {
+    expect(main({ zone: 'coast', seed: MAIN.coast })).toBe(true);
+    expect(main({ zone: 'coast', seed: `${MAIN.coast}0` })).toBe(false);
+  });
 });
