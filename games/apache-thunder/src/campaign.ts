@@ -150,7 +150,7 @@ export function buy(s: Save, id: UpgradeId): boolean {
 }
 
 /** The map of every zone in the campaign, the same for everybody. All others are random maps. */
-export const MAIN: Record<ZoneId, string> = { coast: '1', canyon: '1', delta: '1', oil: '1' };
+export const MAIN: Record<ZoneId, string> = { coast: '92', canyon: '6', delta: '3', oil: '82' };
 export const main = (s: Pick<Save, 'zone' | 'seed'>): boolean => MAIN[s.zone] === s.seed;
 
 const KEY = 'apache-thunder.campaigns';
