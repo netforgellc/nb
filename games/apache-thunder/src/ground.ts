@@ -7,7 +7,7 @@ import { FRONT, Line, type Land } from './land';
 import { many, model } from './models';
 import { Scenery, tips, type Thing } from './scenery';
 import { clamp, rng } from './util';
-import type { Rail } from './zone';
+import type { Rail, SiteKind, Zone } from './zone';
 
 export interface Pictures {
   detail: THREE.Texture;
@@ -662,10 +662,18 @@ function makePad(land: Land): THREE.Mesh {
   return m;
 }
 
-/** A picture of the whole map, `step` cells to a pixel. */
-export function drawMap(land: Land, step: number): HTMLCanvasElement {
+/** Whether a place belongs to your base, a town or a landmark. */
+const zoneOpen = (zone: Zone) => {
+  const l = zone.sites.filter((s) => OPEN.includes(s.kind));
+  return (x: number, z: number) => l.some((s) => Math.hypot(s.x - x, s.z - z) < Math.hypot(s.w, s.d) + 25);
+};
+/** What anybody can see from far away. The rest belongs to the enemy. */
+export const OPEN: SiteKind[] = ['home', 'town', 'landmark'];
+/** A picture of the whole map, `step` cells to a pixel. With `secret` it leaves out what the enemy built. */
+export function drawMap(land: Land, step: number, secret = false): HTMLCanvasElement {
   const { h, side, half, cell, zone } = land;
   const size = Math.floor((side - 1) / step);
+  const shown = zoneOpen(land.zone);
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const p = c.getContext('2d')!;
@@ -688,7 +696,8 @@ export function drawMap(land: Land, step: number): HTMLCanvasElement {
       } else {
         tint((zone.more[k * 4 + 1] / 255) * 0.7, 206, 184, 140);
         tint((zone.paint[k * 4 + 2] / 255) * 0.65, 112, 110, 60);
-        tint((zone.paint[k * 4 + 3] / 255) * 0.7, 146, 120, 88);
+        const yard = zone.paint[k * 4 + 3];
+        if (yard && (!secret || shown(i * step * cell - half, j * step * cell - half))) tint((yard / 255) * 0.7, 146, 120, 88);
         if (zone.more[k * 4]) tint(0.8, 96, 114, 52);
         const steep = clamp((Math.hypot(gx, gz) - 0.4) * 2);
         if (zone.green) tint(steep, 122, 122, 108);
@@ -709,6 +718,7 @@ export function drawMap(land: Land, step: number): HTMLCanvasElement {
   const m = size / (half * 2);
   p.fillStyle = '#4a3324';
   for (const b of zone.blocks) {
+    if (secret && !shown(b.x, b.z)) continue;
     p.save();
     p.translate(at(b.x), at(b.z));
     p.rotate(-b.yaw);

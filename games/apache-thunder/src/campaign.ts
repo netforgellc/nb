@@ -149,6 +149,10 @@ export function buy(s: Save, id: UpgradeId): boolean {
   return true;
 }
 
+/** The map of every zone in the campaign, the same for everybody. All others are random maps. */
+export const MAIN: Record<ZoneId, string> = { coast: '1', canyon: '1', delta: '1', oil: '1' };
+export const main = (s: Pick<Save, 'zone' | 'seed'>): boolean => MAIN[s.zone] === s.seed;
+
 const KEY = 'apache-thunder.campaigns';
 const HANGAR = 'apache-thunder.hangar';
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -216,14 +220,16 @@ export function open(store: Store, zone: ZoneId, seed: string): Save {
   const h = hangar(store);
   return { ...fresh(seed, zone), cash: h.cash, cash0: h.cash, ups: { ...h.ups }, slots: [...h.slots] };
 }
-/** One campaign per map, and one hangar for all. The twelve played last are kept. */
+/** One campaign per map, and one hangar for all. The main maps are always kept, and the twelve random ones played last. */
 export function write(store: Store, s: Save): boolean {
   try {
     // Read first: until the hangar exists, it is put together from these
     const all = readAll(store).map((q) => ({ ...q, v: 2, earned: Math.max(0, q.cash - q.cash0) }));
     const mine = { ...structuredClone(s), v: 2, earned: Math.max(0, s.cash - s.cash0) };
+    let random = 0;
+    const kept = [mine, ...all.filter((q) => q.seed !== s.seed || q.zone !== s.zone)].filter((q) => main(q) || ++random <= 12);
     store.setItem(HANGAR, JSON.stringify({ v: 2, cash: s.cash, ups: s.ups, slots: s.slots } satisfies Hangar));
-    store.setItem(KEY, JSON.stringify([mine, ...all.filter((q) => q.seed !== s.seed || q.zone !== s.zone)].slice(0, 12)));
+    store.setItem(KEY, JSON.stringify(kept));
     return true;
   } catch {
     return false;

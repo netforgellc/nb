@@ -1,7 +1,8 @@
 import { CREW, hire } from './lines';
-import { again, EXPLORE, gear, open as openSave, PLAIN, readAll, renewed, TIERS, write, type Save, type ZoneId, ZONES } from './campaign';
-import { country, desk, look, looked } from './screens';
+import { again, EXPLORE, main, MAIN, gear, open as openSave, PLAIN, readAll, renewed, TIERS, write, type Save, type ZoneId, ZONES } from './campaign';
+import { country, desk, look, looked, sketch, wild } from './screens';
 import { drawMap } from './ground';
+import { Land } from './land';
 import { lampPosts } from './lamps';
 import { hangar, type Bay } from './hangar';
 import { Hud } from './hud';
@@ -17,7 +18,7 @@ import type { Zone } from './zone';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const KEY = 'apache-thunder.next';
-const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { soft?: boolean; rate?: boolean; hold?: boolean; vol?: number; music?: number; quiet?: boolean; free?: boolean; seed?: string; zone?: ZoneId; won?: ZoneId[] };
+const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { soft?: boolean; rate?: boolean; hold?: boolean; vol?: number; music?: number; zone?: ZoneId; beaten?: ZoneId[] };
 const query = new URLSearchParams(location.search);
 /** With ?test the page can be driven step by step, for pictures and checks on machines without a graphics card. */
 const test = query.has('test');
@@ -92,7 +93,7 @@ function tick(dt: number): void {
     return;
   }
   // Nothing to be seen behind a full screen
-  if (!playing && !test && ['world', 'settings', 'title'].includes(page)) return;
+  if (!playing && !test && ['world', 'random', 'settings', 'title'].includes(page)) return;
   if (playing) {
     bank = Math.min(bank + dt * slow, 0.1);
     slow = Math.min(1, slow + dt * 0.7);
@@ -165,8 +166,8 @@ function frame(now: number): void {
   }
 }
 
-type Page = 'title' | 'world' | 'ops' | 'bay' | 'settings' | 'end';
-const PAGES: Page[] = ['title', 'world', 'ops', 'bay', 'settings', 'end'];
+type Page = 'title' | 'world' | 'random' | 'ops' | 'bay' | 'settings' | 'end';
+const PAGES: Page[] = ['title', 'world', 'random', 'ops', 'bay', 'settings', 'end'];
 let page: Page = 'title';
 /** Where Back leads from the settings. */
 let from: Page = 'title';
@@ -176,7 +177,7 @@ function turn(to: Page): void {
   for (const p of PAGES) $(p).hidden = p !== to;
   $('card').hidden = false;
   document.body.dataset.page = to;
-  const first = { title: 'start', world: 'deploy', ops: 'go', bay: 'bayDone', settings: 'setBack', end: 'retry' }[to];
+  const first = { title: 'start', world: 'deploy', random: 'land', ops: 'go', bay: 'bayDone', settings: 'setBack', end: 'retry' }[to];
   $(first).focus({ preventScroll: true });
 }
 function halt(): void {
@@ -227,7 +228,7 @@ function ended(s: Save): void {
     [['Time', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`], ['Jobs done', `${l.filter((j) => j.state === 'done').length} of ${l.length}`], ['Destroyed', s.kills], ['People home', l.reduce((a, j) => a + j.people.filter((p) => p.state === 'home').length, 0)], ['Helicopters lost', s.crashes], ['Civilians hit', s.civilians]],
     won ? `Your $${s.cash} and every upgrade go with you to the next war zone.` : 'The zone starts over on the same map. You keep your upgrades and half the money earned here.',
   );
-  if (won && !wins.includes(zoneId)) wins.push(zoneId);
+  if (won && main(s) && !wins.includes(zoneId)) wins.push(zoneId);
   keep();
   // Won or lost, what waits here now is a new start with the same helicopter
   save = won ? { ...again(s), cash: s.cash, cash0: s.cash } : again(s);
@@ -246,8 +247,7 @@ function crewed(s: Sim): Sim {
 }
 function begin(zone: Zone): Sim {
   settled = false;
-  if (zone.mission) return crewed(new Sim(zone, PLAIN));
-  if (!save) return crewed(new Sim(zone, EXPLORE));
+  if (!save) return crewed(new Sim(zone, PLAIN));
   return crewed(new Sim(zone, gear(save.slots, save.ups), save));
 }
 function restart(): void {
@@ -284,32 +284,59 @@ function tab(to: 'jobs' | 'parts'): void {
 }
 
 let zoneId: ZoneId = ((query.get('zone') ?? saved.zone ?? '') in ZONES ? (query.get('zone') ?? saved.zone) : 'coast') as ZoneId;
-const wins: ZoneId[] = (saved.won ?? []).filter((z) => z in ZONES);
-/** The map to deploy to. Every zone goes back to the one you were on there. */
-let seed = query.get('seed') || '';
-const lastOn = (id: ZoneId) => readAll(localStorage).find((s) => s.zone === id)?.seed ?? '';
+/** Zones whose main map you have won. */
+const wins: ZoneId[] = (saved.beaten ?? []).filter((z) => z in ZONES);
 function world(): void {
   const all = readAll(localStorage);
-  seed ||= lastOn(zoneId) || anySeed();
-  $<HTMLInputElement>('seed').value = seed;
   $('renewed').hidden = !renewed(localStorage);
-  country({ zone: zoneId, seed, save: all.find((s) => s.zone === zoneId && s.seed === seed), won: wins.includes(zoneId) }, all, wins, (id) => {
+  const mine = all.filter(main);
+  country({ zone: zoneId, save: mine.find((s) => s.zone === zoneId), won: wins.includes(zoneId) }, mine, wins, (id) => {
     if (busy) return;
-    if (id !== zoneId) seed = '';
     zoneId = id;
     world();
   });
-  // Saved campaigns on other maps
-  const l = all.filter((q) => q.time > 0 && (q.seed !== seed || q.zone !== zoneId));
-  $<HTMLSelectElement>('saves').replaceChildren(new Option('Choose a map', ''), ...l.map((q) => new Option(`${ZONES[q.zone].name} ${q.seed}: ${q.jobs.filter((j) => j.state === 'done').length} jobs done`, `${q.zone} ${q.seed}`)));
-  $('old').hidden = !l.length;
-  $('quiet').parentElement!.hidden = !$<HTMLInputElement>('free').checked;
 }
-function others(open: boolean): void {
-  $('others').hidden = !open;
-  $('zoneCard').hidden = open;
-  $('more').ariaExpanded = String(open);
-  $('more').textContent = open ? 'About this zone' : 'Other maps';
+/** The random map that is being looked at. A link can bring one along. */
+let seed = query.get('seed') || '';
+if (main({ zone: zoneId, seed })) seed = '';
+/** It, as soon as it is made. */
+let ready: { zone: Zone; seed: string; id: ZoneId; chart: HTMLCanvasElement } | null = null;
+const same = () => ready?.seed === seed && ready.id === zoneId;
+function random(): void {
+  seed ||= anySeed();
+  $<HTMLInputElement>('seed').value = seed;
+  const all = readAll(localStorage);
+  wild(zoneId, all.find((s) => s.zone === zoneId && s.seed === seed), (id) => {
+    if (busy || id === zoneId) return;
+    zoneId = id;
+    seed = '';
+    random();
+  });
+  const l = all.filter((q) => q.time > 0 && !main(q));
+  $<HTMLSelectElement>('saves').replaceChildren(new Option('Choose one', ''), ...l.map((q) => new Option(`${ZONES[q.zone].name} ${q.seed}: ${q.jobs.filter((j) => j.state === 'done').length} jobs done`, `${q.zone} ${q.seed}`)));
+  $<HTMLSelectElement>('saves').value = l.some((q) => q.zone === zoneId && q.seed === seed) ? `${zoneId} ${seed}` : '';
+  $('old').hidden = !l.length;
+  void survey();
+}
+/** Makes the map and draws what you may know of it. */
+async function survey(): Promise<void> {
+  const pic = document.querySelector<HTMLCanvasElement>('#sketch canvas')!;
+  if (same()) return sketch(pic, ready!.chart, ready!.zone);
+  ready = null;
+  const [id, words] = [zoneId, seed];
+  pic.classList.add('old');
+  $('drawing').textContent = 'Drawing the map';
+  try {
+    const zone = await makeZone(seedFrom(words), id);
+    if (busy || id !== zoneId || words !== seed) return;
+    ready = { zone, seed: words, id, chart: drawMap(new Land(zone), 2, true) };
+    sketch(pic, ready.chart, zone);
+    pic.classList.remove('old');
+    $('drawing').textContent = '';
+  } catch (e) {
+    $('drawing').textContent = 'That map could not be made. Try another.';
+    console.error(e);
+  }
 }
 /** Asks for a map. A second request replaces the first. */
 let worker: Worker | null = null;
@@ -367,21 +394,24 @@ async function backdrop(): Promise<void> {
   }
 }
 async function enter(words: string): Promise<void> {
-  const b = $<HTMLButtonElement>('deploy');
-  const wait = $('wait');
+  const wild = page === 'random';
+  const b = $<HTMLButtonElement>(wild ? 'land' : 'deploy');
+  const wait = $(wild ? 'drawing' : 'wait');
+  const made = wild && same() ? ready!.zone : null;
+  ready = null;
   wait.textContent = 'Drawing the map';
   busy = b.disabled = true;
   document.body.classList.remove('live');
   try {
     const t = performance.now();
     const mission = query.has('proof');
-    const zone = mission ? (await import('./proof')).proof() : await makeZone(seedFrom(words), zoneId);
+    const zone = mission ? (await import('./proof')).proof() : (made ?? (await makeZone(seedFrom(words), zoneId)));
     if (query.has('night')) zone.night = true;
     if (zone.night && !zone.props.lamp_post) lampPosts(zone);
     document.body.classList.toggle('night', !!zone.night);
     took = performance.now() - t;
     wait.textContent = 'Fueling the helicopter';
-    save = mission || $<HTMLInputElement>('free').checked ? null : openSave(localStorage, zoneId, words);
+    save = mission ? null : openSave(localStorage, zoneId, words);
     await put(begin(zone));
     chart = drawMap(sim.land, zone.mission ? 1 : 2);
     hud ??= new Hud(view, () => sound.crackle());
@@ -389,7 +419,6 @@ async function enter(words: string): Promise<void> {
     started = false;
     options();
     if (!mission) {
-      seed = words;
       query.set('seed', words);
       query.set('zone', zoneId);
       history.replaceState(null, '', `?${query}`);
@@ -426,7 +455,6 @@ function go(): void {
 function leave(): void {
   document.body.classList.remove('game');
   if (!view.staged) document.body.classList.remove('live');
-  others(false);
   world();
   turn('world');
 }
@@ -445,9 +473,23 @@ $('worldBack').onclick = () => {
   if (!view.staged && !busy) void backdrop();
 };
 $('deploy').onclick = () => {
-  if (!busy) void enter($<HTMLInputElement>('seed').value.trim() || anySeed());
+  if (!busy) void enter(MAIN[zoneId]);
 };
-$('more').onclick = () => others($('others').hidden);
+$('more').onclick = () => {
+  if (busy) return;
+  turn('random');
+  random();
+};
+$('randomBack').onclick = () => {
+  if (busy) return;
+  // Next time there is another one
+  seed = '';
+  world();
+  turn('world');
+};
+$('land').onclick = () => {
+  if (!busy) void enter(seed);
+};
 $('go').onclick = () => {
   const id = looked();
   if (sim.jobs && id) sim.jobs.accept(id);
@@ -480,18 +522,13 @@ guard($('again'), $('cost'), () => 'Start this map over? You lose your progress 
   pause();
 });
 $('endWorld').onclick = leave;
-$('free').onchange = () => {
-  keep();
-  world();
-};
 $('saves').onchange = () => {
   const s = $<HTMLSelectElement>('saves').value;
-  if (!s) return;
+  if (!s || busy) return random();
   // The map's name may have spaces in it, the zone's doesn't
   zoneId = s.slice(0, s.indexOf(' ')) as ZoneId;
   seed = s.slice(s.indexOf(' ') + 1);
-  others(false);
-  world();
+  random();
 };
 $('menu').onclick = $('map').onclick = $('pick').onclick = pause;
 $('seeds').onsubmit = (e) => {
@@ -499,12 +536,13 @@ $('seeds').onsubmit = (e) => {
   $('seed').blur();
 };
 $('seed').onchange = () => {
-  seed = $<HTMLInputElement>('seed').value.trim();
-  world();
+  if (!busy) seed = $<HTMLInputElement>('seed').value.trim();
+  random();
 };
 $('dice').onclick = () => {
+  if (busy) return;
   seed = anySeed();
-  world();
+  random();
 };
 $('big').onclick = (e) => {
   if (!sim || busy || sim.zone.mission || sim.over) return;
@@ -553,6 +591,7 @@ addEventListener('keydown', (e) => {
     else if (page === 'settings') $('setBack').click();
     else if (page === 'bay' || (page === 'ops' && started && !sim.over)) go();
     else if (page === 'world' && e.code === 'Escape' && !busy) $('worldBack').click();
+    else if (page === 'random' && e.code === 'Escape') $('randomBack').click();
   } else if ((e.code === 'KeyR' || e.code === 'KeyU') && playing && !$('bays').hidden) shop(e.code === 'KeyR' ? 'weapons' : 'upgrades');
   // The arcade's made-up presses don't click a focused button by themselves
   else if (!playing && !e.isTrusted && (e.code === 'Enter' || e.code === 'Space')) (document.activeElement as HTMLElement)?.click?.();
@@ -569,12 +608,12 @@ addEventListener('resize', () => {
   view.size();
   // The map isn't there yet while the game loads
   if (page === 'ops' && chart && !$('card').hidden) showMap();
+  if (page === 'random' && same()) void survey();
 });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-const keep = () => localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, hold: $<HTMLInputElement>('hold').checked, vol: +$<HTMLInputElement>('vol').value, music: +$<HTMLInputElement>('music').value, quiet: $<HTMLInputElement>('quiet').checked, free: $<HTMLInputElement>('free').checked, zone: zoneId, won: wins }));
+const keep = () => localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, hold: $<HTMLInputElement>('hold').checked, vol: +$<HTMLInputElement>('vol').value, music: +$<HTMLInputElement>('music').value, zone: zoneId, beaten: wins }));
 function options(): void {
-  if (sim) sim.peace = !sim.zone.mission && !save && $<HTMLInputElement>('quiet').checked;
   input.keep = $<HTMLInputElement>('hold').checked;
   view.calm = $<HTMLInputElement>('soft').checked;
   document.body.classList.toggle('soft', view.calm);
@@ -584,11 +623,9 @@ function options(): void {
 $<HTMLInputElement>('soft').checked = saved.soft ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
 $<HTMLInputElement>('rate').checked = saved.rate ?? false;
 $<HTMLInputElement>('hold').checked = saved.hold ?? true;
-$<HTMLInputElement>('quiet').checked = saved.quiet ?? false;
-$<HTMLInputElement>('free').checked = query.has('free') || (saved.free ?? false);
 $<HTMLInputElement>('vol').value = String(clamp(saved.vol ?? 0.8));
 $<HTMLInputElement>('music').value = String(clamp(saved.music ?? 0.5));
-for (const id of ['soft', 'rate', 'hold', 'vol', 'music', 'quiet']) $(id).oninput = () => (options(), keep());
+for (const id of ['soft', 'rate', 'hold', 'vol', 'music']) $(id).oninput = () => (options(), keep());
 controls((n) => sound.panel(n));
 
 options();
