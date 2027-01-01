@@ -14,7 +14,7 @@ import { Sound } from './sound';
 import { add, brief, clean, earned, fame, names, open, visited, type Saved } from './stars';
 import { HOUSES, route, Street, type Door, type House } from './street';
 import './style.css';
-import type { Tailor } from './tailor';
+import { Tailor } from './tailor';
 import { View } from './view';
 import { cleanKept, count, hand, news as fresh, outfit, OUTFITS, progress, type Counts, type OutfitId } from './wardrobe';
 import { Yard } from './yard';
@@ -258,15 +258,22 @@ function stroll(at: Door = room.id as Door): void {
 // ---------- the tailor ----------
 let tailor: Tailor | null = null, picked: OutfitId | null = null, going = false;
 const inStock = (): string => { const n = kept.had.filter((id) => !kept.seen.includes(id)).length; return `${kept.had.length} of ${OUTFITS.length} outfits${n ? `, ${n} new` : ''}`; };
-async function visit(): Promise<void> {
+/** Is there a newer release than the one in this tab? Then files that are only fetched later may be gone. */
+async function outdated(): Promise<boolean> {
+  const mine = document.querySelector('script[type=module][src]')?.getAttribute('src');
+  try { const r = await fetch('./', { cache: 'no-store' }); return !!mine && r.ok && !(await r.text()).includes(mine); } catch { return false; }
+}
+/** Set before a reload that leads back to the tailor, with what he was about to try on. */
+const BACK = `${KEY}-back`;
+/** `want`: what he puts on once he is in. */
+async function visit(want?: OutfitId): Promise<void> {
   if (going) return;
   going = true;
   const at = sim;
   try {
-    // Only who goes in needs this part of the game.
-    const [shop] = await Promise.all([import('./tailor'), loadOutfits()]);
+    await loadOutfits();
     if (state !== 'street' || sim !== at) return;
-    if (!tailor) { tailor = new shop.Tailor(view.glints, phone); shelves(); }
+    if (!tailor) { tailor = new Tailor(view.glints, phone); shelves(); }
     picked = kept.wear;
     tailor.wear(kept.wear);
     tailor.show(kept.had, kept.wear);
@@ -277,7 +284,11 @@ async function visit(): Promise<void> {
     tag();
     if (!view.calm) for (const id of ['view', 'tailor']) $(id).animate([{ opacity: 0 }, { opacity: 1 }], 350);
     $('stands').querySelectorAll('button')[Math.max(0, OUTFITS.findIndex((o) => o.id === kept.wear))]!.focus({ preventScroll: true });
-  } catch {
+    if (want) window.setTimeout(() => { if (state === 'tailor' && kept.wear !== want) pick(want); }, view.calm ? 0 : 450);
+  } catch (e) {
+    console.warn('The tailor:', e);
+    // Everything is saved, so a new release can simply be fetched. He comes back to the same spot.
+    if (await outdated()) { try { sessionStorage.setItem(BACK, want ?? ''); location.reload(); return; } catch { /* then only the message */ } }
     // Back out in front of the door, if he had walked in.
     if ((sim as Street).entered) stroll('tailor');
     say('The tailor is out. Try again in a moment');
@@ -389,8 +400,7 @@ async function tryOn(): Promise<void> {
   const id = prize?.[0]?.id;
   shutPrize();
   stroll('tailor');
-  await visit();
-  if (id && state === 'tailor') window.setTimeout(() => { if (state === 'tailor' && kept.wear !== id) pick(id); }, view.calm ? 0 : 450);
+  await visit(id);
 }
 
 function stars(el: HTMLElement, on: boolean[]): void {
@@ -793,5 +803,7 @@ if (checking)
 
 view.warm();
 // A check can ask for a room, and gets its card straight away.
-if (asked) { show('start'); curtain(); } else { stroll(); view.open(); }
+let back: string | null = null;
+try { back = sessionStorage.getItem(BACK); sessionStorage.removeItem(BACK); } catch { /* then he starts at the title */ }
+if (asked) { show('start'); curtain(); } else if (back !== null) { stroll('tailor'); curtain(); void visit(kept.had.find((id) => id === back)); } else { stroll(); view.open(); }
 requestAnimationFrame((t) => { last = t; frame(t); });
