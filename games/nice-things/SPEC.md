@@ -123,7 +123,7 @@ outfits, and brings no new ones for now. Each place is released when it is finis
 
 **Fine Foods** is a 1950s market: pastel tiles, chrome, striped awnings, hand-painted signs. 26 by 15 metres, at absurdly posh prices.
 
-- **Shopping carts, the main trick.** Charge into one and he jumps in. Steer it gently, and it goes through shelves broadside. A wall, a counter, the
+- **Shopping carts, the main trick.** Charge into one and he jumps in. He sits in it like a toddler, far too big for it, front hooves on the rim and delighted. Steer it gently, and it goes through shelves broadside. A wall, a counter, the
   narrow end of a shelf or the pyramid ends the ride: he flies out and lands on his belly, and the cart goes on. Toss or kick hops out early.
 - **Spills** of milk, jam, juice, soda and egg stay until the end. He slides further and is a bit quicker, and can always steer. Carts and
   thrown things slide a lot.

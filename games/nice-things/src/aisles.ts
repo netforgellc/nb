@@ -5,10 +5,14 @@ import { SODA, SPOUT, type Market } from './grocery';
 import { TINTS } from './tints';
 
 const DROPS = 260;
+/** How much wider a basket gets with him in it. */
+const BULGE = 1.32;
 const plain = (color: number, roughness = 0.4) => new THREE.MeshStandardMaterial({ color, roughness, envMapIntensity: 0.6 });
 
 export class Aisles {
   private carts: THREE.Group[] = [];
+  /** The baskets: with him inside, the sides bulge. */
+  private baskets: THREE.Group[] = [];
   private spills: THREE.InstancedMesh;
   private people: Figure[];
   private jet: THREE.InstancedMesh;
@@ -20,14 +24,16 @@ export class Aisles {
   constructor(scene: THREE.Scene, sim: Market) {
     const wire = plain(0xb9c4cc, 0.25), red = plain(0xd8453a), dark = plain(0x33363c);
     for (const _ of sim.carts) {
-      const g = new THREE.Group(), box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; g.add(b); };
+      const g = new THREE.Group(), basket = new THREE.Group(), box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, to = g) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; to.add(b); /* After the see-through outline: nobody is hidden by wire. */ b.renderOrder = 2; };
       box(1.1, 0.05, 0.72, 0, 0.36, 0, wire);
       // Bars, so that he can be seen inside.
-      for (const z of [-0.36, 0.36]) for (const y of [0.5, 0.66, 0.82]) box(1.1, 0.03, 0.03, 0, y, z, wire);
-      for (const x of [-0.55, 0.55]) for (const y of [0.5, 0.66, 0.82]) box(0.03, 0.03, 0.72, x, y, 0, wire);
-      for (const x of [-0.55, -0.2, 0.2, 0.55]) for (const z of [-0.36, 0.36]) box(0.03, 0.5, 0.03, x, 0.6, z, wire);
+      for (const z of [-0.36, 0.36]) for (const y of [0.5, 0.66, 0.82]) box(1.1, 0.03, 0.03, 0, y, z, wire, basket);
+      for (const x of [-0.55, 0.55]) for (const y of [0.5, 0.66, 0.82]) box(0.03, 0.03, 0.72, x, y, 0, wire, basket);
+      for (const x of [-0.55, -0.2, 0.2, 0.55]) for (const z of [-0.36, 0.36]) box(0.03, 0.5, 0.03, x, 0.6, z, wire, basket);
       box(0.06, 0.06, 0.8, -0.72, 0.95, 0, red);
-      for (const x of [-0.42, 0.42]) for (const z of [-0.28, 0.28]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.07, 12).rotateX(Math.PI / 2), dark); w.position.set(x, 0.1, z); g.add(w); box(0.03, 0.24, 0.03, x, 0.24, z, wire); }
+      for (const x of [-0.42, 0.42]) for (const z of [-0.28, 0.28]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.07, 12).rotateX(Math.PI / 2), dark); w.position.set(x, 0.1, z); w.renderOrder = 2; g.add(w); box(0.03, 0.24, 0.03, x, 0.24, z, wire); }
+      g.add(basket);
+      this.baskets.push(basket);
       this.carts.push(g);
       scene.add(g);
     }
@@ -48,7 +54,7 @@ export class Aisles {
   }
 
   draw(sim: Market, calm: boolean): void {
-    sim.carts.forEach((c, i) => { const g = this.carts[i]!, v = Math.hypot(c.vx, c.vz); g.position.set(c.x, calm ? 0 : Math.abs(Math.sin(sim.time * 40 + i)) * Math.min(0.025, v * 0.003), c.z); g.rotation.y = -c.a; });
+    sim.carts.forEach((c, i) => { const g = this.carts[i]!, v = Math.hypot(c.vx, c.vz); g.position.set(c.x, calm ? 0 : Math.abs(Math.sin(sim.time * 40 + i)) * Math.min(0.025, v * 0.003), c.z); g.rotation.y = -c.a; const full = this.baskets[i]!.scale, to = sim.trip?.cart === c ? BULGE : 1; full.z += (to - full.z) * 0.3; });
     sim.spills.forEach((s, i) => {
       this.spills.setMatrixAt(i, this.m.compose(this.v.set(s.x, 0.016 + i * 0.00012, s.z), this.q.setFromAxisAngle(this.s.set(0, 1, 0), i * 2.4), this.s.set(s.r, 1, s.r)));
       this.spills.setColorAt(i, TINTS[s.tint]!);
