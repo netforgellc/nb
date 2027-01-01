@@ -1254,6 +1254,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 street = os.path.join(HERE, "street.py")
 exec(compile(open(street, encoding="utf8").read(), street, "exec"))
 export(Model.all, "street.glb")
+# The square round the corner, fetched when he goes there. It is built from the street's parts, so it comes right after it.
+Model.all = {}
+corner = os.path.join(HERE, "corner.py")
+exec(compile(open(corner, encoding="utf8").read(), corner, "exec"))
+export(Model.all, "corner.glb")
 # And so have the clothes, which are only fetched when they are needed.
 Model.all = {}
 clothes = os.path.join(HERE, "outfits.py")

@@ -1,9 +1,13 @@
 // The bull: legs, head and face. He is dainty, and has no idea.
 import * as THREE from 'three';
 import { chinaLook, chinaShape, clothes, model } from './models';
+import { Market } from './grocery';
+import { Splats } from './splats';
 import { ADMIRE, SNEEZE, type Sim } from './sim';
 
-const HIP = 0.74, KNEE = 0.32;
+const HIP = 0.74, KNEE = 0.32, SHIN = 0.42;
+/** Sitting in a shopping cart: how far he leans back, where that puts him, and where his front hooves hold the rim. */
+const SIT = { tip: 0.85, x: 0.8, y: -0.03, rim: { x: 0.71, y: 0.4 } };
 interface Eye { all: THREE.Group; lid: THREE.Group; pupil: THREE.Group; brow: THREE.Group; side: number }
 /** lid: 0 open, 1 shut. brow: height, tilt: worried above 0, stern below. oh: mouth open. */
 interface Face { lid: number; brow: number; tilt: number; oh: boolean }
@@ -12,6 +16,7 @@ export class Bull {
   readonly all = new THREE.Group();
   readonly cup: THREE.Mesh;
   private body = new THREE.Group();
+  private splats = new Splats();
   private head = new THREE.Group();
   private ears: THREE.Group[] = [];
   private tail: THREE.Group;
@@ -19,7 +24,12 @@ export class Bull {
   private eyes: Eye[] = [];
   private smile: THREE.Group;
   private oh: THREE.Group;
+  private grin = new THREE.Group();
   private stride = 0;
+  /** From 0 to 1: sitting in a cart. And how he leans into a turn. */
+  private sit = 0;
+  private lean = 0;
+  private was = 0;
   private sneeze = 0;
   /** Seconds since he last ran: he looks round, mildly surprised. */
   private since = 9;
@@ -30,12 +40,22 @@ export class Bull {
 
   constructor() {
     this.all.add(this.body);
-    model('bull_body', this.body);
+    this.splats.cover(model('bull_body', this.body));
     this.head.position.set(0.68, 1.34, 0);
     this.body.add(this.head);
     model('bull_head', this.head);
     this.smile = model('bull_smile', this.head);
     this.oh = model('bull_oh', this.head);
+    // A wide open smile, straight on top and round below, where the small round mouth is.
+    this.all.updateWorldMatrix(true, true);
+    const box = new THREE.Box3().setFromObject(this.oh), mid = box.getCenter(new THREE.Vector3()).sub(this.head.getWorldPosition(new THREE.Vector3())), paint = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, envMapIntensity: 0.5, side: THREE.DoubleSide });
+    const mouth = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), paint(0x5e1420)), lid = new THREE.Mesh(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), paint(0x5e1420)), tongue = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 10), paint(0xee7f86));
+    tongue.position.set(0.3, -0.62, 0);
+    tongue.scale.set(1.05, 0.6, 1);
+    this.grin.add(mouth, lid, tongue);
+    this.grin.position.copy(mid).add(new THREE.Vector3(0, 0.055, 0));
+    this.grin.scale.set(0.085, 0.13, 0.17);
+    this.head.add(this.grin);
     this.tail = model('bull_tail', this.body, -0.76, 1.12, 0);
     for (const side of [-1, 1]) {
       const ear = new THREE.Group();
@@ -78,36 +98,51 @@ export class Bull {
   /** Puts an outfit on, or takes it off. Its models have to be loaded. Returns the parts. */
   wear(id: string | null): THREE.Group[] {
     for (const g of this.worn) g.removeFromParent();
-    this.worn = id ? [...clothes(`${id}_body`, this.body), ...clothes(`${id}_head`, this.head), ...this.legs.flatMap((l) => clothes(`${id}_shin`, l.shin))] : [];
+    const body = id ? clothes(`${id}_body`, this.body) : [];
+    for (const g of body) this.splats.cover(g);
+    this.worn = id ? [...body, ...clothes(`${id}_head`, this.head), ...this.legs.flatMap((l) => clothes(`${id}_shin`, l.shin))] : [];
     return this.worn;
   }
+
+  /** What has splashed on him, one color for each splash. */
+  splat(mess: number[], colors: THREE.Color[]): void { this.splats.draw(mess, colors); }
 
   reset(): void { this.sneeze = 0; this.since = 9; }
   blow(): void { this.sneeze = 0.6; }
 
   draw(sim: Sim, dt: number, calm: boolean): void {
-    const b = sim.bull, v = Math.hypot(b.vx, b.vz), run = b.mode === 'run' || b.mode === 'skid', n = this.now;
+    const b = sim.bull, v = Math.hypot(b.vx, b.vz), ride = sim instanceof Market && !!sim.trip, run = !ride && (b.mode === 'run' || b.mode === 'skid'), n = this.now;
     this.clock += dt;
     // The hoof with the teacup is the one the camera sees.
     const near = Math.cos(b.a) >= 0 ? 1 : -1;
     const t = this.clock, idle = sim.idle, admire = idle > ADMIRE, tickle = idle > SNEEZE - 1.1;
-    this.since = run ? 0 : this.since + dt;
+    this.since = run || ride ? 0 : this.since + dt;
     if (this.sneeze > 0) this.sneeze -= dt;
     this.stride += v * dt * (run ? 2.3 : 4.6);
     const act = b.mode === 'act' ? Math.sin((1 - b.act / 0.3) * Math.PI) : 0, kick = b.move === 'kick' ? act : 0, toss = b.move === 'toss';
     const go = Math.min(1, v / 2.5), blow = Math.max(0, this.sneeze) / 0.6;
 
     // Spread out in the air, flat on the floor, and up again.
-    const fly = b.leap ? 1 : 0, flat = Math.max(0, Math.min(1, b.flat / 0.22));
+    const fly = b.leap || (sim instanceof Market && sim.flung) ? 1 : 0, flat = Math.max(0, Math.min(1, b.flat / 0.22));
     this.all.position.set(b.x, b.y - flat * 0.5, b.z);
     this.all.rotation.y = -b.a;
     this.body.position.y = run ? Math.abs(Math.sin(this.stride)) * 0.13 : Math.abs(Math.sin(this.stride)) * 0.05 * go + (v < 0.1 && !calm ? Math.sin(t * 2.4) * 0.008 : 0);
+    // In he plumps, and out he goes at once.
+    this.sit = ride ? this.sit + (1 - this.sit) * (1 - Math.exp(-16 * dt)) : 0;
+    const swing = Math.atan2(Math.sin(b.a - this.was), Math.cos(b.a - this.was)) / Math.max(dt, 0.001);
+    this.was = b.a;
+    this.lean += ((ride ? Math.max(-0.24, Math.min(0.24, swing * 0.13)) : 0) - this.lean) * (1 - Math.exp(-7 * dt));
+    if (ride && !calm) this.body.position.y = Math.abs(Math.sin(t * 13)) * Math.min(1, v / 8) * (sim.rubbleAt(b.x, b.z) ? 0.07 : 0.018);
+    else if (ride) this.body.position.y = 0;
+    this.body.position.x = this.sit * SIT.x;
+    this.body.position.y += this.sit * SIT.y;
     // Squash and stretch, just a little.
     const pull = run ? 0.05 : b.mode === 'wind' ? -0.07 * b.wind : blow * 0.08;
     this.body.scale.set(1 + pull + flat * 0.1, (1 - pull * 0.6) * (1 - flat * 0.18), 1 + flat * 0.16);
 
     let face: Face = { lid: 0.06, brow: 0.015, tilt: 0.12, oh: false }, head = 0.12, turn = 0, tip = 0, ear = 0;
-    if (fly) { face = { lid: 0, brow: 0.06, tilt: 0.4, oh: true }; head = 0.25; ear = 0.9; tip = Math.max(-0.35, Math.min(0.2, b.vy * 0.06)); }
+    if (ride) { face = { lid: 0, brow: 0.055, tilt: 0.16, oh: true }; head = 0.05 - SIT.tip; tip = SIT.tip; ear = -1; }
+    else if (fly) { face = { lid: 0, brow: 0.06, tilt: 0.4, oh: true }; head = 0.25; ear = 0.9; tip = Math.max(-0.35, Math.min(0.2, b.vy * 0.06)); }
     else if (b.mode === 'wind') { face = { lid: 0.08, brow: -0.01, tilt: -0.35, oh: false }; head = -0.62 * b.wind; tip = -0.1 * b.wind; ear = -0.5; }
     else if (run) { face = { lid: 0, brow: 0.04, tilt: 0.1, oh: false }; head = -0.5; ear = -0.9; }
     else if (b.mode === 'daze') { face = { lid: 0.1, brow: 0.04, tilt: 0.5, oh: true }; head = 0.1 + Math.sin(b.act * 38) * 0.18; }
@@ -121,10 +156,11 @@ export class Bull {
     const k = 1 - Math.exp(-(b.mode === 'act' || this.sneeze > 0 ? 40 : 14) * dt), ease = (a: number, z: number) => a + (z - a) * k;
     n.head = ease(n.head, head); n.turn = ease(n.turn, turn); n.tip = ease(n.tip, tip); n.ear = ease(n.ear, ear);
     n.lid = ease(n.lid, face.lid); n.brow = ease(n.brow, face.brow); n.tilt = ease(n.tilt, face.tilt);
-    this.body.rotation.z = n.tip;
+    this.body.rotation.set(this.lean, 0, n.tip);
     this.head.rotation.set(0, n.turn, n.head, 'YZX');
     this.smile.visible = !face.oh;
-    this.oh.visible = face.oh;
+    this.oh.visible = face.oh && !ride;
+    this.grin.visible = ride;
 
     // A blink now and then.
     const blink = !calm && t % 3.7 < 0.13 ? 1 : 0, lid = Math.max(n.lid, blink);
@@ -138,9 +174,19 @@ export class Bull {
       e.brow.rotation.x = e.side * n.tilt;
     }
     this.ears.forEach((e, i) => { const s = i ? 1 : -1; e.rotation.set(s * (0.28 - n.ear * 0.4 + (calm ? 0 : Math.sin(this.stride * 2) * 0.12 * go)), 0, 0); });
-    this.tail.rotation.set(calm ? 0 : Math.sin(t * (admire ? 5 : 2.6)) * 0.28, 0, run ? 0.65 : 0);
+    this.tail.rotation.set(calm ? 0 : Math.sin(t * (admire ? 5 : 2.6)) * 0.28, 0, ride ? 0.2 : run ? 0.65 : 0);
 
     for (const l of this.legs) {
+      // The hind legs are somewhere under him.
+      l.thigh.visible = l.front || !ride;
+      if (ride && l.front) {
+        // Shoulder to rim, with the knee wherever that leaves it.
+        const c = Math.cos(n.tip), s = Math.sin(n.tip), dx = SIT.rim.x - (SIT.x + l.thigh.position.x * c - HIP * s), dy = SIT.rim.y - (SIT.y + l.thigh.position.x * s + HIP * c), d = Math.min(KNEE + SHIN - 0.01, Math.hypot(dx, dy));
+        const a = Math.atan2(dx, -dy) + Math.acos((KNEE * KNEE + d * d - SHIN * SHIN) / (2 * KNEE * d)), kx = dx - Math.sin(a) * KNEE, ky = dy + Math.cos(a) * KNEE;
+        l.thigh.rotation.z = a - n.tip;
+        l.shin.rotation.z = Math.atan2(kx, -ky) - a;
+        continue;
+      }
       const p = this.stride + (run ? (l.front ? 0 : 2.2) + l.side * 0.25 : (l.front === l.side > 0 ? 0 : Math.PI)), lift = Math.max(0, Math.sin(p));
       let thigh = run ? Math.sin(p) * 0.95 : (Math.cos(p) * -0.28 + lift * 0.55) * go, shin = run ? -Math.max(0, Math.cos(p)) * 1.1 : -lift * 1.25 * go;
       if (kick && !l.front) { thigh = -kick * 1.55; shin = kick * 0.25; }

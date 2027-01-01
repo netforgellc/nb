@@ -9,6 +9,7 @@ const THEMES: Record<Level, Theme> = {
   front: { paper: ['#ecd6b2', '#e3c89d', '#d8b585'], panel: 0x4f8f86, pale: 0x67a89d, rug: ['#c99a55', '#6e2433', '#7d2b3a'], floor: 'boards', shelf: 'shelf', table: 'table', stand: 'stand' },
   tea: { paper: ['#efcfc0', '#e6bcae', '#d79c90'], panel: 0x5f4670, pale: 0x7a5e8c, rug: ['#d8a95c', '#23504d', '#2d625d'], floor: 'tiles', shelf: 'shelf', table: 'teatable', stand: 'stand' },
   store: { paper: ['#9c6a52', '#8c5b46', '#a97a60'], panel: 0x3d5a63, pale: 0x4c6f79, rug: ['#e0a92e', '#2b2f36', '#3a4048'], floor: 'concrete', shelf: 'rack', table: 'drum', stand: 'post' },
+  grocery: { paper: ['#cfe6dc', '#c2ddd1', '#b2d2c4'], panel: 0xd9776a, pale: 0xe89a8c, rug: ['#f3e2c0', '#a83c34', '#c9564b'], floor: 'tiles', shelf: 'shelf', table: 'table', stand: 'stand' },
   hall: { paper: ['#7d8f78', '#72856d', '#8c9d84'], panel: 0x5a2630, pale: 0x6d323c, rug: ['#d8a94a', '#27305a', '#333e70'], floor: 'boards', shelf: 'shelf', table: 'table', stand: 'plinth' },
 };
 export function drawn(w: number, h: number, paint: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
@@ -197,6 +198,8 @@ export function buildShop(scene: THREE.Scene, room: Room): { shelf: (long: numbe
     }
   }
   for (const c of room.counters) {
+    // The soda display looks after itself.
+    if (c.h > 1.5) continue;
     const long = c.hw > c.hd, m = model('counter', scene, c.x, 0, c.z), n = Math.max(c.hw, c.hd) * 2;
     m.scale.set(n, 1, (Math.min(c.hw, c.hd) * 2) / 0.6);
     if (!long) m.rotation.y = -Math.PI / 2;

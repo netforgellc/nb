@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FRANTIC, frantic, SCORE, untilBar, type Tune } from '../src/music';
+import { BANDS, FRANTIC, frantic, SCORE, untilBar, type Tune } from '../src/music';
 import { KINDS } from '../src/room';
 import type { Event } from '../src/sim';
 import { PIANO_HITS } from '../src/yard';
@@ -7,7 +7,7 @@ import { PIANO_HITS } from '../src/yard';
 vi.stubGlobal('fetch', () => Promise.reject(new Error('no network in tests')));
 const { CLIPS, LOOPS, soundsOf } = await import('../src/sound');
 
-describe('the quartet', () => {
+describe('the bands', () => {
   it('turns frantic at a high combo and stays so until it is lost', () => {
     const { combo, seconds } = FRANTIC;
     expect(frantic(false, combo - 1, 99)).toBe(false);
@@ -17,7 +17,7 @@ describe('the quartet', () => {
     expect(frantic(true, 0, 0)).toBe(false);
   });
   it('is never more than two seconds from the next bar', () => {
-    for (const tune of ['menuet', 'finale'] as Tune[]) {
+    for (const tune of Object.keys(SCORE) as Tune[]) {
       const { from, to, bars, entries } = SCORE[tune];
       expect([...bars].sort((a, b) => a - b)).toEqual(bars);
       expect(bars[0]!).toBeGreaterThan(from);
@@ -33,7 +33,7 @@ describe('sounds', () => {
     const files = Object.keys(import.meta.glob('../assets/sounds/*.mp3', { query: '?url' })).map((f) => f.split('/').at(-1)!);
     const credits = Object.values(import.meta.glob<string>('../assets/sounds/CREDITS.md', { query: '?raw', import: 'default', eager: true }))[0]!;
     const played = Object.entries(CLIPS).flatMap(([name, { n }]) => (n > 1 ? Array.from({ length: n }, (_, k) => `${name}_${k}.mp3`) : [`${name}.mp3`]));
-    expect(files.sort()).toEqual([...played, ...Object.keys(LOOPS).map((n) => `${n}.mp3`), 'menuet.mp3', 'finale.mp3'].sort());
+    expect(files.sort()).toEqual([...played, ...Object.keys(LOOPS).map((n) => `${n}.mp3`), ...Object.values(BANDS).flatMap((b) => [`${b.polite}.mp3`, `${b.frantic}.mp3`])].sort());
     for (const f of files) expect(credits).toContain(`\`${f}\``);
   });
   it('gives every kind of china a crash', () => {
@@ -57,6 +57,18 @@ describe('sounds', () => {
     for (const [type, clip] of [['land', 'thud'], ['splash', 'splash'], ['shut', 'shop_door']] as const) expect(clips(type)).toEqual([clip]);
     expect(soundsOf({ type: 'break', kind: 'pot', tint: 8, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, bits: 8 }, false)).toEqual([['pot']]);
     expect(Object.keys(CLIPS).filter((c) => /yelp|cheer|gasp/.test(c))).toEqual([]);
+  });
+  it('gives Fine Foods and the bandstand their own sounds', () => {
+    const at = { x: 3, y: 0, z: 0, vx: 0, vz: 0 }, clips = (e: Event, falling = false) => soundsOf(e, falling, undefined, true).map(([c]) => c), one = (type: string, power = 1, kind?: string) => clips({ type, x: 0, z: 0, power, kind } as Event);
+    for (const [kind, clip] of [['jam', 'jar'], ['cereal', 'box'], ['milk1', 'bottle'], ['soda', 'bottle'], ['eggs', 'squash'], ['orange', 'squash'], ['melon', 'melon']] as const) expect(clips({ type: 'break', kind, tint: 0, ...at, vy: 0, bits: 9 })).toEqual([clip]);
+    for (const [type, clip] of [['dent', 'can'], ['fizz', 'fizz'], ['ram', 'cart_crash'], ['geyser', 'geyser'], ['collapse', 'roof_fall']] as const) expect(one(type)).toEqual([clip]);
+    expect(one('knock', 0, 'tuba')).toEqual(['tuba']);
+    expect(one('knock', 0, 'dented')).toEqual(['can']);
+    // Metal shelves, but wooden stands, and no china in the pyramid.
+    expect(clips({ type: 'wood', ...at, w: 2, d: 2.4 })).toEqual(['metal_shelf']);
+    expect(clips({ type: 'wood', ...at, w: 1.6, d: 1.6 })).toEqual(['shelf_crash']);
+    expect(soundsOf({ type: 'wood', ...at, w: 2, d: 2.4 }, false)).toEqual([['shelf_crash', {}]]);
+    for (const type of ['wobble', 'fall']) expect(new Set(one(type))).toEqual(new Set(['can']));
   });
   it('gives crates, barrels and the forklift their own sounds', () => {
     const at = { x: 0, y: 0, z: 0, vx: 0, vz: 0 }, clips = (e: Event) => soundsOf(e, false).map(([c]) => c);
