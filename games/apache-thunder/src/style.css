@@ -982,7 +982,8 @@ input[type='checkbox']::after {
   text-align: left;
   text-shadow: 0 1px 2px #000, 0 0 9px rgba(0, 0, 0, 0.95);
 }
-#about {
+#about,
+#maker {
   display: flex;
   flex: none;
   flex-direction: column;
@@ -1006,14 +1007,70 @@ input[type='checkbox']::after {
   max-height: min(25vh, max(0px, 100vh - 590px));
   object-fit: cover;
 }
-#zoneFacts {
+#zoneFacts,
+#landFacts {
   font-size: 13.5px;
 }
-#zoneKeys {
+#zoneKeys,
+#landKeys {
   display: grid;
   flex: none;
   grid-template-columns: 1fr 1fr;
   gap: 11px;
+}
+
+/* Random maps */
+#sketch {
+  position: relative;
+  flex: none;
+  align-self: center;
+  width: min(calc(100vh - 92px), 820px, calc(100vw - 420px));
+}
+#sketch canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  transition: opacity 0.2s;
+}
+#sketch .old {
+  opacity: 0.25;
+}
+#drawing {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--amber);
+  font-size: 19px;
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+}
+#maker .glass {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  margin-bottom: auto;
+  padding: 13px 15px;
+  overflow: hidden auto;
+}
+#maker #seeds {
+  grid-template-columns: 1fr;
+  margin: 0;
+}
+#which {
+  display: grid;
+  gap: 10px;
+}
+#old {
+  display: grid;
+  gap: 4px;
+  min-height: 0;
+  color: var(--dim);
+}
+#old[hidden] {
+  display: none;
 }
 
 /* Jobs: a key for each, and its line on the screen beside it */
@@ -1236,24 +1293,6 @@ input[type='checkbox']::after {
 #settings dl {
   font-size: 13.5px;
 }
-#others {
-  min-height: 0;
-  /* Room for the shadows, or they count as content and bring scrollbars */
-  margin: 0 -16px -44px;
-  padding: 0 16px 44px;
-  overflow: hidden auto;
-  touch-action: pan-y;
-}
-#others label:has([type='checkbox']) {
-  min-height: 88px;
-}
-
-/* In a low window there is no room for both. The zones on the photo still work */
-@media (max-height: 640px) {
-  #others:not([hidden]) ~ #zoneKeys {
-    display: none;
-  }
-}
 
 /* The end of a zone */
 #end .panel {
@@ -1337,6 +1376,7 @@ dt {
 
 /* ---------- campaign map ---------- */
 #world,
+#random,
 #ops,
 #settings,
 #end {
@@ -1344,7 +1384,8 @@ dt {
   place-items: center;
   background: rgba(8, 10, 5, 0.6);
 }
-#world .panel {
+#world .panel,
+#random .panel {
   width: auto;
   min-height: 0;
 }
@@ -1410,11 +1451,13 @@ dt {
   font: 400 max(12px, 1.7cqw) / 1.1 var(--stencil);
   text-align: center;
 }
-#about h2 {
+#about h2,
+#maker h2 {
   font-size: 29px;
 }
 
-#zoneFacts dd {
+#zoneFacts dd,
+#landFacts dd {
   font-weight: 600;
 }
 .pips {
@@ -1899,10 +1942,12 @@ dl.thumbs,
   #title {
     gap: 4vh;
   }
-  #about h2 {
+  #about h2,
+  #maker h2 {
     font-size: 20px;
   }
-  #zoneFacts {
+  #zoneFacts,
+  #landFacts {
     gap: 2px 9px;
     font-size: 12px;
     line-height: 1.25;
@@ -1959,6 +2004,7 @@ dl.thumbs,
     padding: var(--rim);
   }
   #world .panel,
+  #random .panel,
   #ops .panel,
   #bay .panel,
   #settings .panel {
@@ -1979,7 +2025,8 @@ dl.thumbs,
   }
   .foot > div,
   .tabs,
-  #zoneKeys {
+  #zoneKeys,
+  #landKeys {
     gap: 7px;
   }
   #pick {
@@ -1999,7 +2046,8 @@ dl.thumbs,
   #country {
     width: min(calc(100vw - 280px), calc((100dvh - 38px) * 1.6));
   }
-  #about {
+  #about,
+  #maker {
     flex: 1;
     gap: 9px;
     width: auto;
@@ -2010,13 +2058,11 @@ dl.thumbs,
     gap: 5px;
     padding: 8px 11px;
   }
-  #others {
-    flex: 1;
-  }
   #zonePic {
     display: none;
   }
-  #zoneFacts {
+  #zoneFacts,
+  #landFacts {
     font-size: 11.5px;
   }
   #side {
@@ -2137,18 +2183,10 @@ dl.thumbs,
   .knob {
     zoom: 0.8;
   }
-  #switches label,
-  #others label:has([type='checkbox']) {
+  #switches label {
     min-height: 74px;
     font-size: 12px;
     line-height: 1.25;
-  }
-  /* Two of them fit under each other */
-  #others [type='checkbox'] {
-    zoom: 0.8;
-  }
-  #others label:has([type='checkbox']) {
-    min-height: 69px;
   }
   #settings .glass {
     padding: 9px 13px;
@@ -2163,5 +2201,31 @@ dl.thumbs,
   #end .panel {
     width: min(680px, 96vw);
     max-height: calc(100dvh - 8px);
+  }
+  #sketch {
+    width: calc(100dvh - 38px);
+  }
+  #drawing {
+    font-size: 15px;
+  }
+  #maker .glass {
+    gap: 5px;
+    padding: 8px 11px;
+  }
+  #landKeys {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  #landKeys .key {
+    padding-inline: 4px;
+  }
+  #which {
+    grid-template-columns: 1fr 1fr;
+    align-items: end;
+    font-size: 12px;
+  }
+  #seed,
+  #saves {
+    width: 100%;
+    height: 36px;
   }
 }

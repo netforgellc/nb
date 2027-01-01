@@ -153,8 +153,8 @@ Check in step 4 with the scripted pilot: the share of hunter fights won should c
 
 ## 6. Making the maps
 
-One campaign seed makes all five zones. A new campaign means new maps; the seed is shown and can be typed in or shared as
-a link. A zone is about 2.4 km square **[assumed]**, roughly a minute to cross.
+Every zone has one main map, the same for everybody, picked by the maintainer from a shortlist (`MAIN` in `src/campaign.ts`).
+All other maps are random: any number or word makes one, and it can be shared. A zone is about 2.4 km square **[assumed]**, roughly a minute to cross.
 
 **Order of work.** Each step uses the results of the one before.
 
@@ -459,8 +459,11 @@ town's defense and in the warship's chase; it has its own volume control.
   -0.35 in the canyon, 2.4 in the delta. Measured without upgrades on 24 maps each (the coast 12), average restarts: coast 0.5, canyon
   1.0, oil fields 2.4, delta 3.6.
 - **Campaign map** after Start: a satellite photo of the country with a glowing outline round each zone. Tap one for its picture,
-  difficulty, last target and your progress, then Deploy. Map number, random map and saved maps sit behind "Other maps".
-  [assumed] Zone 5 shows as not open yet; free flight sits under "Other maps" too.
+  difficulty, last target and your progress, then Deploy. Zone 5 shows as not open yet. The main map can be flown again
+  after it is won.
+- **Random maps** have a screen of their own. It opens with a new map every time; "New map" makes another, and a number, a word or a
+  saved map brings back an old one. The picture shows the land, roads, towns and your base, never what the enemy has there. Money and
+  upgrades are shared with the main maps, and only main maps count as won. There is no free flight anymore.
 - **Operations map** on arrival, before takeoff, and again whenever the small map is tapped: job pins on the map, a list beside it, tap
   one for its details, then "Accept and fly".
 - **The base commander, "November Romeo actual"**, speaks only on the radio, with his own portrait: a stocky man in his sixties, gray

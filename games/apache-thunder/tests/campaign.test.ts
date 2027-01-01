@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { again, renewed, buy, fresh, hangar, none, open, readAll, write, type Save } from '../src/campaign';
+import { again, renewed, buy, fresh, hangar, main, MAIN, none, open, readAll, write, type Save } from '../src/campaign';
 
 const KEY = 'apache-thunder.campaigns';
 let kept: Map<string, string>;
@@ -93,4 +93,18 @@ it('survives nonsense in storage', () => {
     expect(readAll(store)).toEqual([]);
     expect(open(store, 'canyon', '1').cash).toBe(0);
   }
+});
+
+describe('main and random maps', () => {
+  it('never loses a main map to random ones, and keeps the twelve random ones played last', () => {
+    write(store, { ...open(store, 'canyon', MAIN.canyon), kills: 9 });
+    for (let i = 0; i < 20; i++) write(store, open(store, 'coast', `random ${i}`));
+    const all = readAll(store);
+    expect(all.find(main)).toMatchObject({ zone: 'canyon', kills: 9 });
+    expect(all.filter((s) => !main(s)).map((s) => s.seed)).toEqual(Array.from({ length: 12 }, (_, i) => `random ${19 - i}`));
+  });
+  it('tells the same number in another zone apart', () => {
+    expect(main({ zone: 'coast', seed: MAIN.coast })).toBe(true);
+    expect(main({ zone: 'coast', seed: `${MAIN.coast}0` })).toBe(false);
+  });
 });

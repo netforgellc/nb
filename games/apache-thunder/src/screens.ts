@@ -1,11 +1,13 @@
 // The campaign map and the operations map: what they show, and what is picked on them. The game itself is started in main.ts.
 import { asset } from './asset';
 import { ZONES, type Save, type ZoneId } from './campaign';
+import { OPEN } from './ground';
 import { bigMap, partList } from './hud';
 import { icon } from './icons';
 import { NEED, type Job } from './missions';
 import type { Sim } from './sim';
 import { flat } from './util';
+import type { Zone } from './zone';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, words = '', cls = ''): HTMLElementTagNameMap[K] => Object.assign(document.createElement(tag), { textContent: words, className: cls });
@@ -32,29 +34,32 @@ function outline(x: number, y: number, seed: number): string {
 
 export interface Country {
   zone: ZoneId;
-  seed: string;
   /** The campaign on that map, if there is one. */
   save: Save | undefined;
   won: boolean;
 }
-/** The photo with its zones, and a key for each. `pick` is called with the one you tap. */
-export function country(at: Country, saves: Save[], won: ZoneId[], pick: (id: ZoneId) => void): void {
-  const ids = Object.keys(ZONES) as ZoneId[];
-  document.querySelector('#country svg')!.innerHTML = ids.map((id, i) => `<polygon class="${id === at.zone ? 'on' : ''}" points="${outline(...PLACE[id], i * 5 + 1)}"/>`).join('') + '<polygon class="shut" points="1200,60 1330,48 1540,66 1552,210 1544,390 1400,402 1212,392 1196,230"/>';
-  const had = (document.activeElement as HTMLElement | null)?.dataset?.key;
-  // The keys are for everybody, the photo only for a finger or a mouse
-  $('zoneKeys').replaceChildren(
-    ...ids.map((id) => {
+/** A key for every zone. */
+function keys(box: HTMLElement, now: ZoneId, pick: (id: ZoneId) => void): void {
+  const had = box.contains(document.activeElement);
+  box.replaceChildren(
+    ...(Object.keys(ZONES) as ZoneId[]).map((id) => {
       const b = make('button', SHORT[id], 'key');
       b.type = 'button';
-      b.dataset.key = id;
       b.setAttribute('role', 'radio');
-      b.ariaChecked = String(id === at.zone);
+      b.ariaChecked = String(id === now);
       b.ariaLabel = `${ZONES[id].name}, ${ZONES[id].hard}`;
       b.onclick = () => pick(id);
       return b;
     }),
   );
+  if (had) box.querySelector<HTMLElement>('[aria-checked=true]')!.focus({ preventScroll: true });
+}
+/** The photo with its zones, and a key for each. `pick` is called with the one you tap. */
+export function country(at: Country, saves: Save[], won: ZoneId[], pick: (id: ZoneId) => void): void {
+  const ids = Object.keys(ZONES) as ZoneId[];
+  document.querySelector('#country svg')!.innerHTML = ids.map((id, i) => `<polygon class="${id === at.zone ? 'on' : ''}" points="${outline(...PLACE[id], i * 5 + 1)}"/>`).join('') + '<polygon class="shut" points="1200,60 1330,48 1540,66 1552,210 1544,390 1400,402 1212,392 1196,230"/>';
+  // The keys are for everybody, the photo only for a finger or a mouse
+  keys($('zoneKeys'), at.zone, pick);
   $('zones').replaceChildren(
     ...ids.map((id) => {
       const [x, y] = PLACE[id];
@@ -71,28 +76,68 @@ export function country(at: Country, saves: Save[], won: ZoneId[], pick: (id: Zo
     }),
     Object.assign(make('p', 'Not open yet'), { id: 'shut' }),
   );
-  if (had) (document.querySelector(`#zoneKeys [data-key="${had}"]`) as HTMLElement | null)?.focus({ preventScroll: true });
   about(at);
 }
-function about({ zone, seed, save, won }: Country): void {
-  const z = ZONES[zone];
-  $<HTMLImageElement>('zonePic').src = asset(`zone-${zone}.webp`);
-  $('where').textContent = z.name;
-  const done = save?.jobs.filter((j) => j.state === 'done' && j.id !== 'final').length ?? 0;
-  const facts: [string, string | HTMLElement][] = [
-    ['Land', z.land],
-    ['Difficulty', pips(z.level, 4, z.hard)],
-    ['Last target', z.last],
-    ['Progress', save?.time ? `${done} ${done === 1 ? 'job' : 'jobs'} done, ${save.lives} ${save.lives === 1 ? 'helicopter' : 'helicopters'} left` : won ? 'Won. A new map is waiting' : 'Not started'],
-    ['Map', seed],
-  ];
-  $('zoneFacts').replaceChildren(
+const progress = (save: Save): string => {
+  const done = save.jobs.filter((j) => j.state === 'done' && j.id !== 'final').length;
+  return `${done} ${done === 1 ? 'job' : 'jobs'} done, ${save.lives} ${save.lives === 1 ? 'helicopter' : 'helicopters'} left`;
+};
+function list(dl: HTMLElement, facts: [string, string | HTMLElement][]): void {
+  dl.replaceChildren(
     ...facts.flatMap(([k, v]) => {
       const dd = make('dd');
       dd.append(v);
       return [Object.assign(make('dt', k), { className: k.toLowerCase().split(' ')[0] }), dd];
     }),
   );
+}
+function about({ zone, save, won }: Country): void {
+  const z = ZONES[zone];
+  $<HTMLImageElement>('zonePic').src = asset(`zone-${zone}.webp`);
+  $('where').textContent = z.name;
+  list($('zoneFacts'), [
+    ['Land', z.land],
+    ['Difficulty', pips(z.level, 4, z.hard)],
+    ['Last target', z.last],
+    ['Progress', save?.time ? progress(save) : won ? 'Won. Fly it again any time' : 'Not started'],
+  ]);
+}
+/** The random map that is being looked at. */
+export function wild(zone: ZoneId, save: Save | undefined, pick: (id: ZoneId) => void): void {
+  const z = ZONES[zone];
+  keys($('landKeys'), zone, pick);
+  $('landName').textContent = z.name;
+  list($('landFacts'), [
+    ['Difficulty', pips(z.level, 4, z.hard)],
+    ['Progress', save?.time ? progress(save) : 'Not started'],
+  ]);
+}
+/** Its land, towns and your base. Where the enemy is, you find out when you get there. */
+export function sketch(c: HTMLCanvasElement, base: HTMLCanvasElement, zone: Zone): void {
+  const S = (c.width = c.height = Math.round((c.clientWidth || 320) * Math.min(devicePixelRatio, 2)));
+  const u = S / (c.clientWidth || 320);
+  const p = c.getContext('2d')!;
+  p.drawImage(base, 0, 0, S, S);
+  const at = (v: number) => ((v + zone.half) / (zone.half * 2)) * S;
+  p.font = `600 ${Math.round(12 * u)}px system-ui, sans-serif`;
+  p.lineJoin = 'round';
+  p.strokeStyle = 'rgba(20,13,6,.85)';
+  for (const s of zone.sites) {
+    if (!OPEN.includes(s.kind)) continue;
+    const home = s.kind === 'home';
+    const [x, y] = [at(s.x), at(s.z)];
+    p.fillStyle = home ? '#5fe0c8' : s.kind === 'town' ? '#fff' : '#d9cdb4';
+    p.lineWidth = 3 * u;
+    p.beginPath();
+    p.arc(x, y, (home ? 6 : s.kind === 'town' ? 4 : 2.5) * u, 0, 7);
+    p.stroke();
+    p.fill();
+    const name = home ? 'Your base' : s.name;
+    const w = p.measureText(name).width;
+    const left = x + 10 * u + w > S ? x - 9 * u - w : x + 9 * u;
+    p.strokeText(name, left, y + 4 * u);
+    p.fillText(name, left, y + 4 * u);
+  }
 }
 function pips(n: number, of: number, words: string): HTMLElement {
   const s = make('span', '', 'pips');
@@ -124,9 +169,7 @@ export function desk(sim: Sim, d: Desk): void {
   $('opsName').textContent = sim.zone.mission ? 'The step 1 mission' : sim.zone.name;
   $('opsFacts').innerHTML = m ? `${icon('heli')}<b>${sim.me.lives}</b><i>$${m.cash}</i>` : '';
   $('opsNote').textContent = !m
-    ? sim.zone.mission
-      ? 'Destroy the command post and winch up two downed airmen. Take out the radar first and the missiles go half blind.'
-      : 'Their targets lean on each other: break one and another gets weaker. Pick a spot on the map to jump there.'
+    ? 'Destroy the command post and winch up two downed airmen. Take out the radar first and the missiles go half blind.'
     : m.get('final')
       ? 'Nothing else matters now. Finish the last target.'
       : `Finish ${NEED} main jobs, in any order, and the last target opens. ${m.done} of ${NEED} done.`;
