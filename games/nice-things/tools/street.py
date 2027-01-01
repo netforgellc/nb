@@ -180,7 +180,7 @@ def hall():
         m.box((.9, .9, .16), (x, -.62, 4.8), "fffaf0", "toy", edge=.03, seg=1)
     m.box((w - .5, 1.25, .8), (0, -.45, 5.25), st, "toy", edge=.04, seg=1); m.box((w - .2, 1.5, .16), (0, -.5, 5.72), "fffaf0", "toy", edge=.03, seg=1)
     prism(m, [(-4.0, 5.8), (4.0, 5.8), (0, 7.75)], -1.1, 4.6, st, "matt"); prism(m, [(-4.15, 5.78), (0, 7.98), (4.15, 5.78), (3.6, 5.78), (0, 7.6), (-3.6, 5.78)], -1.22, -1.0, "fffaf0")
-    door(m, 0, "7a2438", 1.9, 3.1, y=-.02, name="hall", z=.48); m.box((1.9, .6, .48), (0, .2, .24), "ded2c0", "matt", edge=0)
+    door(m, 0, "7a2438", 1.9, 3.1, y=-.02, name="hall", z=.48); m.box((1.9, .05, .48), (0, -.005, .24), "ded2c0", "matt", edge=0)  # Ends where the floor inside begins: at the same height they would flicker.
     for x in (-2.45, 2.45): pane(m, x, 2.6, .8, 2.2)
     # A gavel in the gable.
     m.lathe([(0, -.5), (.2, -.5), (.23, -.42), (.2, -.36), (.2, .36), (.23, .42), (.2, .5), (0, .5)], (-.12, -1.25, 6.75), GILT, "gold", (0, 65, 0), 18); m.tube([(-.05, -1.25, 6.65), (.65, -1.25, 6.15)], .06, GILT, "gold", 8)
@@ -409,3 +409,5 @@ for n, panes, door_x, size, top in (("front", [(-2.3, 1.5, 2.6, 1.6, 0.7), (2.3,
         for f in bm.faces:
             at = len(m.v); m.v += [v.co - Vector((hinge, 0, 0)) for v in f.verts]; m.c += [list(whole.c[f[lay]])] * len(f.verts); m.f.append(list(range(at, at + len(f.verts)))); m.m.append(MATS.index("matt")); m.s.append(False)
         bm.free()
+        # A solid strip over each cut end, which would be hollow otherwise.
+        for x in (0.006, b - a - 0.006): m.box((0.03, 0.172, 2.77 * size), (x if part == "l" else -x, 0, 1.395 * size), "3a241a", "matt", edge=0)
