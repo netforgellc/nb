@@ -152,7 +152,7 @@ export function buy(s: Save, id: UpgradeId): boolean {
 }
 
 /** The map of every zone in the campaign, the same for everybody. All others are random maps. */
-export const MAIN: Record<ZoneId, string> = { coast: '92', canyon: '6', delta: '3', oil: '82' };
+export const MAIN: Record<ZoneId, string> = { coast: '6', canyon: '6', delta: '3', oil: '82' };
 export const main = (s: Pick<Save, 'zone' | 'seed'>): boolean => MAIN[s.zone] === s.seed;
 
 /** Raised for a zone whose land is made differently. Its maps under way start over, with all money and upgrades kept. */

@@ -86,7 +86,6 @@ export class Nomads {
       const { f, place } = q;
       const far = flat(f, me);
       if (!f.alive || far > NEAR) continue;
-      if (f.hurt < 0.2) this.scare(place, f);
       const afraid = (this.fear.get(place) ?? -99) > sim.t;
       if (f.kind === 'nomad') this.man(q, far, afraid, dt);
       else this.camel(q, far, afraid, dt);
@@ -98,8 +97,8 @@ export class Nomads {
     }
   }
   /** Somebody was hit, or something blew up close by. */
-  scare(place: Settled | null, from: Spot): void {
-    for (const p of new Set(this.souls.map((q) => q.place))) if (p === place || (p && flat(p, from) < 70)) this.fear.set(p, this.sim.t + 14);
+  scare(from: Spot): void {
+    for (const p of new Set(this.souls.map((q) => q.place))) if (p && flat(p, from) < 75) this.fear.set(p, this.sim.t + 14);
     if (this.caravan.some((f) => flat(f, from) < 60)) this.rest = Math.max(this.rest, 12);
   }
   private man(q: Soul, far: number, afraid: boolean, dt: number): void {

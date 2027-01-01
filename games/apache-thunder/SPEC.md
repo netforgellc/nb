@@ -209,7 +209,7 @@ Rules for all of them:
 
 | | Zone | Land | New here | Final target |
 |---|---|---|---|---|
-| 1 | **Desert coast** | Dunes, beach, wadi, fishing town, coast road | Basics, winch, radar and SAMs | **Warship:** strip its guns and radar, then sink it before it leaves |
+| 1 | **Desert coast** | Dunes, beach, wadis, oases, Bedouin camps, fishing town, coast road | Basics, winch, radar and SAMs | **Warship:** strip its guns and radar, then sink it before it leaves |
 | 2 | **Canyon badlands** | Mesas, slot canyons, a railway | Hiding behind land, capture jobs | **Armored train:** runs a loop; cut track, kill it car by car |
 | 3 | **River delta** | Channels, villages, rice fields, many bridges | Boats, civilians, protecting towns | **Dam and gunboats:** clear the lake, then breach the dam gates without flooding the town |
 | 4 | **Oil fields at night** | Flares, pipelines, tanks, thick smoke | Searchlights, power cuts, enemy helicopters | **Burning refinery and an ace pilot:** a duel through smoke and exploding tanks |
@@ -443,6 +443,14 @@ town's defense and in the warship's chase; it has its own volume control.
 - **Traffic** is about twice what it was, military and civilian. [assumed] Gun trucks get less of a zone's extra strength in return.
   Measured on maps 1 to 12 without upgrades, before and after all of this, average restarts: oil fields 2.3 and 2.7, canyon 3.8 and
   4.2, delta 2.3 and 3.3. Single maps swing by several restarts either way, so only the delta may really be harder.
+- **The coast's desert** (`src/desert.ts`, `src/nomads.ts`): up to five fields of crescent dunes, 8 to 10 m tall with up to three of
+  about 15 m in each; you fly 13 m above the ground, so only the big ones hide you well. Two or three wadis with steep sides and a flat
+  floor, 6 m deep on the plain and up to 14 m in the high country. Two oases, three Bedouin camps, a caravan on its way
+  between two of them, wells, a tomb and half-buried trucks. All of it is peaceful: people wave, and hitting one costs 400, a camel
+  150, a goat 20. The oil fields share the coast's map maker but have none of this, and their maps must not change.
+- **When a zone's land changes**, raise its number in `LAND` (`src/campaign.ts`): its maps under way start over, money and upgrades stay.
+- **The warship's water** (`src/foam.ts`): jets at the bow and stern thrusters while it pushes off, then a bow wave and a trail that
+  stays where it was made and fades.
 - **At sea** on the coast and in the oil fields: two gunboats and three longboats wander about, with a few fishermen who mean no harm.
 - **Trees, bushes and reeds** lean away from a low helicopter, and move in a light breeze.
 

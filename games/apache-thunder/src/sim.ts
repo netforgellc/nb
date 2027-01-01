@@ -1592,7 +1592,7 @@ export class Sim {
   }
   private boom(x: number, y: number, z: number, size: number, what: Extract<Happening, { k: 'boom' }>['what']): void {
     this.events.push({ k: 'boom', x, y, z, size, what });
-    this.nomads?.scare(null, { x, z });
+    this.nomads?.scare({ x, z });
   }
   private splash(x: number, y: number, z: number, wide: number, harm: number, not?: Foe, mine = true): void {
     this.level(x, y, z, wide, harm, mine);
@@ -1619,6 +1619,7 @@ export class Sim {
     if (f.hidden && mine) this.unmask(f);
     f.hp -= harm;
     f.hurt = 0;
+    if (f.folk) this.nomads?.scare(f);
     // The truck with prisoners stops before it burns, unless something very big hits it
     if (f.trip?.job === 'escape' && f.hp <= SPECS[f.kind].hp * 0.6 && f.hp > -60) {
       [f.spared, f.hp] = [true, 8];
