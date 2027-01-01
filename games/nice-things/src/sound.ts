@@ -114,6 +114,11 @@ export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }): [Cl
     // Shards in front of the broom.
     case 'sweep': return [['crunch', { loud: 1.3, pitch: 1.1 }]];
     case 'fire': return [['toss_kick', { pitch: 0.8 }], ['table_hit', { loud: 0.7 }]];
+    // Borrowed until the store has its own.
+    case 'dent': return [['tick', { loud: 1.2, pitch: 0.7 }]];
+    case 'fizz': return [['pop']];
+    case 'ride': return [['roll', { pitch: 1.2 }]];
+    case 'geyser': return [['splash', { loud: 1.3 }], ['pop']];
     case 'bump': return [['bump']];
     case 'charge': return [['charge']];
     case 'wobble': return [['tower_wobble', { loud: Math.min(1.2, 0.7 + e.power * 0.1) }]];

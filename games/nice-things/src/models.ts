@@ -92,7 +92,33 @@ export function skin(parts: string[]): THREE.BufferGeometry {
  * One shape per kind of china, for hundreds of copies. `band` says what a corner is made of: 0 white, 1 the piece's own
  * color, 2 gold. `soft` is the baked shadow. Other materials (the stool's wood) come along as plain color in `own`.
  */
+/** Simple shapes for the grocery store, until its models are made. */
+const ROUGH: Record<string, () => [THREE.BufferGeometry, band: number, own?: number][]> = {
+  can: () => [[new THREE.CylinderGeometry(0.1, 0.1, 0.17, 18).translate(0, 0.115, 0), 1], [new THREE.CylinderGeometry(0.098, 0.098, 0.23, 18).translate(0, 0.115, 0), 3, 0xc9d2d8]],
+  dented: () => [[new THREE.CylinderGeometry(0.1, 0.085, 0.16, 9).translate(0.01, 0.115, 0), 1], [new THREE.CylinderGeometry(0.098, 0.09, 0.22, 7).translate(0, 0.115, 0.01), 3, 0xaab3ba]],
+  cereal: () => [[new THREE.BoxGeometry(0.1, 0.38, 0.26).translate(0, 0.19, 0), 1], [new THREE.BoxGeometry(0.104, 0.16, 0.2).translate(0, 0.17, 0), 0]],
+  jam: () => [[new THREE.CylinderGeometry(0.09, 0.09, 0.16, 16).translate(0, 0.08, 0), 1], [new THREE.CylinderGeometry(0.093, 0.093, 0.045, 16).translate(0, 0.18, 0), 3, 0xf6f0e0]],
+  milk1: () => [[new THREE.LatheGeometry([[0, 0], [0.09, 0], [0.095, 0.2], [0.045, 0.29], [0.05, 0.34], [0, 0.34]].map(([x, y]) => new THREE.Vector2(x, y)), 16), 1], [new THREE.CylinderGeometry(0.053, 0.053, 0.03, 12).translate(0, 0.35, 0), 3, 0x2f6fd6]],
+  soda: () => [[new THREE.LatheGeometry([[0, 0], [0.07, 0], [0.075, 0.18], [0.03, 0.28], [0.03, 0.34], [0, 0.34]].map(([x, y]) => new THREE.Vector2(x, y)), 14), 1], [new THREE.CylinderGeometry(0.077, 0.077, 0.08, 14).translate(0, 0.11, 0), 3, 0xe64a3e], [new THREE.CylinderGeometry(0.036, 0.036, 0.025, 10).translate(0, 0.35, 0), 3, 0xe0a030]],
+  eggs: () => [[new THREE.BoxGeometry(0.34, 0.06, 0.2).translate(0, 0.03, 0), 3, 0x9a8f86], ...[-0.11, 0, 0.11].flatMap((x) => [-0.05, 0.05].map((z): [THREE.BufferGeometry, number] => [new THREE.SphereGeometry(0.046, 10, 8).scale(1, 1.25, 1).translate(x, 0.08, z), 1]))],
+  melon: () => [[new THREE.SphereGeometry(0.21, 20, 14).translate(0, 0.21, 0), 1], ...[0, 1, 2, 3].map((k): [THREE.BufferGeometry, number, number] => [new THREE.TorusGeometry(0.2105, 0.012, 5, 28).rotateY((k * Math.PI) / 4).translate(0, 0.21, 0), 3, 0x1f5a2a])],
+  orange: () => [[new THREE.SphereGeometry(0.09, 14, 10).translate(0, 0.09, 0), 1]],
+  mints: () => [[new THREE.CylinderGeometry(0.15, 0.15, 0.27, 18).translate(0, 0.135, 0), 3, 0xbfeede], [new THREE.CylinderGeometry(0.155, 0.155, 0.12, 18).translate(0, 0.13, 0), 3, 0x2f9a78], [new THREE.CylinderGeometry(0.13, 0.13, 0.08, 18).translate(0, 0.31, 0), 3, 0xe64a3e]],
+};
+function rough(name: string): THREE.BufferGeometry {
+  const out: Record<'position' | 'normal' | 'own' | 'band' | 'soft', number[]> = { position: [], normal: [], own: [], band: [], soft: [] }, index: number[] = [];
+  for (const [g, band, own] of ROUGH[name]!()) {
+    const at = out.band.length, c = new THREE.Color(own ?? 0xffffff);
+    for (const k of ['position', 'normal'] as const) out[k].push(...(g.getAttribute(k).array as Float32Array));
+    for (let i = g.getAttribute('position').count; i > 0; i--) { out.band.push(band); out.soft.push(1); out.own.push(c.r, c.g, c.b); }
+    for (const i of g.index!.array) index.push(at + i);
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [k, v] of Object.entries(out)) g.setAttribute(k, new THREE.Float32BufferAttribute(v, k === 'band' || k === 'soft' ? 1 : 3));
+  return g.setIndex(index);
+}
 export function chinaShape(name: string): THREE.BufferGeometry {
+  if (ROUGH[name]) return rough(name);
   const out: Record<'position' | 'normal' | 'own' | 'band' | 'soft', number[]> = { position: [], normal: [], own: [], band: [], soft: [] }, index: number[] = [];
   for (const { geometry: g, look } of pieces(name)) {
     const at = out.band.length, n = g.getAttribute('position').count, c = g.getAttribute('color'), kind = { china: 0, paint: 1, gold: 2 }[look] ?? 3;

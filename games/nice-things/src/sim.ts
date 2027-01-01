@@ -123,11 +123,11 @@ export interface Shelf { x: number; z: number; free: boolean; /** Lean in radian
 export interface Cloth { table: number; state: 'on' | 'tow' | 'air' | 'floor' | 'fan'; x: number; y: number; z: number; vx: number; vy: number; vz: number; /** Sent to the fan. */ up: boolean }
 /** The showpieces of the endless deliveries. */
 export type Showpiece = 'piano' | 'chandelier' | 'roller' | 'dominoes';
-export type Counted = Kind | 'shelf' | 'table' | 'piano' | 'chandelier' | 'roller' | 'giantplate' | 'broom';
+export type Counted = Kind | 'shelf' | 'table' | 'piano' | 'chandelier' | 'roller' | 'giantplate' | 'broom' | 'shopper';
 export type Event =
   | { type: 'break'; kind: Kind; tint: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; bits: number; /** One of the plates as tall as he is. */ giant?: boolean; /** What it cost, and whether it stood in the spotlight. */ paid?: number; lot?: boolean }
   | { type: 'wood'; x: number; y: number; z: number; w: number; d: number; vx: number; vz: number; /** Something else already made the noise. */ quiet?: boolean }
-  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip' | 'knock' | 'cloth' | 'drag' | 'spin' | 'whirl' | 'drive' | 'ram' | 'dead' | 'lever' | 'fire' | 'leap' | 'flop' | 'sold' | 'gong' | 'delivery' | 'bell' | 'full' | 'notes' | 'swing' | 'roll' | 'crash' | 'pop' | 'sweep' | 'swept' | 'splash' | 'land' | 'shut'; x: number; z: number; power: number; /** What was hit, if it matters. */ kind?: Kind; /** What it cost. */ paid?: number };
+  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip' | 'knock' | 'cloth' | 'drag' | 'spin' | 'whirl' | 'drive' | 'ram' | 'dead' | 'lever' | 'fire' | 'leap' | 'flop' | 'sold' | 'gong' | 'delivery' | 'bell' | 'full' | 'notes' | 'swing' | 'roll' | 'crash' | 'pop' | 'sweep' | 'swept' | 'splash' | 'land' | 'shut' | 'dent' | 'fizz' | 'ride' | 'geyser'; x: number; z: number; power: number; /** What was hit, if it matters. */ kind?: Kind; /** What it cost. */ paid?: number };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const turnTo = (a: number, b: number, most: number) => {
@@ -313,7 +313,6 @@ export class Sim {
   protected smash(p: Piece, vx = p.vx, vy = p.vy, vz = p.vz): void {
     if (p.state === 'gone' || TOUGH.has(p.kind)) return;
     if (p.state === 'still') { this.push = { x: vx, z: vz }; this.leave(p); }
-    if (!p.tower && !p.extra) this.spoiled++;
     p.state = 'gone';
     p.x = clamp(p.x, -this.room.w, this.room.w);
     p.y = Math.max(0, p.y);
@@ -330,10 +329,14 @@ export class Sim {
     }
     this.events.push({ type: 'break', kind: p.kind, tint: p.tint, x: p.x, y: p.y, z: p.z, vx, vy, vz, bits: STUFF[p.kind].bits, paid, lot });
     if (p.kind === 'crate') this.spill(p, vx, vy, vz);
-    if (!this.ready && this.room.tiers.length && this.spoiled >= this.stock * READY_AT) {
-      this.ready = true;
-      this.events.push({ type: 'ready', x: this.room.tower.x, z: this.room.tower.z, power: 1 });
-    }
+    this.spoil(p);
+  }
+  /** Once enough of the room is broken, the tower is ready. */
+  protected spoil(p: Piece): void {
+    if (!p.tower && !p.extra) this.spoiled++;
+    if (this.ready || !this.room.tiers.length || this.spoiled < this.stock * READY_AT) return;
+    this.ready = true;
+    this.events.push({ type: 'ready', x: this.room.tower.x, z: this.room.tower.z, power: 1 });
   }
 
   /** The spotlight goes to another treasure, some way off, so that there is always somewhere to go. */
@@ -527,7 +530,7 @@ export class Sim {
     }
   }
   /** The counter, and the belt if there is one. */
-  private boxes(): Room['counters'] {
+  protected boxes(): Room['counters'] {
     const { belt, counters } = this.room;
     return belt ? [...counters, { x: belt.x - belt.len / 2, z: belt.z, hw: belt.len / 2, hd: 0.45, h: belt.h }] : counters;
   }
@@ -585,7 +588,7 @@ export class Sim {
   }
 
   /** Down he comes, flat on his belly. What is close breaks, what is a little further off jumps. */
-  private flop(): void {
+  protected flop(): void {
     const b = this.bull, reach = FLOP + b.power * 0.7, wide = reach + 1.3, { tower } = this.room;
     b.leap = false;
     b.mode = 'daze';
@@ -817,7 +820,7 @@ export class Sim {
   }
 
   /** Something hit the tower, moving along (dx, dz). */
-  private strike(dx: number, dz: number, power: number): void {
+  protected strike(dx: number, dz: number, power: number): void {
     const t = this.tower;
     if (t.state !== 'stand' || t.rest > 0) return;
     const d = Math.hypot(dx, dz) || 1;
@@ -863,13 +866,17 @@ export class Sim {
     this.wait(input);
     this.more(input);
     for (const p of this.pieces) if (p.state === 'loose') this.fly(p);
-    if (this.tower.state === 'down' && !this.combo && !this.pieces.some((p) => p.state === 'loose' && !TOUGH.has(p.kind)) && !this.tables.some((t) => t.air) && !this.tow && this.fan.left <= 0 && this.belt.left <= 0 && !this.lift?.v && !this.wave && !this.bull.leap) {
+    if (this.tower.state === 'down' && !this.combo && !this.pieces.some((p) => p.state === 'loose' && !TOUGH.has(p.kind)) && !this.tables.some((t) => t.air) && !this.tow && this.fan.left <= 0 && this.belt.left <= 0 && !this.lift?.v && !this.wave && !this.bull.leap && !this.busy()) {
       this.over = true;
       this.events.push({ type: 'done', x: 0, z: 0, power: 1 });
     }
   }
 
-  // What the yard adds, see yard.ts.
+  // What the yard, the street and the grocery store add.
+  protected busy(): boolean { return false; }
+  /** How well his hooves hold the floor here, and how much speed what lands here keeps. */
+  protected hold(): number { return 1; }
+  protected rub(_x: number, _z: number): number { return 0.86; }
   protected more(_input: Input): void {}
   protected meet(_fast: boolean, _v: number): void {}
   protected swat(_reached: (x: number, z: number, wide: number) => boolean, _ux: number, _uz: number, _kick: boolean): void {}
@@ -908,7 +915,7 @@ export class Sim {
     if ((l.goal - l.x) * l.v <= 0) { l.x = l.goal; l.v = 0; }
   }
 
-  private moveBull(input: Input): void {
+  protected moveBull(input: Input): void {
     const b = this.bull;
     // Pressed while he is still skidding or shaking his head: it happens as soon as he can.
     if (input.kick && !this.held.kick) this.want = { kick: true, left: 0.45 };
@@ -947,7 +954,7 @@ export class Sim {
     } else if (b.mode === 'run' || b.mode === 'skid') {
       let v = Math.hypot(b.vx, b.vz);
       if (b.mode === 'run' && !b.leap && (b.run -= this.dt) <= 0) b.mode = 'skid';
-      if (b.mode === 'skid' && !b.leap) v = Math.max(0, v - 26 * this.dt);
+      if (b.mode === 'skid' && !b.leap) v = Math.max(0, v - 26 * this.hold() * this.dt);
       // He can be steered, slowly. The pointer stops counting once he has run past it, or he would double back.
       if (push > 0.1) {
         const to = Math.atan2(input.z, input.x), off = Math.atan2(Math.sin(to - b.a), Math.cos(to - b.a));
@@ -980,9 +987,9 @@ export class Sim {
     this.walk(input, share);
   }
   private walk(input: Input, share: number): void {
-    const b = this.bull, k = 1 - Math.exp(-14 * this.dt);
-    b.vx += (input.x * WALK * share - b.vx) * k;
-    b.vz += (input.z * WALK * share - b.vz) * k;
+    const b = this.bull, hold = this.hold(), k = 1 - Math.exp(-14 * hold * this.dt), top = WALK * share * (hold < 1 ? 1.3 : 1);
+    b.vx += (input.x * top - b.vx) * k;
+    b.vz += (input.z * top - b.vz) * k;
   }
 
   /** What the bull runs into. */
@@ -998,7 +1005,7 @@ export class Sim {
           const d = Math.hypot(p.x - b.x, p.z - b.z) || 1, k = fast ? v * 1.15 : 1.6;
           this.loosen(p, ((p.x - b.x) / d) * k * 0.4 + b.vx * (fast ? 0.9 : 0.4), fast ? 2.2 : 0, ((p.z - b.z) / d) * k * 0.4 + b.vz * (fast ? 0.9 : 0.4), fast);
           if (!fast) p.spin = 0;
-          else if (p.kind !== 'stool') this.events.push({ type: 'knock', x: p.x, z: p.z, power: 0, kind: p.kind });
+          else if (p.kind !== 'stool' && p.kind !== 'dented') this.events.push({ type: 'knock', x: p.x, z: p.z, power: 0, kind: p.kind });
         }
         else if (p.kind === 'crate' && p.y < 1) {
           // Crates are too heavy to nudge.
@@ -1236,7 +1243,7 @@ export class Sim {
   }
 
   /** A little help with aiming: whole china roughly in the right direction. Throws look up high first, kicks straight ahead. */
-  private goals(x: number, z: number, ux: number, uz: number, kick: boolean): Spot[] {
+  protected goals(x: number, z: number, ux: number, uz: number, kick: boolean): Spot[] {
     // Aimed well at the gong, it goes there.
     const g = this.room.gong;
     if (g && !this.secret) { const dx = g.x - x, dz = g.z - z, d = Math.hypot(dx, dz); if (d > 1.5 && d < 6 && dx * ux + dz * uz > d * 0.985 && Math.abs(this.bull.y - this.room.stage!.h) < 0.2) return [{ x: g.x, y: g.y - 0.1, z: g.z }]; }
@@ -1339,7 +1346,7 @@ export class Sim {
   }
 
   // ---------- flying china ----------
-  private fly(p: Piece): void {
+  protected fly(p: Piece): void {
     const { r } = STUFF[p.kind], tough = TOUGH.has(p.kind);
     p.vy -= G * this.dt;
     const v = Math.hypot(p.vx, p.vy, p.vz), below = p.y;
@@ -1406,8 +1413,9 @@ export class Sim {
     }
     if (!tough && v > BREAK_V) return this.smash(p, p.vx * 0.5, 1.2, p.vz * 0.5);
     p.vy = p.vy < -1.5 ? -p.vy * 0.35 : 0;
-    p.vx *= 0.86;
-    p.vz *= 0.86;
+    const rub = this.rub(p.x, p.z);
+    p.vx *= rub;
+    p.vz *= rub;
     p.spin *= 0.8;
     if (Math.hypot(p.vx, p.vz) < 0.15 && !p.vy) {
       p.state = 'still';

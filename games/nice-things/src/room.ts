@@ -7,12 +7,14 @@ export const TABLE_H = 0.85;
 /** High shelves start here, out of reach of everything but a toss. */
 export const HIGH_Y = 2.7;
 
-export const KINDS = ['cup', 'plate', 'bowl', 'teapot', 'vase', 'jug', 'swan', 'piggy', 'cakestand', 'platter', 'tureen', 'bigpot', 'urn', 'bust', 'poodle', 'floorvase', 'teaset', 'caddy', 'samovar', 'cake', 'flamingo', 'gnome', 'throne', 'bath', 'elephant', 'egg', 'clock', 'lion', 'likeness', 'crate', 'barrel', 'chair', 'stool', 'pot', 'milk'] as const;
+export const KINDS = ['cup', 'plate', 'bowl', 'teapot', 'vase', 'jug', 'swan', 'piggy', 'cakestand', 'platter', 'tureen', 'bigpot', 'urn', 'bust', 'poodle', 'floorvase', 'teaset', 'caddy', 'samovar', 'cake', 'flamingo', 'gnome', 'throne', 'bath', 'elephant', 'egg', 'clock', 'lion', 'likeness', 'crate', 'barrel', 'chair', 'stool', 'pot', 'milk', 'can', 'dented', 'cereal', 'jam', 'milk1', 'soda', 'eggs', 'melon', 'orange', 'mints'] as const;
 export type Kind = (typeof KINDS)[number];
 /** The big showpieces. */
 export const GRAND: ReadonlySet<Kind> = new Set<Kind>(['platter', 'tureen', 'bigpot', 'urn', 'bust', 'poodle', 'floorvase', 'samovar', 'cake', 'flamingo', 'throne', 'bath', 'elephant', 'egg', 'clock', 'lion', 'likeness']);
 /** Sturdy things to kick, throw and juggle. They never break. */
-export const TOUGH: ReadonlySet<Kind> = new Set<Kind>(['stool', 'chair', 'barrel']);
+export const TOUGH: ReadonlySet<Kind> = new Set<Kind>(['stool', 'chair', 'barrel', 'mints', 'dented']);
+/** Only in the grocery store. Cans are never broken, only dented. */
+export const GOODS: ReadonlySet<Kind> = new Set<Kind>(['can', 'dented', 'cereal', 'jam', 'milk1', 'soda', 'eggs', 'melon', 'orange', 'mints']);
 /** Price in dollars, radius, height, and how many shards it makes. */
 export const STUFF: Record<Kind, { price: number; r: number; h: number; bits: number }> = {
   cup: { price: 4, r: 0.11, h: 0.18, bits: 3 },
@@ -51,11 +53,21 @@ export const STUFF: Record<Kind, { price: number; r: number; h: number; bits: nu
   // Out in the street. Nobody charges for these.
   pot: { price: 0, r: 0.24, h: 0.6, bits: 8 },
   milk: { price: 0, r: 0.3, h: 0.46, bits: 10 },
+  can: { price: 18, r: 0.1, h: 0.23, bits: 0 },
+  dented: { price: 0, r: 0.1, h: 0.23, bits: 0 },
+  cereal: { price: 24, r: 0.13, h: 0.38, bits: 6 },
+  jam: { price: 32, r: 0.1, h: 0.2, bits: 5 },
+  milk1: { price: 22, r: 0.1, h: 0.36, bits: 5 },
+  soda: { price: 28, r: 0.085, h: 0.36, bits: 4 },
+  eggs: { price: 45, r: 0.17, h: 0.13, bits: 6 },
+  melon: { price: 90, r: 0.21, h: 0.42, bits: 10 },
+  orange: { price: 9, r: 0.09, h: 0.18, bits: 3 },
+  mints: { price: 0, r: 0.16, h: 0.36, bits: 0 },
 };
 
 export interface ShelfSpot { x: number; z: number; /** Behind the counter, and shorter. */ caged?: boolean; /** Long side along z, so it can tip over sideways. */ free: boolean }
 export interface Room {
-  id: 'front' | 'tea' | 'store' | 'hall' | 'yard' | 'street';
+  id: 'front' | 'tea' | 'store' | 'hall' | 'yard' | 'street' | 'grocery';
   name: string;
   /** Half the width and half the depth. */
   w: number; d: number;
@@ -97,6 +109,8 @@ export interface Room {
   gong?: { x: number; y: number; z: number; r: number };
   /** Endless deliveries: the gate in the back wall they come through, and the bell beside it. There is no tower. */
   yard?: { gate: { x: number; hw: number }; bell: { x: number; z: number } };
+  /** Shopping carts: where they stand and which way they point. */
+  carts?: [x: number, z: number, a: number][];
   /** The street in front of the shops: see street.ts. */
   street?: boolean;
   /** The combo for the first star, and what the second one asks for. */
@@ -298,5 +312,46 @@ export const YARD: Room = {
   yard: { gate: { x: 0, hw: 1.7 }, bell: { x: 3, z: -6.9 } },
   combo: 0, feat: '', need: '',
 };
-export type Level = Exclude<Room['id'], 'yard' | 'street'>;
-export const ROOMS: Record<Level, Room> = { front: FRONT, tea: TEA, store: STORE, hall: HALL };
+/** A pyramid of soup cans: how many layers, and the size of a can. */
+const LAYERS = 9, CAN = 1.9;
+/** Around the corner. Hardly any china, and much of it rolls: see grocery.ts. */
+export const GROCERY: Room = {
+  id: 'grocery', name: 'Grocery store', w: 13, d: 7.5,
+  start: { x: -11, z: 3.6, a: 0 },
+  tower: { x: 0.8, z: -0.9, r: 1.5, h: 4.1, base: 0.36 },
+  tiers: [
+    // Rings of cans, each a bit narrower, and a full layer on top.
+    ...Array.from({ length: LAYERS }, (_, k): Room['tiers'][number] => { const r = 1.3 * (1 - k / LAYERS) + 0.02; return [Math.max(1, Math.floor((r * 6.283) / (0.2 * CAN + 0.01))), r, 'can', 0.36 + k * STUFF.can.h * CAN, CAN]; }),
+    [1, 0, 'melon', 0.36 + LAYERS * STUFF.can.h * CAN, 1.5],
+  ],
+  tables: [
+    // Fruit stands.
+    ...[[-8.4, 1], [-3.9, 3.9], [-3.3, -3.4], [10, 1], [4.6, -4.4], [-0.6, 5.6]].map(([x, z]) => ({ x: x!, z: z!, r: 0.95 })),
+    ...[[-12.2, 0.4], [-6.2, 2.6], [-1.5, 2.6], [12.2, -1.2], [9, 4.8], [6.9, -1.6], [-9.6, 6.9], [3.4, 6.9], [12.3, 3.4]].map(([x, z]) => ({ x: x!, z: z!, r: 0.36 })),
+  ],
+  counters: [{ x: 10.3, z: -3.9, hw: 2.7, hd: 0.3, h: 1 }, { x: 7.8, z: -5.85, hw: 0.2, hd: 1.65, h: 1 }, { x: -12.2, z: -6.7, hw: 0.8, hd: 0.8, h: 1.9 }],
+  highs: [{ x: -1.4, y: 2.7, z: -7.25, len: 16.4, alongX: true }, { x: -1.4, y: 3.3, z: -7.25, len: 16.4, alongX: true }],
+  shelves: [
+    ...[3.2, 4.8, 6.4].flatMap((x) => [1.5, 4].map((z) => ({ x, z, free: true }))),
+    ...[-8.2, -6.6, -5].map((x) => ({ x, z: -2.2, free: true })),
+    ...[-8, -5.4, -2.8, -0.2, 2.4, 5].map((x) => ({ x, z: -7.2, free: false })),
+    ...[9.4, 11.3].map((x) => ({ x, z: -7.2, free: false, caged: true })),
+  ],
+  floor: [],
+  // The mints stand round the soda.
+  sturdy: [...[[-10.2, -6.3], [-9.9, -4.9], [-11.2, -4.4], [-12.3, -4], [-10.4, -2.6]].map(([x, z]): [Kind, number, number] => ['mints', x!, z!]), ...[[-5.9, 5.6], [1.9, 3], [8.4, 2.9], [5.6, -2.4], [-1.4, -5], [11.8, 6.6]].map(([x, z]): [Kind, number, number] => ['barrel', x!, z!])],
+  mix: [['can', 0.2], ['cereal', 0.42], ['jam', 0.6], ['milk1', 0.76], ['soda', 0.9], ['eggs', 1]],
+  high: ['cereal', 'soda', 'jam', 'can'],
+  big: { edge: ['orange', 'orange'], inner: ['melon', 'orange'], middle: ['melon'] },
+  small: { edge: ['jam', 'eggs'], middle: ['melon', 'milk1', 'soda'] },
+  window: { x: 10.3, y: 3.05, w: 2.3, h: 1.5 },
+  carts: [[-8.6, 4.4, 0], [-11.6, 6.3, 0], [-10.4, 6.3, 0], [-2.6, 0.6, 0], [8.4, -0.4, 3.1], [11.4, 5.2, 3.1], [1, 4.3, 0]],
+  combo: 400,
+  feat: 'Ride a shopping cart into the pyramid',
+  need: 'a shopping cart',
+  hint: 'Charge into a shopping cart to ride it',
+};
+/** The rooms of the first street, in order, and all there are. */
+export type First = 'front' | 'tea' | 'store' | 'hall';
+export type Level = First | 'grocery';
+export const ROOMS: Record<First, Room> = { front: FRONT, tea: TEA, store: STORE, hall: HALL };

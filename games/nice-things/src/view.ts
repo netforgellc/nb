@@ -1,13 +1,15 @@
 // Draws the shop. It reads the rules and never changes them.
 import * as THREE from 'three';
+import { Aisles } from './aisles';
 import { Bull } from './bull';
 import { Man } from './man';
 import { Cloths } from './cloth';
 import { Court, yardFurniture } from './court';
 import { DEEP, Heaps } from './heaps';
 import { chinaLook, chinaShape, model, reflections } from './models';
+import { Market } from './grocery';
 import type { Owner } from './owner';
-import { KINDS, SHELF_D, TABLE_H, TOUGH, type Kind, type Room } from './room';
+import { GOODS, KINDS, SHELF_D, TABLE_H, TOUGH, type Kind, type Room } from './room';
 import { Shards, stretches } from './shards';
 import { buildShop } from './shop';
 import type { Event, Sim } from './sim';
@@ -67,6 +69,7 @@ export class View {
   private spot: THREE.Group | null = null;
   private court: Court | null = null;
   private square: Square | null = null;
+  private aisles: Aisles | null = null;
   /** What the street shows of his progress. Set it before going there. */
   town: Town | null = null;
   private ghost!: THREE.MeshBasicMaterial;
@@ -122,7 +125,7 @@ export class View {
     this.tables = [];
     this.marks = [];
     this.ladder = this.fan = this.lift = this.lever = this.gong = this.spot = null;
-    this.court = this.square = null;
+    this.court = this.square = this.aisles = null;
     this.band = null;
     this.scene.background = new THREE.Color(0x2a1f2b);
     this.scene.environment = this.glints;
@@ -204,8 +207,10 @@ export class View {
     if (room.yard) { this.owner.all.position.set(room.window.x, room.window.y - 0.1, -room.d - 0.75); this.scene.add(this.owner.all); } else if (!room.street) this.window();
 
     // ---------- china, whole and broken ----------
+    if (sim instanceof Market) this.aisles = new Aisles(this.scene, sim);
     for (const k of KINDS) {
-      const mesh = new THREE.InstancedMesh(chinaShape(k), chinaLook(), TOUGH.has(k) ? 60 : room.yard ? 280 : sim.pieces.filter((p) => p.kind === k).length + (k === 'crate' ? 30 : 150));
+      if (GOODS.has(k) && !this.aisles) continue;
+      const mesh = new THREE.InstancedMesh(chinaShape(k), chinaLook(), k === 'dented' ? 500 : TOUGH.has(k) ? 60 : room.yard ? 280 : sim.pieces.filter((p) => p.kind === k).length + (k === 'crate' ? 30 : 150));
       mesh.castShadow = true;
       mesh.receiveShadow = !phone;
       mesh.frustumCulled = false;
@@ -364,6 +369,7 @@ export class View {
       this.shake = Math.max(this.shake, 0.05);
     } else if (e.type === 'clump') for (let k = 0; k < (this.phone ? 5 : 8); k++) this.shards.add(e.x, 0.2, e.z, 0, e.power ? 0.5 : 1.5, 0, 0.12, k % 6, 2);
     else if (e.type === 'bump' || e.type === 'flip' || e.type === 'drive') this.shake = Math.max(this.shake, 0.04);
+    else if (e.type === 'geyser') this.shake = 0.14;
     else if (e.type === 'fall' || e.type === 'spin' || e.type === 'ram' || e.type === 'lever') this.shake = 0.08;
     else if (e.type === 'flop' || e.type === 'land') this.shake = 0.07 + e.power * 0.05;
     // Scraps of the balloons.
@@ -467,6 +473,8 @@ export class View {
       for (const o of sim.rolling()) this.shards.scatter(o.x, o.z, o.vx, o.vz, 0.85);
     }
     if (this.square && sim instanceof Street) this.square.draw(sim, dt, this.calm);
+    if (this.aisles && sim instanceof Market) this.aisles.draw(sim, this.calm);
+    this.hero.splat(sim instanceof Market ? sim.mess : [], TINTS);
     this.drawMarks();
     this.drawMan(owner, real);
     // Only a help while playing. Up close, at the end, it looks odd.

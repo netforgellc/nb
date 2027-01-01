@@ -1,12 +1,12 @@
 // The three stars of each room, and what is kept between goes.
-import { ROOMS, type Level, type Room } from './room';
+import { ROOMS, type First, type Level, type Room } from './room';
 import type { Sim } from './sim';
 
 export type Stars = [combo: boolean, challenge: boolean, secret: boolean];
 export const names = (r: Room): [string, string, string] => [`Combo of ${r.combo}`, r.feat, 'The secret'];
 
 /** The same in few words, for the bill. */
-export const brief = (r: Room): [string, string, string] => [`Combo of ${r.combo}`, { front: 'Flying stool', tea: 'Slung table', store: 'Forklift', hall: 'Belly flop', yard: '', street: '' }[r.id], 'The secret'];
+export const brief = (r: Room): [string, string, string] => [`Combo of ${r.combo}`, { front: 'Flying stool', tea: 'Slung table', store: 'Forklift', hall: 'Belly flop', grocery: 'Cart ride', yard: '', street: '' }[r.id], 'The secret'];
 
 export const earned = (s: Pick<Sim, 'best' | 'feat' | 'secret' | 'room'>): Stars => [s.best >= s.room.combo, s.feat, s.secret];
 
@@ -28,7 +28,7 @@ export function clean(raw: unknown): Saved {
   const visit = (v: unknown): Visit => { const r = thing(v); return { bill: num(r.bill), combo: num(r.combo), deliveries: num(r.deliveries) }; };
   // Before there was a second room, the front shop had it all to itself. In the first version its second star was for the bill.
   const old = !('front' in all);
-  return { no: STARS_NO, front: old ? one(all, all.no === 2) : one(all.front), tea: one(all.tea), store: one(all.store), hall: one(all.hall), yard: visit(all.yard) };
+  return { no: STARS_NO, front: old ? one(all, all.no === 2) : one(all.front), tea: one(all.tea), store: one(all.store), hall: one(all.hall), grocery: one(all.grocery), yard: visit(all.yard) };
 }
 /** A finished go added to what was there. Stars from different goes add up. */
 export function add(old: Saved, s: Pick<Sim, 'best' | 'bill' | 'feat' | 'secret' | 'room'>): Saved {
@@ -43,12 +43,13 @@ export function visited(old: Saved, s: { best: number; bill: number; deliveries:
 /** One star in a room opens the next. The yard opens with the first bill from the front shop. */
 export function open(saved: Saved, id: Room['id']): boolean {
   if (id === 'street') return true;
-  if (id === 'yard') return saved.front.bill > 0;
-  const order = Object.keys(ROOMS) as Level[], before = order[order.indexOf(id) - 1];
+  // The yard and the square around the corner open with the first bill.
+  if (id === 'yard' || id === 'grocery') return saved.front.bill > 0;
+  const order = Object.keys(ROOMS) as First[], before = order[order.indexOf(id) - 1];
   return !before || saved[before].stars.some(Boolean);
 }
 /** How well he is known, from 0 to 1, and whether every room has a star: then it is evening in the street. */
 export function fame(saved: Saved): { known: number; evening: boolean } {
-  const all = (Object.keys(ROOMS) as Level[]).map((id) => saved[id].stars.filter(Boolean).length);
+  const all = (Object.keys(ROOMS) as First[]).map((id) => saved[id].stars.filter(Boolean).length);
   return { known: all.reduce((a, b) => a + b, 0) / (all.length * 3), evening: all.every((n) => n > 0) };
 }

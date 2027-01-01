@@ -5,7 +5,8 @@ import { Controls } from './input';
 import { Owner } from './owner';
 import { loadModels, loadOutfits } from './models';
 import { lines, money } from './receipt';
-import { ROOMS, YARD, type Level, type Room } from './room';
+import { GROCERY, ROOMS, YARD, type Level, type Room } from './room';
+import { Market } from './grocery';
 import { GAP, IDLE, multiplier, READY_AT, Sim, STEP } from './sim';
 import { frantic, type Mood } from './music';
 import { Prices } from './prices';
@@ -56,8 +57,10 @@ let racing = false, woken = false, streak = 0;
 const asked = checking ? ask.get('room') : null;
 /** The room chosen on the start card. A check can ask for one. */
 const PLACES: Room[] = [...Object.values(ROOMS), YARD];
+// Not open yet: only for whoever asks for it with ?test&room=grocery.
+if (asked === 'grocery') PLACES.push(GROCERY);
 let room = PLACES.find((r) => r.id === asked) ?? ROOMS.front;
-const make = (seed: number): Sim => (room.yard ? new Yard(seed) : new Sim(seed, room));
+const make = (seed: number): Sim => (room.yard ? new Yard(seed) : room.carts ? new Market(seed) : new Sim(seed, room));
 /** Back in front of the shops, at the door of this room. */
 const outside = (at: Door): Street => {
   const { known, evening } = fame(saved);
@@ -237,7 +240,7 @@ function enter(h = shown): void {
 /** Seconds since he went through a door, and how long it takes until he is in. */
 let threshold = 0;
 const INDOORS = 0.34;
-function stroll(at: Door = room.id as Door): void {
+function stroll(at: Door = room.carts ? 'front' : (room.id as Door)): void {
   sim = outside(at);
   owner = new Owner();
   view.reset(sim);
@@ -518,6 +521,7 @@ function events(): void {
     else if (e.type === 'kick' && hint === 2) hint = 3;
     else if (e.type === 'cloth' && hint === 5) hint = 6;
     else if (e.type === 'drive' && hint === 5) hint = 9;
+    else if (e.type === 'ride' && hint === 5) { say(document.body.classList.contains('touch') ? 'Steer! Toss or Kick hops out' : 'Steer! A click hops out'); news = 2.5; hint = 9; }
     else if (e.type === 'leap' && hint === 5) hint = 7;
     else if (e.type === 'sold' && !stress) { if (sim.tower.state === 'stand') { say(`Sold for ${money(e.power)}!`); news = 1.3; } if (hint === 7) hint = 9; }
     else if (e.type === 'dead' && !stress) { say('Out of fuel'); news = 1.5; }

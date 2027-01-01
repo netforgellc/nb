@@ -4,7 +4,7 @@ This is why we can't have them. A dainty, well-meaning bull takes a stroll throu
 china shop, and at the end somebody gets the bill.
 
 **Status:** the first release has the four rooms, with look, sound and music. The endless deliveries
-are in too. Still to come: sharing.
+are in too. Still to come: a second square with four more places, and sharing.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.
@@ -110,6 +110,34 @@ size, weight and speed.
 - **The gong** on the stage is the secret. Hit it with something tossed or kicked, and its ring crosses the room: every treasure
   hops off its plinth. Running into it does nothing, and neither does a plinth he only ran into.
 - **Challenge:** bring the tower down with a belly flop.
+
+## Second square and grocery store (being built)
+
+Four more places come one after the other: grocery store, museum, botanical garden, science lab. **The bull goes everywhere,** with all his
+outfits, and brings no new ones for now. Each place is released when it is finished.
+
+- **A second square around the corner:** an archway in the first street leads to it. It opens with the first bill from the front shop.
+  Four fronts and a bandstand with little lights and benches. Places still to come are boarded up: "Opening soon". One star opens the next.
+- **His Majesty stays at 12 stars,** and stars from the new places count towards the outfits for 6, 9 and 12. **[assumed]** Evening in the
+  first street still depends on its own four rooms. **[assumed]**
+
+**Fine Foods** is a 1950s market: pastel tiles, chrome, striped awnings, hand-painted signs. 26 by 15 metres, at absurdly posh prices.
+
+- **Shopping carts, the main trick.** Charge into one and he jumps in. Steer it gently, and it goes through shelves broadside. A wall, a counter, the
+  narrow end of a shelf or the pyramid ends the ride: he flies out and lands on his belly, and the cart goes on. Toss or kick hops out early.
+- **Spills** of milk, jam, juice, soda and egg stay until the end. He slides further and is a bit quicker, and can always steer. Carts and
+  thrown things slide a lot.
+- **Fruit rolls.** Melons break what they meet and shake shelves, oranges only trip up glass. Spills carry them further.
+- **Soda** takes off when it is hit, swerves, bounces off walls and bursts. At most 12 at once.
+- **Cans** are never broken, only dented. Each counts once, and is there to be kicked from then on.
+- **Shoppers** walk the aisles and can be sent flying. Each keeps the combo going and has a line on the bill.
+- **The manager** watches from his office window, like the owner.
+- **Splashes stay on him** until the end of the go.
+- **The tower** is a pyramid of soup cans with a melon on top. It slides apart from the top and rolls everywhere.
+- **Stars:** a combo of 400 **[assumed]**; ride a cart into the pyramid; the secret.
+- **The secret:** toss a jar of mints into the giant soda. A geyser throws up everything around it. The jars can't be broken, so it can always be found.
+- **Music of its own:** cheerful 1950s store music that gets faster in a big combo.
+- Rules in `src/grocery.ts`, drawing in `src/aisles.ts`. The rough version uses simple shapes and borrowed sounds, and is at `?test&room=grocery`.
 
 ## Combo and bill
 

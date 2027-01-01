@@ -82,6 +82,21 @@ export class Bull {
     return this.worn;
   }
 
+  private blobs: THREE.Mesh[] = [];
+  /** What has splashed on him: blobs on his back and sides, one for each color in the list. */
+  splat(mess: number[], colors: THREE.Color[]): void {
+    while (this.blobs.length < mess.length) {
+      const k = this.blobs.length, a = k * 2.4, up = -0.2 + ((k * 7) % 10) * 0.11, r = Math.sqrt(1 - up * up), m = new THREE.Mesh(new THREE.SphereGeometry(0.15 + (k % 3) * 0.045, 10, 8), new THREE.MeshStandardMaterial({ roughness: 0.12, envMapIntensity: 1 }));
+      m.position.set(-0.12 + Math.cos(a) * r * 0.6, 0.93 + up * 0.5, Math.sin(a) * r * 0.5);
+      // Flat against his coat.
+      m.lookAt(m.position.clone().multiplyScalar(2).sub(new THREE.Vector3(-0.12, 0.93, 0)));
+      m.scale.set(1, 1, 0.3);
+      this.body.add(m);
+      this.blobs.push(m);
+    }
+    this.blobs.forEach((m, k) => { m.visible = k < mess.length; if (m.visible) (m.material as THREE.MeshStandardMaterial).color.copy(colors[mess[k]!]!); });
+  }
+
   reset(): void { this.sneeze = 0; this.since = 9; }
   blow(): void { this.sneeze = 0.6; }
 
