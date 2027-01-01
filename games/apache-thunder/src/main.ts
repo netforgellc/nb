@@ -70,9 +70,12 @@ if(practice){
 function react(e: Happening): void {
   view.react(e, sim);
   const at = 'x' in e ? { far: flat({ x: e.x, z: e.z }, sim.me), pan: view.seat.active ? (Math.sin(view.seat.yaw)*(e.z-sim.me.z)-Math.cos(view.seat.yaw)*(e.x-sim.me.x))/90 : (e.x - sim.me.x) / 90 } : { far: 0, pan: 0 };
-  if (e.k==='fire' && !e.mine && at.far<150 && sim.foes.some(f=>f.alive&&f.sees&&flat(f,e)<6)) flight.threat(sim,e,hud);
+  if (e.k === 'spark' && e.mine) flight.recoil(0.003);
+  if (e.k === 'puff' && e.cannon && !e.wet) flight.recoil(0.002);
+  if (e.k === 'fire' && !e.mine && at.far < 150 && sim.foes.some((f) => f.alive && f.sees && flat(f, e) < 6)) flight.threat(sim, e, hud);
   if (e.k === 'boom') sound.boom(e.size, at.far, at.pan);
   else if (e.k === 'fire') {
+    if (e.what === 'gun' && e.mine) flight.recoil(0.008);
     if (e.what === 'gun' || e.what === 'mg') sound.gun(e.mine, at.far, at.pan);
     else if (e.what === 'shell') sound.cannon(at.far, at.pan);
     else if (e.what === 'rocket') sound.rocket(at.far, at.pan);

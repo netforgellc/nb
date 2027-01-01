@@ -38,6 +38,11 @@ export class Flight {
   get quiet() {
     return this.v.seat.active && this.alerts !== 0 && this.alerts === this.ack;
   }
+  recoil(up: number) {
+    if (this.v.calm) return;
+    this.v.shake(up * 18);
+    if (this.enabled) this.pitch.kick(up);
+  }
   damage(s: Sim) {
     this.feed.hit = s.t;
     this.ack = 0;

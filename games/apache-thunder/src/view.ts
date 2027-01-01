@@ -112,6 +112,9 @@ export class View {
   private look = new THREE.Vector3();
   private far = 104;
   private jolt = 0;
+  shake(amount: number): void {
+    this.jolt = Math.min(1.6, this.jolt + amount);
+  }
   /** Turns shaking down. */
   calm = false;
   private spin = 0;
@@ -637,11 +640,15 @@ export class View {
       fx.puff(e.x, e.y, e.z, false);
       this.jolt = Math.min(1.6, this.jolt + 0.12);
     } else if (e.k === 'flare') fx.flares(e.x, e.y, e.z);
-    else if (e.k === 'spark') fx.spark(e.x, e.y, e.z, e.hard);
-    else if (e.k === 'puff') fx.puff(e.x, e.y, e.z, e.wet);
+    else if (e.k === 'spark') fx.spark(e.x, e.y, e.z, e.hard, e.mine);
+    else if (e.k === 'puff') fx.puff(e.x, e.y, e.z, e.wet, e.cannon);
     else if (e.k === 'fire') {
       if (e.what === 'gun' && e.mine) fx.shell(e.x - Math.sin(e.yaw) * 1.6, e.y, e.z - Math.cos(e.yaw) * 1.6, e.yaw, sim.me.vx, sim.me.vz);
-      fx.muzzle(e.x, e.y, e.z, e.yaw, { gun: 0.8, mg: 0.9, shell: 2.4, rocket: 1.2, sam: 2.6, guided: 1.6, air: 1.4 }[e.what]);
+      const yaw = e.mine && e.what === 'gun' && this.seat.active ? sim.me.yaw : e.yaw;
+      const flash = e.mine && e.what === 'gun' && this.seat.active
+        ? { x: sim.me.x + Math.sin(yaw) * 5.5, y: sim.me.y - 1.38, z: sim.me.z + Math.cos(yaw) * 5.5 }
+        : e;
+      fx.muzzle(flash.x, flash.y, flash.z, yaw, { gun: this.seat.active && e.mine ? 0.55 : 0.8, mg: 0.9, shell: 2.4, rocket: 1.2, sam: 2.6, guided: 1.6, air: 1.4 }[e.what]);
     } else if (e.k === 'ouch') this.jolt = Math.min(1.6, this.jolt + e.harm * 0.035);
     else if (e.k === 'landed' || e.k === 'lift') for (let i = 0; i < 16; i++) fx.dust(sim.me.x + Math.sin(i * 0.4) * 5, sim.me.z + Math.cos(i * 0.4) * 5, Math.sin(i * 0.4) * 9, Math.cos(i * 0.4) * 9, 2.4, 0.4);
     else if (e.k === 'fresh') {
@@ -892,7 +899,7 @@ export class View {
         fx.trail(shot.x - bx * o, shot.y - by * o, shot.z - bz * o, shot.kind === 'sam' ? 1.9 : 1, 0, k ? 0 : 0.55);
       }
     }
-    fx.drawShots(sim.shots);
+    fx.drawShots(sim.shots, cam, inside);
 
     // The shadow picture moves in whole pixels, or its edges crawl
     const step = 176 / this.sun.shadow.mapSize.x;

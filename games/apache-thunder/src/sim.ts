@@ -250,7 +250,7 @@ export type Happening =
   | { k: 'cash'; n: number; why: string }
   | { k: 'flare'; x: number; y: number; z: number }
   | { k: 'spark'; x: number; y: number; z: number; mine: boolean; hard: boolean }
-  | { k: 'puff'; x: number; y: number; z: number; wet: boolean }
+  | { k: 'puff'; x: number; y: number; z: number; wet: boolean; cannon?: boolean }
   | { k: 'fire'; x: number; y: number; z: number; yaw: number; what: ShotKind; mine: boolean }
   | { k: 'ouch'; harm: number; x: number; z: number }
   | { k: 'say'; words: string; keep: number; now: boolean; who?: string; wait?: boolean }
@@ -1504,7 +1504,7 @@ export class Sim {
             this.strike(f, s.harm);
             this.burst(s, f);
           } else {
-            this.events.push({ k: 'spark', x: s.x, y: s.y, z: s.z, mine: true, hard: SPECS[f.kind].soft < 0.7 });
+            this.events.push({ k: 'spark', x: s.x, y: s.y, z: s.z, mine: true, hard: SPECS[f.kind].soft < 0.7 || (SPECS[f.kind].speed > 0 && !['trooper', 'nomad', 'camel'].includes(f.kind)) });
             this.strike(f, s.harm * Math.min(1, SPECS[f.kind].soft + TIERS.pierce[ups.gun]));
             if (TIERS.shell[ups.gun]) this.splash(s.x, s.y, s.z, TIERS.shell[ups.gun], TIERS.shell[ups.gun], f);
           }
@@ -1522,7 +1522,7 @@ export class Sim {
         } else if (s.mine && TIERS.shell[this.gear.ups.gun]) {
           this.splash(s.x, floor, s.z, TIERS.shell[this.gear.ups.gun], TIERS.shell[this.gear.ups.gun]);
           this.events.push({ k: 'spark', x: s.x, y: floor, z: s.z, mine: true, hard: true });
-        } else this.events.push({ k: 'puff', x: s.x, y: floor, z: s.z, wet });
+        } else this.events.push({ k: 'puff', x: s.x, y: floor, z: s.z, wet, cannon: s.mine && s.kind === 'gun' });
       } else if (s.life <= 0 && (s.kind === 'sam' || s.to)) this.boom(s.x, s.y, s.z, 0.6, 'sam');
     }
     this.shots = this.shots.filter((s) => s.life > 0);
