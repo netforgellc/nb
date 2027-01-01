@@ -32,6 +32,10 @@ Use existing text co-pilot with short threat bearings and rescue corrections, di
 - Warship: show the current phase, count and escape timer where applicable. Identify vulnerable parts under the sight, not a field of pins. Warn when the ship's deck masks a shot.
 - First review target: finish the normal coast from base to warship. Other campaigns have not been tuned for cockpit play yet.
 
+## Interior art pass
+
+One modeled seat. Keep the forward framing, bank and yaw tuning. C leans toward the screens for clicks; L plus mouse looks around without steering or firing. Release L to return to the sight. Look down for the stick, pedals and consoles, sideways for the fitted stores. No pilot body. Main screens stay left map/down camera, right weapons. Amber annunciator handles mission, range and pad service. The optics retain deadlines, not routine messages. Acknowledge MASTER CAUTION with C and a click; the active lamp stays lit and new alerts sound again. Hit shudder and brief screen interference respect reduced motion. The cockpit uses longer-range scenery without changing engagement rules.
+
 ## Playable proof
 
 Open `?flight=convoy`, `?flight=ridge` or `?flight=rescue` from the game root. H returns from flight to the drill picker. Each drill starts fresh with four flares; convoy and ridge also have boost, while rescue keeps the standard engine for hover testing. C holds the live panel. Keyboard equivalents: 1–3 select weapons, N toggles map/radar, Z changes range, J selects the next available job. The belly camera replaces the map on slow approaches. The first-pass panel and thermal shading are provisional; review banking, aiming, visibility and sound on a desktop before the art pass.

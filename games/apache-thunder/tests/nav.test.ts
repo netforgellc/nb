@@ -20,7 +20,9 @@ function draw(s: Sim, yaw = Math.PI, saved = false) {
     canvas: { width: 1000, height: 600 },
     fillText: (label: string) => text.push(label),
   }, { get: (obj, key) => Reflect.get(obj, key) ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
-  new Nav().draw(p, s, { seat: { yaw } } as View, 1, saved);
+  const nav = new Nav();
+  nav.draw(p, s, { seat: { yaw } } as View, 1);
+  nav.panel(p,s,saved);
   return text.join(' ');
 }
 
@@ -45,6 +47,7 @@ it('updates warship targets, escape clock and return cue even once tracking clea
   final.foes = ship.parts;
   jobs.track(final.id);
   ship.wake();
+  s.jump({ x: ship.x + 100, z: ship.z });
   expect(draw(s)).toMatch(/GUNS.*RADAR.*LEFT/);
   ship.stage = 2;
   expect(draw(s)).toMatch(/STACKS.*2 LEFT.*\d+:\d\d/);
@@ -91,7 +94,7 @@ it('reports live pad service, departing passengers and only confirmed saves', ()
   Object.assign(s.crew[0], { state: 'aboard' });
   const text = draw(s);
   expect(text).toMatch(/SERVICING.*HULL 53%.*FUEL 50%.*GUN 112.*ABOARD 1/);
-  expect(text).toMatch(/R +WEAPONS.*U +UPGRADES.*TAB +MAP/);
+  expect(text).not.toContain('READY');
   expect(text).not.toContain('SAVED');
   s.step(IDLE);
   expect(draw(s)).toContain('ABOARD 0');

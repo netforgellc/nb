@@ -16,6 +16,11 @@
   max-width: 30vw;
   pointer-events: none;
 }
+.inside.panel-lean #radio {
+  top: auto;
+  bottom: 1%;
+  max-width: 43vw;
+}
 .inside #radio:has(#say:empty) {
   display: none;
 }

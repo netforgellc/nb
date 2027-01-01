@@ -1,3 +1,4 @@
+import type { ConsoleFeed } from './seat';
 import { Identify } from './identify';
 import { Nav } from './nav';
 import { clamp, flat, type Spot } from './util';
@@ -23,6 +24,24 @@ export class Flight {
   private identify = new Identify();
   private nav = new Nav();
   saved = false;
+  private chart!: HTMLCanvasElement;
+  private ack = 0;
+  private alerts = 0;
+  private missile?: object;
+  private glaze = document.createElement('canvas');
+  private feed: ConsoleFeed = { lookX: 0, lookY: 0, looking: false, caution: false, hit: -10, paint: (id, p, project) => this.paint(id, p, project) };
+  get quiet() {
+    return this.v.seat.active && this.alerts !== 0 && this.alerts === this.ack;
+  }
+  damage(s: Sim) {
+    this.feed.hit = s.t;
+    this.ack = 0;
+  }
+  private releaseLook() {
+    this.feed.looking = false;
+    this.feed.lookX = this.feed.lookY = 0;
+  }
+
   panel = false;
   private sim?: Sim;
   private glass = document.createElement('canvas');
@@ -45,6 +64,7 @@ export class Flight {
     private input: Controls,
     private audio: Sound,
   ) {
+    v.seat.feed = this.feed;
     this.glass.id = 'visor';
     this.glass.hidden = true;
     document.getElementById('hud')!.before(this.glass);
@@ -52,6 +72,7 @@ export class Flight {
       if (!input.live || input.touch || e.repeat || !this.sim || e.ctrlKey || e.metaKey || e.altKey) return;
       const a = v.seat;
       if (e.code === 'KeyV') {
+        this.releaseLook();
         this.coast = true;
         this.panel = a.zoom = false;
         this.enabled = !this.enabled;
@@ -63,6 +84,11 @@ export class Flight {
       }
       if (/^Digit[123]$/.test(e.code)) input.arm(arms[Number(e.code.slice(-1)) - 1]);
       if (!this.enabled) return;
+      if (e.code === 'KeyL' && !this.panel && !a.zoom && !this.wasDown) {
+        this.feed.looking = true;
+        this.aimYaw = this.sim.me.yaw;
+      }
+      if (this.feed.looking) return;
       if (e.code === 'KeyE' && !this.panel && this.sim.me.state === 'flying') a.zoom = !a.zoom;
       if (e.code === 'KeyT' && a.zoom) a.thermal = !a.thermal;
       if (e.code === 'KeyC' && !a.zoom) {
@@ -75,6 +101,7 @@ export class Flight {
       if (e.code === 'KeyZ') this.distance();
     });
     addEventListener('keyup', (e) => {
+      if (e.code === 'KeyL') this.releaseLook();
       if (e.code === 'KeyC') this.panel = false;
     });
     addEventListener('pointermove', (e) => {
@@ -83,6 +110,11 @@ export class Flight {
       if (this.panel) {
         this.cursor.x = input.locked ? clamp(this.cursor.x + e.movementX, 0, innerWidth) : e.clientX;
         this.cursor.y = input.locked ? clamp(this.cursor.y + e.movementY, 0, innerHeight) : e.clientY;
+        return;
+      }
+      if (this.feed.looking) {
+        this.feed.lookX = clamp(this.feed.lookX - e.movementX * 0.004, -2.02, 2.02);
+        this.feed.lookY = clamp(this.feed.lookY - e.movementY * 0.004, -1.38, 0.86);
         return;
       }
       const rate = a.zoom ? 0.00085 : 0.0027;
@@ -97,10 +129,11 @@ export class Flight {
     addEventListener(
       'pointerdown',
       (e) => {
-        if (!input.live || !this.panel || e.pointerType !== 'mouse') return;
+        if (!input.live || !(this.panel || this.feed.looking) || e.pointerType !== 'mouse') return;
         e.preventDefault();
         e.stopImmediatePropagation();
         this.block = true;
+        if (this.feed.looking) return;
         if (!input.locked) this.cursor = { x: e.clientX, y: e.clientY };
         const target = this.buttons.find((b) => this.over(b));
         if (target && e.button === 0) {
@@ -140,6 +173,8 @@ export class Flight {
       this.input.mouse.y = innerHeight / 2;
       this.identify = new Identify();
       this.nav = new Nav();
+      this.feed.hit = -10;
+      this.ack = this.alerts = 0;
       this.sim = s;
       this.center(s);
       this.v.seat.zoom = false;
@@ -151,6 +186,7 @@ export class Flight {
     this.input.cockpit = this.enabled && !this.input.touch;
   }
   stop() {
+    this.releaseLook();
     this.v.seat.active = this.panel = this.block = this.coast = this.input.cockpit = this.flare = false;
     this.audio.cabin(false);
     this.glass.hidden = true;
@@ -167,10 +203,10 @@ export class Flight {
         cs = Math.cos(s.me.yaw);
       c.x = -cs * x - sn * z;
       c.z = sn * x - cs * z;
-      c.sight = { yaw: this.panel ? s.me.yaw : this.aimYaw, pitch: a.pitch };
+      c.sight = { yaw: this.panel || this.feed.looking ? s.me.yaw : this.aimYaw, pitch: a.pitch };
       c.at = null;
       c.auto = false;
-      if (this.panel || this.block) c.gun = c.rocket = c.missile = false;
+      if (this.panel || this.feed.looking || this.block) c.gun = c.rocket = c.missile = false;
       if (this.flare) {
         c.flare = true;
         this.flare = false;
@@ -191,13 +227,16 @@ export class Flight {
     this.audio.bearing(-Math.sin(side));
     h.say(`Taking fire, ${clock(side)} o'clock!`, 1.6, true);
   }
-  prepare(s: Sim, live: boolean, h: Hud) {
+  prepare(s: Sim, live: boolean, h: Hud, chart: HTMLCanvasElement, lock: number) {
+    this.chart = chart;
+    this.buttons = [];
     const a = this.v.seat,
       m = s.me,
       down = m.state === 'falling' || m.state === 'gone';
     if (this.wasDown && !down) this.center(s);
     this.wasDown = down;
     if (down) {
+      this.releaseLook();
       a.zoom = false;
       a.yaw = m.yaw;
       this.panel = false;
@@ -207,7 +246,27 @@ export class Flight {
     this.audio.cabin(a.active);
     this.glass.hidden = !a.active;
     document.body.classList.toggle('inside', a.active);
+    document.body.classList.toggle('panel-lean', a.active && this.panel);
     if (!a.active) return;
+    let missile: object | undefined;
+    for (let i = s.shots.length - 1; i >= 0; i--) {
+      if (s.shots[i].kind === 'sam') { missile = s.shots[i]; break; }
+    }
+    if (missile && missile !== this.missile) this.ack = 0;
+    this.missile = missile;
+    const alerts =
+      (m.hp < 40 || s.t - this.feed.hit < 2 ? 1 : 0) |
+      (m.fuel < s.gear.fuel * 0.2 ? 2 : 0) |
+      (missile ? 4 : 0) |
+      (lock > 0.02 ? 8 : 0) |
+      (s.t - this.hitAt < 1.65 ? 16 : 0);
+    if (alerts & ~this.alerts) {
+      this.ack = 0;
+      if (alerts & ~this.alerts & 3) this.audio.bearing(0);
+    }
+    this.alerts = alerts;
+    this.ack &= alerts;
+    this.feed.caution = !!alerts;
     if (m.state === 'parked') a.zoom = false;
     if (this.panel || down || m.state === 'parked') this.aimYaw = m.yaw;
     // The gunner optic looks along the sight. The windshield stays with the airframe.
@@ -222,7 +281,7 @@ export class Flight {
         this.pickup = p;
       }
     };
-    if (!down && !a.zoom && m.state === 'flying' && Math.hypot(m.vx, m.vz) < 11) {
+    if (!this.feed.looking && !down && !a.zoom && m.state === 'flying' && Math.hypot(m.vx, m.vz) < 11) {
       for (const p of s.crew) if (['wait', 'run', 'lift'].includes(p.state)) check(p);
       for (const p of s.cargo) if (p.state === 'ground' || p.state === 'hook') check(p);
     }
@@ -234,7 +293,7 @@ export class Flight {
       this.callAt = s.t + 3.5;
     }
   }
-  draw(s: Sim, chart: HTMLCanvasElement) {
+  draw(s: Sim) {
     const a = this.v.seat;
     if (!a.active) return;
     const w = innerWidth,
@@ -248,7 +307,6 @@ export class Flight {
       this.glass.height = h;
     }
     p.clearRect(0, 0, w, h);
-    this.buttons = [];
     const u = Math.min(w / 1000, h / 600),
       fs = Math.max(11, Math.round(15 * u));
     p.textAlign = 'center';
@@ -277,21 +335,13 @@ export class Flight {
       p.lineWidth = 1.5;
       p.stroke();
     };
-    const box = (x: number, y: number, b: number, d: number, c: string) => {
-      p.fillStyle = c;
-      p.fillRect(x, y, b, d);
-    };
-    const press = (x: number, y: number, b: number, d: number, t: string, act: () => void, on = false) => {
-      const hit = { x, y, w: b, h: d, act };
-      this.buttons.push(hit);
-      const hot = this.panel && this.over(hit);
-      box(x + 1, y + 1, b - 2, d - 2, hot ? '#776536' : on ? '#164c35' : '#172822');
-      txt(x + b / 2, y + d / 2, t, hot ? gold : green, Math.max(10, Math.round(fs * 0.88)));
-    };
-    const j = s.jobs?.current;
-    p.save();
-    this.nav.draw(p, s, this.v, u, this.saved);
-    p.restore();
+    if (!a.zoom) this.reflections(p, w, h, s);
+    if (this.feed.looking) return;
+    if (!this.panel) {
+      p.save();
+      this.nav.draw(p, s, this.v, u);
+      p.restore();
+    }
     if (m.state === 'falling' || s.t - this.hitAt < 1.65) txt(cx, h * 0.19, m.state === 'falling' ? 'MAYDAY' : this.warning, '#ff855e', fs + 3);
     if (a.zoom) {
       txt(cx, h * 0.84, `GNR  /  ${a.thermal ? 'THERMAL' : 'DAY'}    T  SENSOR    E  RETURN`);
@@ -334,23 +384,172 @@ export class Flight {
       }
       if (a.zoom) return;
     }
-    const H = (a.glance ? 232 : 161) * u,
-      W = 224 * u,
-      top = h - H - 6 * u,
-      L = cx - 320 * u,
-      R = cx + 96 * u;
-    const row = H / 5;
-    for (const x of [L, R]) {
-      box(x - 10 * u, top - 10 * u, W + 20 * u, H + 24 * u, '#464841');
-      box(x - 7 * u, top - 7 * u, W + 14 * u, H + 16 * u, '#0c1010');
-      box(x, top, W, H, '#071711');
+    if (this.panel) {
+      const { x, y } = this.cursor;
+      circle(x, y, 7, gold);
+      line(x - 11, y, x + 11, y, gold);
+      line(x, y - 11, x, y + 11, gold);
     }
-    const mx = L + W / 2,
-      my = top + H * 0.45,
-      r = H * 0.4;
+  }
+  private reflections(p: CanvasRenderingContext2D, w: number, h: number, s: Sim) {
+    if (this.panel || this.feed.looking) return;
+    const c = this.glaze;
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d')!;
+      let seed = 171;
+      const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 1950; i++) {
+        const a = rand(),
+          b = rand() * 0.65;
+        if (Math.abs(a - 0.5) < 0.3 && b > 0.1) continue;
+        ctx.fillStyle = `rgba(255,235,193,${0.03 + 0.27 * rand()})`;
+        ctx.fillRect(a * w, b * h, rand() * 1.7, rand() * 1.5);
+        if (i % 39 === 0) {
+          ctx.strokeStyle = '#ffeac922';
+          ctx.beginPath();
+          ctx.moveTo(a * w, b * h);
+          ctx.lineTo(a * w + 14 * rand(), b * h - 22 * rand());
+          ctx.stroke();
+        }
+      }
+      ctx.strokeStyle = '#80ffb50c';
+      ctx.lineWidth = 2;
+      for (const x of [0.16, 0.76]) {
+        ctx.strokeRect(x * w, h * 0.42, 0.074 * w, h * 0.125);
+        for (let i = 0; i < 4; i++) ctx.fillRect(x * w + 4, h * (0.43 + 0.012 * i), 0.05 * w, 1);
+      }
+    }
+    const light = Math.max(0, Math.cos(s.me.yaw + 2.02));
+    p.save();
+    p.globalAlpha = 0.33 + 0.54 * light;
+    p.drawImage(c, 0, 0);
+    if (!s.zone.night && light > 0.4) {
+      const x = w * (0.5 + 0.62 * Math.sin(s.me.yaw + 2.02)),
+        y = h * 0.08;
+      const g = p.createRadialGradient(x, y, 0, x, y, h * 0.36);
+      g.addColorStop(0, '#fff5ce42');
+      g.addColorStop(1, '#fff0be00');
+      p.fillStyle = g;
+      p.fillRect(0, 0, w, h * 0.46);
+    }
+    p.restore();
+  }
+  private paint(...[id, p, project]: Parameters<ConsoleFeed['paint']>) {
+    const s = this.sim!,
+      a = this.v.seat,
+      m = s.me,
+      j = s.jobs?.current,
+      chart = this.chart;
+    const txt = (x: number, y: number, text: string, color = green, size = 25, width = 362) => {
+      p.fillStyle = color;
+      p.font = `bold ${size}px B612,monospace`;
+      p.textAlign = 'center';
+      p.textBaseline = 'middle';
+      p.fillText(text, x, y, width);
+    };
+    const box = (x: number, y: number, w: number, h: number, c: string) => {
+      p.fillStyle = c;
+      p.fillRect(x, y, w, h);
+    };
+    const circle = (x: number, y: number, r: number, c = green) => {
+      p.strokeStyle = c;
+      p.lineWidth = 2;
+      p.beginPath();
+      p.arc(x, y, r, 0, Math.PI * 2);
+      p.stroke();
+    };
+    const line = (x: number, y: number, X: number, Y: number, c = green) => {
+      p.strokeStyle = c;
+      p.lineWidth = 3;
+      p.beginPath();
+      p.moveTo(x, y);
+      p.lineTo(X, Y);
+      p.stroke();
+    };
+    const hit = (x: number, y: number, w: number, h: number, act: () => void) => {
+      if (!this.panel) return false;
+      const A = project(x, y),
+        B = project(x + w, y + h);
+      const b = { x: A.x, y: A.y, w: B.x - A.x, h: B.y - A.y, act };
+      this.buttons.push(b);
+      return this.over(b);
+    };
+    if (id === 'upper') {
+      this.nav.panel(p, s, this.saved);
+      return;
+    }
+    if (id === 'warning') {
+      const hot = hit(0, 0, 192, 107, () => {
+        this.ack = this.alerts;
+      });
+      const lit = this.feed.caution;
+      box(0, 0, 192, 107, hot ? '#ffb137' : lit ? (this.quiet ? '#ae510d' : '#ff831b') : '#472e16');
+      const color = lit || hot ? '#1c1008' : '#bb8a54';
+      txt(96, 29, 'MASTER', color, 32, 182);
+      txt(
+        96,
+        74,
+        this.alerts & 4
+          ? 'MISSILE'
+          : this.alerts & 8
+            ? 'LOCK'
+            : this.alerts & 2
+              ? 'LOW FUEL'
+              : this.alerts & 1
+                ? 'DAMAGE'
+                : this.alerts & 16
+                  ? 'FIRE'
+                  : 'CAUTION',
+        color,
+        32,
+        182,
+      );
+      return;
+    }
+    const press = (x: number, y: number, b: number, d: number, label: string, act: () => void, on = false) => {
+      const hot = hit(x, y, b, d, act);
+      box(x + 2, y + 2, b - 4, d - 4, hot ? '#5c4820' : on ? '#14492d' : '#0a2116');
+      if (on || hot) {
+        p.strokeStyle = hot ? gold : green;
+        p.lineWidth = 3;
+        p.strokeRect(x + 2, y + 2, b - 4, d - 4);
+      }
+      txt(x + b / 2, y + d / 2, label, hot ? gold : green, 29, b - 14);
+    };
+    if (id === 'right') {
+      txt(192, 29, 'WPN    /    ' + (m.state === 'parked' ? 'SAFE' : 'ARMED'), gold, 26);
+      const ammo = [m.gun, m.rockets, m.missiles + m.air];
+      arms.forEach((q, i) =>
+        press(9, 57 + i * 62, 366, 60, `${i + 1}   ${q.toUpperCase()}     ${Math.floor(ammo[i])}`, () => this.input.arm(q), this.input.weapon === q),
+      );
+      press(9, 246, 366, 55, `F    FLARES    ${Math.floor(m.flares)}`, () => (this.flare = true));
+      if (m.state === 'parked') txt(192, 339, 'R  WEAPONS   U  UPGRADES    TAB  MAP', green, 24);
+      else
+        for (const [i, name, val] of [
+          [0, 'HULL', m.hp / 100],
+          [1, 'FUEL', m.fuel / s.gear.fuel],
+        ] as const) {
+          const v = Number.isFinite(val) ? clamp(val) : 1,
+            x = 18 + 181 * i,
+            c = v < 0.25 ? gold : green;
+          txt(x + 79, 328, `${name} ${Math.round(v * 100)}%`, c, 24);
+          box(x, 351, 158, 9, '#16331d');
+          box(x, 351, 158 * v, 9, c);
+        }
+      return;
+    }
+    const top = 0,
+      W = 384,
+      H = 398,
+      mx = 192,
+      my = 159,
+      r = 146,
+      u = 1.9;
     p.save();
     p.beginPath();
-    p.rect(L, top, W, H * 0.8);
+    p.rect(0, 0, 384, 319);
     p.clip();
     if (a.belly) {
       const canvas = this.v.bellyCanvas;
@@ -378,7 +577,7 @@ export class Flight {
       p.rotate(m.yaw - Math.PI);
       if (this.map) {
         const b = s.land.half;
-        p.globalAlpha = 0.58;
+        p.globalAlpha = 0.44;
         p.drawImage(chart, (-b - m.x) * scale, (-b - m.z) * scale, 2 * b * scale, 2 * b * scale);
         p.globalAlpha = 1;
       }
@@ -399,46 +598,12 @@ export class Flight {
       }
       if (j && s.jobs) mark(s.jobs.aim(j), gold, 10 * u);
       p.restore();
-      line(mx - 6, my + 4, mx, my - 7);
-      line(mx, my - 7, mx + 6, my + 4);
+      line(mx - 13, my + 11, mx, my - 14);
+      line(mx, my - 14, mx + 13, my + 11);
     }
     p.restore();
-    press(L, top + row * 4, W / 2, row, a.belly ? 'DOWN' : `${this.range} M`, () => this.distance());
-    press(L + W / 2, top + row * 4, W / 2, row, 'NEXT JOB', () => this.job(s));
-    if (!a.belly) press(L, top, W * 0.38, row * 0.84, this.map ? 'MAP' : 'RADAR', () => (this.map = !this.map));
-    txt(R + W / 2, top + row / 2, 'ARMAMENT', gold);
-    const ammo = [m.gun, m.rockets, m.missiles + m.air];
-    arms.forEach((arm, i) =>
-      press(
-        R,
-        top + (i + 1) * row,
-        W,
-        row,
-        `${i + 1}  ${arm.toUpperCase().padEnd(8)} ${Math.floor(ammo[i])}`,
-        () => this.input.arm(arm),
-        this.input.weapon === arm,
-      ),
-    );
-    press(R, top + 4 * row, W, row, `F   FLARES   ${Math.floor(m.flares)}`, () => (this.flare = true));
-    box(cx - 85 * u, top, 170 * u, H, '#151b1b');
-    txt(cx, top + row * 0.6, m.state === 'parked' ? 'ON PAD' : a.belly ? 'HOIST' : this.panel ? 'PANEL LIVE' : m.boost > 0 ? 'BOOST' : 'FLIGHT', gold);
-    for (const [i, label, value] of [
-      [1, 'HULL', m.hp / 100],
-      [2, 'FUEL', m.fuel / s.gear.fuel],
-    ] as const) {
-      const y = top + row * (i + 0.55),
-        v = Number.isFinite(value) ? clamp(value) : 1;
-      txt(cx, y, `${label}   ${Math.ceil(v * 100)}%`, v < 0.25 ? gold : green);
-      box(cx - 55 * u, y + fs * 0.68, 110 * u, 4 * u, '#37463d');
-      box(cx - 55 * u, y + fs * 0.68, 110 * u * v, 4 * u, v < 0.25 ? gold : green);
-    }
-    txt(cx, top + row * 3.85, this.panel ? 'RELEASE C' : 'C   PANEL', '#dbd8c9', fs - 1);
-    txt(cx, top + row * 4.55, 'V   VIEW', '#dbd8c9', fs - 1);
-    if (this.panel) {
-      const { x, y } = this.cursor;
-      circle(x, y, 7, gold);
-      line(x - 11, y, x + 11, y, gold);
-      line(x, y - 11, x, y + 11, gold);
-    }
+    press(0, 320, 192, 64, a.belly ? 'DOWN' : `${this.range} M`, () => this.distance());
+    press(192, 320, 192, 64, 'NEXT JOB', () => this.job(s));
+    if (!a.belly) press(0, 0, 122, 52, this.map ? 'MAP' : 'RADAR', () => (this.map = !this.map));
   }
 }

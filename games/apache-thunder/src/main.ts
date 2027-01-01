@@ -61,7 +61,7 @@ if(practice){
   const notes={convoy:'Strafe with A / D. Keep the truck in the sight with the mouse. Fire the cannon with left click.',ridge:'Hold Shift to rise above the ridge. E opens the gunner sight. T toggles thermal. Release Shift to duck back down.',rescue:'Approach slowly. Let go of the movement keys to brake. Watch the left screen for the winch view.'};
   briefing.innerHTML=`<article><small>APACHE THUNDER  &nbsp; / &nbsp; DESERT COAST &nbsp; · &nbsp; PRACTICE</small>
   <h1>Flight test</h1><nav><a href="?flight=campaign">Campaign</a>${(['convoy','ridge','rescue'] as const).map(id=>`<a href="?flight=${id}" class="${id===practice?'chosen':''}">${id}</a>`).join('')}</nav>
-  <p>${notes[practice]}</p><div>V &nbsp; Switch view &nbsp; · &nbsp; WASD &nbsp; Fly &nbsp; · &nbsp; Shift &nbsp; Climb &nbsp; · &nbsp; B &nbsp; Boost<br>E &nbsp; Gunner sight &nbsp; · &nbsp; T &nbsp; Thermal &nbsp; · &nbsp; Hold C &nbsp; Panel<br>Mouse &nbsp; Left gun / right rockets / hold middle for missile<br>F &nbsp; Flares &nbsp; · &nbsp; Esc &nbsp; Pause &nbsp; · &nbsp; H &nbsp; Return to drills</div>
+  <p>${notes[practice]}</p><div>V &nbsp; Switch view &nbsp; · &nbsp; WASD &nbsp; Fly &nbsp; · &nbsp; Shift &nbsp; Climb &nbsp; · &nbsp; B &nbsp; Boost<br>E &nbsp; Gunner sight &nbsp; · &nbsp; T &nbsp; Thermal &nbsp; · &nbsp; Hold C &nbsp; Panel · Hold L &nbsp; Look<br>Mouse &nbsp; Left gun / right rockets / hold middle for missile<br>F &nbsp; Flares &nbsp; · &nbsp; Esc &nbsp; Pause &nbsp; · &nbsp; H &nbsp; Return to drills</div>
   <button disabled>Preparing flight…</button><small>Practice does not save campaign progress.</small></article>`;
   document.body.append(briefing);
   addEventListener('keydown',e=>{if(e.code==='KeyH'&&!e.ctrlKey&&!e.metaKey&&!e.repeat&&playing){halt();location.reload();}});
@@ -79,6 +79,7 @@ function react(e: Happening): void {
     else sound.missile(at.far, at.pan);
   } else if (e.k === 'ouch') {
     flight.threat(sim,e,hud);
+    flight.damage(sim);
     hud.ouch(e.harm, e.x, e.z);
     sound.hit(e.harm);
   } else if (e.k === 'say') hud.say(e.words, e.keep, e.now, e.who, e.wait);
@@ -138,15 +139,16 @@ function tick(dt: number): void {
     record();
   }
   // Before takeoff the camp is alive behind the map. Paused in the air, everything stands still
-  flight.prepare(sim,playing,hud);
-  view.draw(sim, playing ? dt * slow : page === 'ops' && !started ? dt : 0, bank / STEP, playing ? under : null);
-  if (playing) { hud.draw(sim, dt, input.touch, input.mouse); flight.draw(sim,chart); }
-  const m = sim.me;
   const lock = sim.foes.reduce((a, f) => (f.kind === 'sam' && f.alive ? Math.max(a, f.lock) : a), sim.far.lock);
+  flight.prepare(sim,playing,hud,chart,lock);
+  view.draw(sim, playing ? dt * slow : page === 'ops' && !started ? dt : 0, bank / STEP, playing ? under : null);
+  if (playing) { hud.draw(sim, dt, input.touch, input.mouse); flight.draw(sim); }
+  const m = sim.me;
+
   sound.fireRate(TIERS.gun[sim.gear.ups.gun] / 60);
   sound.steady({
-    on: playing && m.state !== 'gone' ? (m.state === 'parked' ? 0.5 : 1) : 0, speed: Math.hypot(m.vx, m.vz), push: m.state === 'flying' ? Math.hypot(m.ax - m.vx * 0.22, m.az - m.vz * 0.22, m.vy) : 0, lock: playing ? lock : 0,
-    chased: playing && m.state === 'flying' && sim.shots.some((s) => s.kind === 'sam'), winch: playing && m.cable > 0.02 && (m.cable < 0.97 || sim.crew.some((a) => a.state === 'lift')), hp: m.hp, siren: playing && sim.net ? sim.net.siren() : 9999,
+    on: playing && m.state !== 'gone' ? (m.state === 'parked' ? 0.5 : 1) : 0, speed: Math.hypot(m.vx, m.vz), push: m.state === 'flying' ? Math.hypot(m.ax - m.vx * 0.22, m.az - m.vz * 0.22, m.vy) : 0, lock: playing && !flight.quiet ? lock : 0,
+    chased: playing && !flight.quiet && m.state === 'flying' && sim.shots.some((s) => s.kind === 'sam'), winch: playing && m.cable > 0.02 && (m.cable < 0.97 || sim.crew.some((a) => a.state === 'lift')), hp: m.hp, siren: playing && sim.net ? sim.net.siren() : 9999,
     playing, fight: playing && !sim.over && (sim.foes.some((f) => f.alive && f.mode === 'fight') || (sim.last?.stage ?? 0) > (sim.train || sim.dam || sim.ace ? 0 : 1) || !!sim.ace?.out || !!sim.jobs?.jobs.some((j) => j.on && j.kind === 'protect' && j.foes.length)),
   });
 }

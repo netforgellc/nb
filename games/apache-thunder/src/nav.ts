@@ -2,10 +2,12 @@ import { GUN_ROUNDS, type Sim } from './sim';
 import { flat, turn, type Spot } from './util';
 import type { View } from './view';
 
-const green = '#9bffab', amber = '#ffc261', glass = '#061913dc';
+const green = '#9bffab',
+  amber = '#ffc261',
+  glass = '#061913dc';
 const deg = 180 / Math.PI;
 const digits = (a: number) => String(((Math.round(a) % 360) + 360) % 360).padStart(3, '0');
-const range = (d: number) => d < 1000 ? `${Math.round(d)} M` : `${(d / 1000).toFixed(2)} KM`;
+const range = (d: number) => (d < 1000 ? `${Math.round(d)} M` : `${(d / 1000).toFixed(2)} KM`);
 
 function label(p: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color = green, width = 360) {
   p.font = `bold ${size}px B612, monospace`;
@@ -48,8 +50,9 @@ function tape(p: CanvasRenderingContext2D, s: Sim, yaw: number, target?: Spot) {
 }
 
 function objective(s: Sim) {
-  const jobs = s.jobs, j = jobs?.current;
-  const aboard = s.crew.filter(a => a.state === 'aboard').length;
+  const jobs = s.jobs,
+    j = jobs?.current;
+  const aboard = s.crew.filter((a) => a.state === 'aboard').length;
   if (s.last?.stage === 4) return { to: s.home, name: 'Fly home', cue: 'Return to the pad' };
   if (jobs && j) {
     // aim() normally handles delivery. A full cabin must return even if
@@ -60,7 +63,8 @@ function objective(s: Sim) {
     const progress = count && j.kind !== 'final' ? `  ${count[0]}/${count[1]}` : '';
     let cue = full ? `Full  /  Fly ${aboard} home` : jobs.note(j);
     if (j.kind === 'final' && s.ship) {
-      const ship = s.ship, left = `${ship.targets.length} left`;
+      const ship = s.ship,
+        left = `${ship.targets.length} left`;
       if (ship.stage < 2) cue = `Strip guns, launcher & radar  /  ${left}`;
       else if (ship.stage === 2) {
         const t = ship.eta;
@@ -70,57 +74,78 @@ function objective(s: Sim) {
     }
     return { to, name: j.name + progress, cue };
   }
-  if (aboard || s.cargo.some(c => c.state === 'slung' && c.kind !== 'charge'))
+  if (aboard || s.cargo.some((c) => c.state === 'slung' && c.kind !== 'charge'))
     return { to: s.home, name: 'Fly home', cue: aboard ? `${aboard} aboard` : 'Deliver cargo' };
   if (s.zone.mission) {
     const options = [
-      { to: s.foes.find(f => f.kind === 'command' && f.alive), name: 'Destroy command' },
-      { to: s.crew.find(a => ['wait', 'run', 'lift'].includes(a.state)), name: 'Winch up crew' },
-      { to: s.foes.find(f => f.kind === 'radar' && f.alive), name: 'Destroy radar' },
+      { to: s.foes.find((f) => f.kind === 'command' && f.alive), name: 'Destroy command' },
+      { to: s.crew.find((a) => ['wait', 'run', 'lift'].includes(a.state)), name: 'Winch up crew' },
+      { to: s.foes.find((f) => f.kind === 'radar' && f.alive), name: 'Destroy radar' },
     ];
-    const next = options.filter(q => q.to).sort((a, b) => flat(a.to!, s.me) - flat(b.to!, s.me))[0];
+    const next = options.filter((q) => q.to).sort((a, b) => flat(a.to!, s.me) - flat(b.to!, s.me))[0];
     if (next) return { ...next, cue: 'Tab  Map' };
   }
   return { to: undefined, name: '', cue: jobs ? 'J  Next job     Tab  Map' : 'Tab  Map' };
 }
 
 export class Nav {
-  draw(p: CanvasRenderingContext2D, s: Sim, v: View, u: number, saved: boolean): void {
+  panel(p: CanvasRenderingContext2D, s: Sim, saved: boolean) {
+    const { to, name, cue } = objective(s),
+      m = s.me,
+      g = s.gear;
+    p.textAlign = 'center';
+    p.textBaseline = 'middle';
+    const row = (words: string, i: number, color = green) => label(p, words.toUpperCase(), 320, 33 + i * 61, 43, color, 610);
+    if (m.state === 'parked') {
+      const aboard = s.crew.filter((a) => a.state === 'aboard').length;
+      const servicing =
+        m.hp < 100 || m.fuel < g.fuel || m.gun < GUN_ROUNDS || m.rockets < g.rockets || m.missiles < g.missiles || m.air < g.air || m.flares < g.flares;
+      const fuel = m.fuel === Infinity ? 100 : Math.floor((100 * m.fuel) / g.fuel);
+      row(`${servicing ? 'SERVICING' : aboard ? 'UNLOADING' : 'READY'}${saved ? '   /   SAVED' : ''}`, 0, amber);
+      row(`HULL ${Math.floor(m.hp)}%   FUEL ${fuel}%   GUN ${Math.floor(m.gun)}   ABOARD ${aboard}`, 1);
+    } else {
+      row(to ? `${name}  ${range(flat(m, to))}` : 'NAV    /    NO JOB', 0, amber);
+      row(cue, 1);
+    }
+  }
+  draw(p: CanvasRenderingContext2D, s: Sim, v: View, u: number): void {
     p.save();
     p.translate(p.canvas.width / 2, 0);
     p.scale(u, u);
     p.textAlign = 'center';
     p.textBaseline = 'middle';
-    const { to, name, cue } = objective(s);
-    tape(p, s, v.seat.yaw, to);
-    p.fillStyle = glass;
-    p.fillRect(-184, 58, 368, to ? 39 : 21);
-    if (to) label(p, `${name.toUpperCase()}   ${range(flat(s.me, to))}`, 0, 68, 15, amber);
-    label(p, cue.toUpperCase(), 0, to ? 87 : 69, 14);
-    const m = s.me, g = s.gear, d = flat(m, s.home), speed = Math.hypot(m.vx, m.vz);
-    const mid = p.canvas.height / (2*u);
-    if (m.state === 'parked' && !v.seat.glance) {
-      const aboard = s.crew.filter(a => a.state === 'aboard').length;
-      const servicing = m.hp < 100 || m.fuel < g.fuel || m.gun < GUN_ROUNDS || m.rockets < g.rockets || m.missiles < g.missiles || m.air < g.air || m.flares < g.flares;
-      const fuel = m.fuel === Infinity ? 100 : Math.floor(100*m.fuel/g.fuel);
+    const { to, cue } = objective(s);
+    if (v.seat.zoom) {
+      const timer = cue.match(/\d+:\d\d/);
+      if (timer) label(p, `TIME  ${timer[0]}`, 0, 44, 18, amber);
+    } else tape(p, s, v.seat.yaw, to);
+    const m = s.me,
+      d = flat(m, s.home),
+      speed = Math.hypot(m.vx, m.vz);
+    const mid = p.canvas.height / (2 * u);
+    if (m.state === 'flying' && d < 52 && (speed < 3 || (s.home.x - m.x) * m.vx + (s.home.z - m.z) * m.vz > 0) && !v.seat.glance && !v.seat.zoom) {
+      const sn = Math.sin(m.yaw),
+        cs = Math.cos(m.yaw),
+        dx = s.home.x - m.x,
+        dz = s.home.z - m.z;
+      const y = mid + 8,
+        x = 334,
+        k = 40 / Math.max(15, d);
       p.fillStyle = glass;
-      p.fillRect(-178,mid-60,356,119);
-      label(p, `${servicing ? 'SERVICING' : aboard ? 'UNLOADING' : 'READY'}${saved ? '   /   SAVED' : ''}`,0,mid-40,17,amber);
-      label(p, `HULL ${Math.floor(m.hp)}%     FUEL ${fuel}%     GUN ${Math.floor(m.gun)}`,0,mid-12,14);
-      label(p, `RKT ${Math.floor(m.rockets)}    MSL ${Math.floor(m.missiles+m.air)}    ABOARD ${aboard}`,0,mid+10,14);
-      label(p, 'R  WEAPONS    U  UPGRADES    TAB  MAP',0,mid+39,13,'#e0e7de');
-    } else if (m.state === 'flying' && d < 52 && (speed < 3 || (s.home.x-m.x)*m.vx + (s.home.z-m.z)*m.vz > 0) && !v.seat.glance && !v.seat.zoom) {
-      const sn=Math.sin(m.yaw), cs=Math.cos(m.yaw), dx=s.home.x-m.x, dz=s.home.z-m.z;
-      const y=mid+8, x=334, k=40/Math.max(15,d);
-      p.fillStyle=glass;
-      p.fillRect(x-65,y-56,130,134);
-      p.strokeStyle=green;p.lineWidth=1.5;
-      p.beginPath();p.arc(x,y,10,0,Math.PI*2);p.stroke();
-      p.fillStyle=amber;
-      p.fillRect(x+(-cs*dx+sn*dz)*k-4,y-(sn*dx+cs*dz)*k-4,8,8);
-      p.beginPath();p.moveTo(x,y);p.lineTo(x+(-cs*m.vx+sn*m.vz)*Math.min(k,40/speed),y-(sn*m.vx+cs*m.vz)*Math.min(k,40/speed));p.stroke();
-      label(p, `PAD ${Math.round(d)} M    DRIFT ${Math.round(speed)}`,x,y+51,12);
-      label(p, speed>=7?'SLOW DOWN':d<10?'RELEASE KEYS':'CENTER PAD',x,y+68,12,amber);
+      p.fillRect(x - 65, y - 56, 130, 134);
+      p.strokeStyle = green;
+      p.lineWidth = 1.5;
+      p.beginPath();
+      p.arc(x, y, 10, 0, Math.PI * 2);
+      p.stroke();
+      p.fillStyle = amber;
+      p.fillRect(x + (-cs * dx + sn * dz) * k - 4, y - (sn * dx + cs * dz) * k - 4, 8, 8);
+      p.beginPath();
+      p.moveTo(x, y);
+      p.lineTo(x + (-cs * m.vx + sn * m.vz) * Math.min(k, 40 / speed), y - (sn * m.vx + cs * m.vz) * Math.min(k, 40 / speed));
+      p.stroke();
+      label(p, `PAD ${Math.round(d)} M    DRIFT ${Math.round(speed)}`, x, y + 51, 12);
+      label(p, speed >= 7 ? 'SLOW DOWN' : d < 10 ? 'RELEASE KEYS' : 'CENTER PAD', x, y + 68, 12, amber);
     }
     p.restore();
   }

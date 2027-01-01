@@ -1,68 +1,78 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Dashboard } from './dashboard';
+import { Airframe } from './airframe';
 import type { Sim } from './sim';
 import { clamp, ease, mix } from './util';
 
 export interface Seat {
-  active: boolean; yaw: number; pitch: number; zoom: boolean; thermal: boolean;
-  glance: boolean; belly: boolean; reduced: boolean;
+  feed?: ConsoleFeed;
+  active: boolean;
+  yaw: number;
+  pitch: number;
+  zoom: boolean;
+  thermal: boolean;
+  glance: boolean;
+  belly: boolean;
+  reduced: boolean;
 }
 
-// Model in the reference frame of the instrument glass. One draw call for the
-// whole shell; a separate depth buffer pass keeps terrain out of the cab.
-function canopy(): THREE.Mesh {
-  const parts: THREE.BufferGeometry[] = [];
-  const add = (g: THREE.BufferGeometry, color: number) => {
-    const tint = new THREE.Color(color);
-    const colors = new Float32Array(g.attributes.position.count * 3);
-    for (let i = 0; i < colors.length; i += 3) tint.toArray(colors, i);
-    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    parts.push(g);
-  };
-  const bar = (x: number, y: number, u: number, v: number, width: number, depth: number, color: number, z: number) => {
-    const g = new THREE.BoxGeometry(Math.hypot(u - x, y - v), width, depth);
-    g.rotateZ(Math.atan2(y - v, u - x)).translate((x + u) / 2 - 420, 240 - (y + v) / 2, z);
-    add(g, color);
-  };
-  for (const side of [-1, 1]) {
-    const x = (n: number) => 420 + side * (420 - n);
-    const beam = (a: number, b: number, c: number, d: number, w: number, bolts: number) => {
-      bar(x(a), b, x(c), d, w, 15, 0x101416, -9);
-      bar(x(a), b, x(c), d, w - 5, 5, 0x50534c, -1);
-      bar(x(a), b, x(c), d, w - 9, 5, 0x242826, 2);
-      bar(x(a), b, x(c), d, w - 15, 2, 0x191d1d, 5);
-      for (let i = 0; i < bolts; i++) {
-        const t = (i + 0.5) / bolts;
-        const pin = new THREE.CylinderGeometry(2.5, 3.6, 2, 6).rotateX(Math.PI / 2);
-        add(pin.translate(x(mix(a, c, t)) - 420, 240 - mix(b, d, t), 7), 0x65665c);
+export type Screen = 'left' | 'right' | 'upper' | 'warning';
+export interface ConsoleFeed {
+  paint: (id: Screen, p: CanvasRenderingContext2D, project: (x: number, y: number) => { x: number; y: number }) => void;
+  lookX: number;
+  lookY: number;
+  looking: boolean;
+  caution: boolean;
+  hit: number;
+}
+
+function display(id: Screen, x: number, y: number, w: number, h: number, res: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = res;
+  canvas.height = Math.round((res * h) / w);
+  const p = canvas.getContext('2d')!;
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.generateMipmaps = false;
+  map.minFilter = THREE.LinearFilter;
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+  glass.position.set(x, y, -594);
+  const q = new THREE.Vector3();
+  return {
+    glass,
+    refresh(camera: THREE.Camera, feed: ConsoleFeed, flash: boolean) {
+      const project = (a: number, b: number) => {
+        q.set(x + (a / res - 0.5) * w, y + (0.5 - b / canvas.height) * h, -594).project(camera);
+        return { x: ((1 + q.x) * innerWidth) / 2, y: ((1 - q.y) * innerHeight) / 2 };
+      };
+      p.save();
+      p.fillStyle = '#03130e';
+      p.fillRect(0, 0, res, canvas.height);
+      feed.paint(id, p, project);
+      if (flash) {
+        p.fillStyle = '#042519ba';
+        p.fillRect(0, 0, res, canvas.height);
+        p.fillStyle = '#9fd9a75b';
+        p.fillRect(0, canvas.height * 0.38, res, 6);
       }
-    };
-    beam(234, -22, 148, 80, 34, 5);
-    beam(152, 70, 53, 356, 29, 5);
-    beam(62, 337, -22, 377, 33, 2);
-    bar(x(-23), 52, x(154), 76, 12, 9, 0x161a19, -20);
-    bar(x(-22), 257, x(59), 316, 24, 10, 0x171b1a, 7);
-    bar(x(-30), 402, x(164), 347, 18, 25, 0x373933, -9);
-    bar(x(-30), 468, x(164), 413, 140, 25, 0x171b1a, 0);
-  }
-  bar(-30, -10, 870, -10, 46, 22, 0x161a19, 9);
-  bar(-30, 14, 870, 14, 3, 5, 0x474941, 12);
-  bar(-40, 506, 880, 506, 195, 10, 0x161a19, -22);
-  bar(130, 470, 710, 470, 261, 30, 0x1b1f1e, -4);
-  bar(130, 339, 710, 339, 6, 22, 0x50514a, -4);
-  bar(336, 342, 504, 342, 38, 30, 0x272b28, 1);
-  const geometry = mergeGeometries(parts);
-  for (const g of parts) g.dispose();
-  return new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, toneMapped: false }));
+      p.fillStyle = '#00000017';
+      for (let i = 1; i < canvas.height; i += 4) p.fillRect(0, i, res, 1);
+      p.restore();
+      map.needsUpdate = true;
+    },
+  };
 }
 
 function horizon() {
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(340, 32, 18), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false,
-    uniforms: { haze: { value: new THREE.Color() }, zenith: { value: new THREE.Color() } },
-    vertexShader: `varying vec3 ray;
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(680, 32, 18),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: { haze: { value: new THREE.Color() }, zenith: { value: new THREE.Color() } },
+      vertexShader: `varying vec3 ray;
       void main(){ ray = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
-    fragmentShader: `varying vec3 ray; uniform vec3 haze, zenith;
+      fragmentShader: `varying vec3 ray; uniform vec3 haze, zenith;
       void main(){
         vec3 n = normalize(ray);
         float h = smoothstep(.0, .55, n.y);
@@ -70,7 +80,8 @@ function horizon() {
         gl_FragColor = vec4(mix(haze,zenith,sqrt(h)) + haze * glare * .55,1.);
         #include <colorspace_fragment>
       }`,
-  }));
+    }),
+  );
   sky.renderOrder = -100;
   return sky;
 }
@@ -81,10 +92,14 @@ class Thermal {
   private hot = new THREE.MeshBasicMaterial({ color: 0xff00ff, fog: false, toneMapped: false });
   private saved = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   private image = new THREE.FramebufferTexture(1, 1);
-  private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    uniforms: { image: { value: this.image } }, depthTest: false, depthWrite: false,
-    vertexShader: `varying vec2 st; void main(){st=uv; gl_Position=vec4(position.xy,0.,1.);}`,
-    fragmentShader: `uniform sampler2D image; varying vec2 st;
+  private quad = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      uniforms: { image: { value: this.image } },
+      depthTest: false,
+      depthWrite: false,
+      vertexShader: `varying vec2 st; void main(){st=uv; gl_Position=vec4(position.xy,0.,1.);}`,
+      fragmentShader: `uniform sampler2D image; varying vec2 st;
       void main(){
         vec3 c = texture2D(image,st).rgb;
         float heat = smoothstep(.12,.86,min(c.r,c.b)-c.g);
@@ -92,21 +107,23 @@ class Thermal {
         float level = mix(.07 + .53*luma,1.,heat);
         gl_FragColor = vec4(level*vec3(.94,.99,1.),1.);
       }`,
-  }));
+    }),
+  );
   constructor() {
     // This clip-space pass is unrelated to the world camera's frustum.
     this.quad.frustumCulled = false;
   }
   mark(root: THREE.Object3D) {
-    root.traverseVisible(o => {
+    root.traverseVisible((o) => {
       if (!(o instanceof THREE.Mesh) || o.material.transparent || this.saved.has(o)) return;
       this.saved.set(o, o.material);
       o.material = this.hot;
     });
   }
   render(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
-    try { r.render(scene, camera); }
-    finally {
+    try {
+      r.render(scene, camera);
+    } finally {
       for (const [mesh, material] of this.saved) mesh.material = material;
       this.saved.clear();
     }
@@ -121,46 +138,81 @@ class Thermal {
 }
 
 export class Cockpit {
-  private shell = canopy();
+  private dash = new Dashboard();
+  private frame = new Airframe();
+  private key = new THREE.DirectionalLight(0xffe3b5, 2.35);
+  private fill = new THREE.HemisphereLight(0xe5eeff, 0xbda589, 1.8);
+  private screens = [
+    display('left', -100, -266, 158, 158, 384),
+    display('right', 100, -266, 158, 158, 384),
+    display('upper', 0, -152, 210, 42, 640),
+    display('warning', -156, -152, 54, 30, 192),
+  ];
   private cabin = new THREE.Scene();
-  private eye = new THREE.PerspectiveCamera(2 * Math.atan(240 / 850) * 180 / Math.PI, 840 / 480, 1, 1200);
-  private down = new THREE.OrthographicCamera(-15, 15, 15, -15, .1, 160);
+  private eye = new THREE.PerspectiveCamera(62, 16 / 9, 2, 4400);
+  private down = new THREE.OrthographicCamera(-15, 15, 15, -15, 0.1, 160);
   private sky = horizon();
   private ir?: Thermal;
   private roll = 0;
   private lastFeed = -1;
   constructor() {
-    this.eye.position.z = 850;
-    const key = new THREE.DirectionalLight(0xffedcf, 2.1);
-    key.position.set(-3, 6, 3);
-    this.cabin.add(this.shell, key, new THREE.HemisphereLight(0xe4f2ff, 0xa49986, 2.6));
+    const l = this.key;
+    l.target.position.set(0, -240, -530);
+    l.castShadow = true;
+    Object.assign(l.shadow.camera, { left: -680, right: 680, top: 680, bottom: -680, near: 10, far: 3700 });
+    l.shadow.camera.updateProjectionMatrix();
+    l.shadow.mapSize.set(1024, 1024);
+    l.shadow.normalBias = 1.4;
+    l.shadow.bias = -0.00025;
+    this.cabin.add(this.dash.root, this.frame.root, l, l.target, this.fill, ...this.screens.map((d) => d.glass));
   }
 
   aim(cam: THREE.PerspectiveCamera, seat: Seat, me: Sim['me'], at: THREE.Vector3, time: number, dt: number, jolt: number) {
     const lateral = me.ax * Math.cos(seat.yaw) - me.az * Math.sin(seat.yaw);
-    const limit = seat.reduced ? .045 : .31;
-    this.roll = mix(this.roll, me.state === 'parked' ? 0 : clamp(lateral * .012, -limit, limit), ease(8, dt));
+    const limit = seat.reduced ? 0.045 : 0.31;
+    this.roll = mix(this.roll, me.state === 'parked' ? 0 : clamp(lateral * 0.012, -limit, limit), ease(8, dt));
     this.roll = clamp(this.roll, -limit, limit);
-    const vibration = seat.reduced || me.state !== 'flying' ? 0 : .0008 + .009 * jolt;
+    const vibration = seat.reduced || me.state !== 'flying' ? 0 : 0.0008 + 0.009 * jolt;
     const bank = seat.zoom ? 0 : this.roll + vibration * Math.sin(time * 71);
     cam.position.copy(at);
+    const feed = seat.feed,
+      dx = feed?.lookX ?? 0,
+      dy = feed?.lookY ?? 0;
+    const lean = seat.glance && !feed?.looking;
+    const pitch = lean ? -0.35 : dy;
     cam.rotation.set(seat.pitch, seat.yaw + Math.PI, bank, 'YXZ');
-    cam.near = .15;
+    cam.rotateY(dx);
+    cam.rotateX(pitch);
+    cam.near = 0.15;
     cam.fov = seat.zoom ? 18 : 62;
     cam.clearViewOffset();
     cam.updateMatrixWorld();
-    this.shell.scale.y = seat.glance ? .84 : 1;
-    this.shell.position.y = (seat.glance ? 39 : 0) + vibration * 290 * Math.sin(time * 83);
+    const aspect = cam.aspect;
+    const fov = lean ? Math.max(40, (2 * Math.atan(0.52 / aspect) * 180) / Math.PI) : 62;
+    this.eye.aspect = aspect;
+    this.eye.fov = fov;
+    this.eye.position.set(0, (lean ? -62 : 0) + vibration * 230 * Math.sin(time * 83), lean ? -108 : 0);
+    this.eye.rotation.set(pitch, dx, 0, 'YXZ');
+    this.eye.updateProjectionMatrix();
+    this.eye.updateMatrixWorld();
     return bank;
   }
 
-  render(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, seat: Seat, sim: Sim, time: number,
-    canvas: HTMLCanvasElement, bodies: ({root: THREE.Group} | null)[], men: {root: THREE.Group}[]) {
+  render(
+    r: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    cam: THREE.PerspectiveCamera,
+    seat: Seat,
+    sim: Sim,
+    time: number,
+    canvas: HTMLCanvasElement,
+    bodies: ({ root: THREE.Group } | null)[],
+    men: { root: THREE.Group }[],
+  ) {
     const fog = scene.fog as THREE.Fog;
     const { near, far } = fog;
-    // Ground streams within 235 m. Let the final tiles disappear into haze.
-    fog.near = 92;
-    fog.far = 196;
+    fog.near = 185;
+    fog.far = 535;
     this.sky.material.uniforms.haze.value.copy(fog.color);
     this.sky.material.uniforms.zenith.value.set(sim.zone.night ? 0x111c36 : 0x5286ad);
     this.sky.position.copy(cam.position);
@@ -178,11 +230,36 @@ export class Cockpit {
       r.setViewport(viewport);
     }
     if (seat.zoom && seat.thermal) {
-      const ir = this.ir ??= new Thermal();
+      const ir = (this.ir ??= new Thermal());
       bodies.forEach((b, i) => {
         const f = sim.foes[i];
-        if (b && f.alive && !f.away && (f.moving || f.mount || f.car !== undefined ||
-          ['tank','pickup','lorry','sam','flak','hind','viper','trooper','nomad','staff','car','gunboat','tanker','junk','fisher','tower'].includes(f.kind))) ir.mark(b.root);
+        if (
+          b &&
+          f.alive &&
+          !f.away &&
+          (f.moving ||
+            f.mount ||
+            f.car !== undefined ||
+            [
+              'tank',
+              'pickup',
+              'lorry',
+              'sam',
+              'flak',
+              'hind',
+              'viper',
+              'trooper',
+              'nomad',
+              'staff',
+              'car',
+              'gunboat',
+              'tanker',
+              'junk',
+              'fisher',
+              'tower',
+            ].includes(f.kind))
+        )
+          ir.mark(b.root);
       });
       for (const b of men) ir.mark(b.root);
       ir.render(r, scene, cam);
@@ -191,6 +268,26 @@ export class Cockpit {
     fog.near = near;
     fog.far = far;
     if (!seat.zoom) {
+      this.dash.update(sim, time, !!seat.feed?.caution);
+      this.frame.update(sim, time);
+      const sun = this.key.position.set(-0.62, 0.68, -0.3).normalize();
+      sun.applyAxisAngle(new THREE.Vector3(0, 1, 0), -sim.me.yaw - Math.PI);
+      sun
+        .applyAxisAngle(new THREE.Vector3(0, 0, 1), -this.roll)
+        .multiplyScalar(1800)
+        .add(this.key.target.position);
+      this.key.intensity = sim.zone.night ? 0.22 : 2.65;
+      this.fill.intensity = sim.zone.night ? 0.62 : 1.95;
+      if (seat.feed) {
+        const age = sim.t - seat.feed.hit;
+        this.screens.forEach((d, i) =>
+          d.refresh(
+            this.eye,
+            seat.feed!,
+            !seat.reduced && i === (Math.floor(seat.feed!.hit * 7) & 1) && age >= 0 && age < 0.24 && (age < 0.08 || age > 0.16),
+          ),
+        );
+      }
       r.autoClear = false;
       r.clearDepth();
       r.render(this.cabin, this.eye);
