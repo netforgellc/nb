@@ -3,7 +3,7 @@ import { Line, rounded } from './land';
 import type { Home, Settled } from './nomads';
 import { Grid, relax } from './paths';
 import { turned } from './sites';
-import { CELL, HALF, SIDE, Trace } from './terrain';
+import { CELL, EDGE, HALF, SIDE, Trace } from './terrain';
 import { clamp, flat, mix, noise, smooth, type Spot } from './util';
 
 /** How deep a wadi is down on the plain, and up in the high country, where it hides you. */
@@ -208,7 +208,7 @@ export function inhabit(c: Country): { settled: Settled[]; trail?: Spot[]; pools
     const p = best(160, () => {
       const l = lines[(r() * lines.length) | 0];
       return l.place(l.length * span(0.15, 0.85));
-    }, (q) => (height(q) > 6.5 || c.road(q) < 62 || c.bank(q) < 66 || c.dry(q) < 150 || !c.free(q, GREEN, 35) || !apart(q, 420) || !c.clearOf(q, 34, 4) ? 1e6 : height(q) * 10 + r() * 20), 1e5);
+    }, (q) => (Math.max(Math.abs(q.x), Math.abs(q.z)) > EDGE - 90 || height(q) > 6.5 || c.road(q) < 62 || c.bank(q) < 66 || c.dry(q) < 150 || !c.free(q, GREEN, 35) || !apart(q, 420) || !c.clearOf(q, 34, 4) ? 1e6 : height(q) * 10 + r() * 20), 1e5);
     if (!p) continue;
     const y = Math.max(2.9, height(p));
     const turn = r() * 3.14;
