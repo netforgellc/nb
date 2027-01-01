@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import file from '../assets/models.glb?url';
 import street from '../assets/street.glb?url';
 import outfits from '../assets/outfits.glb?url';
+import corner from '../assets/corner.glb?url';
 
 /** Skin and cloth are soft, eyes and hooves shine, and what glows ignores the light. */
 export const LOOKS: Record<string, THREE.Material> = {
@@ -49,6 +50,9 @@ export const loadModels = (): Promise<void> => load([file, street]);
 let sewn: Promise<void> | null = null;
 /** The outfits, fetched the first time they are wanted. After a failure the next call tries again. */
 export const loadOutfits = (): Promise<void> => (sewn ??= load([outfits]).catch((e) => { sewn = null; throw e; }));
+/** The square round the corner, fetched when he goes there. */
+let laid: Promise<void> | null = null;
+export const loadCorner = (): Promise<void> => (laid ??= load([corner]).catch((e) => { laid = null; throw e; }));
 /** Part of an outfit, if there is one. */
 export const clothes = (name: string, to: THREE.Object3D): THREE.Group[] => (kit.has(name) ? [model(name, to)] : []);
 

@@ -607,9 +607,9 @@ export class View {
     const back = tall ? wide(PLAY.tall) : Math.max(wide(PLAY.wide), PLAY.back), room = Math.max(0, this.room.w + 0.4 - back * half * camera.aspect);
     let to = { x: Math.max(-room, Math.min(room, b.x)), y: 1, z: b.z * (tall ? 0.55 : PLAY.deep) - 0.35, pitch: PLAY.pitch, back }, k = 5;
     if (this.square) {
-      // Lower and further off than in a room, so that signs can be read. Upright, the card is at the top, so he stands lower.
-      const far = Math.max(wide(tall ? STROLL.tall : STROLL.wide), STROLL.back), rest = Math.max(0, 16.5 - far * half * camera.aspect);
-      to = { x: Math.max(-rest, Math.min(rest, b.x)), y: tall ? 3.4 : 2.1, z: b.z * 0.5 - 2.6, pitch: STROLL.pitch, back: far };
+      // At the right end it moves over for the archway. Lower and further off than in a room, so that signs can be read. Upright, the card is at the top, so he stands lower.
+      const far = Math.max(wide(tall ? STROLL.tall : STROLL.wide), STROLL.back), rest = Math.max(0, 16.5 - far * half * camera.aspect), over = Math.max(0, Math.min(1, (b.x - 7) / 5)), x = Math.max(-rest, Math.min(rest, b.x));
+      to = { x: x + Math.min(over * over * (3 - 2 * over) * 4.7, Math.max(0, b.x + 0.4 - x)), y: tall ? 3.4 : 2.1, z: b.z * 0.5 - 2.6, pitch: STROLL.pitch, back: far };
     } else if (this.shot === 'tower') { to = { x: this.room.tower.x + t.dx * 0.9, y: 1.5, z: this.room.tower.z + t.dz * 0.5, pitch: 0.25, back: Math.max(wide(tall ? 6 : 9), 12) }; k = 2.6; }
     else if (this.shot === 'window') { to = { x: this.room.window.x, y: this.room.window.y, z: -this.room.d, pitch: 0.12, back: Math.max(wide(3.6), 7) }; k = 4; }
     else if (this.shot === 'bull') { to = { x: b.x, y: 1, z: b.z, pitch: 0.35, back: Math.max(wide(3.4), 6) }; }

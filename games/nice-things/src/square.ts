@@ -68,6 +68,11 @@ export class Square {
       if (shut) on(board(1.25, 0.5, 160, (c, w, hi) => { c.fillStyle = '#8f2640'; c.beginPath(); c.roundRect(4, 4, w - 8, hi - 8, 10); c.fill(); c.strokeStyle = '#e3b64f'; c.lineWidth = 5; c.stroke(); c.fillStyle = '#fff3dc'; c.font = `${hi * 0.62}px Playball, Georgia, serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Closed', w / 2, hi * 0.54); }), h.a, h.id === 'tea' ? 1.7 : h.id === 'tailor' ? 1.65 : 0, 1.55, 0.5);
       else if (stars !== null) on(board(0.78, 0.36, 160, (c, w, hi) => { c.fillStyle = '#2f3b45'; c.beginPath(); c.roundRect(2, 2, w - 4, hi - 4, 8); c.fill(); c.strokeStyle = '#a8703f'; c.lineWidth = 6; c.stroke(); c.font = `${hi * 0.62}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; for (let k = 0; k < 3; k++) { c.fillStyle = k < stars ? '#ffcf4a' : '#5d6c78'; c.fillText('★', w * (0.22 + k * 0.28), hi * 0.54); } }), h.a, at, 1.75, h.id === 'front' ? 0.75 : 0.3);
     }
+    // The archway to the square round the corner, past the last house.
+    const last = HOUSES.at(-1)!, arch = { a: last.a + last.half + Math.atan(5.4 / 2 / RING) };
+    put('house_arch', arch);
+    put('pave_arch', arch);
+    on(board(4, 0.6, 128, (c, w, hi) => { c.font = `${hi * 0.8}px Playball, Georgia, serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#0005'; c.fillText('To the Square', w / 2 + 2, hi * 0.54 + 3, w); c.fillStyle = '#ffe6a8'; c.fillText('To the Square', w / 2, hi * 0.54, w); }), arch.a, 0, 4.42, 0.2);
     // The yard behind its gate.
     const gate = HOUSES.at(-1)!, inner = new THREE.Group(), g0 = before(gate.a, 0, 0);
     inner.position.set(g0.x, 0, g0.z);

@@ -285,8 +285,23 @@ def gate():
     for q in (-1, 1):
         m.box((.75, .4, 3.2), (q * 2.55, 0, 1.6), "c07a5c", "matt", edge=.02, seg=1); m.box((.85, .55, .12), (q * 2.55, 0, 3.25), "ded2c0", "matt", edge=.02, seg=1)
         for _ in range(14): m.box((.3, .02, .13), (q * 2.55 + r.uniform(-.2, .2), -.205, round(r.uniform(.2, 3) / .17) * .17), r.choice(("a9654a", "cf8f72")), "matt", edge=.008, seg=1)
+def gateway(name, col, roof):
+    """A house with an archway through it, to the square round the corner and back. As wide and as high as the plain one that stood there."""
+    w, h, a, s = 5.4, 7.2, 1.55, 2.05; m = Model(name, 0, .6)
+    way = lambda q: [(-a - q, 0), (-a - q, s)] + [(-math.cos(i / 16 * math.pi) * (a + q), s + math.sin(i / 16 * math.pi) * (a + q)) for i in range(1, 16)] + [(a + q, s), (a + q, 0)]
+    prism(m, [(-w / 2, 0)] + way(0) + [(w / 2, 0), (w / 2, h), (-w / 2, h)], 0, 5, col, "matt")
+    # Cut stones round the arch, a keystone, and the board for the name.
+    for i in range(13):
+        t = (i + .5) / 13 * math.pi; m.box((.4, .16, .46), (-math.cos(t) * (a + .22), -.05, s + math.sin(t) * (a + .22)), CREAM if i % 2 else "e4d2b6", "toy", (0, math.degrees(t) - 90 + 90, 0), edge=.025, seg=1)
+    for q in (-1, 1):
+        for k in range(5): m.box((.5 if k % 2 else .38, .14, .4), (q * (a + (.25 if k % 2 else .19)), -.05, .21 + k * .41), CREAM if k % 2 else "e4d2b6", "toy", edge=.025, seg=1)
+        m.lathe([(0, 0), (.13, .04), (.15, .4), (0, .46)], (q * 2.3, -.34, 2.35), "ffe9b0", "glow", n=8); m.tube([(q * 2.3, 0, 3.0), (q * 2.3, -.34, 3.0), (q * 2.3, -.34, 2.8)], .03, "2f4a4a", n=6); m.lathe([(0, .44), (.2, .44), (.05, .6), (0, .62)], (q * 2.3, -.34, 2.35), "2f4a4a", n=8)
+    m.box((4.4, .16, .72), (0, -.1, 4.42), "2f6b60", "toy", edge=.04, seg=2); m.box((4.5, .12, .82), (0, -.07, 4.42), GILT, "gold", edge=.04, seg=2)
+    for x in (-1.5, 0, 1.5): pane(m, x, 5.85, .8, 1.25)
+    cornice(m, w, h - .1); mansard(m, w, h + .05, 1.7, roof, (0,)); chimney(m, -2, h + 1.8)
 ORDER = [("tailor", tailor), ("front", front), ("tea", tea), ("store", store), ("hall", hall), ("gate", gate)]
 for _, f in ORDER: f()
+gateway("house_arch", "e9dcc2", "5f7a80")
 
 # ---------- street furniture ----------
 m = Model("lamp", .4, .3)
@@ -427,6 +442,7 @@ for q in (-1, 1):
     a = sum(math.atan(w / 2 / 17.5) for w in W.values())
     for k, (w, h) in enumerate(((5.4, 7.2), (6.0, 6.4), (5.2, 7.6))):
         half = math.atan(w / 2 / 17.6); a += half
+        if q > 0 and not k: a += half; continue  # the archway stands here
         terrace(q * a, 17.6, w, h, WALLS[(k * 2 + (q > 0)) % 7], ROOFS[(k + (q > 0)) % 4], .04, low=1.0, kind=(0, 2, 0)[k]); a += half
 # A clock tower and a church, further off.
 far = lambda x: mix(x, HAZE, .42)
@@ -457,14 +473,16 @@ m.m = [MATS.index("gold" if MATS[k] == "gold" else "gloss") for k in old.m]
 
 # ---------- pavement ----------
 R = 17.5
-for n, w in W.items():
-    m = Model("pave_" + n, 0, 0.2)
+def paving(name, w):
+    m = Model(name, 0, 0.2)
     deep, rows = 2.3, 4
     for i in range(rows):
         w0, cnt = w * (1 - deep / R * i / rows), round(w / 1.05)
         for j in range(cnt):
             m.box((w0 / cnt - 0.03, deep / rows - 0.03, 0.1), (-w0 / 2 + (j + 0.5) * w0 / cnt, -deep * (i + 0.5) / rows, -0.03), mix("d8c8b6", rnd.choice(("c4b2a2", "e4d6c6")), rnd.random()), "matt", edge=0.015, seg=1)
     m.box((w * (1 - deep / R), 0.16, 0.12), (0, -deep - 0.06, -0.03), "b5a698", "matt", edge=0.02, seg=1)
+for n, w in W.items(): paving("pave_" + n, w)
+paving("pave_arch", 5.4)
 
 # ---------- damage: 1 boards, 2 scaffolding. For the third star see leaf ----------
 # How far the scaffolding stays away from the middle of the door.

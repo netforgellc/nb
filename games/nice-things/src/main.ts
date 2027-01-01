@@ -3,7 +3,7 @@ import { Doorstep } from './doorstep';
 import { Grip } from './grip';
 import { Controls } from './input';
 import { Owner } from './owner';
-import { loadModels, loadOutfits } from './models';
+import { loadCorner, loadModels, loadOutfits } from './models';
 import { lines, money } from './receipt';
 import { GROCERY, ROOMS, YARD, type Level, type Room } from './room';
 import { Market } from './grocery';
@@ -13,6 +13,7 @@ import { Prices } from './prices';
 import { roam } from './roam';
 import { Sound } from './sound';
 import { add, brief, clean, earned, fame, names, open, visited, type Saved } from './stars';
+import { plaza } from './plaza';
 import { HOUSES, route, Street, type Door, type House } from './street';
 import './style.css';
 import { Tailor } from './tailor';
@@ -798,7 +799,7 @@ if (checking)
       get tailor() { return tailor; },
       visit, pick,
       get prize() { return prize; },
-      view, controls, begin, sound, stroll, curtain, houses: HOUSES,
+      view, controls, begin, sound, stroll, curtain, houses: HOUSES, plaza, loadCorner,
       hold: (on: boolean) => (held = on),
       run: (seconds: number) => { for (let t = 0; t < seconds; t += STEP) { const d = advance(STEP); view.shards.scatter(sim.bull.x, sim.bull.z, sim.bull.vx, sim.bull.vz, 0.6); view.shards.step(d); view.drawMan(owner, STEP); view.follow(STEP); } },
       draw: () => { view.draw(0, owner, 0); face(); prices.draw(0.2, (x, y, z) => view.place(x, y, z), view.calm); },
