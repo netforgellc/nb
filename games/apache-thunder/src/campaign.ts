@@ -11,7 +11,7 @@ export type UpgradeId = 'armor' | 'engines' | 'gun' | 'rockets' | 'missiles' | '
 /** Two steps for each big one: the first is a taste of it, the second is the whole thing. */
 export const UPGRADES: Record<UpgradeId, { name: string; levels: string[] }> = {
   armor: { name: 'Armor', levels: ['Side plates: 12% less damage', 'Thicker plates: a quarter less damage', 'Belly plates stop rifles', 'Machine guns do half the damage', 'A third less damage from everything', 'Survives one deadly hit each trip'] },
-  engines: { name: 'Engines', levels: ['A little faster', 'Faster', 'Stops and turns quicker', 'Stops and turns much quicker', 'Short boost: Shift, or tap the left side twice', 'Longer boost, ready again sooner'] },
+  engines: { name: 'Engines', levels: ['A little faster', 'Faster', 'Stops and turns quicker', 'Stops and turns much quicker', 'Short boost: B, or tap the left side twice', 'Longer boost, ready again sooner'] },
   gun: { name: 'Gun', levels: ['Fires a little faster', 'Fires faster', 'Better against armor', 'Goes through armor', 'Small exploding rounds', 'Exploding rounds'] },
   rockets: { name: 'Rockets', levels: ['Fired quicker', 'Fired in fours', 'A little wider blast', 'Wider blast', 'Each one scatters a small bomb', 'Each one scatters three small bombs'] },
   missiles: { name: 'Missiles', levels: ['Lock on faster', 'Lock on twice as fast', 'One more in every slot', 'Two targets at once', 'Stronger warheads', 'Dive from above, over hills'] },
