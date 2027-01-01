@@ -1108,10 +1108,9 @@ input[type='checkbox']::after {
   gap: 14px;
 }
 #hangar {
-  margin: 0 -8px;
-  /* The shadows of the lowest keys count as content: with less room there would be a scrollbar for nothing */
-  padding: 3px 8px 16px;
-  margin-bottom: -8px;
+  /* The shadows of the outer keys count as content: with less room there would be scrollbars for nothing */
+  margin: 0 -16px -16px;
+  padding: 3px 16px 16px;
 }
 .bench {
   position: relative;
@@ -1239,11 +1238,21 @@ input[type='checkbox']::after {
 }
 #others {
   min-height: 0;
-  overflow-y: auto;
+  /* Room for the shadows, or they count as content and bring scrollbars */
+  margin: 0 -16px -44px;
+  padding: 0 16px 44px;
+  overflow: hidden auto;
   touch-action: pan-y;
 }
 #others label:has([type='checkbox']) {
   min-height: 88px;
+}
+
+/* In a low window there is no room for both. The zones on the photo still work */
+@media (max-height: 640px) {
+  #others:not([hidden]) ~ #zoneKeys {
+    display: none;
+  }
 }
 
 /* The end of a zone */
@@ -1265,7 +1274,7 @@ input[type='checkbox']::after {
 
 .scroll {
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
 }
@@ -2001,10 +2010,6 @@ dl.thumbs,
     gap: 5px;
     padding: 8px 11px;
   }
-  /* No room for both */
-  #others:not([hidden]) ~ #zoneKeys {
-    display: none;
-  }
   #others {
     flex: 1;
   }
@@ -2070,10 +2075,13 @@ dl.thumbs,
   #bay .panel {
     gap: 9px;
   }
+  #card .slot {
+    padding-block: 5px 8px;
+  }
   .slot .key {
     min-height: 34px;
     min-width: 88px;
-    margin-top: 5px;
+    margin-top: 3px;
   }
   .ups {
     grid-template-columns: 1fr 1fr;
@@ -2134,6 +2142,13 @@ dl.thumbs,
     min-height: 74px;
     font-size: 12px;
     line-height: 1.25;
+  }
+  /* Two of them fit under each other */
+  #others [type='checkbox'] {
+    zoom: 0.8;
+  }
+  #others label:has([type='checkbox']) {
+    min-height: 69px;
   }
   #settings .glass {
     padding: 9px 13px;
