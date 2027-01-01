@@ -34,6 +34,27 @@ interface Run {
 export class Sound {
   private c: AudioContext | null = null;
   private out!: GainNode;
+  private glass?: BiquadFilterNode;
+  private inside = false;
+  cabin(active: boolean): void {
+    if (!this.c || !this.glass || this.inside === active) return;
+    this.inside = active;
+    this.glass.frequency.setTargetAtTime(active ? 1750 : 21000, this.c.currentTime, 0.06);
+  }
+  bearing(pan: number): void {
+    const c = this.c;
+    if (!c || !this.alarm || !this.volume) return;
+    const tone = c.createOscillator(), level = c.createGain(), stereo = c.createStereoPanner();
+    stereo.pan.value = pan;
+    const t = c.currentTime;
+    tone.frequency.value = 1050;
+    level.gain.setValueAtTime(0, t);
+    level.gain.linearRampToValueAtTime(0.085,t+0.009);
+    level.gain.setValueAtTime(0.085,t+0.065);
+    level.gain.exponentialRampToValueAtTime(0.0001,t+0.15);
+    tone.connect(level).connect(stereo).connect(this.alarm);
+    tone.start(t); tone.stop(t+0.16);
+  }
   private tune!: GainNode;
   private files = new Map<Name, Promise<ArrayBuffer | null>>();
   private ready = new Map<Name, AudioBuffer>();
@@ -84,7 +105,10 @@ export class Sound {
     press.ratio.value = 7;
     const soft = c.createWaveShaper();
     soft.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(((i - 512) / 512) * 1.5) / Math.tanh(1.5));
-    this.out.connect(press).connect(soft).connect(c.destination);
+    this.glass = c.createBiquadFilter();
+    this.glass.frequency.value = 21000;
+    this.glass.Q.value = -3;
+    this.out.connect(this.glass).connect(press).connect(soft).connect(c.destination);
     // Past the compressor, or every explosion would push the music down
     this.tune.connect(soft);
     // Warnings go past the compressor too, or gunfire would push them down

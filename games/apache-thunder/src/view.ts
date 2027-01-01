@@ -1,6 +1,8 @@
 // Puts the simulation on the screen.
 import * as THREE from 'three';
+import { Distance } from './distance';
 import { Effects } from './fx';
+import { Cockpit, type Seat } from './seat';
 import { Ground, loadPictures, lying, type Pictures } from './ground';
 import { Scenery, type Thing } from './scenery';
 import { loadModels, model, wind } from './models';
@@ -64,8 +66,13 @@ export class View {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(36, 1, 4, 420);
+  seat: Seat = { active: false, yaw: 0, pitch: 0, zoom: false, thermal: false, glance: false, belly: false, reduced: false };
+  readonly bellyCanvas = Object.assign(document.createElement('canvas'), { width: 320, height: 320 });
+  bank = 0;
+  private cockpit?: Cockpit;
   fx!: Effects;
   private pic!: Pictures;
+  private distance?: Distance;
   private ground: Ground | null = null;
   private sun = new THREE.DirectionalLight(0xffdcae, 4.3);
   private sky = new THREE.HemisphereLight(0x9db8dd, 0x8a6238, 0.75);
@@ -151,6 +158,8 @@ export class View {
   }
   /** Shows another map. */
   enter(sim: Sim): void {
+    this.distance?.dispose();
+    this.distance = undefined;
     this.ground?.dispose();
     this.ground = new Ground(sim.land, this.pic, this.time);
     this.scene.add(this.ground.group);
@@ -554,7 +563,7 @@ export class View {
   private poseShip(ship: Ship, dt: number): void {
     const o = this.hull!;
     this.foam!.step(dt);
-    o.visible = flat(ship, this.now) < 250;
+    o.visible = flat(ship, this.now) < 250 || !!this.distance?.sees(ship, 85);
     if (!o.visible) return;
     o.position.set(ship.x, ship.y, ship.z);
     o.rotation.set(ship.pitch, ship.yaw, ship.roll, 'YXZ');
@@ -649,6 +658,7 @@ export class View {
       if ((make.bang ?? 0) > 2 && make.w > 4) this.fx.burn(m.x, t.y, m.z, Math.min(4.2, make.w * 0.6));
       if (make.tall > 4 && !tree) this.jolt = Math.min(1.6, this.jolt + clamp(1 - flat(t, sim.me) / 90) * 0.35);
     }
+    this.distance?.broke(t);
     this.ground?.broke(t);
   }
   private drop(land: Sim['land'], dt: number): void {
@@ -670,6 +680,7 @@ export class View {
         const a = Math.atan2(o.matrix.elements[4], o.matrix.elements[6]);
         for (let i = 1; i < 5; i++) this.fx.dust(t.x + Math.sin(a) * t.make.tall * i * 0.2, t.z + Math.cos(a) * t.make.tall * i * 0.2, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, 1.5, 0.35);
         this.ground?.falling.delete(t.id);
+        this.distance?.broke(t);
         this.ground?.broke(t);
       }
       return false;
@@ -695,7 +706,8 @@ export class View {
 
     // ---------- the helicopter ----------
     const gone = me.state === 'gone';
-    this.heli.visible = this.ghost.visible = !gone;
+    const inside = this.seat.active && !this.staged && !gone;
+    this.heli.visible = this.ghost.visible = !gone && !inside;
     const lean = clamp(Math.hypot(me.ax, me.az) * 0.0165, 0, 0.42);
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(me.az, 0, -me.ax).normalize(), me.state === 'parked' ? 0 : lean);
     if (me.state === 'falling') q.setFromAxisAngle(new THREE.Vector3(1, 0, 0.6).normalize(), Math.min(0.7, me.clock * 0.6));
@@ -730,6 +742,43 @@ export class View {
       for (const f of sim.foes) if (f.alive && f.moving > 0.3 && f.line && !land.onBridge(f.x, f.z) && flat(f, me) < 160) fx.dust(f.x - Math.sin(f.yaw) * 3, f.z - Math.cos(f.yaw) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 1.9, (sim.zone.mission ? 0.3 : 0.11) * f.moving);
     }
 
+    // ---------- camera and light ----------
+    const fight = sim.foes.some((f) => f.alive && f.mode === 'fight') ? 1 : 0;
+    this.far = mix(this.far, 101 + speed * 0.42 + fight * 9, ease(1.3, dt));
+    const goal = new THREE.Vector3(at.x + me.vx * 0.55, Math.max(at.y - 3, 9), at.z + me.vz * 0.5 - 2);
+    if (aim) goal.add(new THREE.Vector3(clamp((aim.x - at.x) * 0.16, -11, 11), 0, clamp((aim.z - at.z) * 0.16, -9, 9)));
+    if (gone) goal.set(at.x, at.y, at.z);
+    if (this.look.distanceTo(goal) > 150) this.look.copy(goal);
+    this.look.lerp(goal, ease(2.6, dt));
+    this.jolt *= Math.exp(-dt * 5);
+    const j = this.jolt * (this.calm ? 0.12 : 1);
+    // The rotor blows hardest when it carries the helicopter low
+    const blow = me.state === 'flying' ? 1 : me.state === 'parked' ? 0.45 : 0;
+    wind.time.value = this.time.value;
+    wind.wash.value.set(at.x, at.y, at.z, mix(wind.wash.value.w, blow, ease(2, dt)));
+    const cam = this.camera;
+    if (inside) {
+      this.ground?.update(at.x, at.z);
+      this.cockpit ??= new Cockpit();
+      cam.far = 720;
+      this.bank = this.cockpit.aim(cam, this.seat, me, at, this.time.value, dt, j);
+      if (this.ground) (this.distance ??= new Distance(this.ground)).update(cam);
+    } else {
+      this.distance?.hide();
+      this.ground?.update(this.look.x + me.vx * 1.2, this.look.z - 25 + me.vz * 1.2);
+      this.bank = 0;
+      if (cam.near !== 4) {
+        cam.far = 420;
+        cam.near = 4;
+        cam.fov = 36;
+        cam.updateProjectionMatrix();
+      }
+      cam.position.set(this.look.x + Math.sin(this.time.value * 71) * j, this.look.y + Math.sin(PITCH) * this.far + Math.sin(this.time.value * 83) * j, this.look.z + Math.cos(PITCH) * this.far);
+      cam.rotation.set(-PITCH, 0, 0, 'XYZ');
+      cam.updateMatrixWorld();
+      if (this.staged) this.title(at);
+    }
+
     // ---------- the winch ----------
     const lifted = sim.crew.find((m) => m.state === 'lift');
     const from = at.y - 0.9;
@@ -740,7 +789,7 @@ export class View {
     // The load hangs straight along its rope
     const line = slung ? new THREE.Vector3(at.x - slung.x, Math.max(1, from - slung.y), at.z - slung.z).normalize() : UP;
     const end = slung ? slung.y + line.y * 2 : lifted ? lifted.y + 2.5 : mix(from - 0.3, floor + 1.7, me.cable);
-    this.cable.visible = this.hook.visible = (me.cable > 0.02 || !!slung) && !gone;
+    this.cable.visible = this.hook.visible = (me.cable > 0.02 || !!slung) && !gone && !inside;
     this.cable.position.set(at.x, from, at.z);
     const foot = new THREE.Vector3(slung ? slung.x + line.x * 2 : at.x, end, slung ? slung.z + line.z * 2 : at.z);
     const way = foot.clone().sub(this.cable.position);
@@ -749,7 +798,7 @@ export class View {
     this.hook.position.copy(foot);
     for (const c of sim.cargo) {
       let o = this.loads.get(c);
-      const here = c.state !== 'gone' && flat(c, me) < 185;
+      const here = c.state !== 'gone' && (flat(c, me) < 185 || !!this.distance?.sees(c, 12));
       if (!o && here) {
         o = c.kind === 'repair' ? repairCrate() : model(LOADS[c.kind]);
         this.loads.set(c, o);
@@ -780,12 +829,13 @@ export class View {
         this.bodies[i] = null;
         return;
       }
+      const distant = inside && !!this.distance?.sees(f, 36);
       if (!this.bodies[i]) {
-        if (flat(f, me) > (f.mount || f.car !== undefined ? 250 : 180)) return;
+        if (!distant && flat(f, me) > (f.mount || f.car !== undefined ? 250 : 180)) return;
         this.bodies[i] = this.build(f);
         this.scene.add(this.bodies[i]!.root);
       }
-      this.pose(this.bodies[i]!, f, sim, dt);
+      this.pose(this.bodies[i]!, f, sim, dt, distant);
     });
 
     // ---------- rockets and missiles ----------
@@ -810,26 +860,6 @@ export class View {
     }
     fx.drawShots(sim.shots);
 
-    // ---------- camera and light ----------
-    const fight = sim.foes.some((f) => f.alive && f.mode === 'fight') ? 1 : 0;
-    this.far = mix(this.far, 101 + speed * 0.42 + fight * 9, ease(1.3, dt));
-    const goal = new THREE.Vector3(at.x + me.vx * 0.55, Math.max(at.y - 3, 9), at.z + me.vz * 0.5 - 2);
-    if (aim) goal.add(new THREE.Vector3(clamp((aim.x - at.x) * 0.16, -11, 11), 0, clamp((aim.z - at.z) * 0.16, -9, 9)));
-    if (gone) goal.set(at.x, at.y, at.z);
-    if (this.look.distanceTo(goal) > 150) this.look.copy(goal);
-    this.look.lerp(goal, ease(2.6, dt));
-    this.jolt *= Math.exp(-dt * 5);
-    const j = this.jolt * (this.calm ? 0.12 : 1);
-    // The rotor blows hardest when it carries the helicopter low
-    const blow = me.state === 'flying' ? 1 : me.state === 'parked' ? 0.45 : 0;
-    wind.time.value = this.time.value;
-    wind.wash.value.set(at.x, at.y, at.z, mix(wind.wash.value.w, blow, ease(2, dt)));
-    this.ground?.update(this.look.x + me.vx * 1.2, this.look.z - 25 + me.vz * 1.2);
-    const cam = this.camera;
-    cam.position.set(this.look.x + Math.sin(this.time.value * 71) * j, this.look.y + Math.sin(PITCH) * this.far + Math.sin(this.time.value * 83) * j, this.look.z + Math.cos(PITCH) * this.far);
-    cam.rotation.set(-PITCH, 0, 0);
-    cam.updateMatrixWorld();
-    if (this.staged) this.title(at);
     // The shadow picture moves in whole pixels, or its edges crawl
     const step = 176 / this.sun.shadow.mapSize.x;
     const right = new THREE.Vector3().crossVectors(UP, SUN).normalize();
@@ -844,7 +874,8 @@ export class View {
     if (sim.ace && sim.ace.dawn !== this.morning) this.dawn(sim.ace.dawn);
     fx.update(dt, cam);
     this.night?.update(sim, fx, this.heli, this.renderer.domElement.height, this.time.value, dt);
-    this.renderer.render(this.scene, cam);
+    if (inside) this.cockpit!.render(this.renderer, this.scene, cam, this.seat, sim, this.time.value, this.bellyCanvas, this.bodies, this.men);
+    else this.renderer.render(this.scene, cam);
   }
 
   private afloat: THREE.Object3D[] = [];
@@ -857,7 +888,7 @@ export class View {
       const h = boats.hospital;
       if (!this.nurse) this.scene.add((this.nurse = model('hospital_boat')));
       const o = this.nurse;
-      o.visible = h.state !== 'safe' && flat(h, sim.me) < 240 && h.t < 16;
+      o.visible = h.state !== 'safe' && (flat(h, sim.me) < 240 || !!this.distance?.sees(h, 24)) && h.t < 16;
       // Going down by the stern
       o.position.set(h.x, h.y - h.t * 0.55 + Math.sin(t * 1.1) * 0.06, h.z);
       o.rotation.set(-Math.min(0.5, h.t * 0.05), h.yaw, Math.sin(t * 0.8) * 0.012 + Math.min(0.35, h.t * 0.04), 'YXZ');
@@ -868,7 +899,7 @@ export class View {
     dam.wrecks.forEach((w, i) => {
       const y = land.water(w.x, w.z);
       const o = this.afloat[i];
-      const here = flat(w, sim.me) < 200 && y > land.height(w.x, w.z) + 0.7;
+      const here = (flat(w, sim.me) < 200 || !!this.distance?.sees({ x: w.x, y, z: w.z }, 20)) && y > land.height(w.x, w.z) + 0.7;
       if (o) o.visible = here;
       else if (here) this.scene.add((this.afloat[i] = model(w.name)));
       if (!here) return;
@@ -885,7 +916,7 @@ export class View {
       if (this.camp) for (const o of [...this.camp.men.map((b) => b.root), this.camp.aa]) o.visible = false;
       return;
     }
-    const here = flat(home, me) < 210;
+    const here = flat(home, me) < 210 || !!this.distance?.sees(camp.aa, 100);
     if (!this.camp && here) {
       this.camp = { men: camp.guards.map((g) => (g.pose === 'nest' ? this.person('guard') : this.hand(g))), aa: model('aa_top') };
       this.scene.add(this.camp.aa, ...this.camp.men.map((b) => b.root));
@@ -991,16 +1022,16 @@ export class View {
     b.legs!.forEach((l, i) => (l.rotation.x = moving ? Math.sin(t * 13 + i * Math.PI) * 0.75 : 0));
   }
 
-  private pose(b: Body, f: Foe, sim: Sim, dt: number): void {
+  private pose(b: Body, f: Foe, sim: Sim, dt: number, distant: boolean): void {
     if (f.car !== undefined) return this.poseCar(b, f, sim, dt);
     if (f.mount) return this.poseMount(b, f, sim.ship!, dt);
-    const away = flat(f, sim.me) > 190;
+    const away = !distant && flat(f, sim.me) > 190;
     b.root.visible = !away;
     const falling = flies(f.kind) && !f.alive && !f.down;
     if (!f.alive && !b.dead && !falling) this.wreck(b, f);
     if (away) {
       // Far behind you: thrown away, and made again if you come back
-      if (flat(f, sim.me) > 260 && f.alive) {
+      if (!this.distance?.active && flat(f, sim.me) > 260 && f.alive) {
         this.scene.remove(b.root);
         this.bodies[f.id] = null;
       }

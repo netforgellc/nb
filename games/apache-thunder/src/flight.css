@@ -1,0 +1,103 @@
+/* Desktop flight test. The pad still owns the pointer when the HUD changes. */
+#visor {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.inside :is(#over, #state, #right, #task, #pick, #bays, #homeward) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+.inside #radio {
+  top: 14%;
+  bottom: auto;
+  left: 1%;
+  transform: none;
+  max-width: 30vw;
+  pointer-events: none;
+}
+.inside.panel-lean #radio {
+  top: auto;
+  bottom: 1%;
+  max-width: 43vw;
+}
+.inside #radio:has(#say:empty) {
+  display: none;
+}
+.inside #news {
+  top: 25%;
+  bottom: auto;
+}
+#flightBrief {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  background:
+    linear-gradient(100deg, #090e12ef, #131b1eca),
+    url('./title.webp') center/cover;
+  color: #e9e8dc;
+  font: 16px/1.55 B612, system-ui;
+  text-align: left;
+  padding: 20px;
+}
+#flightBrief article {
+  width: min(600px, 90vw);
+  padding: clamp(18px, 4vh, 42px);
+  background: #121a1ef5;
+  border: 1px solid #52605c;
+  border-top: 3px solid #daa857;
+  box-shadow: 0 20px 80px #0008;
+}
+#flightBrief small {
+  display: block;
+  color: #c6b895;
+  font: 12px/1.4 B612, monospace;
+  letter-spacing: 0.06em;
+}
+#flightBrief h1 {
+  font: clamp(24px, 6vh, 48px)/1.2 B612, system-ui;
+  font-weight: 800;
+  margin: 0.2em 0 0.45em;
+  letter-spacing: -0.04em;
+}
+#flightBrief nav {
+  display: flex;
+  gap: 8px;
+}
+#flightBrief a,
+#flightBrief button {
+  flex: 1;
+  padding: 10px 12px;
+  border: 1px solid #52605c;
+  color: #ccd6cc;
+  text-align: center;
+  text-transform: uppercase;
+  text-decoration: none;
+  font: bold 14px B612, monospace;
+  cursor: pointer;
+}
+#flightBrief a:hover,
+#flightBrief a.chosen {
+  border-color: #85e8bb;
+  color: #85e8bb;
+  background: #163832;
+}
+#flightBrief p { margin: 16px 0; }
+#flightBrief div {
+  font: 14px/1.9 B612, monospace;
+  color: #bbc8ca;
+}
+#flightBrief button {
+  display: block;
+  background: #edbb69;
+  color: #131a19;
+  margin: 20px 0 12px;
+  width: 100%;
+  padding: 14px;
+}
+#flightBrief button:disabled {
+  opacity: 0.55;
+}
