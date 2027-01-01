@@ -4,7 +4,7 @@ This is why we can't have them. A dainty, well-meaning bull takes a stroll throu
 china shop, and at the end somebody gets the bill.
 
 **Status:** the first release has the four rooms, with look, sound and music. The endless deliveries
-are in too. Still to come: sharing.
+are in too. Still to come: a second square with four more places, and sharing.
 
 Decisions marked **[assumed]** were filled in while writing and have not been discussed. Numbers are
 starting points to tune by playing, and speeds are targets to measure, not facts.
@@ -111,6 +111,43 @@ size, weight and speed.
   hops off its plinth. Running into it does nothing, and neither does a plinth he only ran into.
 - **Challenge:** bring the tower down with a belly flop.
 
+## The square and Fine Foods
+
+Four more places come one after the other: grocery store, museum, botanical garden, science lab. **The bull goes everywhere,** with all his
+outfits, and brings no new ones for now. Each place is released when it is finished.
+
+- **A second square around the corner:** an archway in the first street leads to it. It opens with the first bill from the front shop.
+  Four fronts and a bandstand with little lights and benches. Places still to come are boarded up: "Opening soon". One star opens the next.
+  The first street is called the Crescent. He walks through the archway like through a door, and comes out of the other one.
+- **The bandstand can be wrecked.** On foot, railings and posts hold him and the steps lead up. A charge, a kick or anything heavy that flies goes
+  through them. With fewer than four posts left the roof comes down, and the strings of lights with it. The tuba, the music stands and the benches
+  fly like stools. It costs nothing, and all of it is whole again when he comes back. The roof fades while he is under it or behind it.
+- Rules in `src/bandstand.ts` on top of `src/street.ts`, drawing in `src/plaza.ts` on top of `src/square.ts`, models in `tools/corner.py`. They are
+  a file of their own, `corner.glb`, fetched when he stops at the archway.
+- **His Majesty stays at 12 stars,** and stars from the new places count towards the outfits for 6, 9 and 12. **[assumed]** Evening in the
+  first street still depends on its own four rooms. **[assumed]**
+
+**Fine Foods** is a 1950s market: pastel tiles, chrome, striped awnings, hand-painted signs. 26 by 15 metres, at absurdly posh prices.
+
+- **Shopping carts, the main trick.** Charge into one and he jumps in. He sits in it like a toddler, far too big for it, front hooves on the rim and delighted. Steer it gently, and it goes through shelves broadside. A wall, a counter, the
+  narrow end of a shelf or the pyramid ends the ride: he flies out and lands on his belly, and the cart goes on. Toss or kick hops out early.
+- **Spills** of milk, jam, juice, soda and egg stay until the end. He slides further and is a bit quicker, and can always steer. Carts and
+  thrown things slide a lot.
+- **Fruit rolls.** Melons break what they meet and shake shelves, oranges only trip up glass. Spills carry them further.
+- **Soda** takes off when it is hit, swerves, bounces off walls and bursts. At most 12 at once.
+- **Cans** are never broken, only dented. Each counts once, and is there to be kicked from then on.
+- **Shoppers** walk the aisles and can be sent flying. Each keeps the combo going and has a line on the bill.
+- **The manager** watches from his office window, like the owner.
+- **Splashes stay on him** until the end of the go: flat, ragged and running down his sides, on his coat and on what he wears. Ten at most, then the oldest is splashed over.
+- **The tower** is a pyramid of soup cans with a melon on top. It slides apart from the top and rolls everywhere.
+- **Stars:** a combo of 400 **[assumed]**; ride a cart into the pyramid; the secret.
+- **The secret:** toss a jar of mints into the giant soda. A geyser throws up everything around it. The jars can't be broken, so it can always be found.
+- **Music of its own:** a small jazz group, calm while he strolls and racing in a big combo.
+- **The look,** chosen from three: turquoise and butter yellow on a deep teal floor, which the bull and the mess stand out from. Enamel shelves with numbered
+  ends, each wall shelf stocked with what its sign says. Shelves break into enamel panels. The manager has gray hair, glasses and a paper hat.
+- Rules in `src/grocery.ts`, the room in `src/fifties.ts`, goods and carts in `src/goods.ts`, the rest of the drawing in `src/aisles.ts`. Its sounds are
+  fetched once he reaches the square, and its music is only unpacked inside, so that a phone never holds two bands at once.
+
 ## Combo and bill
 
 - **Combo:** every piece that breaks adds one, whatever broke it. A gap of about 2 seconds ends it. Falling
@@ -211,7 +248,7 @@ walking is never needed.
   say so on the door.
 - **Day at first, evening** once every room has a star.
 - **People get to know him:** fans wave, shopkeepers panic. Passersby always get out of his way.
-- **A tailor** keeps the outfits, see below. Later places, such as a museum or a kitchen, need a side street.
+- **A tailor** keeps the outfits, see below. Later places are in the square round the corner.
 - **The opening, every time the game is opened:** the title as a shop sign and "Loading" over a blurred picture of the street, by day
   or in the evening to match his progress. The street clears under it, the title stays for two seconds, then it fades while the
   camera comes down to him. Any press once it has loaded skips to the street in a third of a second. Less motion leaves out the
@@ -313,9 +350,10 @@ Its own step, once smashing feels good without it. Everything is picked by ear b
 - **Music:** Haydn's "Lark" quartet, played by the Musopen String Quartet (public domain,
   https://archive.org/details/MusopenCollectionAsFlac). The minuet plays while you are polite. The racing finale
   takes over at the end of a bar once a combo of 60 has lasted 6 seconds, and the minuet returns when the combo is lost.
-  Silence while the tower falls, then the minuet again under the bill.
+  Silence while the tower falls, then the minuet again under the bill. Fine Foods has two pieces by Dimensions in Blue, a US Air Force
+  jazz group (public domain), which change in the same way.
 - **Smashing:** real recordings, with several versions for each material and size. The picks and their sources are in
-  `assets/sounds/CREDITS.md`. `src/sound.ts` says what plays when, `src/music.ts` is the quartet.
+  `assets/sounds/CREDITS.md`. `src/sound.ts` says what plays when, `src/music.ts` is the two bands.
 - **The drum roll** for the tower is soft enough to live with, because you may keep smashing for minutes. It
   plays once and then returns only near the tower, every 8 seconds at most. **[assumed]**
 - No spoken lines. The bull and the owner act with face and body. **[assumed]**

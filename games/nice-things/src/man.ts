@@ -18,11 +18,12 @@ export class Man {
   constructor() {
     // The models face +x. He faces the shop.
     const facing = (g: THREE.Object3D) => { const f = new THREE.Group(); f.rotation.y = -Math.PI / 2; g.add(f); return f; };
-    model('man_body', facing(this.all));
+    this.dye(model('man_body', facing(this.all)));
     this.head.position.y = 0;
     this.all.add(this.head);
     const face = facing(this.head);
-    model('man_head', face);
+    this.face = face;
+    this.dye(model('man_head', face));
     this.mouth = model('man_mouth', face, 0.232, 0.085, 0);
     for (const side of [-1, 1]) {
       const eye = new THREE.Group(), lids = new THREE.Group(), lid = new THREE.Group();
@@ -33,6 +34,7 @@ export class Man {
       lids.add(lid);
       eye.add(lids);
       const pupil = model('man_pupil', eye), brow = model('man_brow', eye, 0.035, 0.145, 0);
+      this.dye(brow);
       face.add(eye);
       this.eyes.push({ lid, brow, pupil, side });
       const arm = new THREE.Group(), fore = new THREE.Group();
@@ -48,6 +50,39 @@ export class Man {
     // The sun comes from the shop's side, and the wall would keep him in the dark.
     this.all.traverse((o) => { o.castShadow = o.receiveShadow = false; });
     this.now = this.pose('calm', 0, true);
+  }
+
+  /** The manager is another man of the same build: other colors, glasses, and a paper hat. */
+  dress(as: 'owner' | 'manager'): void {
+    const boss = as === 'manager';
+    if (!this.extra) {
+      if (!boss) return;
+      this.extra = new THREE.Group();
+      const paper = new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: 0.8, envMapIntensity: 0.3 }), stripe = new THREE.MeshStandardMaterial({ color: 0xe8743b, roughness: 0.8, envMapIntensity: 0.3 }), dark = new THREE.MeshStandardMaterial({ color: 0x33221f, roughness: 0.3, envMapIntensity: 0.6 });
+      const cap = (h: number, y: number, r: number, m: THREE.Material) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.94, r, h, 28), m); o.scale.z = 0.72; o.position.set(-0.02, y, 0); this.extra!.add(o); };
+      cap(0.17, 0.62, 0.25, paper); cap(0.045, 0.57, 0.256, stripe);
+      for (const e of [-1, 1]) { const rim = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.013, 8, 26).rotateY(Math.PI / 2), dark); rim.position.set(0.285, 0.35, e * 0.108); rim.rotation.y = -e * 0.2; this.extra.add(rim); }
+      this.face.add(this.extra);
+      this.all.traverse((o) => { o.castShadow = o.receiveShadow = false; });
+    }
+    this.extra.visible = boss;
+    for (const { mesh, plain, other } of this.coats) mesh.geometry.setAttribute('color', boss ? other : plain);
+  }
+  private extra: THREE.Group | null = null;
+  private face!: THREE.Group;
+  private coats: { mesh: THREE.Mesh; plain: THREE.BufferAttribute; other: THREE.BufferAttribute }[] = [];
+  /** The green of the waistcoat becomes teal, and brown hair goes gray. */
+  private dye(from: THREE.Object3D): void {
+    from.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const plain = o.geometry.getAttribute('color') as THREE.BufferAttribute, other = plain.clone();
+      for (let i = 0; i < plain.count; i++) {
+        const r = plain.getX(i), g = plain.getY(i), b = plain.getZ(i);
+        if (g > r * 1.7 && g > b * 1.2) other.setXYZ(i, g * 2.6, g * 0.62, g * 0.16);
+        else if (r < 0.25 && r > g * 1.5 && g > b * 1.2) other.setXYZ(i, r * 1.9, r * 1.85, r * 1.75);
+      }
+      this.coats.push({ mesh: o, plain, other });
+    });
   }
 
   private pose(mood: Mood, t: number, calm: boolean): Pose {

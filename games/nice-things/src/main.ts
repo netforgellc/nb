@@ -3,16 +3,18 @@ import { Doorstep } from './doorstep';
 import { Grip } from './grip';
 import { Controls } from './input';
 import { Owner } from './owner';
-import { loadModels, loadOutfits } from './models';
+import { loadCorner, loadModels, loadOutfits } from './models';
 import { lines, money } from './receipt';
-import { ROOMS, YARD, type Level, type Room } from './room';
+import { GROCERY, ROOMS, YARD, type Level, type Room } from './room';
+import { Market } from './grocery';
 import { GAP, IDLE, multiplier, READY_AT, Sim, STEP } from './sim';
 import { frantic, type Mood } from './music';
 import { Prices } from './prices';
 import { roam } from './roam';
 import { Sound } from './sound';
-import { add, brief, clean, earned, fame, names, open, visited, type Saved } from './stars';
+import { add, brief, clean, earned, fame, names, open, opened, visited, type Saved } from './stars';
 import { HOUSES, route, Street, type Door, type House } from './street';
+import { Corner, PLAZA } from './bandstand';
 import './style.css';
 import { Tailor } from './tailor';
 import { View } from './view';
@@ -55,21 +57,24 @@ let racing = false, woken = false, streak = 0;
 
 const asked = checking ? ask.get('room') : null;
 /** The room chosen on the start card. A check can ask for one. */
-const PLACES: Room[] = [...Object.values(ROOMS), YARD];
+const PLACES: Room[] = [...Object.values(ROOMS), YARD, GROCERY];
+/** What is round the corner. Its models are only fetched for whoever goes there. */
+const CORNER: ReadonlySet<Door> = new Set(PLAZA.houses.map((h) => h.id));
 let room = PLACES.find((r) => r.id === asked) ?? ROOMS.front;
-const make = (seed: number): Sim => (room.yard ? new Yard(seed) : new Sim(seed, room));
+const make = (seed: number): Sim => (room.yard ? new Yard(seed) : room.carts ? new Market(seed) : new Sim(seed, room));
 /** Back in front of the shops, at the door of this room. */
 const outside = (at: Door): Street => {
   const { known, evening } = fame(saved);
   sound.hour = evening ? 'evening' : 'day';
   // Read by early.js the next time, before any of this has loaded.
   try { localStorage.setItem(`${KEY}-evening`, evening ? 'yes' : 'no'); } catch { /* then it opens on the day */ }
-  view.town = { evening, doors: Object.fromEntries(HOUSES.map(({ id }) => [id, { stars: id === 'yard' || id === 'tailor' ? null : saved[id].stars.filter(Boolean).length, shut: id !== 'tailor' && !open(saved, id) }])) as Record<Door, { stars: number | null; shut: boolean }> };
+  const { houses } = CORNER.has(at) ? PLAZA : { houses: HOUSES }, rated = (id: Door): id is Level => id in ROOMS || id === 'grocery';
+  view.town = { evening, doors: Object.fromEntries(houses.map(({ id }) => [id, { stars: rated(id) ? saved[id].stars.filter(Boolean).length : null, shut: !opened(saved, id) }])) as Record<Door, { stars: number | null; shut: boolean }> };
   // Every open shop has somebody at the door. Where he has earned a star, they know better by now.
   const keepers: Partial<Record<Door, boolean>> = { tailor: false };
-  for (const id of ['front', 'tea', 'store', 'hall'] as const) if (open(saved, id)) keepers[id] = saved[id].stars.some(Boolean);
-  const s = new Street(1 + Math.floor(Math.random() * 1e6), at, known, keepers);
-  s.unlocked = new Set(HOUSES.map((h) => h.id).filter((id) => id === 'tailor' || open(saved, id)));
+  for (const { id } of houses) if (rated(id) && opened(saved, id)) keepers[id] = saved[id].stars.some(Boolean);
+  const s = new (CORNER.has(at) ? Corner : Street)(1 + Math.floor(Math.random() * 1e6), at, known, keepers);
+  s.unlocked = new Set(houses.map((h) => h.id).filter((id) => opened(saved, id)));
   return s;
 };
 document.documentElement.classList.toggle('evening', fame(saved).evening);
@@ -128,7 +133,7 @@ function show(next: typeof state): void {
   controls.busy = out ? reaching : () => false;
   controls.steady = out;
   if (out) controls.wait();
-  controls.route = out ? route : (_, to) => to;
+  controls.route = out ? (from, to) => route(from, to, (sim as Street).town) : (_, to) => to;
   document.body.classList.toggle('street', out);
   $('map').hidden = !out;
   door(out && sim instanceof Street ? sim.at : null);
@@ -172,7 +177,7 @@ function goals(): void {
     pic.draggable = false;
     b.disabled = shut;
     b.setAttribute('aria-pressed', String(r === room));
-    if (shut) row.textContent = r.yard ? 'Play the front shop' : 'Needs 1 star';
+    if (shut) row.textContent = r.yard || r.carts ? 'Play the front shop' : 'Needs 1 star';
     else if (r.yard) row.textContent = saved.yard.bill ? `Best ${money(saved.yard.bill)}` : 'New';
     else stars(row, saved[r.id as Level].stars);
     b.append(pic, ...(shut ? [build('i', 'Closed')] : []), build('b', r.name), row);
@@ -194,7 +199,7 @@ function todo(r: Room): { task: string; list: HTMLElement[] } {
     task: saved.front.bill ? '' : TASK,
     list: names(r).map((name, i) => {
       const li = build('li'), have = saved[r.id as Level].stars[i] || (state === 'pause' && told[i]);
-      li.append(build('span', '★', 'star' + (have ? ' on' : '')), i === 2 ? (have ? 'The secret' : 'Find the secret: watch the owner') : name);
+      li.append(build('span', '★', 'star' + (have ? ' on' : '')), i === 2 ? (have ? 'The secret' : `Find the secret: watch the ${r.carts ? 'manager' : 'owner'}`) : name);
       return li;
     }),
   };
@@ -211,14 +216,14 @@ function door(h: House | null): void {
   if (h === shown && h) return;
   shown = h;
   if (!h) return;
-  const r = PLACES.find((q) => q.id === h.id), on = !!r && open(saved, r.id), { task, list } = r && on ? todo(r) : { task: '', list: [] };
-  $('name').textContent = r?.name ?? 'Tailor';
-  $('enter').textContent = r ? 'Start' : 'Go in';
-  $('notice').textContent = !r ? inStock() : on ? task : r.yard ? 'Closed. Visit the front shop first.' : `Closed. One star in the ${PLACES[PLACES.indexOf(r) - 1]!.name.toLowerCase()} opens it.`;
+  const r = PLACES.find((q) => q.id === h.id), on = opened(saved, h.id), { task, list } = r && on ? todo(r) : { task: '', list: [] };
+  $('name').textContent = r?.name ?? { square: 'The square', crescent: 'The Crescent', museum: 'Museum', garden: 'Botanical Garden', lab: 'Science Lab' }[h.id as string] ?? 'Tailor';
+  $('enter').textContent = r ? 'Start' : h.arch ? 'Go through' : 'Go in';
+  $('notice').textContent = h.boards ? 'Opening soon' : on ? (r ? task : h.arch ? (h.id === 'square' ? 'Fine Foods, and more to come' : 'The shops round the fountain') : inStock()) : !r || r.yard ? 'Closed. Visit the front shop first.' : `Closed. One star in the ${PLACES[PLACES.indexOf(r) - 1]!.name.toLowerCase()} opens it.`;
   $('todo').replaceChildren(...list);
-  $('enter').hidden = !!r && !on;
-  // He gets everything out as soon as somebody stops at the door.
-  if (!r) loadOutfits().catch(() => { /* tried again on the way in */ });
+  $('enter').hidden = !on;
+  // Both are fetched as soon as he stops at the door.
+  if (h.id === 'tailor' || (on && h.id === 'square')) (h.arch ? loadCorner : loadOutfits)().catch(() => { /* tried again on the way in */ });
 }
 /** Is the mouse after a button? The card of a door goes when he does, so he waits for it. */
 const doorstep = new Doorstep();
@@ -229,15 +234,32 @@ function reaching(x: number, y: number): boolean {
 }
 function enter(h = shown): void {
   if (h?.id === 'tailor') return void visit();
+  if (h?.arch) return opened(saved, h.id) ? void goTo(h.id === 'square' ? 'crescent' : 'square') : undefined;
   const r = h && PLACES.find((q) => q.id === h.id);
   if (!r || !open(saved, r.id)) return;
   room = r;
+  // He comes out there again.
+  if (r.carts) loadCorner().catch(() => { /* tried again on the way out */ });
   begin();
 }
 /** Seconds since he went through a door, and how long it takes until he is in. */
 let threshold = 0;
 const INDOORS = 0.34;
-function stroll(at: Door = room.id as Door): void {
+/** To this door, wherever it is. For the first time round the corner its models have to be there. */
+async function goTo(at: Door): Promise<void> {
+  if (!CORNER.has(at)) return stroll(at);
+  if (going) return;
+  going = true;
+  const was = sim;
+  try { await loadCorner(); if (sim === was) stroll(at); } catch (e) {
+    console.warn('The square:', e);
+    if (await outdated()) { try { sessionStorage.setItem(BACK, `to ${at}`); location.reload(); return; } catch { /* then only the message */ } }
+    stroll('square');
+    say('The way round the corner is blocked. Try again in a moment');
+    news = 3;
+  } finally { going = false; }
+}
+function stroll(at: Door): void {
   sim = outside(at);
   owner = new Owner();
   view.reset(sim);
@@ -434,7 +456,7 @@ function bill(left: boolean): void {
   if (left && !yard) facts.push('Left early: no stars');
   const ribbons: string[] = [];
   if (counts && was.bill) { if (sim.bill > was.bill) ribbons.push('Your biggest bill yet'); else facts.push(`Your biggest: ${money(was.bill)}`); }
-  if (counts) { saved = yard ? visited(saved, yard) : add(saved, sim); for (const r of shut) if (open(saved, r.id)) ribbons.push(r.yard ? 'Endless deliveries are open now' : `The ${r.name.toLowerCase()} is open now`); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* full or forbidden: play on */ } }
+  if (counts) { saved = yard ? visited(saved, yard) : add(saved, sim); for (const r of shut) if (open(saved, r.id)) ribbons.push(r.yard ? 'Endless deliveries are open now' : r.carts ? 'The archway to the square is open now' : `The ${r.name.toLowerCase()} is open now`); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* full or forbidden: play on */ } }
   if (!stress) { const got = hand(kept, saved); if (got.length) keep(); waiting.push(...got); }
   if (waiting.length) ribbons.push(fresh(waiting));
   $('facts').textContent = facts.join(' · ');
@@ -518,6 +540,7 @@ function events(): void {
     else if (e.type === 'kick' && hint === 2) hint = 3;
     else if (e.type === 'cloth' && hint === 5) hint = 6;
     else if (e.type === 'drive' && hint === 5) hint = 9;
+    else if (e.type === 'ride' && hint === 5) { say(document.body.classList.contains('touch') ? 'Steer! Toss or Kick hops out' : 'Steer! A click hops out'); news = 2.5; hint = 9; }
     else if (e.type === 'leap' && hint === 5) hint = 7;
     else if (e.type === 'sold' && !stress) { if (sim.tower.state === 'stand') { say(`Sold for ${money(e.power)}!`); news = 1.3; } if (hint === 7) hint = 9; }
     else if (e.type === 'dead' && !stress) { say('Out of fuel'); news = 1.5; }
@@ -590,7 +613,7 @@ function advance(dt: number): number {
   if (state === 'finale') { owner.step(sim, dt); if ((after += dt) > FAINT) show('done'); return dt; }
   if (state === 'street') {
     const { entered } = sim as Street;
-    if (entered && (threshold += dt) > (view.calm ? 0 : INDOORS)) { threshold = -9; sound.play(entered.id === 'tailor' ? 'shop_door' : 'bell', { loud: entered.id === 'tailor' ? 1 : 0.45 }); enter(entered); return dt; }
+    if (entered && (threshold += dt) > (view.calm ? 0 : INDOORS)) { threshold = -9; if (!entered.arch) sound.play(entered.id === 'tailor' ? 'shop_door' : 'bell', { loud: entered.id === 'tailor' ? 1 : 0.45 }); enter(entered); return dt; }
     // Once he is through the door he goes on by himself, while it gets dark.
     if (entered && !$('view').classList.contains('in')) $('view').classList.add('in');
     const input = entered ? { ...IDLE, x: Math.sin(entered.a) * 0.6, z: -Math.cos(entered.a) * 0.6 } : prize ? IDLE : controls.read(sim.bull, (x, y) => view.ground(x, y));
@@ -712,7 +735,7 @@ go.onclick = () => (state === 'pause' ? show('play') : begin());
 $('test').onclick = () => begin(true);
 $('leave').onclick = () => show('done');
 $('again').onclick = () => begin(stress);
-$('home').onclick = () => stroll();
+$('home').onclick = () => void goTo(room.id as Door);
 $('outside').onclick = () => stroll('tailor');
 $('off').onclick = () => { if (kept.wear) put(null); };
 $('enter').onclick = () => enter();
@@ -794,7 +817,7 @@ if (checking)
       get tailor() { return tailor; },
       visit, pick,
       get prize() { return prize; },
-      view, controls, begin, sound, stroll, curtain, houses: HOUSES,
+      view, controls, begin, sound, stroll, curtain, houses: HOUSES, goTo, get door() { return shown?.id ?? null; },
       hold: (on: boolean) => (held = on),
       run: (seconds: number) => { for (let t = 0; t < seconds; t += STEP) { const d = advance(STEP); view.shards.scatter(sim.bull.x, sim.bull.z, sim.bull.vx, sim.bull.vz, 0.6); view.shards.step(d); view.drawMan(owner, STEP); view.follow(STEP); } },
       draw: () => { view.draw(0, owner, 0); face(); prices.draw(0.2, (x, y, z) => view.place(x, y, z), view.calm); },
@@ -805,5 +828,5 @@ view.warm();
 // A check can ask for a room, and gets its card straight away.
 let back: string | null = null;
 try { back = sessionStorage.getItem(BACK); sessionStorage.removeItem(BACK); } catch { /* then he starts at the title */ }
-if (asked) { show('start'); curtain(); } else if (back !== null) { stroll('tailor'); curtain(); void visit(kept.had.find((id) => id === back)); } else { stroll(); view.open(); }
+if (asked) { show('start'); curtain(); } else if (back?.startsWith('to ')) { stroll('square'); curtain(); void goTo(back.slice(3) as Door); } else if (back !== null) { stroll('tailor'); curtain(); void visit(kept.had.find((id) => id === back)); } else { stroll('front'); view.open(); }
 requestAnimationFrame((t) => { last = t; frame(t); });

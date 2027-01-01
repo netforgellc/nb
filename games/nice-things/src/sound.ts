@@ -1,11 +1,13 @@
 // Everything you hear. All of it is recorded, see assets/sounds/CREDITS.md. Nothing here changes the rules.
-import { Music, type Mood } from './music';
-import { STUFF } from './room';
+import { Market } from './grocery';
+import { BANDS, isTune, Music, type Band, type Mood } from './music';
+import { STUFF, SHELF_L, type Kind, type Room } from './room';
 import type { Event, Sim } from './sim';
 import { FOUNTAIN, Street } from './street';
 import { PIANO_HITS, Yard } from './yard';
 
 const FILES = import.meta.glob<string>('../assets/sounds/*.mp3', { query: '?url', import: 'default', eager: true });
+const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1, -4);
 /** How loud each sound is, how many versions it has, and the least time between two of them, in seconds. */
 export const CLIPS = {
   small_break: { loud: 0.85, n: 6, gap: 0.055 },
@@ -51,15 +53,35 @@ export const CLIPS = {
   splash: { loud: 1, n: 1, gap: 0.15 },
   shop_door: { loud: 0.85, n: 1, gap: 0.4 },
   pot: { loud: 0.95, n: 3, gap: 0.06 },
+  can: { loud: 0.77, n: 5, gap: 0.055 },
+  jar: { loud: 0.9, n: 4, gap: 0.06 },
+  box: { loud: 0.9, n: 4, gap: 0.06 },
+  bottle: { loud: 0.9, n: 4, gap: 0.06 },
+  squash: { loud: 0.9, n: 4, gap: 0.06 },
+  melon: { loud: 1.15, n: 2, gap: 0.12 },
+  fizz: { loud: 0.7, n: 3, gap: 0.1 },
+  cart_crash: { loud: 1.15, n: 2, gap: 0.25 },
+  geyser: { loud: 1.25, n: 1, gap: 1 },
+  cans_fall: { loud: 1.5, n: 1, gap: 1 },
+  metal_shelf: { loud: 1.15, n: 2, gap: 0.12 },
+  tuba: { loud: 1.15, n: 2, gap: 0.15 },
+  roof_fall: { loud: 1.4, n: 1, gap: 1 },
 } as const;
 export type Clip = keyof typeof CLIPS;
+/** What is only heard round the corner. It is fetched once he gets there. */
+const CORNER: ReadonlySet<string> = new Set<Clip | 'cart'>(['can', 'jar', 'box', 'bottle', 'squash', 'melon', 'fizz', 'cart', 'cart_crash', 'geyser', 'cans_fall', 'metal_shelf', 'tuba', 'roof_fall']);
+/** What the goods of Fine Foods sound like when they burst. */
+const GOODS: Partial<Record<Kind, Clip>> = { jam: 'jar', cereal: 'box', milk1: 'bottle', soda: 'bottle', eggs: 'squash', orange: 'squash', melon: 'melon' };
+/** And what can't be broken, when it is hit. */
+const HIT: Partial<Record<Kind, [Clip, How?]>> = { tuba: ['tuba'], barrel: ['barrel'], chair: ['chair'], bench: ['chair', { pitch: 0.85 }], music: ['chair', { pitch: 1.25 }], can: ['can'], dented: ['can'] };
 /** What runs on until it is told to stop, and the part of the recording that goes round, in seconds. */
-export const LOOPS: Record<'fan' | 'belt' | 'fountain' | 'day' | 'evening', { loud: number; from: number; to: number; /** No motor: it only gets louder and softer. */ even?: boolean }> = {
+export const LOOPS: Record<'fan' | 'belt' | 'fountain' | 'day' | 'evening' | 'cart', { loud: number; from: number; to: number; /** No motor: it only gets louder and softer. */ even?: boolean }> = {
   fan: { loud: 0.6, from: 0.1, to: 3.8911 },
   belt: { loud: 0.6, from: 0.1, to: 4.13 },
   fountain: { loud: 0.34, from: 0.1, to: 8.6638, even: true },
   day: { loud: 0.32, from: 0.1, to: 28.1297, even: true },
   evening: { loud: 0.32, from: 0.1, to: 32.0783, even: true },
+  cart: { loud: 1, from: 0.1, to: 4.3145 },
 };
 type Loop = keyof typeof LOOPS;
 /** The forklift beeps a D sharp. Half a tone lower it fits the quartet, which plays in D. */
@@ -68,28 +90,30 @@ const IN_TUNE = 2 ** (-1 / 12);
 const SCALE = [0, 2, 4, 7, 9, 12];
 interface How { loud?: number; pitch?: number; pan?: number; wait?: number }
 
-/** What a moment in the room sounds like. */
-export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }): [Clip, How?][] {
+/** What a moment in the room sounds like. store: in Fine Foods, where shelves are metal and the tower is a pyramid of cans. */
+export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }, store = false): [Clip, How?][] {
+  if (e.type === 'break' && GOODS[e.kind]) return [[GOODS[e.kind]!]];
   if (e.type === 'break' && e.kind === 'pot') return [['pot']];
   if (e.type === 'break') return e.giant ? [['giant_plate']] : [[e.kind === 'crate' ? 'crate' : STUFF[e.kind].bits >= 8 ? 'big_break' : 'small_break']];
   if (e.type === 'wood') {
     if (e.quiet) return [];
     // The foot of the tower has its own crash.
     if (falling && Math.hypot(e.x - foot.x, e.z - foot.z) < 0.01) return [];
+    if (store && e.d >= SHELF_L) return [['metal_shelf']];
     return [['shelf_crash', e.w < 1 ? { loud: 0.65, pitch: 1.25 } : {}]];
   }
   switch (e.type) {
     case 'flip': return [['table_hit', { pitch: e.power > 0.5 ? 0.92 : 1.12 }]];
-    case 'knock': return [e.kind === 'barrel' ? ['barrel'] : e.kind === 'chair' ? ['chair'] : ['table_hit', { loud: 0.6, pitch: 1.2 }]];
+    case 'knock': return [(e.kind && HIT[e.kind]) ?? ['table_hit', { loud: 0.6, pitch: 1.2 }]];
     case 'toss': case 'kick': return [['toss_kick', { pitch: e.type === 'kick' ? 0.9 : 1.05 }]];
-    case 'juggle': return [['juggle', { pitch: 2 ** (SCALE[Math.min(SCALE.length, e.power) - 1]! / 12) }], e.kind === 'barrel' ? ['barrel', { loud: 0.6 }] : e.kind === 'chair' ? ['chair', { loud: 0.6 }] : ['toss_kick', { loud: 0.5 }]];
+    case 'juggle': return [['juggle', { pitch: 2 ** (SCALE[Math.min(SCALE.length, e.power) - 1]! / 12) }], e.kind && HIT[e.kind] ? [HIT[e.kind]![0], { ...HIT[e.kind]![1], loud: 0.6 }] : ['toss_kick', { loud: 0.5 }]];
     // Caught on his tail it takes the table along.
     case 'cloth': return e.power ? [['cloth'], ['table_hit', { loud: 0.7 }]] : [['cloth']];
     case 'drag': return [['drag', { loud: Math.min(1, 0.35 + e.power * 0.06), pitch: 0.9 }]];
     // The fan and the belt themselves are loops, see update.
     case 'spin': return [['cloth', { pitch: 0.8 }]];
     case 'drive': return [['forklift'], ['beep', { pitch: IN_TUNE }]];
-    case 'ram': return [['shelf_crash', { loud: Math.min(1, 0.4 + e.power * 0.06), pitch: 0.8 }]];
+    case 'ram': return [store ? ['cart_crash', { loud: Math.min(1, 0.4 + e.power * 0.09) }] : ['shelf_crash', { loud: Math.min(1, 0.4 + e.power * 0.06), pitch: 0.8 }]];
     // Out of fuel: the switch clicks, and that is all.
     case 'dead': return [['lever', { loud: 0.6, pitch: 1.3 }]];
     case 'lever': return [['lever']];
@@ -114,10 +138,19 @@ export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }): [Cl
     // Shards in front of the broom.
     case 'sweep': return [['crunch', { loud: 1.3, pitch: 1.1 }]];
     case 'fire': return [['toss_kick', { pitch: 0.8 }], ['table_hit', { loud: 0.7 }]];
+    // While the pyramid comes down, its own crash is the loud one.
+    case 'dent': return [['can', { loud: falling ? 0.45 : 1 }]];
+    case 'fizz': return [['fizz']];
+    // The rolling is a loop, see update. This is him jumping in.
+    case 'ride': return [['cart_crash', { loud: 0.35, pitch: 1.25 }]];
+    case 'geyser': return [['geyser']];
+    case 'creak': return [['crate', { pitch: 0.7 }]];
+    case 'collapse': return [['roof_fall']];
     case 'bump': return [['bump']];
     case 'charge': return [['charge']];
-    case 'wobble': return [['tower_wobble', { loud: Math.min(1.2, 0.7 + e.power * 0.1) }]];
-    case 'fall': return [['tower_wobble', { loud: 1.2, pitch: 0.8 }]];
+    // A pyramid of cans clatters. Nothing in it is china.
+    case 'wobble': return store ? [0, 1, 2].map((k) => ['can', { wait: k * 0.07 }]) : [['tower_wobble', { loud: Math.min(1.2, 0.7 + e.power * 0.1) }]];
+    case 'fall': return store ? [['can'], ['can', { wait: 0.06 }]] : [['tower_wobble', { loud: 1.2, pitch: 0.8 }]];
     case 'ready': return [['drum_roll']];
     case 'sneeze': return [['sneeze']];
     case 'clump': return [['crunch', { loud: 1.6 }]];
@@ -147,8 +180,23 @@ export class Sound {
 
   constructor(public effects: number, public tunes: number) {
     // Fetched right away, so that the first crash is not a silent one. Playing has to wait for a press.
-    for (const path of Object.keys(FILES)) { const name = path.slice(path.lastIndexOf('/') + 1, -4); if (name !== 'day' && name !== 'evening') this.get(name); }
+    for (const path of Object.keys(FILES)) { const name = nameOf(path); if (name !== 'day' && name !== 'evening' && !CORNER.has(name.replace(/_\d$/, '')) && name !== 'cool' && name !== 'hurry') this.get(name); }
   }
+  /** Who plays here, and where that is. */
+  private players: Band = BANDS.quartet;
+  private where: Room['id'] | null = null;
+  /** He has come to another place. Two unpacked tunes are 45 MB, so a phone only keeps those of the band that plays. */
+  private arrive(at: Room['id']): void {
+    if (at === this.where) return;
+    this.where = at;
+    this.players = at === 'grocery' ? BANDS.jazz : BANDS.quartet;
+    for (const name of this.clips.keys()) if (isTune(name) && !this.needs(name)) this.clips.delete(name);
+    if (at === 'square' || at === 'grocery') for (const path of Object.keys(FILES)) { const name = nameOf(path); if (CORNER.has(name.replace(/_\d$/, ''))) this.get(name); }
+    // On the square the next band is already on its way.
+    for (const t of [this.players.polite, this.players.frantic, ...(at === 'square' ? [BANDS.jazz.polite, BANDS.jazz.frantic] : [])]) this.get(t);
+    if (this.c) this.decode();
+  }
+  private needs(name: string): boolean { return !isTune(name) || name === this.players.polite || name === this.players.frantic; }
   /** Inside the tailor's nothing is heard of the street. */
   indoors = false;
   private now: 'day' | 'evening' | null = null;
@@ -160,8 +208,12 @@ export class Sound {
     if (this.c) this.decode();
   }
   private decode(): void {
-    for (const [name, raw] of this.raw) void raw.then((b) => b && this.c!.decodeAudioData(b)).then((b) => b && this.clips.set(name, b)).catch(() => {}); // the game is fine without
-    this.raw.clear();
+    for (const [name, raw] of this.raw) {
+      if (!this.needs(name)) continue;
+      this.raw.delete(name);
+      // The game is fine without it. He may also have moved on by the time it is ready.
+      void raw.then((b) => b && this.c!.decodeAudioData(b)).then((b) => { if (b && this.needs(name)) this.clips.set(name, b); }).catch(() => {});
+    }
   }
 
   /** Call on every press: browsers only allow sound after one, and phones stop it after a call. */
@@ -220,7 +272,7 @@ export class Sound {
 
   hear(e: Event, sim: Sim): void {
     const falling = sim.tower.state !== 'stand', pan = (e.x - sim.bull.x) / 11;
-    for (const [clip, how] of soundsOf(e, falling, sim.room.tower)) {
+    for (const [clip, how] of soundsOf(e, falling, sim.room.tower, !!sim.room.carts)) {
       const gain = this.play(clip, { ...how, pan });
       if (clip === 'charge' && gain) this.gallop = gain;
       if (clip === 'forklift' && gain) this.motor = gain;
@@ -228,6 +280,8 @@ export class Sound {
       if (clip === 'swing' && gain) this.crystals = gain;
       if (clip === 'drum_roll') this.roll = sim.time;
     }
+    // The pyramid slides apart, and crashes with the first can that lands.
+    if (sim instanceof Market) { if (falling && !this.crashed && (e.type === 'dent' || sim.tower.state === 'down')) { this.crashed = true; this.play('cans_fall', { pan }); } return; }
     // The big crash comes when the first of the giant pieces lands, not when the tower starts to lean.
     if (falling && !this.crashed && ((e.type === 'break' && e.y < 0.6 && STUFF[e.kind].bits >= 8) || (e.type === 'wood' && sim.tower.state === 'down'))) { this.crashed = true; this.play('tower_fall'); }
   }
@@ -267,9 +321,13 @@ export class Sound {
 
   /** Every frame. crunched: how many shards he has just stepped on. */
   update(sim: Sim, mood: Mood, crunched: number): void {
-    const { c } = this;
+    this.arrive(sim.room.id);
+    const { c, players } = this;
     if (!c || c.state !== 'running') return;
-    if (this.clips.has('menuet') && this.clips.has('finale')) this.music!.update(mood);
+    // A new band waits until it is complete, and the old one has stopped by then.
+    const here = this.clips.has(players.polite) && this.clips.has(players.frantic);
+    if (here) this.music!.band = players;
+    this.music!.update(here ? mood : 'off');
     const b = sim.bull;
     if (crunched) this.play('crunch', { loud: Math.min(1.3, 0.5 + crunched * 0.12) });
     // The hooves stop when he does.
@@ -283,10 +341,13 @@ export class Sound {
     }
     // The fan and the belt slow down in their last second. On the cards they are silent.
     for (const name of ['fan', 'belt'] as const) this.hold(name, mood === 'quiet' ? 0 : Math.min(1, Math.max(0, sim[name].left)));
+    // A cart rattles for as long as it rolls, loudest with him in it.
+    const roll = sim instanceof Market && mood !== 'quiet' ? Math.max(0, ...sim.carts.map((q) => (Math.hypot(q.vx, q.vz) / 9) * (sim.trip?.cart === q ? 1 : 0.5))) : 0;
+    this.hold('cart', roll > 0.12 ? Math.min(1, roll) : 0);
     // Out in the street: the hour, and the fountain, louder the closer he is.
     const out = sim instanceof Street && !this.indoors;
     for (const name of ['day', 'evening'] as const) this.hold(name, out && this.now === name ? 1 : 0);
-    this.hold('fountain', out ? Math.max(0.3, 1.15 - Math.hypot(b.x - FOUNTAIN.x, b.z - FOUNTAIN.z) / 11) : 0);
+    this.hold('fountain', out && sim.town.wet ? Math.max(0.3, 1.15 - Math.hypot(b.x - FOUNTAIN.x, b.z - FOUNTAIN.z) / 11) : 0);
     // The drum rolls again when he comes back to the tower, but not all the time.
     if (sim.ready && sim.tower.state === 'stand' && (mood === 'polite' || mood === 'frantic') && sim.time - this.roll > 8 && Math.hypot(b.x - sim.room.tower.x, b.z - sim.room.tower.z) < 2.6) { this.roll = sim.time; this.play('drum_roll', { loud: 0.7 }); }
   }
