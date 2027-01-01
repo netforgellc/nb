@@ -10,6 +10,7 @@ import { fittings, WINGS } from './booth';
 import { LAMP } from './lights';
 import { flies, type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim, SPECS, STAY } from './sim';
 import type { Guard } from './camp';
+import { Foam } from './foam';
 import type { Ship } from './ship';
 import { stamp } from './icons';
 import { clamp, ease, flat, mix, type Point } from './util';
@@ -77,6 +78,7 @@ export class View {
   private men: Body[] = [];
   /** The warship's hull. Its guns and funnels are bodies of their own, held in place by it. */
   private hull: THREE.Object3D | null = null;
+  private foam: Foam | null = null;
   private loads = new Map<Cargo, THREE.Object3D>();
   /** Coming down right now: things that tip over, and buildings that sink into their own dust. */
   private falls: { t: Thing; o: THREE.Object3D; at: number }[] = [];
@@ -160,7 +162,7 @@ export class View {
     const fog = this.scene.fog as THREE.Fog;
     fog.color.set(night ? 0x0c1424 : green ? 0xb3beb6 : 0xc9ad88);
     (this.scene.background as THREE.Color).set(night ? 0x0c1424 : green ? 0xa9b5ad : 0xb99f7d);
-    [fog.near, fog.far] = green ? [80, 330] : [110, 420];
+    [fog.near, fog.far] = green ? [105, 390] : [110, 420];
     this.night?.enter(sim);
     if (this.works) this.scene.remove(this.works.group);
     this.works = Works.has(sim) ? new Works(sim) : null;
@@ -287,6 +289,12 @@ export class View {
     [this.afloat, this.nurse] = [[], null];
     this.falls = [];
     if (this.hull) this.scene.remove(this.hull);
+    if (this.foam) {
+      this.scene.remove(this.foam.mesh);
+      this.foam.dispose();
+    }
+    this.foam = sim.ship ? new Foam(sim.ship, this.pic.detail, this.time) : null;
+    if (this.foam) this.scene.add(this.foam.mesh);
     this.hull = sim.ship ? model('warship') : null;
     if (this.hull) this.scene.add(this.hull);
     this.dress(sim);
@@ -474,18 +482,13 @@ export class View {
   }
   private poseShip(ship: Ship, dt: number): void {
     const o = this.hull!;
+    this.foam!.step(dt);
     o.visible = flat(ship, this.now) < 250;
     if (!o.visible) return;
     o.position.set(ship.x, ship.y, ship.z);
     o.rotation.set(ship.pitch, ship.yaw, ship.roll, 'YXZ');
     o.updateMatrixWorld();
-    // Its wake
-    if (ship.v > 0.4 && dt && Math.random() < 0.55) {
-      const [s, c] = [Math.sin(ship.yaw), Math.cos(ship.yaw)];
-      const side = Math.random() < 0.5 ? -1 : 1;
-      const [z, x] = Math.random() < 0.5 ? [-41, Math.random() * 5 * side] : [36 - Math.random() * 14, 4.6 * side];
-      this.fx.puff(ship.x + x * c + z * s, 0.1, ship.z - x * s + z * c, true);
-    }
+    if (dt) this.foam!.spray((x, z) => this.fx.puff(x, 0.1, z, true));
   }
   private poseMount(b: Body, f: Foe, ship: Ship, dt: number): void {
     const o = this.hull!;
@@ -773,16 +776,9 @@ export class View {
 
   private afloat: THREE.Object3D[] = [];
   private nurse: THREE.Object3D | null = null;
-  /** The hospital boat, what the flood carries along, and the mist. */
+  /** The hospital boat, and what the flood carries along. */
   private river(sim: Sim, dt: number): void {
     const { boats, dam, land } = sim;
-    if (sim.zone.lake) {
-      const { mist } = sim;
-      const fog = this.scene.fog as THREE.Fog;
-      const k = ease(0.5, dt || 1);
-      fog.near = mix(fog.near, mix(105, 62, mist), k);
-      fog.far = mix(fog.far, mix(390, 262, mist), k);
-    }
     const t = this.time.value;
     if (boats) {
       const h = boats.hospital;

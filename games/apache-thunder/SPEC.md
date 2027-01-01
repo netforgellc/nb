@@ -418,7 +418,8 @@ town's defense and in the warship's chase; it has its own volume control.
 - **The delta's own danger is three things, each in its own part of the map:** gunboats that hunt along the channels and call each
   other over (sinking them, or dropping a bridge into a channel, makes that area safer); guns hidden in reeds and under palms that
   show themselves only when they fire; armed boats mixed in with fishing boats, so you look before you shoot.
-- **Weather:** morning mist over the water that burns off to sun as jobs get done.
+- **Weather:** a light haze in the distance. It began as morning mist that burned off as jobs got done, but that washed out the
+  colors at the start. Enemies still see less far at first (`Sim.mist`).
 - **Special jobs:** lift a small patrol boat off the water and swing it home; escort a hospital boat down the channels past the
   gunboats.
 - Breaching the dam with the town's flood gate still open is possible, floods the town and costs a heavy fine. The co-pilot warns

@@ -289,7 +289,7 @@ export class Sim {
   camp: Camp | null = null;
   /** The pilot who defends the refinery. */
   ace: Viper | null = null;
-  /** Morning mist, from 1 down to 0. It lifts as jobs get done. */
+  /** How badly the enemy sees in the delta's morning haze, from 1 down to 0 as jobs get done. The picture stays clear. */
   get mist(): number {
     if (!this.zone.lake) return 0;
     return this.jobs ? clamp(1 - this.jobs.done / 4) : 0.5;
