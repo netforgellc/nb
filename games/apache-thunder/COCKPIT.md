@@ -23,6 +23,10 @@ Balanced A framing normally; glance down toward C (full panel) during interactio
 
 Use existing text co-pilot with short threat bearings and rescue corrections, directional warning tones, muffled exterior sounds and rotor vibration. Respect volume and reduced motion [assumed: limit bank and remove vibration]. No recorded dialogue, hands, damage overlays, startup checklist or new failures. On shootdown show warning and first spin inside, cut outside for the existing crash, restore preferred view at respawn.
 
+## Playable proof
+
+Open `?flight=convoy`, `?flight=ridge` or `?flight=rescue` from the game root. H returns from flight to the drill picker. Each drill starts fresh with four flares; convoy and ridge also have boost, while rescue keeps the standard engine for hover testing. C holds the live panel. Keyboard equivalents: 1–3 select weapons, N toggles map/radar, Z changes range, J selects the next available job. The belly camera replaces the map on slow approaches. The first-pass panel and thermal shading are provisional; review banking, aiming, visibility and sound on a desktop before the art pass.
+
 ## Proof and release gates
 
 1. Private Desert Coast flight: one-key switch, FPS aim, banking, pop up, gun versus rockets. Offer repeatable convoy, ridge and rescue starts isolated from campaign saves [assumed].

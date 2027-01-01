@@ -1,6 +1,7 @@
 // Puts the simulation on the screen.
 import * as THREE from 'three';
 import { Effects } from './fx';
+import { Cockpit, type Seat } from './seat';
 import { Ground, loadPictures, lying, type Pictures } from './ground';
 import { Scenery, type Thing } from './scenery';
 import { loadModels, model, wind } from './models';
@@ -64,6 +65,10 @@ export class View {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(36, 1, 4, 420);
+  seat: Seat = { active: false, yaw: 0, pitch: 0, zoom: false, thermal: false, glance: false, belly: false, reduced: false };
+  readonly bellyCanvas = Object.assign(document.createElement('canvas'), { width: 320, height: 320 });
+  bank = 0;
+  private cockpit?: Cockpit;
   fx!: Effects;
   private pic!: Pictures;
   private ground: Ground | null = null;
@@ -695,7 +700,8 @@ export class View {
 
     // ---------- the helicopter ----------
     const gone = me.state === 'gone';
-    this.heli.visible = this.ghost.visible = !gone;
+    const inside = this.seat.active && !this.staged && !gone;
+    this.heli.visible = this.ghost.visible = !gone && !inside;
     const lean = clamp(Math.hypot(me.ax, me.az) * 0.0165, 0, 0.42);
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(me.az, 0, -me.ax).normalize(), me.state === 'parked' ? 0 : lean);
     if (me.state === 'falling') q.setFromAxisAngle(new THREE.Vector3(1, 0, 0.6).normalize(), Math.min(0.7, me.clock * 0.6));
@@ -740,7 +746,7 @@ export class View {
     // The load hangs straight along its rope
     const line = slung ? new THREE.Vector3(at.x - slung.x, Math.max(1, from - slung.y), at.z - slung.z).normalize() : UP;
     const end = slung ? slung.y + line.y * 2 : lifted ? lifted.y + 2.5 : mix(from - 0.3, floor + 1.7, me.cable);
-    this.cable.visible = this.hook.visible = (me.cable > 0.02 || !!slung) && !gone;
+    this.cable.visible = this.hook.visible = (me.cable > 0.02 || !!slung) && !gone && !inside;
     this.cable.position.set(at.x, from, at.z);
     const foot = new THREE.Vector3(slung ? slung.x + line.x * 2 : at.x, end, slung ? slung.z + line.z * 2 : at.z);
     const way = foot.clone().sub(this.cable.position);
@@ -824,12 +830,24 @@ export class View {
     const blow = me.state === 'flying' ? 1 : me.state === 'parked' ? 0.45 : 0;
     wind.time.value = this.time.value;
     wind.wash.value.set(at.x, at.y, at.z, mix(wind.wash.value.w, blow, ease(2, dt)));
-    this.ground?.update(this.look.x + me.vx * 1.2, this.look.z - 25 + me.vz * 1.2);
     const cam = this.camera;
-    cam.position.set(this.look.x + Math.sin(this.time.value * 71) * j, this.look.y + Math.sin(PITCH) * this.far + Math.sin(this.time.value * 83) * j, this.look.z + Math.cos(PITCH) * this.far);
-    cam.rotation.set(-PITCH, 0, 0);
-    cam.updateMatrixWorld();
-    if (this.staged) this.title(at);
+    if (inside) {
+      this.ground?.update(at.x, at.z);
+      this.cockpit ??= new Cockpit();
+      this.bank = this.cockpit.aim(cam, this.seat, me, at, this.time.value, dt, j);
+    } else {
+      this.ground?.update(this.look.x + me.vx * 1.2, this.look.z - 25 + me.vz * 1.2);
+      this.bank = 0;
+      if (cam.near !== 4) {
+        cam.near = 4;
+        cam.fov = 36;
+        cam.updateProjectionMatrix();
+      }
+      cam.position.set(this.look.x + Math.sin(this.time.value * 71) * j, this.look.y + Math.sin(PITCH) * this.far + Math.sin(this.time.value * 83) * j, this.look.z + Math.cos(PITCH) * this.far);
+      cam.rotation.set(-PITCH, 0, 0, 'XYZ');
+      cam.updateMatrixWorld();
+      if (this.staged) this.title(at);
+    }
     // The shadow picture moves in whole pixels, or its edges crawl
     const step = 176 / this.sun.shadow.mapSize.x;
     const right = new THREE.Vector3().crossVectors(UP, SUN).normalize();
@@ -844,7 +862,8 @@ export class View {
     if (sim.ace && sim.ace.dawn !== this.morning) this.dawn(sim.ace.dawn);
     fx.update(dt, cam);
     this.night?.update(sim, fx, this.heli, this.renderer.domElement.height, this.time.value, dt);
-    this.renderer.render(this.scene, cam);
+    if (inside) this.cockpit!.render(this.renderer, this.scene, cam, this.seat, sim, this.time.value, this.bellyCanvas, this.bodies, this.men);
+    else this.renderer.render(this.scene, cam);
   }
 
   private afloat: THREE.Object3D[] = [];

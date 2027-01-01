@@ -31,6 +31,8 @@ export class Controls {
   private dash = false;
   touch = false;
   live = false;
+  cockpit = false;
+  down(code: string): boolean { return this.keys.has(code); }
   /** Called when the browser lets go of the mouse without being asked: Esc, or another window. */
   lost = () => {};
   /** Whether to keep the mouse in the window at all. */
@@ -160,6 +162,7 @@ export class Controls {
   }
   /** The button under the crosshair, if any. */
   private button(): HTMLElement | null {
+    if (this.cockpit) return null;
     const el = document.elementFromPoint(this.mouse.x, this.mouse.y);
     return el?.closest<HTMLElement>('#hud button, #map') ?? null;
   }
@@ -222,8 +225,12 @@ export class Controls {
       c.auto = !hand;
       return c;
     }
-    c.gun = !!k('Space') || this.mouse.left;
-    c.rocket = !!k('KeyE') || this.mouse.right;
+    c.boost = !!k('KeyB');
+    c.wide = true;
+    c.rise = !!k('ShiftLeft','ShiftRight');
+    c.gun = this.mouse.left;
+    c.rocket = !!k('KeyX') || this.mouse.right;
+    if (k('Space')) c[this.weapon] = true;
     if (this.mouse.on && under) c.at = under;
     else c.auto = true;
     return c;

@@ -48,6 +48,12 @@ export interface Command {
   /** Lets go of what hangs on the winch. */
   drop: boolean;
   boost: boolean;
+  /** Desktop: climb above automatic terrain clearance. */
+  rise?: boolean;
+  /** Desktop cannon traverse, independent of the rocket pods. */
+  wide?: boolean;
+  /** Cockpit center ray in world radians. Zero looks down +Z; positive pitch looks up. */
+  sight?: { yaw: number; pitch: number };
 }
 export const IDLE: Command = { x: 0, z: 0, at: null, way: null, auto: false, gun: false, rocket: false, missile: false, flare: false, drop: false, boost: false };
 
@@ -259,6 +265,21 @@ export type Happening =
   | { k: 'level' | 'hunt' | 'lit' }
   | { k: 'lock' | 'launch' | 'aboard' | 'home' | 'landed' | 'lift' | 'fall' | 'fresh' | 'empty' | 'end' | 'hooked' | 'dropped' | 'locked' | 'boost' | 'saved' };
 
+function direction({ yaw, pitch }: NonNullable<Command['sight']>): Point {
+  const horizontal = Math.cos(pitch);
+  return { x: Math.sin(yaw) * horizontal, y: Math.sin(pitch), z: Math.cos(yaw) * horizontal };
+}
+
+function offNose({ me, aimAt }: Sim): number {
+  return Math.abs(turn(me.yaw, Math.atan2(aimAt.x - me.x, aimAt.z - me.z)));
+}
+
+const ROCKET_ARC = 0.2;
+export function rocketReady(sim: Sim): boolean {
+  const { me } = sim;
+  return me.state === 'flying' && me.rockets >= 1 && me.reload <= 0 && offNose(sim) < ROCKET_ARC;
+}
+
 export class Sim {
   readonly land: Land;
   private r = rng(7);
@@ -279,6 +300,8 @@ export class Sim {
   cargo: Cargo[] = [];
   /** What the winch is busy with, so that the helicopter holds still above it. */
   private under: Spot | null = null;
+  /** Includes the descent back to normal winching height. */
+  private raised = false;
   jobs: Missions | null = null;
   ship: Ship | null = null;
   train: Train | null = null;
@@ -576,7 +599,7 @@ export class Sim {
     if (me.state === 'parked') {
       me.vx = me.vz = 0;
       me.y = mix(me.y, land.floor(me.x, me.z) + 1.6, ease(5, dt));
-      if (push > 0.2) {
+      if (push > 0.2 || c.rise) {
         me.state = 'flying';
         this.events.push({ k: 'lift' });
       } else {
@@ -618,7 +641,7 @@ export class Sim {
       if (Math.abs(me.z) > this.land.edge) wz -= Math.sign(me.z) * s;
       this.radio(land.wet(me.x, me.z) ? 'edgeSea' : 'edge', 3);
     }
-    const lifting = this.under;
+    const lifting = c.rise ? null : this.under;
     if (push < 0.1) {
       // Hands off: it settles into a hover, over the person it is winching if there is one
       const pull = lifting ?? (home ? this.home : null);
@@ -650,7 +673,9 @@ export class Sim {
       want = Math.max(want, land.top(me.x + me.vx * s, me.z + me.vz * s) + clear - Math.max(0, s - 0.35) * 17);
     }
     for (let i = 0; i < 4; i++) want = Math.max(want, land.top(me.x + [6, -6, 0, 0][i], me.z + [0, 0, 6, -6][i]) + 7);
-    const landing = home && push < 0.1 && speed < 7 && flat(me, this.home) < 8;
+    if (c.rise) want += 24;
+    this.raised = !!c.rise || (this.raised && me.y > land.top(me.x, me.z) + clear + 3);
+    const landing = !this.raised && home && push < 0.1 && speed < 7 && flat(me, this.home) < 8;
     if (landing) want = land.floor(me.x, me.z) + 1.5;
     const rise = clamp((want - me.y) * 2.6, landing ? -5 : -11, 24);
     me.vy = mix(me.vy, rise, ease(7, dt));
@@ -663,7 +688,8 @@ export class Sim {
     }
     // The nose follows the crosshair or the thumb. With buttons only, it follows the way you fly, or the target
     let face = me.yaw;
-    if (c.at && flat(c.at, me) > 4) face = Math.atan2(c.at.x - me.x, c.at.z - me.z);
+    if (c.sight) face = c.sight.yaw;
+    else if (c.at && flat(c.at, me) > 4) face = Math.atan2(c.at.x - me.x, c.at.z - me.z);
     else if (c.way !== null) face = c.way;
     else if (c.auto && this.target && (c.gun || c.rocket)) face = Math.atan2(this.target.x - me.x, this.target.z - me.z);
     else if (push > 0.1) face = Math.atan2(c.x, c.z);
@@ -721,7 +747,7 @@ export class Sim {
         if (c.way !== null || c.auto) miss *= SPECS[f.kind].range ? 0.8 : 1;
         if (far > 115) continue;
       }
-      if (f === this.target) miss *= 0.75;
+      if (!c.wide && f === this.target) miss *= 0.75;
       if (miss < best && this.land.clear(me, { x: f.x, y: f.y + SPECS[f.kind].tall * 0.7, z: f.z })) [best, found] = [miss, f];
     }
     return found;
@@ -744,9 +770,68 @@ export class Sim {
     return true;
   }
 
-  private shoot(c: Command, dt: number): void {
+  /** The overhead picker starts 20 m out and puts a miss on the floor. Here even
+   * very close ground matters, and a clear ray must keep going into the sky. */
+  private sight(ray: Point): void {
+    const { me, land } = this;
+    const { x, y, z } = ray;
+    const at = (d: number) => ({ x: me.x + x * d, y: me.y + y * d, z: me.z + z * d });
+    const solid = (d: number) => land.top(me.x + x * d, me.z + z * d) >= me.y + y * d;
+    let end = 200;
+    for (let d = 1; d <= end; d++) {
+      if (!solid(d)) continue;
+      end = d;
+      for (let step = 0.5; step >= 1 / 64; step /= 2) if (solid(end - step)) end -= step;
+      break;
+    }
+    const obstacle = land.things.along(me, at(end)).find(q => !q.t.make.light);
+    if (obstacle) end *= obstacle.at;
+    this.aimAt = at(end);
+    this.mark = null;
+    this.rails = null;
+    const hit = this.sighted(ray, end);
+    this.target = hit?.foe ?? null;
+    if (hit) this.aimAt = hit.at;
+  }
+
+  /** Prefer direct hits, then near misses within 2.6 degrees and 4.5 m.
+   * Only the current ray counts. Top-tier missiles can look through cover. */
+  private sighted(ray: Point, end: number, over = false): { foe: Foe; at: Point } | null {
+    const { me, land } = this;
+    let best = Infinity;
+    let found = null;
+    for (const f of this.foes) {
+      if (!f.alive || civil(f) || f.hidden || f.spared || f.asleep || f.tough) continue;
+      if (over && (flies(f.kind) || f.kind === 'trooper')) continue;
+      const { tall } = SPECS[f.kind];
+      const dx = f.x - me.x, dy = f.y + tall / 2 - me.y, dz = f.z - me.z;
+      const rangeSq = dx * dx + dy * dy + dz * dz;
+      if (rangeSq > (over ? 150 : 135) ** 2) continue;
+      const along = dx * ray.x + dy * ray.y + dz * ray.z;
+      if (along <= 0) continue;
+      const d = Math.min(along, end);
+      const on = { x: me.x + d * ray.x, y: me.y + d * ray.y, z: me.z + d * ray.z };
+      const direct = on.y >= f.y && on.y <= f.y + tall && this.inside(f, on);
+      const gap = Math.sqrt(Math.max(0, rangeSq - along * along));
+      const assist = gap <= Math.min(4.5, along * 0.045);
+      if (!direct && !assist) continue;
+      const score = direct ? d : 200 + gap / along;
+      if (score >= best) continue;
+      // A direct hit can be the face of a building, or the exposed top of a
+      // target behind cover. Don't drag it down or across to a hidden center.
+      const center = { x: f.x, y: me.y + dy, z: f.z };
+      const clear = assist && (over || (along <= end && land.clear(me, center) && !land.things.along(me, center).some(q => !q.t.make.light)));
+      if (!direct && !clear) continue;
+      best = score;
+      found = { foe: f, at: clear ? center : on };
+    }
+    return found;
+  }
+
+  private aim(c: Command): void {
+    if (c.sight) return this.sight(direction(c.sight));
     const me = this.me;
-    if (((this.t * 60) | 0) % 6 === 0 || !this.target?.alive) {
+    if (c.wide || ((this.t * 60) | 0) % 6 === 0 || !this.target?.alive) {
       this.target = this.pick(c);
       const free = !this.target && !c.at && (c.gun || c.rocket);
       this.rails = (free && c.rocket && this.train?.mark(me, c.way ?? me.yaw)) || null;
@@ -763,12 +848,18 @@ export class Sim {
       const [x, z] = [me.x + Math.sin(w) * 55, me.z + Math.cos(w) * 55];
       this.aimAt = { x, z, y: this.land.top(x, z) };
     }
+  }
+
+  private shoot(c: Command, dt: number): void {
+    this.aim(c);
+    const { me, target: f } = this;
+    const { things } = this.land;
     me.wait -= dt;
     me.reload -= dt;
-    const near = f?.kind === 'viper' && !c.at ? this.ace!.bait : null;
+    const near = f?.kind === 'viper' && !c.at && !c.sight ? this.ace!.bait : null;
     const fire = (kind: 'gun' | 'rocket', fast: number, side: number, fwd: number, spread: number, harm: number) => {
       const [s, k] = [Math.sin(me.yaw), Math.cos(me.yaw)];
-      const o = { x: me.x + s * fwd + k * side, y: me.y - 0.9, z: me.z + k * fwd - s * side };
+      const o = c.sight && kind === 'gun' ? { x: me.x, y: me.y, z: me.z } : { x: me.x + s * fwd + k * side, y: me.y - 0.9, z: me.z + k * fwd - s * side };
       // By thumb, rockets go for the tank next to Viper
       const tank = kind === 'rocket' && near ? things.aim(near) : null;
       const at = tank ?? this.aimAt;
@@ -784,9 +875,8 @@ export class Sim {
       this.shots.push({ ...o, kind, mine: true, vx: x * fast, vy: y * fast, vz: z * fast, life: kind === 'gun' ? 0.75 : 2, harm, age: 0, from: 'me', past: !!f });
       this.events.push({ k: 'fire', ...o, yaw: me.yaw, what: kind, mine: true });
     };
-    // Nothing leaves until the nose has come most of the way round
-    const lined = Math.abs(turn(me.yaw, Math.atan2(this.aimAt.x - me.x, this.aimAt.z - me.z))) < 0.6;
-    if (c.gun && lined && me.wait <= 0) {
+    const off = offNose(this);
+    if (c.gun && off < (c.wide ? 1.9 : 0.6) && me.wait <= 0) {
       if (me.gun >= 1) {
         me.gun--;
         // What is left over counts for the next round, or there would be nothing between 4 and 5 steps
@@ -798,7 +888,7 @@ export class Sim {
         this.events.push({ k: 'empty' });
       }
     }
-    if (c.rocket && lined && me.reload <= 0) {
+    if (c.rocket && off < (c.wide || c.sight ? ROCKET_ARC : 0.6) && me.reload <= 0) {
       if (me.rockets >= 1) {
         me.rockets--;
         me.side = -me.side;
@@ -871,6 +961,7 @@ export class Sim {
   }
   /** What the crosshair would be on if hills were made of glass. */
   private behind(c: Command): Foe | null {
+    if (c.sight) return this.sighted(direction(c.sight), 150, true)?.foe ?? null;
     const me = this.me;
     const l = this.foes.filter((f) => f.alive && !f.spared && !f.asleep && !f.tough && !f.hidden && !civil(f) && f.kind !== 'trooper' && !flies(f.kind) && flat(f, me) < 150);
     const miss = (f: Foe) => (c.at ? flat(f, c.at) : 30 * Math.abs(turn(c.way ?? me.yaw, Math.atan2(f.x - me.x, f.z - me.z))) + flat(f, me) * 0.05) - SPECS[f.kind].r;
@@ -890,6 +981,7 @@ export class Sim {
     this.under = null;
     let busy = held || this.crew.some((a) => a.state === 'run' || a.state === 'lift');
     const flying = me.state === 'flying';
+    const low = flying && !this.raised;
     let down = false;
     for (const a of this.crew) {
       a.moving = 0;
@@ -909,7 +1001,7 @@ export class Sim {
       if (a.state === 'wait') {
         a.y = Math.max(ground, a.y - 12 * dt);
         // One at a time
-        if (flying && !busy && speed < 9 && flat(a, me) < 15) {
+        if (low && !busy && speed < 9 && flat(a, me) < 15) {
           if (seats > 0) [a.state, busy] = ['run', true];
           else if (this.t - this.full > 20) {
             this.full = this.t;
@@ -918,7 +1010,7 @@ export class Sim {
         }
       }
       if (a.state !== 'run' && a.state !== 'lift') continue;
-      if (!flying || speed > 11 || flat(a, me) > 20 || (me.calm < 0.05 && a.state === 'lift' && gear.ups.winch < 3)) {
+      if (!low || speed > 11 || flat(a, me) > 20 || (me.calm < 0.05 && a.state === 'lift' && gear.ups.winch < 3)) {
         a.state = 'wait';
         a.t = 0;
         continue;
@@ -945,7 +1037,7 @@ export class Sim {
       }
     }
     if (this.haul(c, flying, speed, busy && !held, dt)) down = true;
-    if (!down && this.dam?.work(flying && speed < 9, dt)) [down, this.under] = [true, this.dam.brake];
+    if (!down && this.dam?.work(low && speed < 9, dt)) [down, this.under] = [true, this.dam.brake];
     const lifting = this.crew.some((a) => a.state === 'lift');
     me.cable = clamp(me.cable + (down ? (lifting ? 0 : dt / 0.9) : -dt / 0.6));
   }
@@ -955,10 +1047,11 @@ export class Sim {
   /** Crates and trucks. True while the cable is needed. */
   private haul(c: Command, flying: boolean, speed: number, busy: boolean, dt: number): boolean {
     const { me, land, gear } = this;
+    const low = flying && !this.raised;
     let down = false;
     let taken = busy || this.cargo.some((q) => q.state === 'slung' || q.state === 'hook');
     // A strong winch takes trucks that nobody drives any more
-    if (!taken && flying && gear.ups.winch > 1 && speed < 5) {
+    if (!taken && low && gear.ups.winch > 1 && speed < 5) {
       const f = this.foes.find((q) => q.alive && !q.spared && (q.kind === 'lorry' || q.kind === 'tanker') && flat(q, me) < 6 && (!q.trip || q.trip.fuel <= 0 || q.trip.stuck));
       if (f && !this.shots.some((s) => !s.mine)) {
         this.load('truck', f, `t${f.id}`);
@@ -971,11 +1064,11 @@ export class Sim {
       const ground = land.floor(q.x, q.z);
       if (q.state === 'ground') {
         q.y = ground;
-        if (taken || !flying || speed > 8 || q.rest > 0 || flat(q, me) > 11 || (q.kind === 'repair' && me.hp > 95)) continue;
+        if (taken || !low || speed > 8 || q.rest > 0 || flat(q, me) > 11 || (q.kind === 'repair' && me.hp > 95)) continue;
         [q.state, q.t, taken] = ['hook', 0, true];
       }
       if (q.state === 'hook') {
-        if (!flying || speed > 9 || flat(q, me) > 13) {
+        if (!low || speed > 9 || flat(q, me) > 13) {
           q.state = 'ground';
           continue;
         }
@@ -1005,7 +1098,7 @@ export class Sim {
       if (q.state === 'slung') {
         this.swing(q, dt);
         const home = flat(me, this.home) < 16;
-        if (home && speed < 9 && q.kind !== 'charge') {
+        if (home && !this.raised && speed < 9 && q.kind !== 'charge') {
           // Set down beside the pad
           Object.assign(q, { state: 'home', x: this.home.x - 13, z: this.home.z + 9 + (this.cargo.filter((k) => k.state === 'home').length % 3) * 4, t: 0 });
           q.y = land.floor(q.x, q.z);

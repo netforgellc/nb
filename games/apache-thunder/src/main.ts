@@ -1,5 +1,7 @@
 import { CREW, hire } from './lines';
-import { again, EXPLORE, main, MAIN, gear, open as openSave, PLAIN, readAll, renewed, TIERS, write, type Save, type ZoneId, ZONES } from './campaign';
+import { Flight } from './flight';
+import { drill } from './drills';
+import { fresh, again, EXPLORE, main, MAIN, gear, open as openSave, PLAIN, readAll, renewed, TIERS, write, type Save, type ZoneId, ZONES } from './campaign';
 import { country, desk, look, looked, sketch, wild } from './screens';
 import { drawMap } from './ground';
 import { Land } from './land';
@@ -12,6 +14,7 @@ import { IDLE, Sim, STEP, type Command, type Happening } from './sim';
 import { asset } from './asset';
 import { Sound } from './sound';
 import './style.css';
+import './flight.css';
 import { clamp, flat, seedFrom, type Point } from './util';
 import { View } from './view';
 import type { Zone } from './zone';
@@ -48,10 +51,25 @@ $<HTMLImageElement>('face').src = asset('portrait.webp');
 (document.querySelector('#country img') as HTMLImageElement).src = asset('country.webp');
 document.body.classList.toggle('touch', phone);
 input.touch = phone;
+const flight = new Flight(view,input,sound);
+const choice = query.get('flight');
+const practice = !phone && (choice==='convoy'||choice==='ridge'||choice==='rescue') ? choice : null;
+const briefing=document.createElement('section');
+if(practice){
+  briefing.id='flightBrief';
+  const notes={convoy:'Strafe with A / D. Keep the truck in the sight with the mouse. Fire the cannon with left click.',ridge:'Hold Shift to rise above the ridge. E opens the gunner sight. T toggles thermal. Release Shift to duck back down.',rescue:'Approach slowly. Let go of the movement keys to brake. Watch the left screen for the winch view.'};
+  briefing.innerHTML=`<article><small>APACHE THUNDER  &nbsp; / &nbsp; DESERT COAST &nbsp; · &nbsp; PRACTICE</small>
+  <h1>Flight test</h1><nav>${(['convoy','ridge','rescue'] as const).map(id=>`<a href="?flight=${id}" class="${id===practice?'chosen':''}">${id}</a>`).join('')}</nav>
+  <p>${notes[practice]}</p><div>V &nbsp; Switch view &nbsp; · &nbsp; WASD &nbsp; Fly &nbsp; · &nbsp; Shift &nbsp; Climb &nbsp; · &nbsp; B &nbsp; Boost<br>E &nbsp; Gunner sight &nbsp; · &nbsp; T &nbsp; Thermal &nbsp; · &nbsp; Hold C &nbsp; Panel<br>Mouse &nbsp; Left gun / right rockets / hold middle for missile<br>F &nbsp; Flares &nbsp; · &nbsp; Esc &nbsp; Pause &nbsp; · &nbsp; H &nbsp; Return to drills</div>
+  <button disabled>Preparing flight…</button><small>Practice does not save campaign progress.</small></article>`;
+  document.body.append(briefing);
+  addEventListener('keydown',e=>{if(e.code==='KeyH'&&!e.ctrlKey&&!e.metaKey&&!e.repeat&&playing){halt();location.reload();}});
+}
 
 function react(e: Happening): void {
   view.react(e, sim);
-  const at = 'x' in e ? { far: flat({ x: e.x, z: e.z }, sim.me), pan: (e.x - sim.me.x) / 90 } : { far: 0, pan: 0 };
+  const at = 'x' in e ? { far: flat({ x: e.x, z: e.z }, sim.me), pan: view.seat.active ? (Math.sin(view.seat.yaw)*(e.z-sim.me.z)-Math.cos(view.seat.yaw)*(e.x-sim.me.x))/90 : (e.x - sim.me.x) / 90 } : { far: 0, pan: 0 };
+  if (e.k==='fire' && !e.mine && at.far<150 && sim.foes.some(f=>f.alive&&f.sees&&flat(f,e)<6)) flight.threat(sim,e,hud);
   if (e.k === 'boom') sound.boom(e.size, at.far, at.pan);
   else if (e.k === 'fire') {
     if (e.what === 'gun' || e.what === 'mg') sound.gun(e.mine, at.far, at.pan);
@@ -59,6 +77,7 @@ function react(e: Happening): void {
     else if (e.what === 'rocket') sound.rocket(at.far, at.pan);
     else sound.missile(at.far, at.pan);
   } else if (e.k === 'ouch') {
+    flight.threat(sim,e,hud);
     hud.ouch(e.harm, e.x, e.z);
     sound.hit(e.harm);
   } else if (e.k === 'say') hud.say(e.words, e.keep, e.now, e.who, e.wait);
@@ -97,7 +116,7 @@ function tick(dt: number): void {
   if (playing) {
     bank = Math.min(bank + dt * slow, 0.1);
     slow = Math.min(1, slow + dt * 0.7);
-    if (input.mouse.on && !input.touch) {
+    if (input.mouse.on && !input.touch && !flight.enabled) {
       const r = view.ray(input.mouse.x, input.mouse.y);
       under = sim.land.under(r.from, r.way);
     } else under = null;
@@ -109,7 +128,7 @@ function tick(dt: number): void {
         input.arm('gun');
         sound.click();
       }
-      command = sim.over ? IDLE : input.read(under);
+      command = sim.over ? IDLE : flight.command(input.read(under),sim);
       sim.step(command);
       view.stepped(sim);
       bank -= STEP;
@@ -118,8 +137,9 @@ function tick(dt: number): void {
     record();
   }
   // Before takeoff the camp is alive behind the map. Paused in the air, everything stands still
+  flight.prepare(sim,playing,hud);
   view.draw(sim, playing ? dt * slow : page === 'ops' && !started ? dt : 0, bank / STEP, playing ? under : null);
-  if (playing) hud.draw(sim, dt, input.touch, input.mouse);
+  if (playing) { hud.draw(sim, dt, input.touch, input.mouse); flight.draw(sim,chart); }
   const m = sim.me;
   const lock = sim.foes.reduce((a, f) => (f.kind === 'sam' && f.alive ? Math.max(a, f.lock) : a), sim.far.lock);
   sound.fireRate(TIERS.gun[sim.gear.ups.gun] / 60);
@@ -142,6 +162,7 @@ function record(): void {
   settled = now;
 }
 function keepGame(s: Save): void {
+  if (practice || test) return;
   if (write(localStorage, s) || full) return;
   full = true;
   hud.say('This browser will not let me save. Leave the page open.', 6, true);
@@ -181,6 +202,7 @@ function turn(to: Page): void {
   $(first).focus({ preventScroll: true });
 }
 function halt(): void {
+  flight.stop();
   playing = false;
   input.live = false;
   input.clear();
@@ -411,14 +433,20 @@ async function enter(words: string): Promise<void> {
     document.body.classList.toggle('night', !!zone.night);
     took = performance.now() - t;
     wait.textContent = 'Fueling the helicopter';
-    save = mission ? null : openSave(localStorage, zoneId, words);
-    await put(begin(zone));
+    save = mission ? null : practice ? fresh(words,'coast') : openSave(localStorage, zoneId, words);
+    if (practice && save) {
+      save.ups.flares = 1;
+      if (practice !== 'rescue') save.ups.engines = 5;
+    }
+    const next=begin(zone);
+    if(practice) drill(next,practice);
+    await put(next);
     chart = drawMap(sim.land, zone.mission ? 1 : 2);
     hud ??= new Hud(view, () => sound.crackle());
     hud.reset(chart);
     started = false;
     options();
-    if (!mission) {
+    if (!mission && !practice) {
       query.set('seed', words);
       query.set('zone', zoneId);
       history.replaceState(null, '', `?${query}`);
@@ -440,6 +468,7 @@ const anySeed = () => String(1 + Math.floor(Math.random() * 99999));
 function go(): void {
   sound.start();
   if (sim.over) restart();
+  flight.start(sim);
   playing = started = true;
   input.live = true;
   slow = 1;
@@ -453,6 +482,7 @@ function go(): void {
 }
 /** Leaves for the campaign map. What happened since the last landing is lost, as when the page is closed. */
 function leave(): void {
+  if(practice){location.assign(location.pathname);return;}
   document.body.classList.remove('game');
   if (!view.staged) document.body.classList.remove('live');
   world();
@@ -501,6 +531,7 @@ $('toWeapons').onclick = $('tabWeapons').onclick = () => shop('weapons');
 $('toUpgrades').onclick = $('tabUpgrades').onclick = () => shop('upgrades');
 $('bayDone').onclick = go;
 $('retry').onclick = () => {
+  if(practice){location.reload();return;}
   restart();
   started = false;
   pause();
@@ -612,7 +643,7 @@ addEventListener('resize', () => {
 });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-const keep = () => localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, hold: $<HTMLInputElement>('hold').checked, vol: +$<HTMLInputElement>('vol').value, music: +$<HTMLInputElement>('music').value, zone: zoneId, beaten: wins }));
+const keep = () => !practice && localStorage.setItem(KEY, JSON.stringify({ soft: $<HTMLInputElement>('soft').checked, rate: $<HTMLInputElement>('rate').checked, hold: $<HTMLInputElement>('hold').checked, vol: +$<HTMLInputElement>('vol').value, music: +$<HTMLInputElement>('music').value, zone: zoneId, beaten: wins }));
 function options(): void {
   input.keep = $<HTMLInputElement>('hold').checked;
   view.calm = $<HTMLInputElement>('soft').checked;
@@ -630,9 +661,17 @@ controls((n) => sound.panel(n));
 
 options();
 // Checks and the old mission go straight to a map
-if (test || query.has('proof'))
-  void enter(query.get('seed') || anySeed()).then(() => {
-    if (test) Object.assign(window, { game: { get sim() { return sim; }, get took() { return took; }, get save() { return save; }, get chart() { return chart; }, view, input, tick, go, react, sound, enter, pause, shop, leave, turn, backdrop } });
+if (practice) zoneId='coast';
+if (test || practice || query.has('proof'))
+  void enter(practice?'6':query.get('seed') || anySeed()).then(() => {
+    if(practice){
+      const b=briefing.querySelector('button')!;
+      if(!sim || !chart){b.textContent='Unable to load — refresh to retry';return;}
+      b.disabled=false;b.textContent='Fly  /  '+(flight.enabled?'cockpit':'overhead · V for cockpit');
+      b.onclick=()=>{briefing.remove();go();};
+      b.focus();
+    }
+    if (test) Object.assign(window, { game: { flight, get sim() { return sim; }, get took() { return took; }, get save() { return save; }, get chart() { return chart; }, view, input, tick, go, react, sound, enter, pause, shop, leave, turn, backdrop } });
     else requestAnimationFrame(frame);
   });
 else {
