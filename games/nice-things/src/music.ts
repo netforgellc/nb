@@ -1,9 +1,12 @@
-// The quartet. It plays a polite minuet, and its racing finale while the combo is high.
+// Who plays, and what. Every band has a polite tune, and a racing one while the combo is high.
 export type Tune = 'menuet' | 'finale';
+/** A room can have a band of its own, see `Room.band`. `combo`: from here on the players lose their manners. */
+export interface Band { polite: Tune; frantic: Tune; combo: number }
+export const BANDS = { quartet: { polite: 'menuet', frantic: 'finale', combo: 60 } } satisfies Record<string, Band>;
 /** off: silence, for the tower. quiet: behind a card or the bill. */
 export type Mood = 'off' | 'quiet' | 'polite' | 'frantic';
-/** The players lose their manners at this combo, once it has lasted this many seconds: one shelf alone can give 100. */
-export const FRANTIC = { combo: 60, seconds: 6 };
+/** The combo also has to have lasted this many seconds: one shelf alone can give 100. */
+export const LASTED = 6;
 
 /** In seconds. bars: where each bar starts. entries: where a phrase starts, to come in at. */
 export const SCORE: Record<Tune, { from: number; to: number; entries: number[]; bars: number[] }> = {
@@ -21,11 +24,11 @@ export const SCORE: Record<Tune, { from: number; to: number; entries: number[]; 
     56.62, 57.47, 58.33, 59.21, 60.13, 61.09,
   ] },
 };
-/** The finale comes in this long before its first bar, on the last beat of the minuet. */
-const UPBEAT = SCORE.finale.bars[0]! - SCORE.finale.from;
+/** A tune comes in this long before its first bar, on the last beat of the other one. */
+const upbeat = (t: Tune): number => SCORE[t].bars[0]! - SCORE[t].from;
 
 /** Frantic from a high combo until that combo is lost, not just until it dips. */
-export const frantic = (was: boolean, combo: number, seconds: number): boolean => combo > 0 && (was || (combo >= FRANTIC.combo && seconds >= FRANTIC.seconds));
+export const frantic = (was: boolean, combo: number, seconds: number, band: Band = BANDS.quartet): boolean => combo > 0 && (was || (combo >= band.combo && seconds >= LASTED));
 
 /** Seconds from a place in a tune to the next bar that is at least `lead` away. */
 export function untilBar(tune: Tune, at: number, lead = 0.05): number {
@@ -39,6 +42,8 @@ export class Music {
   private now: Playing | null = null;
   private entry = 0;
   private level: GainNode;
+  /** Who is playing. A change of band starts at the top. */
+  band: Band = BANDS.quartet;
   /** A change is under way until then. */
   private busy = 0;
 
@@ -85,13 +90,15 @@ export class Music {
     // Everybody stops and stares. Afterwards it starts from the top.
     if (mood === 'off') return void (this.now && t > this.busy && this.restart());
     if (t < this.busy) return;
-    const want: Tune = mood === 'frantic' ? 'finale' : 'menuet';
+    const fast = mood === 'frantic', want = fast ? this.band.frantic : this.band.polite;
     if (!this.now) return this.play(want, t + 0.03, SCORE[want].entries[0]!);
     if (this.now.tune === want) return;
-    const lead = want === 'finale' ? UPBEAT : 0, at = t + untilBar(this.now.tune, this.place(this.now, t), lead + 0.05) - lead;
-    this.stop(at, want === 'finale' ? 0.12 : 0.35);
-    if (want === 'menuet') this.entry = (this.entry + 1) % SCORE.menuet.entries.length;
-    this.play(want, at, SCORE[want].entries[want === 'menuet' ? this.entry : 0]!);
+    // Another band has come on.
+    if (this.now.tune !== this.band.polite && this.now.tune !== this.band.frantic) { this.restart(); return; }
+    const lead = fast ? upbeat(want) : 0, at = t + untilBar(this.now.tune, this.place(this.now, t), lead + 0.05) - lead;
+    this.stop(at, fast ? 0.12 : 0.35);
+    if (!fast) this.entry = (this.entry + 1) % SCORE[want].entries.length;
+    this.play(want, at, SCORE[want].entries[fast ? 0 : this.entry]!);
     this.busy = at + 0.4;
   }
 }

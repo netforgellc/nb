@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FRANTIC, frantic, SCORE, untilBar, type Tune } from '../src/music';
+import { BANDS, frantic, LASTED, SCORE, untilBar, type Tune } from '../src/music';
 import { KINDS } from '../src/room';
 import type { Event } from '../src/sim';
 import { PIANO_HITS } from '../src/yard';
@@ -9,7 +9,7 @@ const { CLIPS, LOOPS, soundsOf } = await import('../src/sound');
 
 describe('the quartet', () => {
   it('turns frantic at a high combo and stays so until it is lost', () => {
-    const { combo, seconds } = FRANTIC;
+    const { combo } = BANDS.quartet, seconds = LASTED;
     expect(frantic(false, combo - 1, 99)).toBe(false);
     expect(frantic(false, combo * 5, seconds - 1)).toBe(false);
     expect(frantic(false, combo, seconds)).toBe(true);
