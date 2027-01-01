@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { HOURS } from './court';
 import { chinaLook, chinaShape, LOOKS, model } from './models';
-import type { Kind, Level } from './room';
+import type { Kind } from './room';
 import { drawn } from './shop';
 import { cobbles } from './court';
 import { HEAD } from './doll';
@@ -21,8 +21,6 @@ const SHOWN: [Door, number, number, number, Kind[]][] = [
   ['front', -2.3, 0.8, 0.36, ['teapot', 'swan', 'urn', 'bigpot']], ['front', -2.3, 1.6, 0.2, ['cup', 'vase', 'teapot', 'jug', 'cup']], ['front', 2.3, 0.8, 0.36, ['bust', 'vase', 'tureen', 'piggy']], ['front', 2.3, 1.6, 0.2, ['jug', 'cup', 'swan', 'cup', 'vase']],
   ['tea', -1.35, 0.8, 0.36, ['cakestand', 'teapot', 'cake', 'teapot']], ['tea', -1.35, 1.6, 0.2, ['cup', 'cup', 'teapot', 'cup', 'cup']],
 ];
-/** Half as wide as the boards over a wrecked door. As in tools/street.py. */
-const CLIP: Record<Level, number> = { front: 1.03, tea: 1.27, store: 1.52, hall: 1.3 };
 const DROPS = 60;
 
 /** Letters or stars on a clear board. */
@@ -63,10 +61,8 @@ export class Square {
       const { stars, shut } = town.doors[h.id];
       for (let k = 1; k <= Math.min(2, stars ?? 0); k++) put(`harm${k}_${h.model}`, h);
       const wing = (name: string, x: number, out: number, up: number, shut: number, by: number) => { const g = model(name, scene), p = before(h.a, h.door + x, out); g.position.set(p.x, up, p.z); this.wings.push({ id: h.id, g, shut: shut - h.a, by }); };
-      // Two leaves, hinged at the frame, that open into the house.
-      if (h.id !== 'yard') for (const q of [-1, 1]) wing(`leaf_${h.model}`, (q * h.way) / 2, h.id === 'store' ? 0.12 : 0.1, h.id === 'hall' ? 0.48 : 0, q < 0 ? 0 : Math.PI, -q * 1.62);
-      // With three stars there are boards in front of them, with a hole in his shape. They open towards us.
-      if (stars === 3) for (const [part, q] of [['l', -1], ['r', 1]] as const) wing(`harm3_${h.model}_${part}`, q * CLIP[h.id as Level], h.id === 'hall' ? 0.45 : 0.24, 0, 0, q * 1.5);
+      // Two leaves, hinged at the frame, that open into the house. With three stars there is a hole in his shape through them.
+      if (h.id !== 'yard') for (const q of [-1, 1]) wing(stars === 3 ? `leaf3_${h.model}_${q < 0 ? 'l' : 'r'}` : `leaf_${h.model}`, (q * h.way) / 2, h.id === 'store' ? 0.12 : 0.1, h.id === 'hall' ? 0.48 : 0, q < 0 ? 0 : Math.PI, -q * 1.62);
       // A little slate beside the door: its stars, or that it is closed.
       const at = h.id === 'hall' ? 1.75 : h.id === 'store' ? 2.2 : h.id === 'tea' ? 2.75 : h.id === 'front' ? 0.98 : h.id === 'yard' ? 2.55 : 2.46;
       if (shut) on(board(1.25, 0.5, 160, (c, w, hi) => { c.fillStyle = '#8f2640'; c.beginPath(); c.roundRect(4, 4, w - 8, hi - 8, 10); c.fill(); c.strokeStyle = '#e3b64f'; c.lineWidth = 5; c.stroke(); c.fillStyle = '#fff3dc'; c.font = `${hi * 0.62}px Playball, Georgia, serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Closed', w / 2, hi * 0.54); }), h.a, h.id === 'tea' ? 1.7 : h.id === 'tailor' ? 1.65 : 0, 1.55, 0.5);

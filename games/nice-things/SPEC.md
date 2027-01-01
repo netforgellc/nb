@@ -207,7 +207,7 @@ walking is never needed.
 - **All rooms at once:** the card with the room pictures, How to play and Settings is behind the Rooms button.
 - **After a bill,** Next and Again skip the street.
 - **Small things break here too:** flowerpots, milk bottles, a cafe table. That costs nothing, and they are back the next time.
-- **Damage grows with the stars:** one star boards up the windows, two bring scaffolding, three leave a hole in his shape. Closed rooms
+- **Damage grows with the stars:** one star boards up the windows, two bring scaffolding, three leave a hole in his shape right through the doors. Closed rooms
   say so on the door.
 - **Day at first, evening** once every room has a star.
 - **People get to know him:** fans wave, shopkeepers panic. Passersby always get out of his way.
@@ -232,7 +232,7 @@ walking is never needed.
 - **They open as he comes near, and walking in starts the room.** Start on the card does the same without walking in.
 - A tap or the mouse on an open door leads him in. On the rest of the front it leads only up to it. With keys, pushing towards a
   door is enough, he finds the middle by himself.
-- Closed houses stay shut. The boards over a wrecked door swing open too.
+- Closed houses stay shut. Wrecked doors open like any other, with half of the hole in each.
 
 ## The tailor
 

@@ -28,19 +28,105 @@ def pane(m, x, z, w, h, frame=CREAM, arch=False, y=0):
     m.box((w + .34, .2, .09), (x, y - .08, z - h / 2 - .12), frame, "toy", edge=.02, seg=1)
 
 
-def leaf(name, wide, h, col, glass=True):
-    """One wing of a door, hinged at the origin and reaching along +x. The same on both sides, so the game turns it round for the other wing."""
-    m = Model("leaf_" + name, 0, .2); w = wide / 2 - .015
+# His outline, as he leaves it in a door: head on, so that each wing keeps one horn, one ear and one leg.
+HALF = [(.2, .1), (.6, .1), (.62, .5), (.8, .78), (.86, 1.1), (.76, 1.4), (.6, 1.54), (.94, 1.5), (1.06, 1.64), (.9, 1.8), (.58, 1.82), (.54, 1.98), (.86, 2.04), (1.06, 2.26), (1.0, 2.68), (.84, 2.42), (.64, 2.3), (.4, 2.28), (.2, 2.34)]
+HOLE = [(x, z) for x, z in HALF] + [(-x, z) for x, z in HALF[::-1]] + [(-.18, .5), (.18, .5)]
+# Softer corners.
+HOLE = [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) for a, b in zip(HOLE, HOLE[1:] + HOLE[:1]) for t in (.22, .78)]
+
+
+def offset(pts, by):
+    """The outline, grown by the same width all round."""
+    n = len(pts); way = 1 if sum(pts[i][0] * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * pts[i][1] for i in range(n)) > 0 else -1; out = []
+    for i in range(n):
+        p, q, r = (Vector(pts[(i + d) % n]) for d in (-1, 0, 1)); a, b = (q - p).normalized(), (r - q).normalized()
+        na, nb = Vector((a.y, -a.x)) * way, Vector((b.y, -b.x)) * way; mid = (na + nb).normalized()
+        out.append(tuple(q + mid * by / max(.55, mid.dot(na))))
+    return out
+
+
+def solid(name, v, f):
+    me = bpy.data.meshes.new(name); me.from_pydata(v, [], f); me.materials.append(bpy.data.materials["matt"]); me.materials.append(bpy.data.materials["toy"])
+    ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob); return ob
+
+
+def carve(ob, by, how):
+    """One solid without another, or only what is inside both. Returns corners and faces."""
+    mod = ob.modifiers.new("carve", "BOOLEAN"); mod.operation, mod.solver, mod.object = how, "EXACT", by
+    bpy.context.view_layer.update(); ev = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()); me = ev.to_mesh()
+    got = [tuple(v.co) for v in me.vertices], [list(p.vertices) for p in me.polygons]
+    ev.to_mesh_clear(); ob.modifiers.clear(); return got
+
+
+def prism_of(pts, y0, y1):
+    n = len(pts); bm = bmesh.new(); vs = [[bm.verts.new((x, y, z)) for x, z in pts] for y in (y0, y1)]
+    bm.faces.new(vs[0]); bm.faces.new(vs[1])
+    for i in range(n): k = (i + 1) % n; bm.faces.new([vs[0][i], vs[0][k], vs[1][k], vs[1][i]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); bm.verts.index_update()
+    got = [tuple(v.co) for v in bm.verts], [[v.index for v in f.verts] for f in bm.faces]; bm.free(); return got
+
+
+class Holed(Model):
+    """A model with a hole of this outline through every shape in it."""
+    def __init__(self, name, shade, reach, pts):
+        super().__init__(name, shade, reach); self.knife = solid("knife", *prism_of(pts, -.5, .5))
+
+    def bm(self, bm, col, mat, at, rot, smooth=True, scale=(1, 1, 1), paint=None):
+        t = Model("carved", 0, .2); t.bm(bm, col, mat, at, rot, smooth, scale, paint); del Model.all["carved"]
+        ob = solid("part", t.v, t.f); v, f = carve(ob, self.knife, "DIFFERENCE"); bpy.data.objects.remove(ob, do_unlink=True)
+        n = len(self.v); self.v += [Vector(p) for p in v]; self.c += [lin(col)] * len(v)
+        for q in f: self.f.append([n + i for i in q]); self.m.append(MATS.index(mat)); self.s.append(smooth)
+        return self
+
+
+def wing(m, name, w, h, col, glass, whole=True):
+    """What a leaf is made of. Its handle is gone once he has been through."""
+    if name == "store":
+        for k in range(5): m.box((.31, .09, 2.8), (.175 + k * .325, 0, 1.42), mix(col, "ffffff", .1) if k % 2 else col, "matt", edge=.012, seg=1)
+        for y in (-1, 1):
+            for z in (.5, 2.3): m.box((1.58, .05, .16), (.82, y * .06, z), mix(col, "000000", .3), "matt", edge=.01, seg=1)
+            m.box((1.8, .04, .15), (.82, y * .05, 1.4), mix(col, "000000", .3), "matt", (0, y * 48, 0), edge=.01, seg=1)
+            if whole: m.box((.08, .09, .5), (1.48, y * .08, 1.45), GILT, "gold", edge=.02, seg=1)
+        return
     m.box((w, .1, h), (w / 2, 0, h / 2 + .02), col, "toy", edge=.025, seg=2)
     for q in (-1, 1):
-        if glass: m.box((w - .23, .03, h * .46), (w / 2, q * .05, h * .67), "86aac2", "pane", edge=0)
+        if glass: m.box((w - .23, .03, h * .46), (w / 2, q * .05, h * .67), *(("86aac2", "pane") if whole else ("4d6478", "gloss")), edge=0)  # Dark glass, so that the light comes through the hole.
         m.box((w - .23, .03, h * .24), (w / 2, q * .055, h * .22), mix(col, "000000", .18), "toy", edge=.02, seg=1)
-        m.ball(.045, (w - .075, q * .09, h * .45), GILT, "gold", n=10)
+        if whole: m.ball(.045, (w - .075, q * .09, h * .45), GILT, "gold", n=10)
 
 
-def inside(m, x, wide, h, z=0, deep=2.3):
+def leaf(name, wide, h, col, glass=True):
+    """One wing of a door, hinged at the origin and reaching along +x. The same on both sides, so the game turns it round for the other wing.
+    leaf3 is what three stars leave of it: a hole in his shape goes through both wings, half of him in each."""
+    w = wide / 2 - .015; wing(Model("leaf_" + name, 0, .2), name, w, h, col, glass)
+    if name == "tailor": return
+    x0, x1, z0, z1 = (f(p[i] for p in HOLE) for i in (0, 1) for f in (min, max)); k = min((wide - .25) / (x1 - x0), (h - .35) / (z1 - z0)); kz = min(k * 1.15, (h - .35) / (z1 - z0))
+    him = [((x - (x0 + x1) / 2) * k, .17 + (z - z0) * kz) for x, z in HOLE]
+    for part, q in (("l", 1), ("r", -1)):
+        # Seen from the hinge. The right wing is turned round, so there he is mirrored.
+        pts = [(wide / 2 + q * x, z) for x, z in him]; deep = .095 if name == "store" else .078
+        m = Holed("leaf3_%s_%s" % (name, part), 0, .2, offset(pts, .015)); wing(m, name, w, h, col, glass, False)
+        bpy.data.objects.remove(m.knife, do_unlink=True)
+        # A rim of pale broken wood, cut off where the wing ends.
+        ring, n = [], len(pts)
+        for o in (pts, offset(pts, .055)):
+            for y in (-deep, deep): ring += [(x, y, z) for x, z in o]
+        sides = []
+        for i in range(n):
+            j = (i + 1) % n
+            for a, b in ((0, 1), (1, 3), (3, 2), (2, 0)): sides.append([a * n + i, a * n + j, b * n + j, b * n + i])
+        bm = bmesh.new(); vs = [bm.verts.new(p) for p in ring]
+        for f in sides: bm.faces.new([vs[i] for i in f])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); bm.verts.index_update(); sides = [[v.index for v in f.verts] for f in bm.faces]; bm.free()
+        ob, room = solid("rim", ring, sides), solid("wing", *prism_of([(.01, .03), (w, .03), (w, h), (.01, h)], -.3, .3)); v, f = carve(ob, room, "INTERSECT")
+        for o in (ob, room): bpy.data.objects.remove(o, do_unlink=True)
+        at = len(m.v); m.v += [Vector(p) for p in v]; m.c += [lin("ffe9c4")] * len(v)
+        for g in f: m.f.append([at + i for i in g]); m.m.append(MATS.index("matt")); m.s.append(False)
+
+
+def inside(m, x, wide, h, z=0, deep=2.3, more=.42):
     """What is seen through an open door: a small room with a lit wall and china on shelves."""
-    w = wide + .5; dark, floor = "8a6248", "6b4630"
+    w = wide + 2 * more; dark, floor = "8a6248", "6b4630"
     def quad(pts, cols, mat="matt"):
         bm = bmesh.new(); vs = [bm.verts.new(p) for p in pts]; bm.faces.new(vs); n = len(m.c); m.bm(bm, "ffffff", mat, (0, 0, 0), (0, 0, 0), False)
         for k, c in enumerate(cols): m.c[n + k] = lin(c)
@@ -49,20 +135,25 @@ def inside(m, x, wide, h, z=0, deep=2.3):
         if (b - a).cross(c - a).dot(Vector((x, -3, z + h / 2)) - mid) < 0: m.f[-1] = f[::-1]
     l, r, y0, y1, top = x - w / 2, x + w / 2, .02, deep, z + h + .12
     quad([(l, y0, z), (r, y0, z), (r, y1, z), (l, y1, z)], [floor, floor, "a87a52", "a87a52"])
-    quad([(l, y0, z), (l, y1, z), (l, y1, top), (l, y0, top)], [dark, "c79a72", "c79a72", dark]); quad([(r, y0, z), (r, y1, z), (r, y1, top), (r, y0, top)], [dark, "c79a72", "c79a72", dark])
+    for e in (l, r): quad([(e, y0, z), (e, y1, z), (e, y1, top), (e, y0, top)], ["b98a5c", "e6c48e", "e6c48e", "b98a5c"], "pane")
     quad([(l, y0, top), (r, y0, top), (r, y1, top), (l, y1, top)], [dark, dark, "b58a66", "b58a66"])
     quad([(l, y1, z), (r, y1, z), (r, y1, top), (l, y1, top)], ["f0d2a0"] * 4, "pane")
     r_ = random.Random(int(abs(x) * 10 + wide * 100))
     for k in range(3):
         m.box((w, .3, .05), (x, deep - .17, z + .55 + k * h * .27), "7a4a2a", "matt", edge=.01, seg=1)
         for j in range(5): m.lathe([(0, 0), (.09, .02), (.13, .13), (.07, .24), (.09, .29), (0, .29)], (l + .25 + j * (w - .5) / 4, deep - .19, z + .58 + k * h * .27), r_.choice(("ffffff", "e8707a", "4a8be0", "ffd05a", "58b99a")), "gloss", n=9)
+    # On the side walls too: from the street he is mostly seen at an angle.
+    for e, q in ((l, 1), (r, -1)):
+        for k in range(3 if more > .3 else 0):
+            up = z + .55 + k * h * .27; m.box((.24, deep - .75, .05), (e + q * .12, deep / 2 + .1, up), "7a4a2a", "matt", edge=0)
+            for j in range(3): m.lathe([(0, 0), (.09, .02), (.13, .13), (.07, .24), (.09, .29), (0, .29)], (e + q * .13, .65 + j * .5, up + .03), r_.choice(("ffffff", "e8707a", "4a8be0", "ffd05a", "58b99a")), "gloss", n=7)
 
 
 def door(m, x, col, w=1.5, h=2.5, y=0, glass=True, name=None, z=0):
     """A frame round the way in. The bull has to fit through."""
     for q in (-1, 1): m.box((.16, .14, h + .16), (x + q * (w / 2 + .07), y - .05, h / 2 + .08), CREAM, "toy", edge=.03, seg=2)
     m.box((w + .3, .14, .15), (x, y - .05, h + .09), CREAM, "toy", edge=.03, seg=2)
-    leaf(name, w, h - z, col, glass); inside(m, x, w, h - z, z)
+    leaf(name, w, h - z, col, glass); inside(m, x, w, h - z, z, more=roomy(x, w, W[name]))
 
 
 def bay(m, x, w, col, h=1.55, z=.75, deep=.62):
@@ -90,11 +181,18 @@ def awning(m, x, w, z, a, b, deep=1.15):
         m.lathe([(0, 0), (w / n / 2, 0), (w / n / 2, .04), (0, .04)], (cx, -.3 - deep * .935, z - .47), c, "matt", (90, 0, 0), 12)
 
 
+def roomy(x, wide, w=99):
+    """How much wider a house is behind its door frame than the door, on each side."""
+    return min(.42, w / 2 - .1 - abs(x) - wide / 2)
+
+
 def body(m, w, h, col, deep=5, hole=None):
-    """`hole`: middle, width and height of the way in."""
+    """`hole`: middle, width and height of the way in. Behind a thin front there is room for shelves beside the door."""
     if not hole: return m.box((w, deep, h), (0, deep / 2, h / 2), col, "matt", edge=.04, seg=1)
-    x, wide, high = hole; a, b = x - wide / 2, x + wide / 2
-    for l, r, z0, z1 in ((-w / 2, a, 0, h), (b, w / 2, 0, h), (a, b, high, h)): m.box((r - l, deep, z1 - z0), ((l + r) / 2, deep / 2, (z0 + z1) / 2), col, "matt", edge=0)
+    x, wide, high = hole
+    for y0, y1, more in ((0, .12, 0), (.12, deep, roomy(x, wide, w) + .01)):
+        a, b = x - wide / 2 - more, x + wide / 2 + more
+        for l, r, z0, z1 in ((-w / 2, a, 0, h), (b, w / 2, 0, h), (a, b, high, h)): m.box((r - l, y1 - y0, z1 - z0), ((l + r) / 2, (y0 + y1) / 2, (z0 + z1) / 2), col, "matt", edge=0)
 
 
 def cornice(m, w, z, col=CREAM):
@@ -151,7 +249,8 @@ def tea():
     m.lathe([(0, 0), (.95, .05), (1.0, .1), (.4, .06), (0, .05)], (0, -.75, 5.98), "ffffff", "gloss", n=30)
 def store():
     w = W["store"] = 7.2; m = Model("house_store", 0, .6); c = "2f5d6b"
-    for q in (-1, 1): m.box((w / 2 - 1.66, 5, 2.85), (q * (w / 2 + 1.66) / 2, 2.5, 1.425), "b8614a", "matt", edge=0)
+    for q in (-1, 1):
+        for at, y0, y1 in ((1.66, 0, .12), (1.65 + .43, .12, 5)): m.box((w / 2 - at, y1 - y0, 2.85), (q * (w / 2 + at) / 2, (y0 + y1) / 2, 1.425), "b8614a", "matt", edge=0)
     prism(m, [(-w / 2, 2.85), (w / 2, 2.85), (w / 2, 5.4), (0, 8.1), (-w / 2, 5.4)], 0, 5, "b8614a", "matt")
     r = random.Random(3)
     for _ in range(150):
@@ -160,11 +259,7 @@ def store():
     for q in (-1, 1): m.box((4.62, .4, .22), (q * 1.85, .05, 6.82), CREAM, "toy", (0, q * 36.87, 0), edge=.03, seg=1)
     for q in (-1, 1): m.box((.11, .16, 3.05), (q * 1.7, -.03, 1.52), CREAM, "toy", edge=.03, seg=1)
     m.box((3.5, .16, .2), (0, -.03, 2.95), CREAM, "toy", edge=.03, seg=1); inside(m, 0, 3.3, 2.85)
-    d = Model("leaf_store", 0, .2)
-    for k in range(5): d.box((.31, .09, 2.8), (.175 + k * .325, 0, 1.42), mix(c, "ffffff", .1) if k % 2 else c, "matt", edge=.012, seg=1)
-    for y in (-1, 1):
-        for z in (.5, 2.3): d.box((1.58, .05, .16), (.82, y * .06, z), mix(c, "000000", .3), "matt", edge=.01, seg=1)
-        d.box((1.8, .04, .15), (.82, y * .05, 1.4), mix(c, "000000", .3), "matt", (0, y * 48, 0), edge=.01, seg=1); d.box((.08, .09, .5), (1.48, y * .08, 1.45), GILT, "gold", edge=.02, seg=1)
+    leaf("store", 3.3, 2.82, c)
     for q in (-1, 1):
         pane(m, q * 2.6, 4.25, .9, 1.3)
     m.box((5.2, .2, .74), (0, -.12, 3.55), c, "toy", edge=.03, seg=2); m.box((5.3, .14, .84), (0, -.08, 3.55), GILT, "gold", edge=.03, seg=2)
@@ -371,8 +466,8 @@ for n, w in W.items():
             m.box((w0 / cnt - 0.03, deep / rows - 0.03, 0.1), (-w0 / 2 + (j + 0.5) * w0 / cnt, -deep * (i + 0.5) / rows, -0.03), mix("d8c8b6", rnd.choice(("c4b2a2", "e4d6c6")), rnd.random()), "matt", edge=0.015, seg=1)
     m.box((w * (1 - deep / R), 0.16, 0.12), (0, -deep - 0.06, -0.03), "b5a698", "matt", edge=0.02, seg=1)
 
-# ---------- damage: 1 boards, 2 scaffolding, 3 the way he left ----------
-HOLE = [(-0.95, 0.1), (-0.95, 1.0), (-1.02, 1.35), (-0.85, 1.75), (-0.5, 1.86), (0.1, 1.85), (0.34, 1.95), (0.3, 2.25), (0.2, 2.45), (0.42, 2.38), (0.55, 2.12), (0.82, 2.12), (0.98, 2.38), (1.2, 2.45), (1.08, 2.22), (1.05, 1.95), (1.24, 1.7), (1.22, 1.42), (0.98, 1.28), (0.84, 1.05), (0.8, 0.1), (0.45, 0.1), (0.42, 0.72), (-0.35, 0.72), (-0.4, 0.1)]
+# ---------- damage: 1 boards, 2 scaffolding. For the third star see leaf ----------
+# How far the scaffolding stays away from the middle of the door.
 CLIP = {"front": 1.03, "tea": 1.27, "store": 1.52, "hall": 1.3}
 for n, panes, door_x, size, top in (("front", [(-2.3, 1.5, 2.6, 1.6, 0.7), (2.3, 1.5, 2.6, 1.6, 0.7)], 0, 1.0, 4.4), ("tea", [(-1.35, 1.5, 3.1, 1.6, 0.7)], 1.7, 0.92, 3.6),
                                     ("store", [(-2.6, 4.25, 1.2, 1.4, 0.12), (2.6, 4.25, 1.2, 1.4, 0.12)], 0, 1.1, 4.7), ("hall", [(-2.45, 2.6, 1.1, 2.2, 0.12), (2.45, 2.6, 1.1, 2.2, 0.12)], 0, 1.15, 3.9)):
@@ -391,27 +486,3 @@ for n, panes, door_x, size, top in (("front", [(-2.3, 1.5, 2.6, 1.6, 0.7), (2.3,
             m.tube([(-w - 0.15, y, z), (w + 0.15, y, z)], 0.04, "c9a13a", "toy", 6)
     for k in range(2):
         m.box((2 * w, 0.26, 0.05), (0, -0.96 - k * 0.28, top + 0.08), ("c99860", "b5834d")[k], "matt", edge=0.01, seg=1)
-    # Boards over the door, with a hole in his shape. In two halves, which swing out into the street: see CLIP for how wide.
-    grow = lambda k: [((x - 0.1) * k * size, max(0.05, ((z - 1.2) * k + 1.2) * size)) for x, z in HOLE]
-    whole, clip, browns = Model("whole", 0, 0.2), CLIP[n], []
-    for k in range(8):
-        browns.append(rnd.choice(("9a6238", "8a5430", "a56c40")))
-        whole.box((0.335 * size, 0.1, 2.75 * size), ((k - 3.5) * 0.345 * size, 0, 1.38 * size), browns[-1], "matt", edge=0.012, seg=1)
-    # The hole only shows towards the street. Once open, the inside is plain wood.
-    prism(whole, grow(1.1), -0.053, -0.02, "f1d9b0", "matt")
-    prism(whole, grow(1.0), -0.056, -0.02, "1c1418", "matt")
-    del Model.all["whole"]
-    for part, (a, b) in (("l", (-clip, -0.01)), ("r", (0.01, clip))):
-        m = Model("harm3_%s_%s" % (n, part), 0, 0.2); bm = bmesh.new(); vs = [bm.verts.new(p) for p in whole.v]; lay = bm.faces.layers.int.new("c")
-        for f, first in zip(whole.f, (f[0] for f in whole.f)): bm.faces.new([vs[i] for i in f])[lay] = first
-        for x, no in ((a, -1), (b, 1)): bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(x, 0, 0), plane_no=(no, 0, 0), clear_outer=True)
-        # Hinged at its outer edge.
-        hinge = a if part == "l" else b
-        for f in bm.faces:
-            at = len(m.v); m.v += [v.co - Vector((hinge, 0, 0)) for v in f.verts]; m.c += [list(whole.c[f[lay]])] * len(f.verts); m.f.append(list(range(at, at + len(f.verts)))); m.m.append(MATS.index("matt")); m.s.append(False)
-        bm.free()
-        # Cutting leaves the ends hollow: each is closed in the brown of its own plank, as thick as the board and no wider than the cut.
-        for x in (a, b):
-            plank = browns[max(0, min(7, int(x / (0.345 * size) + 4)))]
-            m.box((0.006, 0.109, 2.75 * size), (x - hinge, -0.0025, 1.38 * size), plank, "matt", edge=0)
-        for z in (0.55, 2.1): m.box((b - a - 0.14, 0.03, 0.17), ((a + b) / 2 - hinge, 0.063, z * size), "7a4a2a", "matt", edge=0.01, seg=1)
