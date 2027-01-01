@@ -52,6 +52,14 @@ describe('the grocery store', () => {
     expect(s.tower.state).not.toBe('stand');
     expect(s.feat).toBe(true);
   });
+  it('sends the cans of the pyramid rolling all over the store', () => {
+    const s = new Market(1), { tower } = GROCERY;
+    s.collapse();
+    run(s, 6);
+    const far = s.pieces.filter((p) => p.tower && p.kind === 'dented').map((p) => Math.hypot(p.x - tower.x, p.z - tower.z)).sort((a, b) => a - b);
+    expect(far.length).toBeGreaterThan(100);
+    expect(far[far.length >> 1]).toBeGreaterThan(3);
+  });
   it('only dents cans, and counts each once', () => {
     const s = new Market(1), p = s.pieces.find((q) => q.kind === 'can' && !q.tower)!;
     Object.assign(s.bull, { x: p.x, z: p.z + 1, a: -Math.PI / 2 });

@@ -91,6 +91,8 @@ export class Market extends Sim {
     const fresh = p.state === 'still';
     if (fresh) this.loosen(p, vx + (this.rnd() - 0.5) * 2, Math.max(1, vy), vz + (this.rnd() - 0.5) * 2, true);
     p.kind = 'dented';
+    // Out of the pyramid they roll off all over the store.
+    if (p.tower && this.tower.state !== 'stand') { const { tower } = this.room, a = Math.atan2(p.z - tower.z, p.x - tower.x) + (this.rnd() - 0.5) * 1.4, v = 3 + this.rnd() * 6; p.vx += Math.cos(a) * v; p.vz += Math.sin(a) * v; p.vy = Math.max(p.vy, 1.5 + this.rnd() * 1.5); }
     this.broken++;
     this.count('can', STUFF.can.price * (p.worth ?? 1));
     this.events.push({ type: 'dent', x: p.x, z: p.z, power: 1 });
@@ -153,7 +155,7 @@ export class Market extends Sim {
     p.y = 0;
     p.vy = p.vy < -1.5 ? -p.vy * 0.35 : 0;
     // It rolls far, and further still where it is wet.
-    const slow = Math.exp(-(this.slick(p.x, p.z) ? 0.1 : p.kind === 'melon' ? 0.45 : 0.9) * dt);
+    const slow = Math.exp(-(this.slick(p.x, p.z) ? 0.1 : p.kind === 'melon' ? 0.45 : p.tower ? 0.5 : 0.9) * dt);
     p.vx *= slow; p.vz *= slow;
     if (v > 0.35 || p.vy) return;
     Object.assign(p, { state: 'still', vx: 0, vy: 0, vz: 0, spin: 0, turn: 0, thrown: false, flung: false, back: false, home: { x: p.x, y: 0, z: p.z } });
