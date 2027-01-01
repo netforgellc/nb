@@ -23,6 +23,8 @@ export const SPOUT = 4.5;
 const REACH = 5.5;
 const THROWS = 16;
 export const SODA = { x: -12.2, z: -6.7, r: 0.85, h: 1.9 };
+/** Over the shelves along the wall, left to right. */
+export const SIGNS: [words: string, kind: Kind][] = [['Cereal', 'cereal'], ['Preserves', 'jam'], ['Dairy', 'milk1'], ['Canned Goods', 'can'], ['Soda Pop', 'soda'], ['Fresh Eggs', 'eggs']];
 const SPILLS = 130;
 /** How many splashes fit on him. */
 export const MESS = 10;
@@ -59,7 +61,12 @@ export class Market extends Sim {
   }
 
   protected override put(...a: Parameters<Sim['put']>): void {
+    // Most of what stands on a shelf with a sign is what the sign says.
+    const shelf = typeof a[4] === 'number' ? this.room.shelves[a[4]] : undefined;
+    if (shelf && !shelf.free && !shelf.caged && this.rnd() < 0.8) a[0] = SIGNS[this.room.shelves.filter((s) => !s.free && !s.caged).indexOf(shelf)]?.[1] ?? a[0];
     super.put(...a);
+    // Boxes show their front.
+    if (shelf && a[0] === 'cereal') this.pieces.at(-1)!.face = (shelf.free ? 0 : Math.PI / 2) + (this.rnd() - 0.5) * 0.5;
     const p = this.pieces.at(-1)!, l = COLOR[p.kind];
     if (l) p.tint = l[Math.floor(this.rnd() * l.length)]!;
     // A pyramid doesn't lean over in one piece: it slides apart from the top.

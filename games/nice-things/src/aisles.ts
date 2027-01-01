@@ -1,7 +1,10 @@
-// Draws what only the grocery store has: carts, spills, shoppers, the soda display and its geyser. Rough shapes for now.
+// Draws what only the grocery store has: carts, spills, shoppers, the soda display and its geyser.
 import * as THREE from 'three';
+import { sign } from './fifties';
 import { Figure } from './figure';
+import { cartShapes } from './goods';
 import { SODA, SPOUT, type Market } from './grocery';
+import { drawn } from './shop';
 import { TINTS } from './tints';
 
 const DROPS = 260;
@@ -22,16 +25,14 @@ export class Aisles {
   private s = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, sim: Market) {
-    const wire = plain(0xb9c4cc, 0.25), red = plain(0xd8453a), dark = plain(0x33363c);
+    const wire = new THREE.MeshStandardMaterial({ color: 0xd5dde2, roughness: 0.18, metalness: 0.5, envMapIntensity: 1.6 }), red = plain(0xe8743b, 0.3), dark = plain(0x33363c, 0.7), shapes = cartShapes(), name = sign('Fine Foods', 0.38, 0.13, '#fff4d8', '#1f9a9a', '#e8743b');
     for (const _ of sim.carts) {
-      const g = new THREE.Group(), basket = new THREE.Group(), box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, to = g) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; to.add(b); /* After the see-through outline: nobody is hidden by wire. */ b.renderOrder = 2; };
-      box(1.1, 0.05, 0.72, 0, 0.36, 0, wire);
-      // Bars, so that he can be seen inside.
-      for (const z of [-0.36, 0.36]) for (const y of [0.5, 0.66, 0.82]) box(1.1, 0.03, 0.03, 0, y, z, wire, basket);
-      for (const x of [-0.55, 0.55]) for (const y of [0.5, 0.66, 0.82]) box(0.03, 0.03, 0.72, x, y, 0, wire, basket);
-      for (const x of [-0.55, -0.2, 0.2, 0.55]) for (const z of [-0.36, 0.36]) box(0.03, 0.5, 0.03, x, 0.6, z, wire, basket);
-      box(0.06, 0.06, 0.8, -0.72, 0.95, 0, red);
-      for (const x of [-0.42, 0.42]) for (const z of [-0.28, 0.28]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.07, 12).rotateX(Math.PI / 2), dark); w.position.set(x, 0.1, z); w.renderOrder = 2; g.add(w); box(0.03, 0.24, 0.03, x, 0.24, z, wire); }
+      const g = new THREE.Group(), basket = new THREE.Group(), part = (shape: THREE.BufferGeometry, m: THREE.Material, to = g) => { const o = new THREE.Mesh(shape, m); o.castShadow = o.receiveShadow = true; /* After the see-through outline: nobody is hidden by wire. */ o.renderOrder = 2; to.add(o); return o; };
+      part(shapes.basket, wire, basket); part(shapes.frame, wire); part(shapes.red, red); part(shapes.dark, dark);
+      const plate = part(name.geometry, name.material as THREE.Material);
+      plate.position.set(0.576, 0.64, 0);
+      plate.rotation.y = Math.PI / 2;
+      plate.castShadow = false;
       g.add(basket);
       this.baskets.push(basket);
       this.carts.push(g);
@@ -44,12 +45,19 @@ export class Aisles {
     this.jet = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 8, 6), plain(0xf3e2c8, 0.15), DROPS);
     for (const x of [this.spills, this.jet]) { x.count = 0; x.frustumCulled = false; scene.add(x); }
     this.spills.receiveShadow = true;
-    // One giant bottle, open at the top.
-    const big = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.7, 0], [0.74, 0.1], [0.74, 0.95], [0.5, 1.2], [0.22, 1.5], [0.2, 1.85], [0.27, 1.87], [0.27, 1.98], [0.14, 1.98], [0.12, 1.5]].map(([x, y]) => new THREE.Vector2(x, y)), 32), plain(0x8a3320, 0.12)), label = new THREE.Mesh(new THREE.CylinderGeometry(0.755, 0.755, 0.45, 32, 1, true), plain(0xfff3dc));
-    big.position.set(SODA.x, 0, SODA.z);
-    label.position.set(SODA.x, 0.55, SODA.z);
-    big.castShadow = true;
-    scene.add(big, label);
+    // One giant bottle, open at the top, on a crate of its own. Somebody left the mints right beside it.
+    const turned = (rows: number[][], m: THREE.Material) => { const o = new THREE.Mesh(new THREE.LatheGeometry(rows.map(([x, y]) => new THREE.Vector2(x, y)), 40), m); o.position.set(SODA.x, 0, SODA.z); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
+    const cola = plain(0x5a2413, 0.08), chrome = wire;
+    cola.envMapIntensity = 1.2;
+    turned([[0, 0], [0.8, 0], [0.82, 0.03], [0.82, 0.12], [0.78, 0.15], [0, 0.15]], chrome);
+    turned([[0.7, 0.15], [0.74, 0.22], [0.73, 0.4], [0.68, 0.55], [0.72, 0.75], [0.745, 0.95], [0.7, 1.15], [0.5, 1.36], [0.27, 1.55], [0.21, 1.7], [0.21, 1.84]], cola);
+    turned([[0.21, 1.84], [0.26, 1.845], [0.27, 1.9], [0.25, 1.95], [0.15, 1.95], [0.13, 1.84], [0.12, 1.5]], chrome);
+    const label = turned([[0.7, 0.6], [0.745, 0.7], [0.765, 0.85], [0.768, 0.98], [0.735, 1.08]], new THREE.MeshStandardMaterial({ roughness: 0.3, envMapIntensity: 0.6, map: drawn(1536, 256, () => {}) })), map = (label.material as THREE.MeshStandardMaterial).map!;
+    const paint = () => { const c = (map.image as HTMLCanvasElement).getContext('2d')!; c.fillStyle = '#e2483c'; c.fillRect(0, 0, 1536, 256); c.fillStyle = '#fff4d8'; c.fillRect(0, 14, 1536, 12); c.fillRect(0, 230, 1536, 12); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '150px Playball'; for (const x of [256, 768, 1280]) { c.fillStyle = '#0003'; c.fillText('Fizzy', x + 5, 137); c.fillStyle = '#fff4d8'; c.fillText('Fizzy', x, 132); } map.needsUpdate = true; };
+    paint();
+    void document.fonts.load('150px Playball').then(paint);
+    // The name towards the store.
+    label.rotation.y = -0.4;
     this.people = sim.shoppers.map((p) => new Figure(p.look, scene));
   }
 

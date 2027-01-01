@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CART_R, Market, MESS, SODA } from '../src/grocery';
+import { CART_R, Market, MESS, SIGNS, SODA } from '../src/grocery';
 import { GROCERY } from '../src/room';
 import { IDLE, STEP, type Input } from '../src/sim';
 import { CLUMSY, play, SHARP } from './bot';
@@ -62,8 +62,16 @@ describe('the grocery store', () => {
     expect(far.length).toBeGreaterThan(100);
     expect(far[far.length >> 1]).toBeGreaterThan(3);
   });
+  it('stocks each shelf along the wall with what its sign says', () => {
+    const s = new Market(2);
+    GROCERY.shelves.map((h, i) => ({ h, i })).filter(({ h }) => !h.free && !h.caged).forEach(({ i }, k) => {
+      const on = s.pieces.filter((p) => p.on === i), [words, kind] = SIGNS[k]!;
+      expect(on.filter((p) => p.kind === kind).length / on.length, words).toBeGreaterThan(0.6);
+    });
+  });
   it('only dents cans, and counts each once', () => {
-    const s = new Market(1), p = s.pieces.find((q) => q.kind === 'can' && !q.tower)!;
+    // One on a shelf along the wall, with him right in front of it.
+    const s = new Market(1), p = s.pieces.find((q) => q.kind === 'can' && typeof q.on === 'number' && !s.shelves[q.on]!.free && q.y < 1)!;
     Object.assign(s.bull, { x: p.x, z: p.z + 1, a: -Math.PI / 2 });
     s.step({ ...IDLE, toss: true });
     run(s, 4);

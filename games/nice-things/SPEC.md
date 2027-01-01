@@ -137,7 +137,10 @@ outfits, and brings no new ones for now. Each place is released when it is finis
 - **Stars:** a combo of 400 **[assumed]**; ride a cart into the pyramid; the secret.
 - **The secret:** toss a jar of mints into the giant soda. A geyser throws up everything around it. The jars can't be broken, so it can always be found.
 - **Music of its own:** cheerful 1950s store music that gets faster in a big combo.
-- Rules in `src/grocery.ts`, drawing in `src/aisles.ts`. The rough version uses simple shapes and borrowed sounds, and is at `?test&room=grocery`.
+- **The look,** chosen from three: turquoise and butter yellow on a deep teal floor, which the bull and the mess stand out from. Enamel shelves with numbered
+  ends, each wall shelf stocked with what its sign says. Shelves break into enamel panels. The manager has gray hair, glasses and a paper hat.
+- Rules in `src/grocery.ts`, the room in `src/fifties.ts`, goods and carts in `src/goods.ts`, the rest of the drawing in `src/aisles.ts`. Sounds are still
+  borrowed. Until the second square is there, it is at `?test&room=grocery`.
 
 ## Combo and bill
 

@@ -8,7 +8,7 @@ import { Court, yardFurniture } from './court';
 import { DEEP, Heaps } from './heaps';
 import { chinaLook, chinaShape, model, reflections } from './models';
 import { Market } from './grocery';
-import { buildMarket, look } from './fifties';
+import { buildMarket, FOOT, office, OFFICE, PANELS } from './fifties';
 import type { Owner } from './owner';
 import { Rolls } from './roll';
 import { GOODS, KINDS, SHELF_D, TABLE_H, TOUGH, type Kind, type Room } from './room';
@@ -207,6 +207,7 @@ export class View {
       this.spot.children.forEach((o) => (o.renderOrder = 4));
       this.scene.add(this.spot);
     }
+    this.owner.dress(room.carts ? 'manager' : 'owner');
     if (room.yard) { this.owner.all.position.set(room.window.x, room.window.y - 0.1, -room.d - 0.75); this.scene.add(this.owner.all); } else if (!room.street) this.window();
 
     // ---------- china, whole and broken ----------
@@ -225,11 +226,12 @@ export class View {
     dull.roughness = 0.42;
     this.bits = new THREE.InstancedMesh(chinaShape('shard'), dull, this.shards.max);
     this.bits.setColorAt(0, TINTS[0]!);
-    this.wood = new THREE.InstancedMesh(chinaShape('plank'), board, PLANKS);
+    this.wood = new THREE.InstancedMesh(chinaShape(room.carts ? 'panel' : 'plank'), board, PLANKS);
+    if (room.carts) this.wood.setColorAt(0, PANELS[0]!);
     for (const x of [this.bits, this.wood]) { x.count = 0; x.frustumCulled = false; x.receiveShadow = true; this.scene.add(x); }
     this.wood.castShadow = true;
 
-    this.stand = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.9, 0], [0.9, 0.08], [0.82, 0.12], [0.76, 0.2], [0.8, 0.28], [0.86, 0.3], [0.86, 0.36], [0, 0.36]].map(([x, y]) => new THREE.Vector2(x, y)), 40), new THREE.MeshStandardMaterial({ color: room.carts ? look().stand : 0x6d2a4a, roughness: 0.35, envMapIntensity: 0.7 }));
+    this.stand = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.9, 0], [0.9, 0.08], [0.82, 0.12], [0.76, 0.2], [0.8, 0.28], [0.86, 0.3], [0.86, 0.36], [0, 0.36]].map(([x, y]) => new THREE.Vector2(x, y)), 40), new THREE.MeshStandardMaterial({ color: room.carts ? FOOT : 0x6d2a4a, roughness: 0.35, envMapIntensity: 0.7 }));
     this.stand.scale.set(room.tower.r / 0.85, 1, room.tower.r / 0.85);
     this.stand.position.set(room.tower.x, 0, room.tower.z);
     this.stand.castShadow = this.stand.receiveShadow = true;
@@ -261,20 +263,28 @@ export class View {
 
   /** The sky behind the glass, and the owner in front of it. */
   private window(): void {
-    const W = this.room.window;
-    // The sky is only drawn where it is seen through the window, or it would stick out above the wall.
-    const sky = new THREE.Mesh(new THREE.PlaneGeometry(W.w + 6, W.h + 7), new THREE.ShaderMaterial({
-      uniforms: { hole: { value: new THREE.Vector4(W.x, W.y, W.w / 2, W.h / 2) }, wall: { value: -this.room.d }, tint: { value: new THREE.Color(0xa9d8f0) } },
-      vertexShader: 'varying vec3 at; void main() { vec4 p = modelMatrix * vec4(position, 1.0); at = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+    const W = this.room.window, inside = !!this.room.carts, size = inside ? OFFICE : { w: W.w + 6, h: W.h + 7 };
+    // The sky, or his office, is only drawn where it is seen through the window, or it would stick out above the wall.
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(size.w, size.h), new THREE.ShaderMaterial({
+      uniforms: { hole: { value: new THREE.Vector4(W.x, W.y, W.w / 2, W.h / 2) }, wall: { value: -this.room.d }, tint: { value: new THREE.Color(0xa9d8f0) }, room: { value: inside ? office() : null } },
+      defines: inside ? { INSIDE: '' } : {},
+      vertexShader: 'varying vec3 at; varying vec2 on; void main() { on = uv; vec4 p = modelMatrix * vec4(position, 1.0); at = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
       fragmentShader: `uniform vec4 hole; uniform float wall; uniform vec3 tint; varying vec3 at;
+        #ifdef INSIDE
+          uniform sampler2D room; varying vec2 on;
+        #endif
         void main() {
           vec3 q = mix(cameraPosition, at, (wall - cameraPosition.z) / (at.z - cameraPosition.z));
           if (abs(q.x - hole.x) > hole.z || abs(q.y - hole.y) > hole.w) discard;
-          gl_FragColor = vec4(tint, 1.0);
+          #ifdef INSIDE
+            gl_FragColor = vec4(texture2D(room, on).rgb * 0.9, 1.0);
+          #else
+            gl_FragColor = vec4(tint, 1.0);
+          #endif
           #include <colorspace_fragment>
         }`,
     }));
-    sky.position.set(W.x, W.y, -this.room.d - 2.2);
+    sky.position.set(W.x, W.y, -this.room.d - (inside ? 1.35 : 2.2));
     this.owner.all.position.set(W.x, W.y - 0.1, -this.room.d - 0.75);
     this.scene.add(sky, this.owner.all);
   }
@@ -367,7 +377,14 @@ export class View {
         const r = () => Math.random() - 0.5;
         const plank = { p: new THREE.Vector3(e.x + r() * e.w, Math.max(0.1, e.y), e.z + r() * e.d), v: new THREE.Vector3(e.vx + r() * 3, 1.5 + Math.random() * 2, e.vz + r() * 3), q: new THREE.Quaternion().setFromAxisAngle(UP, r() * 3), s: new THREE.Vector3(0.5 + Math.random() * 0.8, 0.06, 0.16), axis: new THREE.Vector3(r(), r(), r()).normalize(), spin: 6 * r() };
         const gone = this.planks.length < PLANKS ? -1 : this.planks.findIndex((q) => q.gone);
-        if (gone >= 0) this.planks[gone] = plank; else if (this.planks.length < PLANKS) this.planks.push(plank);
+        const at = gone >= 0 ? gone : this.planks.length;
+        if (at >= PLANKS) continue;
+        this.planks[at] = plank;
+        if (!this.room.carts) continue;
+        // Enamel instead of boards: wider, and in color.
+        plank.s.set(0.35 + Math.random() * 0.6, 0.04, 0.2 + Math.random() * 0.2);
+        this.wood.setColorAt(at, PANELS[Math.floor(Math.random() * PANELS.length)]!);
+        this.wood.instanceColor!.needsUpdate = true;
       }
       this.shake = Math.max(this.shake, 0.05);
     } else if (e.type === 'clump') for (let k = 0; k < (this.phone ? 5 : 8); k++) this.shards.add(e.x, 0.2, e.z, 0, e.power ? 0.5 : 1.5, 0, 0.12, k % 6, 2);
