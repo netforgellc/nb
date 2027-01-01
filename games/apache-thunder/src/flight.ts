@@ -1,3 +1,5 @@
+import { Identify } from './identify';
+import { Nav } from './nav';
 import { clamp, flat, type Spot } from './util';
 import { SPECS, rocketReady, type Sim, type Command } from './sim';
 import type { Controls, Weapon } from './input';
@@ -16,7 +18,11 @@ const clock = (a: number) => Math.round(degrees(-a) / 30) % 12 || 12;
 
 /** Only translate desktop intent. No simulation time or position is changed here. */
 export class Flight {
-  enabled = localStorage.getItem(key) === 'in';
+  enabled = !matchMedia('(pointer: coarse)').matches && localStorage.getItem(key) !== 'out';
+  private aimYaw = 0;
+  private identify = new Identify();
+  private nav = new Nav();
+  saved = false;
   panel = false;
   private sim?: Sim;
   private glass = document.createElement('canvas');
@@ -57,12 +63,12 @@ export class Flight {
       }
       if (/^Digit[123]$/.test(e.code)) input.arm(arms[Number(e.code.slice(-1)) - 1]);
       if (!this.enabled) return;
-      if (e.code === 'KeyE' && !this.panel) a.zoom = !a.zoom;
+      if (e.code === 'KeyE' && !this.panel && this.sim.me.state === 'flying') a.zoom = !a.zoom;
       if (e.code === 'KeyT' && a.zoom) a.thermal = !a.thermal;
       if (e.code === 'KeyC' && !a.zoom) {
         this.panel = true;
         this.cursor = { x: innerWidth / 2, y: innerHeight * 0.8 };
-        a.yaw = this.sim.me.yaw;
+        this.aimYaw = a.yaw = this.sim.me.yaw;
       }
       if (e.code === 'KeyJ') this.job(this.sim);
       if (e.code === 'KeyN') this.map = !this.map;
@@ -80,7 +86,12 @@ export class Flight {
         return;
       }
       const rate = a.zoom ? 0.00085 : 0.0027;
-      a.yaw -= e.movementX * rate;
+      if (!this.sim || this.wasDown) return;
+      // Clamp the request now, not the rendered position: a fast flick never queues a hidden turn.
+      const nose = this.sim.me.yaw;
+      const offset = this.aimYaw - nose;
+      const limit = Math.min(0.42, Math.atan((0.36 * innerWidth) / innerHeight));
+      this.aimYaw = nose + clamp(Math.atan2(Math.sin(offset), Math.cos(offset)) - e.movementX * rate, -limit, limit);
       a.pitch = clamp(a.pitch - e.movementY * rate, -1.34, 1.12);
     });
     addEventListener(
@@ -118,7 +129,7 @@ export class Flight {
     return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
   }
   private center(s: Sim) {
-    this.v.seat.yaw = s.me.yaw;
+    this.aimYaw = this.v.seat.yaw = s.me.yaw;
     this.v.seat.pitch = s.me.state === 'parked' ? -0.035 : s.jobs?.current?.kind === 'hunt' ? -0.122 : -0.175;
   }
   start(s: Sim) {
@@ -127,6 +138,8 @@ export class Flight {
       this.input.mouse.on = false;
       this.input.mouse.x = innerWidth / 2;
       this.input.mouse.y = innerHeight / 2;
+      this.identify = new Identify();
+      this.nav = new Nav();
       this.sim = s;
       this.center(s);
       this.v.seat.zoom = false;
@@ -150,11 +163,11 @@ export class Flight {
       a = this.v.seat;
     if (x !== m.x || z !== m.z || (!x && !z)) this.coast = false;
     if (this.enabled) {
-      const sn = Math.sin(a.yaw),
-        cs = Math.cos(a.yaw);
+      const sn = Math.sin(s.me.yaw),
+        cs = Math.cos(s.me.yaw);
       c.x = -cs * x - sn * z;
       c.z = sn * x - cs * z;
-      c.sight = { yaw: this.panel ? s.me.yaw : a.yaw, pitch: a.pitch };
+      c.sight = { yaw: this.panel ? s.me.yaw : this.aimYaw, pitch: a.pitch };
       c.at = null;
       c.auto = false;
       if (this.panel || this.block) c.gun = c.rocket = c.missile = false;
@@ -195,8 +208,12 @@ export class Flight {
     this.glass.hidden = !a.active;
     document.body.classList.toggle('inside', a.active);
     if (!a.active) return;
+    if (m.state === 'parked') a.zoom = false;
+    if (this.panel || down || m.state === 'parked') this.aimYaw = m.yaw;
+    // The gunner optic looks along the sight. The windshield stays with the airframe.
+    a.yaw = a.zoom ? this.aimYaw : m.yaw;
     a.reduced = this.v.calm;
-    let nearest = 26;
+    let nearest = 18;
     this.pickup = undefined;
     const check = (p: Spot) => {
       const d = flat(m, p);
@@ -271,17 +288,10 @@ export class Flight {
       box(x + 1, y + 1, b - 2, d - 2, hot ? '#776536' : on ? '#164c35' : '#172822');
       txt(x + b / 2, y + d / 2, t, hot ? gold : green, Math.max(10, Math.round(fs * 0.88)));
     };
-    const head = degrees(a.yaw - Math.PI) * -1;
-    for (let i = -6; i <= 6; i++) {
-      const x = cx + i * 22 * u;
-      line(x, h * 0.064, x, h * 0.064 + (i % 3 ? 5 : 10) * u);
-      if (i % 3 === 0) txt(x, h * 0.038, String((head + i * 5 + 720) % 360).padStart(3, '0'), i === 0 ? gold : green);
-    }
     const j = s.jobs?.current;
-    if (j && s.jobs) {
-      const to = s.jobs.aim(j);
-      txt(cx, h * 0.115, `${j.name.toUpperCase()}  ${clock(bearing(m, to) - a.yaw)}H  ${Math.round(flat(m, to))} M`, gold);
-    }
+    p.save();
+    this.nav.draw(p, s, this.v, u, this.saved);
+    p.restore();
     if (m.state === 'falling' || s.t - this.hitAt < 1.65) txt(cx, h * 0.19, m.state === 'falling' ? 'MAYDAY' : this.warning, '#ff855e', fs + 3);
     if (a.zoom) {
       txt(cx, h * 0.84, `GNR  /  ${a.thermal ? 'THERMAL' : 'DAY'}    T  SENSOR    E  RETURN`);
@@ -291,21 +301,37 @@ export class Flight {
       }
     }
     if (!a.glance) {
-      const d = 20 * u;
-      circle(cx, cy, d + 1, '#122619');
-      circle(cx, cy, d);
-      line(cx - 5, cy, cx + 5, cy);
-      line(cx, cy - 5, cx, cy + 5);
-      txt(cx - 175 * u, cy - 28 * u, `${Math.round(Math.hypot(m.vx, m.vz))} SPD`);
-      txt(cx + 175 * u, cy - 28 * u, `${Math.round(m.y - s.land.floor(m.x, m.z))} AGL`);
-      const ready = rocketReady(s);
-      txt(
-        cx,
-        cy + 43 * u,
-        `${this.input.weapon.toUpperCase()}   /   ${ready ? 'RKT RDY' : !m.rockets ? 'RKT EMPTY' : m.reload > 0 ? 'RELOAD' : 'ALIGN NOSE'}`,
-        ready ? green : gold,
-      );
-      if (m.hold > 0) txt(cx, cy - 47 * u, 'MSL  /  LOCKING', gold);
+      const eye = this.v.camera.position;
+      const horizontal = 80 * Math.cos(a.pitch);
+      const { x, y } = this.v.toScreen({
+        x: eye.x + Math.sin(this.aimYaw) * horizontal,
+        y: eye.y + Math.sin(a.pitch) * 80,
+        z: eye.z + Math.cos(this.aimYaw) * horizontal,
+      });
+      if (m.state === 'flying') {
+        p.save();
+        this.identify.draw(p, s, this.v, x, y, u);
+        p.restore();
+        const d = 18 * u;
+        if (Math.hypot(x - cx, y - cy) > d + 8) {
+          line(cx - 9 * u, cy - 3 * u, cx, cy + 2 * u, '#f6e8b5');
+          line(cx, cy + 2 * u, cx + 9 * u, cy - 3 * u, '#f6e8b5');
+        }
+        circle(x, y, d + 1, '#122619');
+        circle(x, y, d);
+        line(x - 5, y, x + 5, y);
+        line(x, y - 5, x, y + 5);
+        txt(cx - 260 * u, cy - 80 * u, `${Math.round(Math.hypot(m.vx, m.vz))} SPD`);
+        txt(cx + 260 * u, cy - 80 * u, `${Math.round(m.y - s.land.floor(m.x, m.z))} AGL`);
+        const ready = rocketReady(s);
+        txt(
+          cx,
+          cy + 85 * u,
+          `${this.input.weapon.toUpperCase()}   /   ${ready ? 'RKT RDY' : !m.rockets ? 'RKT EMPTY' : m.reload > 0 ? 'RELOAD' : 'ALIGN NOSE'}`,
+          ready ? green : gold,
+        );
+        if (m.hold > 0) txt(cx, cy - 85 * u, 'MSL  /  LOCKING', gold);
+      }
       if (a.zoom) return;
     }
     const H = (a.glance ? 232 : 161) * u,
@@ -337,7 +363,14 @@ export class Flight {
       const sn = Math.sin(m.yaw),
         cs = Math.cos(m.yaw);
       line(mx, mid, mx + (-cs * m.vx + sn * m.vz) * 5 * u, mid - (sn * m.vx + cs * m.vz) * 5 * u, gold);
-      if (this.pickup) txt(mx, top + H * 0.73, `WINCH  ${Math.round(flat(m, this.pickup))} M`, gold);
+      if (this.pickup) {
+        const dx = this.pickup.x - m.x,
+          dz = this.pickup.z - m.z;
+        const px = mx + clamp((-cs * dx + sn * dz) / 30, -0.46, 0.46) * side;
+        const py = mid - clamp((sn * dx + cs * dz) / 30, -0.46, 0.46) * side;
+        circle(px, py, 6 * u, gold);
+        txt(mx, top + H * 0.73, `WINCH  ${Math.round(flat(m, this.pickup))} M`, gold);
+      }
     } else {
       const scale = r / this.range;
       p.save();

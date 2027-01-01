@@ -16,7 +16,7 @@ import { Camp } from './camp';
 import { Nomads, type Folk } from './nomads';
 import { Network, type Trip } from './network';
 import { turned } from './sites';
-import { clamp, ease, flat, mix, rng, towards, turn, type Point, type Spot } from './util';
+import { clamp, ease, flat, mix, rng, smooth, towards, turn, type Point, type Spot } from './util';
 import type { Thing } from './scenery';
 import { launcher, type Block, type Zone } from './zone';
 
@@ -302,6 +302,7 @@ export class Sim {
   private under: Spot | null = null;
   /** Includes the descent back to normal winching height. */
   private raised = false;
+  private yawRate = 0;
   jobs: Missions | null = null;
   ship: Ship | null = null;
   train: Train | null = null;
@@ -597,6 +598,7 @@ export class Sim {
     }
     const home = flat(me, this.home) < 10;
     if (me.state === 'parked') {
+      this.yawRate = 0;
       me.vx = me.vz = 0;
       me.y = mix(me.y, land.floor(me.x, me.z) + 1.6, ease(5, dt));
       if (push > 0.2 || c.rise) {
@@ -693,7 +695,24 @@ export class Sim {
     else if (c.way !== null) face = c.way;
     else if (c.auto && this.target && (c.gun || c.rocket)) face = Math.atan2(this.target.x - me.x, this.target.z - me.z);
     else if (push > 0.1) face = Math.atan2(c.x, c.z);
-    me.yaw = towards(me.yaw, face, 4.4 * dt);
+    if (!c.wide) {
+      this.yawRate = 0;
+      me.yaw = towards(me.yaw, face, 4.4 * dt);
+      return;
+    }
+    // Swing slowly out of a full reversal, but still respond quickly to broadside targets.
+    // A sustained 24-degree cockpit lead holds the steady sweep rate, not the broadside burst.
+    const error = turn(me.yaw, face);
+    const gap = Math.abs(error);
+    const sweep = mix(2.45, 4.4, smooth(0.42, 0.75, gap));
+    const limit = mix(sweep, 1.67, smooth(1.3, 2.2, gap));
+    // Leave enough angle to brake at 12 rad/s². Catch even a suddenly closer sight exactly.
+    const rate = Math.sign(error) * Math.min(limit, Math.sqrt(2 * 12 * gap));
+    this.yawRate += clamp(rate - this.yawRate, -28 * dt, 28 * dt);
+    if (Math.abs(this.yawRate * dt) >= gap && this.yawRate * error >= 0) {
+      me.yaw += error;
+      this.yawRate = 0;
+    } else me.yaw += this.yawRate * dt;
   }
 
   /** Fuel and boost. */
@@ -1809,6 +1828,7 @@ export class Sim {
   }
   /** Puts the helicopter in the air above a spot. */
   jump(p: Spot): void {
+    this.yawRate = 0;
     const m = this.land.edge - 5;
     const [x, z] = [clamp(p.x, -m, m), clamp(p.z, -m, m)];
     Object.assign(this.me, { x, z, y: this.land.top(x, z) + CRUISE, vx: 0, vy: 0, vz: 0, ax: 0, az: 0, state: 'flying', cable: 0, clock: 0 });

@@ -53,13 +53,14 @@ document.body.classList.toggle('touch', phone);
 input.touch = phone;
 const flight = new Flight(view,input,sound);
 const choice = query.get('flight');
+const campaign = !phone && choice === 'campaign';
 const practice = !phone && (choice==='convoy'||choice==='ridge'||choice==='rescue') ? choice : null;
 const briefing=document.createElement('section');
 if(practice){
   briefing.id='flightBrief';
   const notes={convoy:'Strafe with A / D. Keep the truck in the sight with the mouse. Fire the cannon with left click.',ridge:'Hold Shift to rise above the ridge. E opens the gunner sight. T toggles thermal. Release Shift to duck back down.',rescue:'Approach slowly. Let go of the movement keys to brake. Watch the left screen for the winch view.'};
   briefing.innerHTML=`<article><small>APACHE THUNDER  &nbsp; / &nbsp; DESERT COAST &nbsp; · &nbsp; PRACTICE</small>
-  <h1>Flight test</h1><nav>${(['convoy','ridge','rescue'] as const).map(id=>`<a href="?flight=${id}" class="${id===practice?'chosen':''}">${id}</a>`).join('')}</nav>
+  <h1>Flight test</h1><nav><a href="?flight=campaign">Campaign</a>${(['convoy','ridge','rescue'] as const).map(id=>`<a href="?flight=${id}" class="${id===practice?'chosen':''}">${id}</a>`).join('')}</nav>
   <p>${notes[practice]}</p><div>V &nbsp; Switch view &nbsp; · &nbsp; WASD &nbsp; Fly &nbsp; · &nbsp; Shift &nbsp; Climb &nbsp; · &nbsp; B &nbsp; Boost<br>E &nbsp; Gunner sight &nbsp; · &nbsp; T &nbsp; Thermal &nbsp; · &nbsp; Hold C &nbsp; Panel<br>Mouse &nbsp; Left gun / right rockets / hold middle for missile<br>F &nbsp; Flares &nbsp; · &nbsp; Esc &nbsp; Pause &nbsp; · &nbsp; H &nbsp; Return to drills</div>
   <button disabled>Preparing flight…</button><small>Practice does not save campaign progress.</small></article>`;
   document.body.append(briefing);
@@ -155,6 +156,7 @@ function record(): void {
   const m = sim.jobs;
   if (!m || sim.over) return;
   const now = m.settled;
+  if (!now) flight.saved = false;
   if (now && (!settled || m.dirty)) {
     m.dirty = false;
     keepGame(m.store());
@@ -163,7 +165,8 @@ function record(): void {
 }
 function keepGame(s: Save): void {
   if (practice || test) return;
-  if (write(localStorage, s) || full) return;
+  flight.saved = write(localStorage, s);
+  if (flight.saved || full) return;
   full = true;
   hud.say('This browser will not let me save. Leave the page open.', 6, true);
 }
@@ -268,6 +271,7 @@ function crewed(s: Sim): Sim {
   return s;
 }
 function begin(zone: Zone): Sim {
+  flight.saved = false;
   settled = false;
   if (!save) return crewed(new Sim(zone, PLAIN));
   return crewed(new Sim(zone, gear(save.slots, save.ups), save));
@@ -426,7 +430,7 @@ async function enter(words: string): Promise<void> {
   document.body.classList.remove('live');
   try {
     const t = performance.now();
-    const mission = query.has('proof');
+    const mission = !campaign && !practice && query.has('proof');
     const zone = mission ? (await import('./proof')).proof() : (made ?? (await makeZone(seedFrom(words), zoneId)));
     if (query.has('night')) zone.night = true;
     if (zone.night && !zone.props.lamp_post) lampPosts(zone);
@@ -447,6 +451,7 @@ async function enter(words: string): Promise<void> {
     started = false;
     options();
     if (!mission && !practice) {
+      if (zoneId !== 'coast' || words !== MAIN.coast) query.delete('flight');
       query.set('seed', words);
       query.set('zone', zoneId);
       history.replaceState(null, '', `?${query}`);
@@ -661,9 +666,14 @@ controls((n) => sound.panel(n));
 
 options();
 // Checks and the old mission go straight to a map
-if (practice) zoneId='coast';
-if (test || practice || query.has('proof'))
-  void enter(practice?'6':query.get('seed') || anySeed()).then(() => {
+if (campaign || practice) zoneId = 'coast';
+if (campaign) {
+  world();
+  turn('world');
+  $('wait').textContent = 'Loading Desert Coast';
+}
+if (test || practice || campaign || query.has('proof'))
+  void enter(practice || campaign ? MAIN.coast : query.get('seed') || anySeed()).then(() => {
     if(practice){
       const b=briefing.querySelector('button')!;
       if(!sim || !chart){b.textContent='Unable to load — refresh to retry';return;}

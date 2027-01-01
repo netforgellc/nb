@@ -1,6 +1,6 @@
 # Apache Thunder · Cockpit flight
 
-Design agreed for a private desktop proof. The existing campaign stays one game. Start overhead on first use, remember the last chosen view on this desktop, and switch instantly with V. No changes to touch play, saves, objectives, lives, rewards or enemy rules. No new campaign, unlock, score bonus or sharing mode.
+Design agreed for a private desktop proof. The existing campaign stays one game. Start in the cockpit on first desktop use, remember the last chosen view on this desktop, and switch instantly with V. No changes to touch play, saves, objectives, lives, rewards or enemy rules. No new campaign, unlock, score bonus or sharing mode.
 
 ## The flight
 
@@ -9,7 +9,7 @@ Skim the ground on terrain following. Hold Shift above a ridge, find a truck in 
 | Desktop control | Action |
 |---|---|
 | V | Toggle overhead / cockpit. Preserve motion, altitude, damage, ammunition, cargo, mission and time. Keep the old movement direction until movement keys change. |
-| WASD / mouse | Move relative to sight in cockpit, world axes overhead. Sight responds immediately; nose turns smoothly after it. Bank and pitch the view with the aircraft. Only the gunner sight is stabilized. |
+| WASD / mouse | Move relative to the nose in cockpit, world axes overhead. Sight moves across the center of the glass first; the nose follows with smooth acceleration and braking. Keep swiping for a sustained turn. Excess movement past the limit is discarded. Aim for about 1.4 s per sustained 180° reversal in both desktop views; no overshoot. Bank and pitch the view with the aircraft. Only the gunner sight is stabilized. |
 | Shift / B | Hold to rise above automatic clearance in either view, release to settle. Boost moves to B. Normal landing and pickup need low flight [assumed]. |
 | Left / right / middle mouse | Cannon / rockets / missiles, independent of selected weapon. Both desktop views get a wide cannon arc, light shot assist, no camera tracking. Rockets require nose alignment; show readiness. Preserve missile locks. |
 | Space / X / Q / F / G | Selected weapon (initially gun), rockets, missile, flares, drop. X replaces the old E rocket shortcut. |
@@ -22,6 +22,15 @@ Skim the ground on terrain following. Hold Shift above a ridge, find a truck in 
 Balanced A framing normally; glance down toward C (full panel) during interaction and winching. Start with a simple 3D canopy and working screens, not final art. Heading, speed, ground clearance, reticle and readiness stay readable against sand. Radar/map and weapons occupy separate screens. On a slow pickup approach automatically show the downward view with centering and drift cues; the player lines up, existing winch handles lift. Keep a threat cue available. Avoid an automatic camera swing during a combat pass [assumed].
 
 Use existing text co-pilot with short threat bearings and rescue corrections, directional warning tones, muffled exterior sounds and rotor vibration. Respect volume and reduced motion [assumed: limit bank and remove vibration]. No recorded dialogue, hands, damage overlays, startup checklist or new failures. On shootdown show warning and first spin inside, cut outside for the existing crash, restore preferred view at respawn.
+
+## Desert Coast campaign pass
+
+`?flight=campaign` opens Desert Coast on the normal operations map, using regular campaign saves on the private test origin. Choose a job, Fly, and launch from the pad. The campaign and test drills use the same desktop handling. In gunner view the stabilized optic looks along the sight within the same limits; the aircraft follows. Keep the existing bank, touch controls, loadout screens and automatic touchdown.
+
+- Keep a small home bearing alongside mission steering, distance and the current action. No gates or permanent vehicle labels. Identify a visible contact briefly on a sight sweep. No automatic target tracking.
+- Mark a nearby visible pickup on approach, then hand off to the downward camera. Show drift and pad centering on return. Show actual repair, ammo, fuel and passenger states. Confirm saves only after a successful campaign write, never during a drill.
+- Warship: show the current phase, count and escape timer where applicable. Identify vulnerable parts under the sight, not a field of pins. Warn when the ship's deck masks a shot.
+- First review target: finish the normal coast from base to warship. Other campaigns have not been tuned for cockpit play yet.
 
 ## Playable proof
 
