@@ -84,6 +84,33 @@ body.street #say { top: 14px; }
 #door h2 { margin: 0 0 4px; font: 400 32px/1 Playball, Georgia, serif; color: var(--wine); } #notice { margin: 0 0 4px; color: var(--soft); font-size: 17px; } #notice:empty { display: none; }
 #todo { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; } #todo li { display: flex; gap: 9px; align-items: baseline; } #todo .star { font-size: 19px; line-height: 1; }
 
+/* ---------- the tailor: a button lies over each dummy ---------- */
+#tailor { position: fixed; z-index: 2; inset: 0; touch-action: none; }
+#stands button { position: absolute; padding: 0; border-radius: 10px; } #stands button:hover { background: #fff3; }
+#stands .picked { box-shadow: inset 0 0 0 2.5px var(--gilt); } #stands .worn { box-shadow: inset 0 0 0 3px var(--wine); }
+#stands .new::after { content: 'New'; position: absolute; right: 4%; top: 8%; padding: 5px 8px 1px; border-radius: 3px; background: var(--wine); color: #fff3dc; font-size: 14px; line-height: 1; box-shadow: 0 0 0 1px var(--gilt); }
+#outside { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); background: var(--card); }
+#tag { position: absolute; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; justify-items: center; align-content: center; gap: 5px; width: min(400px, calc(100% - 24px)); height: 138px; padding: 11px 18px 8px; border-radius: 6px; background: var(--card); box-shadow: 0 0 0 2px var(--gold), 0 0 0 5px var(--card), 0 0 0 6px var(--gold), 0 8px 22px 3px #0008; text-align: center; }
+#tag h2 { margin: 0; font: 400 30px/1 Playball, Georgia, serif; color: var(--wine); } #tag p { margin: 0; line-height: 1.2; }
+#far { display: flex; align-items: center; gap: 12px; width: 100%; } #far i { flex: 1; height: 10px; margin-top: -4px; border-radius: 5px; background: linear-gradient(90deg, var(--wine) calc(var(--k, 0) * 100%), #e7d6b7 0); box-shadow: 0 0 0 1px var(--line); } #off { min-height: 40px; padding: 7px 16px 3px; }
+.keys #tailor button:focus { outline: 3px solid var(--sky); outline-offset: -3px; }
+
+/* ---------- a new outfit ---------- */
+#view { transition: opacity .3s ease-in; } #view.in { opacity: 0; }
+#prize { position: fixed; z-index: 4; inset: 0; display: grid; place-items: center; overflow: hidden; padding: 14px; background: #2a1f2bb8; animation: show .2s ease-out; }
+.prize #door, .prize #map, .prize #say { display: none; }
+#gift { position: relative; display: grid; justify-items: center; width: min(520px, 100%); text-align: center; animation: gift .6s cubic-bezier(.2, 1.5, .4, 1); }
+#gift > :not(#rays) { position: relative; }
+#rays { position: absolute; left: 50%; top: 42%; width: 1500px; height: 1500px; margin: -750px; border-radius: 50%; background: repeating-conic-gradient(#ffd76a66 0 9deg, #ffd76a00 9deg 18deg); -webkit-mask: radial-gradient(#000 12%, #0000 62%); mask: radial-gradient(#000 12%, #0000 62%); animation: rays 40s linear infinite; }
+#fresh { margin: 0 0 12px; z-index: 1; padding: 13px 38px 9px; background: var(--wine); color: #fff3dc; font: 400 clamp(38px, 9vmin, 62px)/1 Playball, Georgia, serif; clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 50%, 100% 100%, 0 100%, 16px 50%); box-shadow: inset 0 3px 0 var(--gilt), inset 0 -3px 0 var(--gilt); }
+#pics { display: flex; flex-wrap: wrap; justify-content: center; } #pics img { width: min(380px, 78vw, 48vh); aspect-ratio: 1; margin: -4px 0; filter: drop-shadow(0 10px 10px #0007); animation: hop .75s ease-in-out .45s 3; } #pics.some img { width: min(250px, 42vw, 40vh); } #pics.many img { width: min(170px, 29vw, 23vh); }
+#won { margin: 0 0 3px; color: #ffe08a; font: 400 clamp(34px, 7vmin, 48px)/1.05 Playball, Georgia, serif; text-shadow: 0 2px 5px #000a; } #won.many { font-size: 25px; } #won + p { margin: 0 0 14px; color: #fff3dc; font-size: 19px; text-shadow: 0 1px 4px #000; }
+#gift nav { display: flex; gap: 14px; } #gift .second { background: var(--card); min-height: 52px; } #gift button:disabled { opacity: 1; }
+.keys #gift button:focus { outline: 3px solid #fff; outline-offset: 3px; }
+#confetti { position: absolute; inset: 0; pointer-events: none; } #confetti i { position: absolute; top: -20px; width: 11px; height: 17px; animation: fall var(--t) cubic-bezier(.3, .2, .7, 1) var(--d) both; } #confetti i:nth-child(3n) { height: 10px; border-radius: 50%; }
+@keyframes gift { from { transform: scale(.3); opacity: 0; } } @keyframes rays { to { transform: rotate(1turn); } } @keyframes hop { 40% { transform: translateY(-22px) rotate(-3deg); } } @keyframes fall { to { transform: translate(var(--x), 108vh) rotate(var(--r)); } }
+@media (max-height: 480px) { #gift { grid-template-columns: auto auto; column-gap: 26px; width: auto; } #pics { grid-row: 1 / 6; } #pics img { width: min(300px, 74vh); } #pics.some img { width: 34vh; } #pics.many { width: 88vh; } #pics.many img { width: 28vh; } #fresh { align-self: end; margin-bottom: 10px; } #won.many { max-width: 340px; font-size: 20px; } }
+
 /* ---------- the card ---------- */
 #card, #bill { position: fixed; inset: 0; display: grid; place-items: center; overflow: auto; padding: 18px max(16px, env(safe-area-inset-right)) 18px max(16px, env(safe-area-inset-left)); touch-action: pan-y; }
 #card > div { width: min(430px, 100%); padding: 22px 26px 12px; border-radius: 6px; background: var(--card); box-shadow: 0 0 0 2px var(--gold), 0 0 0 5px var(--card), 0 0 0 6px var(--gold), 0 14px 34px 6px #0009; text-align: center; }
@@ -173,3 +200,6 @@ button, input { outline: none; }
 @media (max-height: 480px) and (max-width: 700px) { #face { left: 212px; width: 64px; height: 64px; } #money { min-width: 0; font-size: 24px; } #until { width: 170px; } }
 @media (max-height: 480px) { #money.huge { min-width: 0; padding-right: 12px; font-size: 20px; } }
 @media (max-width: 400px) { #rows { font-size: 15px; } }
+/* The label fits between the shelves, however low the window is. */
+@media (max-height: 480px) and (orientation: landscape) { #tag { bottom: 9px; width: 30vw; height: 104px; gap: 2px; padding: 8px 10px 5px; font-size: 15px; } #tag h2 { font-size: 21px; } #far { font-size: 13px; } #off { min-height: 34px; padding: 5px 12px 2px; } #outside { top: 6px; right: auto; left: calc(12px + env(safe-area-inset-left)); min-height: 40px; padding-block: 7px 3px; } }
+@media (max-height: 640px) and (orientation: portrait) { #tag { height: 118px; gap: 3px; padding-block: 8px 5px; } #tag h2 { font-size: 26px; } #off { min-height: 36px; } }

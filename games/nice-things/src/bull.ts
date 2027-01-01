@@ -1,6 +1,6 @@
 // The bull: legs, head and face. He is dainty, and has no idea.
 import * as THREE from 'three';
-import { chinaLook, chinaShape, model } from './models';
+import { chinaLook, chinaShape, clothes, model } from './models';
 import { ADMIRE, SNEEZE, type Sim } from './sim';
 
 const HIP = 0.74, KNEE = 0.32;
@@ -24,6 +24,8 @@ export class Bull {
   /** Seconds since he last ran: he looks round, mildly surprised. */
   private since = 9;
   private clock = 0;
+  /** What he has on. */
+  private worn: THREE.Group[] = [];
   private now = { head: 0, turn: 0, tip: 0, lid: 0.06, brow: 0, tilt: 0, ear: 0, tail: 0 };
 
   constructor() {
@@ -71,6 +73,13 @@ export class Bull {
     this.cup = new THREE.Mesh(shape, look);
     this.cup.scale.setScalar(1.25);
     this.all.add(this.cup);
+  }
+
+  /** Puts an outfit on, or takes it off. Its models have to be loaded. Returns the parts. */
+  wear(id: string | null): THREE.Group[] {
+    for (const g of this.worn) g.removeFromParent();
+    this.worn = id ? [...clothes(`${id}_body`, this.body), ...clothes(`${id}_head`, this.head), ...this.legs.flatMap((l) => clothes(`${id}_shin`, l.shin))] : [];
+    return this.worn;
   }
 
   reset(): void { this.sneeze = 0; this.since = 9; }

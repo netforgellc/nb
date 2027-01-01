@@ -34,6 +34,8 @@ export class Square {
   /** Stars round dizzy heads, signs in the doors, and splashes from the fountain. */
   private dizzy: THREE.Group[] = [];
   private signs = new Map<Door, THREE.Group>();
+  /** What turns when a door opens: how it stands closed, and how far it goes. */
+  private wings: { id: Door; g: THREE.Group; shut: number; by: number }[] = [];
   private drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.07, 0), new THREE.MeshStandardMaterial({ color: 0xbfe6f2, roughness: 0.1, envMapIntensity: 1.2 }), DROPS);
   private wet: { p: THREE.Vector3; v: THREE.Vector3 }[] = [];
   private m = new THREE.Matrix4();
@@ -57,7 +59,10 @@ export class Square {
       const [text, up, out, wide, color] = SIGNS[h.id];
       on(board(wide, 0.72, 128, (c, w, hi) => { c.font = `${hi * 0.8}px Playball, Georgia, serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#0005'; c.fillText(text, w / 2 + 2, hi * 0.54 + 3, w); c.fillStyle = color; c.fillText(text, w / 2, hi * 0.54, w); }), h.a, 0, up, out);
       const { stars, shut } = town.doors[h.id];
-      for (let k = 1; k <= Math.min(3, stars ?? 0); k++) put(`harm${k}_${h.model}`, h);
+      for (let k = 1; k <= Math.min(2, stars ?? 0); k++) put(`harm${k}_${h.model}`, h);
+      const wing = (name: string, x: number, out: number, up: number, shut: number, by: number) => { const g = model(name, scene), p = before(h.a, h.door + x, out); g.position.set(p.x, up, p.z); this.wings.push({ id: h.id, g, shut: shut - h.a, by }); };
+      // Two leaves, hinged at the frame, that open into the house. With three stars there is a hole in his shape through them.
+      if (h.id !== 'yard') for (const q of [-1, 1]) wing(stars === 3 ? `leaf3_${h.model}_${q < 0 ? 'l' : 'r'}` : `leaf_${h.model}`, (q * h.way) / 2, h.id === 'store' ? 0.12 : 0.1, h.id === 'hall' ? 0.48 : 0, q < 0 ? 0 : Math.PI, -q * 1.62);
       // A little slate beside the door: its stars, or that it is closed.
       const at = h.id === 'hall' ? 1.75 : h.id === 'store' ? 2.2 : h.id === 'tea' ? 2.75 : h.id === 'front' ? 0.98 : h.id === 'yard' ? 2.55 : 2.46;
       if (shut) on(board(1.25, 0.5, 160, (c, w, hi) => { c.fillStyle = '#8f2640'; c.beginPath(); c.roundRect(4, 4, w - 8, hi - 8, 10); c.fill(); c.strokeStyle = '#e3b64f'; c.lineWidth = 5; c.stroke(); c.fillStyle = '#fff3dc'; c.font = `${hi * 0.62}px Playball, Georgia, serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Closed', w / 2, hi * 0.54); }), h.a, h.id === 'tea' ? 1.7 : h.id === 'tailor' ? 1.65 : 0, 1.55, 0.5);
@@ -71,7 +76,7 @@ export class Square {
     model('gate_frame', inner);
     model('ivy', inner, 2.6, 0, 0.2);
     model('van', inner, 0, 0, -3.2);
-    for (const q of [-1, 1]) { const d = model('gate_door', inner, q * 1.69); d.rotation.y = q < 0 ? 0.35 : Math.PI - 0.35; model('lantern', inner, q * 2.55, 2.5, 0.2); }
+    for (const q of [-1, 1]) { const d = model('gate_door', inner, q * 1.69); this.wings.push({ id: 'yard', g: d, shut: q < 0 ? 0.12 : Math.PI - 0.12, by: -q * 1.3 }); model('lantern', inner, q * 2.55, 2.5, 0.2); }
 
     for (const f of FIXED) { const g = model(f.model, scene, f.x, 0, f.z); g.rotation.y = -f.a; g.scale.setScalar(f.size ?? 1); }
     model('fountain', scene, FOUNTAIN.x, 0, FOUNTAIN.z);
@@ -146,6 +151,7 @@ export class Square {
   }
 
   draw(sim: Street, dt: number, calm: boolean): void {
+    for (const d of this.wings) { const k = sim.ajar[d.id]; d.g.rotation.y = d.shut + d.by * k * k * (3 - 2 * k); }
     sim.people.forEach((p, i) => {
       const f = this.people[i]!, k = p.keeper, on = p.doll && p.sat > 0.2;
       f.mesh.visible = !k || k.inside < 0.95;

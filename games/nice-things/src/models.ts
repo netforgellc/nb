@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import file from '../assets/models.glb?url';
 import street from '../assets/street.glb?url';
+import outfits from '../assets/outfits.glb?url';
 
 /** Skin and cloth are soft, eyes and hooves shine, and what glows ignores the light. */
 export const LOOKS: Record<string, THREE.Material> = {
@@ -13,6 +14,9 @@ export const LOOKS: Record<string, THREE.Material> = {
   /** Crystal: nearly a mirror, and never quite dark. */
   glass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.04, envMapIntensity: 1.6, emissive: 0x36485c }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
+  /** To be seen through: a wing, a helmet, bubble wrap. */
+  clear: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, envMapIntensity: 1.3, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }),
+  bubble: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, envMapIntensity: 1.6, transparent: true, opacity: 0.62, depthWrite: false }),
   /** Windows in the street. They light up in the evening. */
   pane: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, envMapIntensity: 0.9 }),
 };
@@ -32,14 +36,20 @@ function unpack(g: THREE.BufferGeometry, m: THREE.Matrix4): THREE.BufferGeometry
   return out.applyMatrix4(m);
 }
 
-export async function loadModels(): Promise<void> {
-  const files = await Promise.all([file, street].map((f) => new GLTFLoader().loadAsync(f)));
+async function load(urls: string[]): Promise<void> {
+  const files = await Promise.all(urls.map((f) => new GLTFLoader().loadAsync(f)));
   for (const o of files.flatMap(({ scene }) => { scene.updateMatrixWorld(true); return [...scene.children]; })) {
     const list: Piece[] = [];
     o.traverse((m) => { if (m instanceof THREE.Mesh) list.push({ geometry: unpack(m.geometry, m.matrixWorld), look: (m.material as THREE.Material).name }); });
     kit.set(o.name, list);
   }
 }
+export const loadModels = (): Promise<void> => load([file, street]);
+let sewn: Promise<void> | null = null;
+/** The outfits, fetched the first time they are wanted. After a failure the next call tries again. */
+export const loadOutfits = (): Promise<void> => (sewn ??= load([outfits]).catch((e) => { sewn = null; throw e; }));
+/** Part of an outfit, if there is one. */
+export const clothes = (name: string, to: THREE.Object3D): THREE.Group[] => (kit.has(name) ? [model(name, to)] : []);
 
 function pieces(name: string): Piece[] {
   const p = kit.get(name);
@@ -51,7 +61,7 @@ export function model(name: string, to?: THREE.Object3D, x = 0, y = 0, z = 0): T
   const g = new THREE.Group();
   for (const p of pieces(name)) {
     const m = new THREE.Mesh(p.geometry, LOOKS[p.look]);
-    m.castShadow = p.look !== 'glow';
+    m.castShadow = p.look !== 'glow' && p.look !== 'clear';
     m.receiveShadow = true;
     g.add(m);
   }

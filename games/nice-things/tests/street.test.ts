@@ -3,7 +3,7 @@ import { TOUGH } from '../src/room';
 import { IDLE, STEP, type Input } from '../src/sim';
 import { clean, fame } from '../src/stars';
 import { pose } from '../src/doll';
-import { aim, before, FIXED, FOUNTAIN, HOUSES, MID, RING, route, Street, type Door } from '../src/street';
+import { aim, before, facing, FIXED, FOUNTAIN, HOUSES, MID, RING, route, Street, type Door } from '../src/street';
 
 const go = (s: Street, x: number, z: number, more: Partial<Input> = {}) => { s.events.length = 0; s.step({ ...IDLE, x, z, ...more }); };
 /** Walks there the way a tap does. Returns the seconds it took. */
@@ -168,6 +168,14 @@ describe('sending people flying', () => {
     for (let k = 0; k < 400; k++) { const b = s.bull, dx = h.spot.x - b.x, dz = h.spot.z - b.z, d = Math.hypot(dx, dz); go(s, d > 0.3 ? dx / d : 0, d > 0.3 ? dz / d : 0); seen.push(...s.events.map((e) => e.type)); }
     expect(seen.filter((t) => t === 'shut')).toHaveLength(1);
   });
+  it('keeps count for the outfits', () => {
+    const c = new Street(6, 'front', 0);
+    let splashes = 0;
+    for (let k = 0; k < 1500; k++) { const q = c.people[k >> 8]!, dx = q.x - c.bull.x, dz = q.z - c.bull.z, d = Math.hypot(dx, dz) || 1; go(c, dx / d, dz / d, { charge: k % 90 < 45 }); splashes += c.events.filter((e) => e.type === 'splash').length; }
+    expect(c.tally.rammed).toBeGreaterThan(0);
+    expect(c.tally.flown).toBeGreaterThanOrEqual(c.tally.rammed);
+    expect(c.tally.wet).toBe(splashes);
+  });
   it('what he throws knocks people over', () => {
     const s = new Street(2, 'front'), p = s.people[0]!, pot = s.pieces.find((q) => q.kind === 'pot')!;
     Object.assign(s.bull, { x: 4, z: 3 });
@@ -218,4 +226,81 @@ it('evening comes when every room has a star', () => {
   expect(all).toEqual({ known: 4 / 12, evening: true });
   const doors: Door[] = HOUSES.map((h) => h.id);
   expect(doors).toEqual(['tailor', 'front', 'tea', 'store', 'hall', 'yard']);
+});
+
+describe('doors', () => {
+  const every = new Set(HOUSES.map((h) => h.id));
+  /** Heads for the inside of a house the way a tap on its door does. */
+  const enter = (s: Street, id: Door, most = 14): number => {
+    const h = HOUSES.find((q) => q.id === id)!, to = before(h.a, h.door, -0.7);
+    for (let t = 0; t < most; t += STEP) {
+      const g = route(s.bull, to), dx = g.x - s.bull.x, dz = g.z - s.bull.z, d = Math.hypot(dx, dz) || 1;
+      go(s, dx / d, dz / d);
+      if (s.entered) return t;
+    }
+    return Infinity;
+  };
+  it('he can walk into every open house, from the door of every other', () => {
+    for (const from of HOUSES) for (const to of HOUSES) {
+      const s = new Street(3, from.id);
+      s.unlocked = every;
+      expect(enter(s, to.id), `${from.id} to ${to.id}`).toBeLessThan(14);
+      expect(s.entered!.id).toBe(to.id);
+    }
+  });
+  it('a closed house stays shut', () => {
+    const s = new Street(3, 'front');
+    s.unlocked = new Set<Door>(['front']);
+    expect(enter(s, 'tea', 8)).toBe(Infinity);
+    expect(s.ajar.tea).toBe(0);
+  });
+  it('they open as he comes near and close behind his back', () => {
+    const s = new Street(3, 'front');
+    s.unlocked = every;
+    expect(s.ajar.front).toBe(0);
+    for (let k = 0; k < 40; k++) go(s, 0, 0);
+    expect(s.ajar.front).toBe(1);
+    expect(s.ajar.hall).toBe(0);
+    walk(s, { x: 0, z: 4.4 });
+    for (let k = 0; k < 60; k++) go(s, 0, 0);
+    expect(s.ajar.front).toBe(0);
+  });
+  it('with keys, pushing up at any door leads into that one', () => {
+    for (const h of HOUSES) {
+      const s = new Street(3, h.id);
+      s.unlocked = every;
+      for (let k = 0; k < 400 && !s.entered; k++) go(s, 0, -1);
+      expect(s.entered?.id, h.id).toBe(h.id);
+    }
+  });
+  it('standing at a door is not going in', () => {
+    const s = new Street(3, 'tea');
+    s.unlocked = every;
+    for (let k = 0; k < 600; k++) go(s, 0, 0);
+    expect(s.entered).toBeNull();
+  });
+  it('a charge takes him through, but never through a wall', () => {
+    let into = 0;
+    for (let seed = 1; seed < 30; seed++) {
+      const s = new Street(seed, HOUSES[seed % 6]!.id, 1);
+      s.unlocked = every;
+      for (let k = 0; k < 900 && !s.entered; k++) {
+        const a = Math.floor(k / 70) * 2.4 + seed;
+        go(s, Math.cos(a), Math.sin(a), { charge: k % 90 < 50 });
+        // Inside the line of the fronts he is always in a doorway.
+        const at = HOUSES.map((h) => ({ h, ...facing(h, s.bull) })).filter((q) => q.out < 1.2 && Math.abs(q.along + q.h.door) < q.h.w / 2);
+        for (const q of at) expect(Math.abs(q.along), q.h.id).toBeLessThan(q.h.way / 2);
+      }
+      if (s.entered) into++;
+    }
+    expect(into).toBeGreaterThan(3);
+  });
+  it('pointing at an open door leads inside, at the rest of the front only up to it', () => {
+    for (const h of HOUSES) {
+      const eye = before(h.a, h.door, 14), at = (along: number, y: number, open: Set<Door>) => { const p = before(h.a, h.door + along, 0); return aim({ x: eye.x, y: 6, z: eye.z, ux: p.x - eye.x, uy: y - 6, uz: p.z - eye.z }, open); };
+      expect(facing(h, at(0, 1.2, every)).out, h.id).toBeLessThan(0);
+      expect(at(0, 1.2, new Set())).toEqual(h.spot);
+      expect(at(0, h.high + 0.8, every)).toEqual(h.spot);
+    }
+  });
 });
