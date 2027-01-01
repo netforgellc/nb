@@ -393,12 +393,13 @@ for n, panes, door_x, size, top in (("front", [(-2.3, 1.5, 2.6, 1.6, 0.7), (2.3,
         m.box((2 * w, 0.26, 0.05), (0, -0.96 - k * 0.28, top + 0.08), ("c99860", "b5834d")[k], "matt", edge=0.01, seg=1)
     # Boards over the door, with a hole in his shape. In two halves, which swing out into the street: see CLIP for how wide.
     grow = lambda k: [((x - 0.1) * k * size, max(0.05, ((z - 1.2) * k + 1.2) * size)) for x, z in HOLE]
-    whole, clip = Model("whole", 0, 0.2), CLIP[n]
+    whole, clip, browns = Model("whole", 0, 0.2), CLIP[n], []
     for k in range(8):
-        whole.box((0.335 * size, 0.08, 2.75 * size), ((k - 3.5) * 0.345 * size, 0, 1.38 * size), rnd.choice(("9a6238", "8a5430", "a56c40")), "matt", edge=0.012, seg=1)
-    for q in (-1, 1):
-        prism(whole, grow(1.1), min(q * 0.02, q * 0.06), max(q * 0.02, q * 0.06), "f1d9b0", "matt")
-        prism(whole, grow(1.0), min(q * 0.02, q * 0.075), max(q * 0.02, q * 0.075), "1c1418", "matt")
+        browns.append(rnd.choice(("9a6238", "8a5430", "a56c40")))
+        whole.box((0.335 * size, 0.1, 2.75 * size), ((k - 3.5) * 0.345 * size, 0, 1.38 * size), browns[-1], "matt", edge=0.012, seg=1)
+    # The hole only shows towards the street. Once open, the inside is plain wood.
+    prism(whole, grow(1.1), -0.053, -0.02, "f1d9b0", "matt")
+    prism(whole, grow(1.0), -0.056, -0.02, "1c1418", "matt")
     del Model.all["whole"]
     for part, (a, b) in (("l", (-clip, -0.01)), ("r", (0.01, clip))):
         m = Model("harm3_%s_%s" % (n, part), 0, 0.2); bm = bmesh.new(); vs = [bm.verts.new(p) for p in whole.v]; lay = bm.faces.layers.int.new("c")
@@ -409,5 +410,8 @@ for n, panes, door_x, size, top in (("front", [(-2.3, 1.5, 2.6, 1.6, 0.7), (2.3,
         for f in bm.faces:
             at = len(m.v); m.v += [v.co - Vector((hinge, 0, 0)) for v in f.verts]; m.c += [list(whole.c[f[lay]])] * len(f.verts); m.f.append(list(range(at, at + len(f.verts)))); m.m.append(MATS.index("matt")); m.s.append(False)
         bm.free()
-        # A solid strip over each cut end, which would be hollow otherwise.
-        for x in (0.006, b - a - 0.006): m.box((0.03, 0.172, 2.77 * size), (x if part == "l" else -x, 0, 1.395 * size), "3a241a", "matt", edge=0)
+        # Cutting leaves the ends hollow: each is closed in the brown of its own plank, as thick as the board and no wider than the cut.
+        for x in (a, b):
+            plank = browns[max(0, min(7, int(x / (0.345 * size) + 4)))]
+            m.box((0.006, 0.109, 2.75 * size), (x - hinge, -0.0025, 1.38 * size), plank, "matt", edge=0)
+        for z in (0.55, 2.1): m.box((b - a - 0.14, 0.03, 0.17), ((a + b) / 2 - hinge, 0.063, z * size), "7a4a2a", "matt", edge=0.01, seg=1)
