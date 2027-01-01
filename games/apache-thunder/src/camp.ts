@@ -1,6 +1,6 @@
 // Your own base while you are away or parked: guards in the sandbag nests, two on a stroll, the rest at work or off duty, and a
 // launcher that sees off enemy helicopters. None of it can be hurt, and none of it hurts anybody: it only drives them away.
-import { flies, type Foe, type Sim } from './sim';
+import { civil, flies, type Foe, type Sim } from './sim';
 import { CAMP, turned, type Pose } from './sites';
 import { flat, rng, towards, type Point, type Spot } from './util';
 
@@ -53,7 +53,7 @@ export class Camp {
     const air = sim.peace ? undefined : sim.foes.filter((f) => flies(f.kind) && f.alive && !f.away && !f.spared && flat(f, sim.home) < REACH).sort((a, b) => flat(a, sim.home) - flat(b, sim.home))[0];
     this.launcher(air, dt);
     if (flat(sim.me, sim.home) > 260) return;
-    const near = sim.peace ? [] : sim.foes.filter((f) => f.alive && !f.away && !f.hidden && !f.asleep && f.kind !== 'car' && f.kind !== 'fisher' && f.kind !== 'bridge' && flat(f, sim.home) < RIFLE + 40);
+    const near = sim.peace ? [] : sim.foes.filter((f) => f.alive && !f.away && !f.hidden && !f.asleep && !civil(f) && f.kind !== 'bridge' && flat(f, sim.home) < RIFLE + 40);
     for (const g of this.guards) this.guard(g, near, dt);
   }
   private launcher(f: Foe | undefined, dt: number): void {

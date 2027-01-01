@@ -43,6 +43,8 @@ export const NEED = 4;
 const PAY: Record<JobKind, number> = { destroy: 700, rescue: 1000, hunt: 900, protect: 1000, capture: 900, escort: 1200, special: 1200, final: 2000 };
 export const BOUNTY: Partial<Record<Kind, number>> = { tank: 80, pickup: 25, trooper: 5, flak: 50, sam: 120, radar: 100, command: 150, barracks: 80, fuel: 20, power: 100, mast: 80, warehouse: 40, bridge: 50, lorry: 15, tanker: 35, hind: 400, viper: 500, tower: 10, light: 20, staff: 50, naval: 150, stack: 100, hatch: 200, loco: 250, wagon: 60, coach: 120, gunboat: 120, junk: 40, sluice: 100 };
 export const FINE = 400;
+/** A camel costs less than a man, but not little. */
+export const CAMEL = 150;
 const WAVES: Kind[][] = [['pickup', 'pickup'], ['pickup', 'pickup', 'lorry'], ['pickup', 'tank', 'pickup']];
 
 export class Missions {
@@ -268,7 +270,7 @@ export class Missions {
     this.sim.events.push({ k: 'cash', n, why });
   }
   killed(f: Foe): void {
-    if (civil(f)) this.earn(-FINE, 'civilian hit');
+    if (civil(f)) this.earn(-(f.kind === 'camel' ? CAMEL : FINE), f.kind === 'camel' ? 'camel hit' : 'civilian hit');
     else this.earn(BOUNTY[f.kind] ?? 0, '');
     const { sim } = this;
     if (!sim.zone.mercy) return;

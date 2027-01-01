@@ -1,6 +1,6 @@
 // Zone 1, the desert coast, and the same land with other places on it: zone 4, the oil fields (oil.ts). Each step stands on the ones before: land, river, places, roads, then the details.
 import { check, convoy, exposure, EXPOSED } from './check';
-import { carve, ergs, heap, within } from './desert';
+import { carve, ergs, GREEN, heap, inhabit, within } from './desert';
 import { Land, Line, rounded } from './land';
 import { Grid, relax, RoadNet, type Shortcut } from './paths';
 import { layPipes, type Pipe } from './pipes';
@@ -807,6 +807,11 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
   }
   const old = best(200, 20, 90, [700, 2100], (p) => bumps(p, 16, 16) * 8 + r() * 30);
   if (old) landmark('Old fort', 'ruin', old, span(-0.4, 0.4), 16);
+  const life = oil ? null : inhabit({
+    r, h, salt: S + 50, beds, fields, height, bumps, road: (p) => Math.min(roadway.at(p), trackway.at(p)), bank: (p) => bank.at(p), dry, wadi: (p) => wadi.at(p),
+    free: (p, size, gap) => free(p, size, gap) && !tables.some((t) => flat(t.p, p) < t.r + size * 0.6), clearOf, around, put, stand, hold: (p, size) => solids.push({ ...p, r: size }),
+    name: (name, p, size) => sites.push({ kind: 'landmark', name, ...p, y: height(p), yaw: 0, w: size, d: size }), spot: () => world(span(440, 2200), span(-1030, 1030)),
+  });
 
   // ---------- fields along the water ----------
   const more = new Uint8Array(SIDE * SIDE * 4);
@@ -857,6 +862,13 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
       paint[k * 4 + 3] = Math.max(paint[k * 4 + 3], 255 * (s.kind === 'town' ? 0.75 * smooth(1.05, 0.6, o + n) : smooth(1.12, 0.92, o + n)));
     });
   }
+  // Green round the pools
+  for (const p of life?.pools ?? [])
+    around(p, GREEN + 14, (k, x, z) => {
+      const d = Math.hypot(x - p.x, z - p.z) + noise(x * 0.08, z * 0.08, S + 70) * 8;
+      paint[k * 4 + 2] = Math.max(paint[k * 4 + 2], 255 * smooth(GREEN + 4, GREEN - 14, d));
+      more[k * 4 + 1] *= smooth(GREEN - 8, GREEN + 8, d);
+    });
   openSky(h, SIDE, CELL, more);
 
   // ---------- poles along the roads ----------
@@ -912,7 +924,7 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
   const get = (k: SiteKind) => sites.find((s) => s.kind === k);
   const zone: Zone = {
     seed, tries, name: oil ? 'Oil fields' : 'Desert coast', half: HALF, cell: CELL, side: SIDE, edge: EDGE, h, paint, more, roads, bridges, sites, blocks, units, crew, props: {}, home: { x: home.x, z: home.z },
-    anchorage: oil ? null : world(portC - 150, portV), objectives, ...(oil ? { night: true, hard: 3 } : { mercy: { aim: 5, lock: 2.1 } }), mission: false, faults: [],
+    anchorage: oil ? null : world(portC - 150, portV), objectives, ...(oil ? { night: true, hard: 3 } : { mercy: { aim: 5, lock: 2.1 } }), mission: false, faults: [], ...(life ? { settled: life.settled, trail: life.trail } : {}),
   };
   const trip = convoy(zone);
   add('destroy', 'Knock out a radar', get('radar'));

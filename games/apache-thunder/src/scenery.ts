@@ -75,6 +75,10 @@ export const MAKES: Record<string, Make> = {
   shipwreck: make(600, 5, 21, 8, 'metal', 'heap', { soft: 0.4, mx: -1.5, mz: 1 }),
   pier: make(150, 1.7, 6, 0.8, 'wood', 'none', { soft: 0.7, fine: 40 }),
   quay: make(520, 6, 4.6, 1, 'concrete', 'none', { soft: 0.3, pay: 60 }),
+  // The desert's own people
+  nomad_tent: make(18, 5.2, 2.5, 2.3, 'cloth', 'none', { fine: 100 }), campfire: make(1e9, 0.8, 0.8, 0.4, 'adobe', 'none', { light: true }), well: make(160, 1.3, 1.3, 2.1, 'adobe', 'heap', { soft: 0.6, fine: 100 }),
+  tomb: make(420, 2.6, 2.6, 4.8, 'adobe', 'heap', { soft: 0.5, fine: 200 }), old_truck: make(70, 1.2, 3.4, 2, 'metal', 'heap', { soft: 0.7 }),
+  goat_0: make(4, 0.4, 0.6, 1, 'leaf', 'none', { light: true, fine: 20 }), goat_1: make(4, 0.4, 0.6, 1, 'leaf', 'none', { light: true, fine: 20 }),
   downed: make(90, 3, 6.5, 2.5, 'metal', 'heap', { soft: 0.7, mz: -2.5 }),
 };
 const SQUARE = 16;
