@@ -567,7 +567,6 @@ export class Sim {
   /** Up and down the ramps, over the edge, and through the air. */
   private footing(from: { x: number; z: number }): void {
     const b = this.bull, floor = this.ground(b.x, b.z), v = Math.hypot(b.vx, b.vz);
-    b.flat -= this.dt;
     if (floor > b.y + 0.3) {
       // The side of the stage or a ramp is too steep. He slides along it.
       b.z = from.z;
@@ -852,6 +851,7 @@ export class Sim {
     this.dt = dt;
     this.time += this.dt;
     if (this.combo && (this.gap -= this.dt) <= 0) this.combo = 0;
+    this.bull.flat -= this.dt;
     this.moveBull(input);
     this.moveTow();
     this.moveCloths();

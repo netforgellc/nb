@@ -120,8 +120,6 @@ export class Market extends Sim {
     p.vy -= G * dt;
     p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
     const v = Math.hypot(p.vx, p.vz), { w, d } = this.room;
-    p.turn += (v / (r * p.size)) * dt;
-    if (v > 0.5) p.axis = Math.atan2(p.vx, -p.vz);
     const out = (nx: number, nz: number, hard = 0.45) => { const into = p.vx * nx + p.vz * nz; if (into < 0) { p.vx -= nx * into * (1 + hard); p.vz -= nz * into * (1 + hard); } return -into; };
     let hit = 0;
     if (Math.abs(p.x) > w - r) { hit = out(-Math.sign(p.x), 0); p.x = Math.sign(p.x) * (w - r); }

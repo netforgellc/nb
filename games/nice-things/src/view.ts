@@ -9,6 +9,7 @@ import { DEEP, Heaps } from './heaps';
 import { chinaLook, chinaShape, model, reflections } from './models';
 import { Market } from './grocery';
 import type { Owner } from './owner';
+import { Rolls } from './roll';
 import { GOODS, KINDS, SHELF_D, TABLE_H, TOUGH, type Kind, type Room } from './room';
 import { Shards, stretches } from './shards';
 import { buildShop } from './shop';
@@ -70,6 +71,7 @@ export class View {
   private court: Court | null = null;
   private square: Square | null = null;
   private aisles: Aisles | null = null;
+  private rolls = new Rolls();
   /** What the street shows of his progress. Set it before going there. */
   town: Town | null = null;
   private ghost!: THREE.MeshBasicMaterial;
@@ -422,7 +424,7 @@ export class View {
     this.crunched = this.shards.scatter(b.x, b.z, b.vx, b.vz, b.mode === 'run' || b.mode === 'skid' ? 0.75 : 0.5);
     this.shards.step(dt);
     this.shards.thin((x, z) => this.seen(x, z));
-    this.drawPieces();
+    this.drawPieces(dt);
     this.drawShards();
     this.drawPlanks(dt);
     sim.shelves.forEach((s, i) => {
@@ -500,7 +502,7 @@ export class View {
     });
   }
 
-  private drawPieces(): void {
+  private drawPieces(dt: number): void {
     const n: Partial<Record<Kind, number>> = {}, { sim } = this, size = this.one.clone();
     for (const p of sim.pieces) {
       if (p.state === 'gone' || p.tint < 0) continue;
@@ -508,6 +510,7 @@ export class View {
       if (k >= mesh.instanceMatrix.count) continue;
       // Each piece is turned a little differently on its shelf.
       this.q.setFromAxisAngle(UP, p.face !== undefined ? -p.face : p.kind === 'crate' ? Math.sin(p.slip * 90) * (p.on === 'tower' ? 0.06 : 0.12) - (p.on === 'tower' && p.size > 1 && p.size < 1.2 ? Math.atan2(p.home.z - this.room.tower.z, p.home.x - this.room.tower.x) : 0) : p.kind === 'plate' ? 0 : FACING.has(p.kind) ? -0.9 + Math.sin(p.slip * 90) * 0.5 : Math.sin(p.slip * 90) * 1.2);
+      if (this.aisles && this.rolls.place(p, this.v, this.q, dt)) { mesh.setMatrixAt(k, this.m.compose(this.v, this.q, size.setScalar(p.size))); mesh.setColorAt(k, TINTS[p.tint]!); continue; }
       if (p.turn) this.q.premultiply(this.q2.setFromAxisAngle(this.v.set(Math.cos(p.axis), 0, Math.sin(p.axis)), p.turn));
       else if (typeof p.on === 'number') this.q.premultiply(this.q2.setFromAxisAngle(this.v.set(0, 0, 1), -sim.shelves[p.on]!.lean));
       else if (p.on === 'tower' && sim.tower.lean) this.q.premultiply(this.q2.setFromAxisAngle(this.v.set(sim.tower.dz, 0, -sim.tower.dx), sim.bend(p.home.y)));

@@ -32,6 +32,8 @@ describe('the grocery store', () => {
     expect(s.flung).toBe(false);
     expect(s.bull.mode).toBe('walk');
     expect(s.bull.y).toBe(0);
+    // Up off his belly, too.
+    expect(s.bull.flat).toBeLessThanOrEqual(0);
   });
   it('never throws him behind the checkout', () => {
     for (let k = 0; k < 24; k++) {
