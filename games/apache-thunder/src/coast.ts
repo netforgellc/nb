@@ -1,5 +1,6 @@
 // Zone 1, the desert coast, and the same land with other places on it: zone 4, the oil fields (oil.ts). Each step stands on the ones before: land, river, places, roads, then the details.
 import { check, convoy, exposure, EXPOSED } from './check';
+import { carve, ergs, heap, within } from './desert';
 import { Land, Line, rounded } from './land';
 import { Grid, relax, RoadNet, type Shortcut } from './paths';
 import { layPipes, type Pipe } from './pipes';
@@ -87,9 +88,24 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
     rivers.push(branch);
   }
   const wadi = new Trace();
-  const dryV = mouthV > 0 ? span(-620, -380) : span(330, 560);
-  const bed = waterway(world(span(1500, 2000), clamp(dryV + span(-300, 300), -1000, 1000)), shoreSpot(dryV, 10), 42, guarded);
-  wadi.draw(wide(bed, 5, 9), 40, true);
+  const beds: Spot[][] = [];
+  if (oil) {
+    const dryV = mouthV > 0 ? span(-620, -380) : span(330, 560);
+    const bed = waterway(world(span(1500, 2000), clamp(dryV + span(-300, 300), -1000, 1000)), shoreSpot(dryV, 10), 42, guarded);
+    wadi.draw(wide(bed, 5, 9), 40, true);
+  } else {
+    // One on either side of the river, out of the high country, and often a third that joins one of them
+    for (const k of [-1, 1]) {
+      const v = clamp(mouthV + k * span(360, 520), homeV + 270, portV - 270);
+      beds.push(waterway(world(span(1950, 2250), clamp(v + k * span(0, 320), -1020, 1020)), shoreSpot(v, 10), 42 + k, [...guarded, ...river.filter((_, i) => i % 40 === 0)]));
+    }
+    if (r() < 0.6) {
+      const into = new Line(pick(beds));
+      const join = into.place(into.length * span(0.45, 0.65));
+      beds.push(waterway(world(span(1900, 2200), clamp(V(join) + pick([-1, 1]) * span(260, 420), -1020, 1020)), join, 45, guarded));
+    }
+    for (const b of beds) wadi.sweep(wide(b, 8, 13), 110);
+  }
 
   // ---------- the bare land ----------
   const swell = new Slow((x, z) => rough(x * 0.0052, z * 0.0052, S + 1));
@@ -124,7 +140,7 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
         if (c > 0 && s < 190) y += c * 10 * (0.55 * smooth(-1.7, 1.7, s - 17 + wob * 0.6) + 0.45 * smooth(-1.7, 1.7, s - 24 + wob * 0.6)) * smooth(190, 70, s);
       }
       const w = wadi.far[k];
-      if (w < 30 && s > 0) {
+      if (oil && w < 30 && s > 0) {
         const n = w + noise(x * 0.09, z * 0.09, S + 14) * 2;
         y = Math.min(y, Math.max(2.2, mix(y - 4.8, y, smooth(-1, 13, n))));
       }
@@ -136,6 +152,7 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
       }
       h[k] = y;
     }
+  if (!oil) carve(h, beds, wadi, bank, S + 14);
   const cellAt = (p: Spot) => clamp(Math.round((p.z + HALF) / CELL), 0, SIDE - 1) * SIDE + clamp(Math.round((p.x + HALF) / CELL), 0, SIDE - 1);
   const height = (p: Spot) => h[cellAt(p)];
   /** Runs over the cells within `far` of a spot. */
@@ -164,6 +181,7 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
   };
   const tables: { p: Spot; r: number }[] = [];
   const roomy = (p: Spot, size: number, gap = 6) => {
+    if (!oil && wadi.at(p) < size + 12) return false;
     if (dry(p) < size + 45 || bank.at(p) < size + 26 || Math.max(Math.abs(p.x), Math.abs(p.z)) > HALF - 20) return false;
     return !tables.some((t) => flat(t.p, p) < t.r + size + gap);
   };
@@ -195,6 +213,7 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
       const p = world(span(u[0], u[1]), span(-1010, 1010));
       if (Math.max(Math.abs(p.x), Math.abs(p.z)) > EDGE - size - 25 || dry(p) < size + 40 || bank.at(p) < size + 22 || !free(p, size, gap)) continue;
       if (tables.some((t) => flat(t.p, p) < t.r + size + 16)) continue;
+      if (!oil && wadi.at(p) < size + 14) continue;
       const v = score(p);
       if (v < low) [low, found] = [v, p];
     }
@@ -273,9 +292,11 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
   }
 
   // ---------- rock everywhere else: lone tables, ridges, and cover near the bases ----------
+  // Dune fields come first, and the rock leaves them alone
+  const fields = oil ? [] : ergs(r, 5, () => world(span(520, 2150), span(-980, 980)), (p, gap) => dry(p) > 90 && bank.at(p) > 40 && wadi.at(p) > 18 && Math.max(Math.abs(p.x), Math.abs(p.z)) < EDGE && free(p, gap, 20) && !tables.some((t) => flat(t.p, p) < t.r + 10));
   const stone = (p: Spot) => smooth(-0.1, 0.45, noise(p.x / 380, p.z / 380, S + 20)) * smooth(180, 520, dry(p));
   const mesa = (p: Spot, size: number, tall: number, sx: number, sz: number, gap = 6) => {
-    if (!roomy(p, size, gap) || !free(p, size, 20)) return false;
+    if (!roomy(p, size, gap) || !free(p, size, 20) || fields.some((e) => flat(e, p) < e.r * 0.95 + size * 0.6)) return false;
     table(p, size, tall, sx, sz);
     tables.push({ p, r: size });
     return true;
@@ -400,6 +421,12 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
         const [c, q] = [Math.cos(s.yaw), Math.sin(s.yaw)];
         if (Math.abs(dx * c - dz * q) < s.w + 11 && Math.abs(dx * q + dz * c) < s.d + 11) base[k] = Infinity;
       }
+  if (!oil)
+    for (let k = 0; k < grid.size; k++) {
+      const p = grid.spot(k);
+      // Roads go round dunes, and cross wadis where they are shallow
+      base[k] += 12 * (within(fields, p, S + 50) * 1.6 + smooth(14, 4, wadi.at(p)) * 3);
+    }
   // Places where a bridge would fit: a straight stretch of river with low banks
   const shortcuts = new Map<number, Shortcut[]>();
   const spans: { mid: Spot; y: number; yaw: number; half: number; used: boolean; from: number; to: number }[] = [];
@@ -656,6 +683,17 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
     });
   }
 
+  // ---------- dunes, now that everything they must leave alone is in its place ----------
+  const clearing = (p: Spot) => {
+    let w = 1;
+    for (const s of sites) w = Math.min(w, smooth(14, 52, flat(s, p) - Math.max(s.w, s.d)));
+    for (const t of tables) if (Math.abs(t.p.x - p.x) < t.r + 30 && Math.abs(t.p.z - p.z) < t.r + 30) w = Math.min(w, smooth(-6, 24, flat(t.p, p) - t.r));
+    return w;
+  };
+  const dunes = oil ? null : heap(h, fields, r, inland + span(-0.7, 0.7), S + 50,
+    (k, p) => smooth(9, 36, Math.min(roadway.far[k], trackway.far[k])) * smooth(20, 60, bank.far[k]) * smooth(8, 34, wadi.far[k]) * clearing(p),
+    (x, z) => Math.pow(0.5 + 0.5 * Math.sin((x * 0.8 + z * 0.35) * 0.055 + warp.at(x, z)), 1.7) * (0.7 + 4.6 * sandy.at(x, z)));
+
   // ---------- standing things ----------
   const props = new Props().hold('tent', 'crates', 'sandbags', 'barrels', 'water_tower', 'pole');
   const blocks: Block[] = [];
@@ -805,6 +843,8 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
       if (d < 50) paint[k + 2] = 255 * smooth(30, 5, d + noise(x * 0.07, z * 0.07, 7) * 11);
       if (w < 16) more[k + 1] = 255 * smooth(7, -1, w + noise(x * 0.1, z * 0.1, 8) * 3);
       more[k + 3] = rocky[c] * 255;
+      // Too little to be a field: the ground's shader takes it for drifting sand
+      if (dunes && !more[k]) more[k] = 26 * smooth(0.05, 0.6, dunes[c]);
     }
   for (const s of sites) {
     if (s.kind === 'landmark' || s.kind === 'crash' || s.kind === 'platform') continue;

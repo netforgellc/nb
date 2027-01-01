@@ -74,7 +74,11 @@ function groundLook(land: Land, pic: Pictures, paint: THREE.DataTexture, more: T
         // Dry riverbeds: washed gravel
         c = mix(c, mix(vec3(.50, .39, .265), vec3(.40, .30, .20), mid.b) * (.62 + near.g * .75), ss(.2, .8, m.g + rag * .5) * .8);
         // Fields, in rows
-        float crop = ss(.16, .3, m.r + rag * .06);
+        float crop = ss(.16, .3, m.r + rag * .06 * step(.13, m.r));
+        ${land.zone.green ? '' : `// Dunes: clean golden sand with ripples, and no rock on their steep side
+        float drift = ss(.01, .09, m.r) * (1. - ss(.12, .16, m.r));
+        float ripple = sin(dot(vAt.xz, vec2(1.9, 2.6)) + mid.r * 9.) * .5 + .5;
+        c = mix(c, mix(vec3(.47, .285, .135), vec3(.64, .425, .22), clamp(.35 + (vAt.y - 8.) * .035 + (mid.r - .5) * .9, 0., 1.)) * (.82 + near.r * .26 + ripple * .09), drift);`}
         float rows = sin((m.r > .68 ? vAt.x : vAt.z) * 2.9 + (near.r - .5) * 1.5) * .5 + .5;
         vec3 green = m.r > .82 ? vec3(.36, .285, .10) : m.r > .5 ? vec3(.105, .145, .035) : vec3(.17, .185, .06);
         ${land.zone.green ? `// Rice: young plants in shallow water, tall green, or ripe. A low bank runs round each field
@@ -89,7 +93,7 @@ function groundLook(land: Land, pic: Pictures, paint: THREE.DataTexture, more: T
         c = mix(c, vec3(.30, .21, .13) * (.62 + near.g * .7), ss(.25, .8, p.g + rag * .3) * .85);
         c = mix(c, packed * .9, ss(.05, .6, p.r + rag * .3) * .6);
         // Rock on the steep sides, in layers
-        float steep = ss(.90, .74, n.y + rag * .1);
+        float steep = ss(.90, .74, n.y + rag * .1)${land.zone.green ? '' : ' * (1. - drift)'};
         float high = ss(13., 17., vAt.y);
         vec2 u = abs(n.x) > abs(n.z) ? vAt.zy : vAt.xy;
         vec3 face = texture2D(uCliff, u / vec2(15., 13.)).rgb;
@@ -698,7 +702,8 @@ export function drawMap(land: Land, step: number, secret = false): HTMLCanvasEle
         tint((zone.paint[k * 4 + 2] / 255) * 0.65, 112, 110, 60);
         const yard = zone.paint[k * 4 + 3];
         if (yard && (!secret || shown(i * step * cell - half, j * step * cell - half))) tint((yard / 255) * 0.7, 146, 120, 88);
-        if (zone.more[k * 4]) tint(0.8, 96, 114, 52);
+        if (zone.more[k * 4] > 40) tint(0.8, 96, 114, 52);
+        else if (zone.more[k * 4] && !zone.green) tint(0.6, 226, 180, 112);
         const steep = clamp((Math.hypot(gx, gz) - 0.4) * 2);
         if (zone.green) tint(steep, 122, 122, 108);
         else tint(steep, 146, 88, 55);
