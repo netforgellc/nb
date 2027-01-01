@@ -117,7 +117,7 @@ body.street #say { top: 14px; }
 #card.start:not(.page) > div { width: min(900px, 100%); } #card.page > div { width: min(520px, 100%); }
 h1 { margin: 0; font: 400 46px/1 Playball, Georgia, serif; color: var(--wine); } .start:not(.page) h1 { font-size: 58px; }
 #info { margin: 4px 0 14px; color: var(--soft); font-size: 17px; } .pause #info, .page #info { display: none; } .pause h1, .page h1 { margin-bottom: 14px; }
-#rooms { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 16px; }
+#rooms { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 16px; }
 #rooms button { position: relative; padding: 5px 5px 7px; border-radius: 3px; background: #fffdf7; box-shadow: 0 0 0 1px var(--line), 0 2px 5px #3b243130; } #rooms button:hover:enabled { background: #fff8e4; }
 #rooms img { display: block; width: 100%; aspect-ratio: 8 / 5; object-fit: cover; border-radius: 2px; } #rooms b { display: block; margin-top: 8px; font-weight: 600; line-height: 1.05; } #rooms small { display: block; min-height: 22px; font-size: 15px; line-height: 22px; color: var(--soft); } #rooms .star { font-size: 18px; }
 #rooms [aria-pressed=true] { box-shadow: 0 0 0 3px var(--wine), 0 5px 12px #3b243150; } #rooms [aria-pressed=true] b { color: var(--wine); }
@@ -165,7 +165,7 @@ button, input { outline: none; }
 @media (max-width: 600px) {
   #card, #bill { padding: 14px; } #card > div { padding: 18px 18px 8px; } #card.start:not(.page) > div { padding: 14px 14px 6px; }
   .start:not(.page) h1 { font-size: 44px; } #info { margin: 2px 0 10px; font-size: 16px; }
-  #rooms { grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 12px; } #rooms img { aspect-ratio: 2.35; } #rooms button:last-child { grid-column: 1 / 3; } #rooms button:last-child img { aspect-ratio: 5.2; object-position: 50% 45%; }
+  #rooms { grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 12px; } #rooms img { aspect-ratio: 2.35; }
   #about { grid-template-columns: 1fr; padding-top: 11px; } #about nav { min-width: 0; } .links { gap: 0 14px; } .links button { min-height: 38px; padding-inline: 2px; font-size: 16px; }
   #money { min-width: 0; padding: 11px 13px 5px 33px; font-size: 22px; } #money::before { left: 12px; } #money.long { font-size: 18px; } #money.huge { padding: 13px 9px 6px 28px; font-size: 15px; }
   #until { top: 57px; width: 132px; font-size: 15px; } #got { font-size: 16px; letter-spacing: -1px; }
@@ -178,7 +178,7 @@ button, input { outline: none; }
 @media (max-width: 600px) { body.street #say { top: 318px; width: max-content; font-size: 16px; } #door { top: 70px; bottom: auto; gap: 14px; width: calc(100% - 28px); padding: 13px 14px 11px 16px; } #door > div { flex: 1; } #door h2 { font-size: 28px; } #door p, #todo { font-size: 16px; line-height: 1.2; } #enter { padding-inline: 20px; } }
 @media (max-width: 350px) { #money.huge { padding-left: 25px; font-size: 12px; } #until { width: 118px; } #combo { margin-left: -20px; } #rooms b { font-size: 16px; } #stick { left: 8px !important; } #moves #charge { right: 12px; width: 96px; height: 96px; } #kick { right: 118px; width: 68px; height: 68px; } #how { font-size: 16px; } }
 /* Small ones: the pictures get flat, so that Start stays in view. */
-@media (max-width: 600px) and (max-height: 760px) { #task { display: none; } #rooms img { aspect-ratio: 3.6; } #rooms button:last-child img { aspect-ratio: 8; } #rooms i { top: 24%; } #rooms { gap: 7px; } #rooms b { margin-top: 6px; } }
+@media (max-width: 600px) and (max-height: 760px) { #task { display: none; } #rooms img { aspect-ratio: 3.6; } #rooms i { top: 24%; } #rooms { gap: 7px; } #rooms b { margin-top: 6px; } }
 @media (max-width: 600px) and (max-height: 700px) { #info { display: none; } .start:not(.page) h1 { margin-bottom: 7px; font-size: 32px; } #rooms img { display: none; } #rooms i { display: none; } #rooms button { padding: 7px 5px 2px; } #rooms b { margin: 0; } #goals { font-size: 16px; } #card { padding: 9px; } }
 
 /* A bill on a small phone: the big button should be in view. */

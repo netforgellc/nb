@@ -197,16 +197,19 @@ ring = lambda q, a=0: [(math.cos((i + .5) / 8 * TAU + a) * q, math.sin((i + .5) 
 m.lathe([(0, 0), (2.2, 0), (2.2, .42), (2.28, .46), (2.28, .54), (0, .54)], col="f4ebdc", mat="toy", n=8, rot=(0, 0, 22.5)); m.lathe([(0, .545), (2.16, .545)], col="c98f55", mat="toy", n=8, rot=(0, 0, 22.5))
 for i, (x, y) in enumerate(ring(2.06)): m.box((.1, 1.45, .36), (math.cos(i / 8 * TAU) * 2.05, math.sin(i / 8 * TAU) * 2.05, .24), TEAL, "toy", (0, 0, i * 45), edge=.02, seg=1)
 for k in range(2): m.box((1.3, .34, .18 * (k + 1)), (0, -2.55 + k * .3, .09 * (k + 1)), "e6dac8", "matt", edge=.02, seg=1)
-for i, (x, y) in enumerate(ring(R8)):
-    m.lathe([(0, 0), (.1, 0), (.1, .12), (.055, .18), (.045, 1.9), (.09, 1.98), (0, 2.0)], (x, y, .54), CREAM, n=10)
-    if i == 5: continue  # open towards the steps
-    x2, y2 = ring(R8)[(i + 1) % 8]
-    for z in (.72, 1.16): m.tube([(x, y, z), (x2, y2, z)], .03, CREAM, n=6)
-    for k in range(1, 6): t = k / 6; m.tube([(x + (x2 - x) * t, y + (y2 - y) * t, .72), (x + (x2 - x) * t, y + (y2 - y) * t, 1.16)], .018, GILT, "gold", 5)
-# The band is at lunch. Its tuba and its music wait.
-m.lathe([(0, 0), (.24, 0), (.24, .04), (.04, .06), (.04, .42), (.27, .44), (.27, .5), (0, .5)], (-.55, .25, .545), "7a2438", n=16)
-m.tube([(-.55 + math.cos(a) * .27, .2, 1.36 + math.sin(a) * .3) for a in [k / 12 * 5.2 - 1.2 for k in range(13)]], .06, GILT, "gold", 9, .1); m.lathe([(.09, 0), (.12, .2), (.2, .36), (.42, .5), (.44, .52), (.4, .5), (.1, .2)], (-.62, .2, 1.5), GILT, "gold", (-12, -14, 0), 22)
-for x, y, a in ((.55, .35, -20), (.1, -.55, 25), (.85, -.4, 60)): m.tube([(x, y, .54), (x, y, 1.35)], .022, "3a3a44", "toy", 6); m.box((.44, .04, .32), (x, y, 1.45), "3a3a44", "toy", (-24, 0, a), edge=.01, seg=1); m.box((.34, .02, .26), (x + math.sin(math.radians(a)) * .03, y - .035, 1.462), "fffaf0", "matt", (-24, 0, a), edge=0)
+# What breaks is made one by one, and stands on the platform: a post, a stretch of railing, and what the band left behind.
+m = Model("bandpost", .2, .3); m.lathe([(0, 0), (.1, 0), (.1, .12), (.055, .18), (.045, 1.9), (.09, 1.98), (0, 2.0)], col=CREAM, n=10)
+m = Model("bandrail", .2, .3); hw = R8 * math.sin(TAU / 16)
+for z in (.18, .62): m.tube([(-hw, 0, z), (hw, 0, z)], .03, CREAM, n=6)
+for k in range(1, 6): x = hw * (k / 3 - 1); m.tube([(x, 0, .18), (x, 0, .62)], .018, GILT, "gold", 5)
+# The band is at lunch.
+m = Model("tuba", .3, .3)
+m.lathe([(0, 0), (.15, 0), (.16, .04), (.05, .1), (0, .1)], col=GILT, mat="gold", n=14)
+m.tube([(math.cos(a) * .27, 0, .4 + math.sin(a) * .3) for a in [k / 12 * 5.2 - 1.2 for k in range(13)]], .06, GILT, "gold", 9, .1); m.lathe([(.09, 0), (.12, .2), (.2, .36), (.42, .5), (.44, .52), (.4, .5), (.1, .2)], (-.07, 0, .54), GILT, "gold", (-12, -14, 0), 22)
+for k in range(3): m.tube([(.02 + k * .09, -.07, .32), (.02 + k * .09, -.07, .52)], .03, CREAM, "toy", 7); m.ball(.035, (.02 + k * .09, -.07, .54), CREAM, n=7)
+m = Model("music", .2, .3)
+m.lathe([(0, 0), (.17, 0), (.17, .025), (.03, .05), (0, .05)], col="3a3a44", n=12); m.tube([(0, 0, .03), (0, 0, .82)], .022, "3a3a44", "toy", 6)
+m.box((.46, .04, .34), (0, 0, .92), "3a3a44", "toy", (-24, 0, 0), edge=.01, seg=1); m.box((.36, .02, .27), (0, -.035, .932), "fffaf0", "matt", (-24, 0, 0), edge=0)
 m = Model("bandroof", .2, .4)
 eave, top = ring(2.3), 3.5
 m.lathe([(2.3, 2.52), (2.36, 2.56), (2.3, 2.62), (2.05, 2.66)], col=CREAM, n=8, rot=(0, 0, 22.5))
@@ -246,3 +249,10 @@ fx, fy = x + math.sin(.52) * 1.9, y - math.cos(.52) * 1.9
 back.box((.12, .06, .8), (fx, fy, 15.45), "4a4458", "matt", (0, 0, 30), edge=0); back.box((.55, .06, .12), (fx + math.cos(.52) * .25, fy + math.sin(.52) * .25, 15.1), "4a4458", "matt", (0, 0, 30), edge=0)
 
 for n, w in W.items(): paving("pave_" + n, w)
+
+# The manager of Fine Foods, out on the pavement for some air.
+person("keep_grocery", "e8743b", "f0c4a0", "b9b4ae", ("paper", "fffaf0"), "2f5f66", apron="fffaf0", tash="b9b4ae")
+
+# What his stars have done to it: see street.py.
+CLIP["grocer"] = 1.1
+harm("grocer", [(-2.6, 1.66, 2.9, 1.7, .5), (2.6, 1.66, 2.9, 1.7, .5)], 0, 3.5, 1.25)

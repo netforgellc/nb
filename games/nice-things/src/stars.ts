@@ -1,12 +1,13 @@
 // The three stars of each room, and what is kept between goes.
 import { ROOMS, type First, type Level, type Room } from './room';
 import type { Sim } from './sim';
+import type { Door } from './street';
 
 export type Stars = [combo: boolean, challenge: boolean, secret: boolean];
 export const names = (r: Room): [string, string, string] => [`Combo of ${r.combo}`, r.feat, 'The secret'];
 
 /** The same in few words, for the bill. */
-export const brief = (r: Room): [string, string, string] => [`Combo of ${r.combo}`, { front: 'Flying stool', tea: 'Slung table', store: 'Forklift', hall: 'Belly flop', grocery: 'Cart ride', yard: '', street: '' }[r.id], 'The secret'];
+export const brief = (r: Room): [string, string, string] => [`Combo of ${r.combo}`, { front: 'Flying stool', tea: 'Slung table', store: 'Forklift', hall: 'Belly flop', grocery: 'Cart ride', yard: '', street: '', square: '' }[r.id], 'The secret'];
 
 export const earned = (s: Pick<Sim, 'best' | 'feat' | 'secret' | 'room'>): Stars => [s.best >= s.room.combo, s.feat, s.secret];
 
@@ -42,11 +43,18 @@ export function visited(old: Saved, s: { best: number; bill: number; deliveries:
 }
 /** One star in a room opens the next. The yard opens with the first bill from the front shop. */
 export function open(saved: Saved, id: Room['id']): boolean {
-  if (id === 'street') return true;
+  if (id === 'street' || id === 'square') return true;
   // The yard and the square around the corner open with the first bill.
   if (id === 'yard' || id === 'grocery') return saved.front.bill > 0;
   const order = Object.keys(ROOMS) as First[], before = order[order.indexOf(id) - 1];
   return !before || saved[before].stars.some(Boolean);
+}
+/** May he go through this door of the street? The tailor always has time, and some places are still being built. */
+export function opened(saved: Saved, id: Door): boolean {
+  if (id === 'tailor' || id === 'crescent') return true;
+  if (id === 'museum' || id === 'garden' || id === 'lab') return false;
+  // The archway opens with the first bill.
+  return id === 'square' ? saved.front.bill > 0 : open(saved, id);
 }
 /** How well he is known, from 0 to 1, and whether every room has a star: then it is evening in the street. */
 export function fame(saved: Saved): { known: number; evening: boolean } {

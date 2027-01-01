@@ -127,7 +127,7 @@ export type Counted = Kind | 'shelf' | 'table' | 'piano' | 'chandelier' | 'rolle
 export type Event =
   | { type: 'break'; kind: Kind; tint: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; bits: number; /** One of the plates as tall as he is. */ giant?: boolean; /** What it cost, and whether it stood in the spotlight. */ paid?: number; lot?: boolean }
   | { type: 'wood'; x: number; y: number; z: number; w: number; d: number; vx: number; vz: number; /** Something else already made the noise. */ quiet?: boolean }
-  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip' | 'knock' | 'cloth' | 'drag' | 'spin' | 'whirl' | 'drive' | 'ram' | 'dead' | 'lever' | 'fire' | 'leap' | 'flop' | 'sold' | 'gong' | 'delivery' | 'bell' | 'full' | 'notes' | 'swing' | 'roll' | 'crash' | 'pop' | 'sweep' | 'swept' | 'splash' | 'land' | 'shut' | 'dent' | 'fizz' | 'ride' | 'geyser'; x: number; z: number; power: number; /** What was hit, if it matters. */ kind?: Kind; /** What it cost. */ paid?: number };
+  | { type: 'bump' | 'kick' | 'toss' | 'charge' | 'wobble' | 'ready' | 'fall' | 'done' | 'clump' | 'ladder' | 'admire' | 'sneeze' | 'juggle' | 'flip' | 'knock' | 'cloth' | 'drag' | 'spin' | 'whirl' | 'drive' | 'ram' | 'dead' | 'lever' | 'fire' | 'leap' | 'flop' | 'sold' | 'gong' | 'delivery' | 'bell' | 'full' | 'notes' | 'swing' | 'roll' | 'crash' | 'pop' | 'sweep' | 'swept' | 'splash' | 'land' | 'shut' | 'dent' | 'fizz' | 'ride' | 'geyser' | 'creak' | 'collapse'; x: number; z: number; power: number; /** What was hit, if it matters. */ kind?: Kind; /** What it cost. */ paid?: number };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const turnTo = (a: number, b: number, most: number) => {
@@ -262,7 +262,7 @@ export class Sim {
     const { belt } = this.room;
     if (belt) for (let u = 0.5; u < belt.len; u += 0.95) this.put('crate', belt.x - u, belt.h, belt.z + 0.12, 'belt', undefined, 0.9);
     for (const [kind, x, z] of this.room.floor) this.put(kind, x, 0, z, null);
-    for (const [kind, x, z, face] of this.room.sturdy) { this.put(kind, x, 0, z, null); this.pieces.at(-1)!.face = face; }
+    for (const [kind, x, z, face] of this.room.sturdy) { this.put(kind, x, this.ground(x, z), z, null); this.pieces.at(-1)!.face = face; }
   }
 
   // ---------- finding what is near ----------
@@ -565,7 +565,8 @@ export class Sim {
 
   // ---------- the stage and the gong ----------
   /** Up and down the ramps, over the edge, and through the air. */
-  private footing(from: { x: number; z: number }): void {
+  protected climb(from: { x: number; z: number }): void {
+    if (!this.room.stage) return;
     const b = this.bull, floor = this.ground(b.x, b.z), v = Math.hypot(b.vx, b.vz);
     if (floor > b.y + 0.3) {
       // The side of the stage or a ramp is too steep. He slides along it.
@@ -978,7 +979,7 @@ export class Sim {
     const from = { x: b.x, z: b.z };
     b.x += b.vx * this.dt;
     b.z += b.vz * this.dt;
-    if (this.room.stage) this.footing(from);
+    this.climb(from);
     this.touch();
   }
 

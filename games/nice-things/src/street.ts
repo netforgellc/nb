@@ -1,5 +1,5 @@
 // The street in front of the shops: a crescent of doors round a fountain. It plays by the same rules as a room, but there
-// is nothing to finish and nothing to pay.
+// is nothing to finish and nothing to pay. The square round the corner is built on it, see bandstand.ts.
 import { Doll, HAT, POINTS, pose, type Place, type Posture } from './doll';
 import type { Kind, Room } from './room';
 import { STUFF, TOUGH } from './room';
@@ -8,17 +8,32 @@ import { BULL_R, Sim, turnTo, type Counted, type Input } from './sim';
 /** The fronts stand on this circle round MID, from left to right. Widths as in tools/street.py. `door` is where on the front it is. */
 export const RING = 17.5;
 export const MID = { x: 0, z: 8.3 };
-export type Door = 'tailor' | 'front' | 'tea' | 'store' | 'hall' | 'yard';
-const FRONTS: [id: Door, model: string, wide: number, door: number, way: number, high: number][] = [['tailor', 'tailor', 5.2, 1.65, 1.4, 2.35], ['front', 'front', 7.4, 0, 1.6, 2.55], ['tea', 'tea', 6.2, 1.7, 1.5, 2.4], ['store', 'store', 7.2, 0, 3.3, 2.85], ['hall', 'hall', 8.2, 0, 1.9, 3.1], ['yard', 'gate', 5.8, 0, 3.36, 3.05]];
-export interface House { id: Door; model: string; w: number; /** Its middle, and half of what it covers, as angles round MID. 0 is straight back. */ a: number; half: number; /** Its door, along the front, how wide the way in is, and how high. */ door: number; way: number; high: number; /** Where he stands to go in. */ spot: { x: number; z: number } }
+export type Door = 'tailor' | 'front' | 'tea' | 'store' | 'hall' | 'yard' | 'square' | 'crescent' | 'grocery' | 'museum' | 'garden' | 'lab';
+export interface House {
+  id: Door; model: string; w: number;
+  /** Its middle, and half of what it covers, as angles round MID. 0 is straight back. */
+  a: number; half: number;
+  /** Its door, along the front, how wide the way in is, and how high. */
+  door: number; way: number; high: number;
+  /** Where he stands to go in. */
+  spot: { x: number; z: number };
+  /** An archway: nothing to open and nobody inside, it leads to the other street. */
+  arch: boolean;
+  /** Boards round what isn't open yet: their middle and half their width along the front, and how far out they stand. */
+  boards?: { x: number; half: number; out: number };
+}
+type Front = [id: Door, model: string, wide: number, door: number, way: number, high: number, boards?: House['boards']];
+const FRONTS: Front[] = [['tailor', 'tailor', 5.2, 1.65, 1.4, 2.35], ['front', 'front', 7.4, 0, 1.6, 2.55], ['tea', 'tea', 6.2, 1.7, 1.5, 2.4], ['store', 'store', 7.2, 0, 3.3, 2.85], ['hall', 'hall', 8.2, 0, 1.9, 3.1], ['yard', 'gate', 5.8, 0, 3.36, 3.05]];
 /** A place in front of a house: along it to the right, and out into the street. */
 export const before = (a: number, along: number, out: number): { x: number; z: number } => ({ x: MID.x + Math.sin(a) * (RING - out) + Math.cos(a) * along, z: MID.z - Math.cos(a) * (RING - out) + Math.sin(a) * along });
 const STAND = 2.75;
-export const HOUSES: House[] = (() => {
-  const halves = FRONTS.map(([, , w]) => Math.atan(w / 2 / RING));
-  let a = -halves.reduce((x, y) => x + y, 0);
-  return FRONTS.map(([id, model, w, door, way, high], i) => { const half = halves[i]!, mid = a + half; a += half * 2; return { id, model, w, a: mid, half, door, way, high, spot: before(mid, door, STAND) }; });
-})();
+/** Puts fronts side by side round MID. Those in `beyond` follow on the right without moving the others. */
+export function row(fronts: Front[], beyond: Front[] = []): House[] {
+  const halves = [...fronts, ...beyond].map(([, , w]) => Math.atan(w / 2 / RING));
+  let a = -halves.slice(0, fronts.length).reduce((x, y) => x + y, 0);
+  return [...fronts, ...beyond].map(([id, model, w, door, way, high, boards], i) => { const half = halves[i]!, mid = a + half; a += half * 2; return { id, model, w, a: mid, half, door, way, high, boards, arch: id === 'square' || id === 'crescent', spot: before(mid, door, Math.max(STAND, (boards?.out ?? 0) + 1.35)) }; });
+}
+export const HOUSES: House[] = row(FRONTS, [['square', 'arch', 5.4, 0, 3.1, 3.5]]);
 /** The other way round: how far along a front something is, and how far out in the street. */
 export const facing = (h: House, p: { x: number; z: number }): { along: number; out: number } => { const dx = p.x - MID.x, dz = p.z - MID.z, s = Math.sin(h.a), c = Math.cos(h.a); return { along: c * dx + s * dz - h.door, out: RING - (s * dx - c * dz) }; };
 /** Just inside. Whoever aims for it walks in. */
@@ -33,8 +48,9 @@ const NEAR = RING - 1.5;
 const EDGE = 5.6;
 export const FOUNTAIN = { x: 0, z: 0, r: 2.2 };
 /** What never moves: model, place, which way it faces, and how wide it is. */
-export const FIXED: { model: string; x: number; z: number; a: number; r: number; size?: number }[] = [
-  ...HOUSES.slice(0, -1).map((h) => ({ model: 'lamp', ...before(h.a, h.w / 2, 2.05), a: h.a, r: 0.2 })),
+export interface Fixed { /** Empty: it is part of something else, and only in the way. */ model: string; x: number; z: number; a: number; r: number; size?: number }
+export const FIXED: Fixed[] = [
+  ...HOUSES.slice(0, 5).map((h) => ({ model: 'lamp', ...before(h.a, h.w / 2, 2.05), a: h.a, r: 0.2 })),
   { model: 'letterbox', ...before(house('tailor').a, -1.9, 1.9), a: house('tailor').a, r: 0.32 },
   { model: 'bench', ...before(house('store').a, 2.4, 1.5), a: house('store').a, r: 0.6 },
   { model: 'bench', x: 3.1, z: 1.9, a: -0.55 + Math.PI, r: 0.7 },
@@ -46,7 +62,7 @@ const thing = (kind: Kind, id: Door, along: number, out: number): [Kind, number,
 const cafe = before(house('tea').a, -1.7, 3.2);
 
 export const STREET: Room = {
-  id: 'street', name: 'The street', w: 16, d: 10,
+  id: 'street', name: 'The street', w: 19, d: 10,
   start: { x: 0, z: 4, a: -Math.PI / 2 },
   tower: { x: 0, z: -90, r: 0.01, h: 1, base: 0 }, tiers: [],
   tables: [{ ...cafe, r: 0.75 }],
@@ -62,6 +78,18 @@ export const STREET: Room = {
   street: true,
   combo: 0, feat: '', need: '',
 };
+
+/** One of the two streets: its fronts, what is in the middle, and what never moves. */
+export interface Quarter { id: 'crescent' | 'square'; houses: House[]; middle: { x: number; z: number; r: number }; /** Is there water in the middle? */ wet: boolean; fixed: Fixed[]; room: Room }
+export const CRESCENT: Quarter = { id: 'crescent', houses: HOUSES, middle: FOUNTAIN, wet: true, fixed: FIXED, room: STREET };
+/** How far out of the fronts the boards reach here. They taper off over `soft` metres to both sides, so that he slides round them. */
+function boarded(q: Quarter, x: number, z: number, soft: number): number {
+  let out = 0;
+  for (const h of q.houses) if (h.boards) { const p = facing(h, { x, z }), by = Math.abs(p.along + h.door - h.boards.x) - h.boards.half; out = Math.max(out, h.boards.out * (by <= 0 ? 1 : soft ? Math.max(0, 1 - by / soft) : 0)); }
+  return out;
+}
+/** As far from MID as he can get here, measured to his skin. */
+const most = (q: Quarter, x: number, z: number) => RING - Math.max(1.5, boarded(q, x, z, 2) + 0.08);
 
 /** Someone in the street: out for a walk, or the keeper of a shop. */
 export interface Walker {
@@ -98,15 +126,17 @@ export class Street extends Sim {
   /** For the outfits: people sent flying, charged into, landed in the fountain, and the most hits before anybody landed. */
   /** Doors he may go through, how far each door is open, and the one he has gone in at. */
   unlocked: ReadonlySet<Door> = new Set();
-  readonly ajar: Record<Door, number> = { tailor: 0, front: 0, tea: 0, store: 0, hall: 0, yard: 0 };
+  readonly ajar: Partial<Record<Door, number>> = {};
   entered: House | null = null;
   readonly tally = { flown: 0, rammed: 0, wet: 0, air: 0 };
 
   /** `fame` from 0 to 1: how many of the passersby have heard of him. `keepers`: shops with somebody at the door, and whether they fear him. */
-  constructor(seed: number, at: Door, readonly fame = 0, keepers: Partial<Record<Door, boolean>> = {}) {
-    super(seed, STREET);
-    const h = house(at);
-    Object.assign(this.bull, h.spot, { a: h.a - Math.PI / 2 });
+  constructor(seed: number, at: Door, readonly fame = 0, keepers: Partial<Record<Door, boolean>> = {}, readonly town: Quarter = CRESCENT) {
+    super(seed, town.room);
+    const h = town.houses.find((q) => q.id === at)!;
+    for (const q of town.houses) this.ajar[q.id] = 0;
+    // Out of an archway he comes walking, and looks where he is going.
+    Object.assign(this.bull, h.spot, { a: h.a + (h.arch ? Math.PI / 2 : -Math.PI / 2) });
     this.at = h;
     for (const p of this.pieces) if (p.kind === 'pot') p.tint = 8;
     const n = PASSERS.length;
@@ -117,10 +147,10 @@ export class Street extends Sim {
       const p = this.people[k]!;
       if (Math.hypot(p.x - h.spot.x, p.z - h.spot.z) < 3.5) { p.at += p.at < h.a ? -0.3 : 0.3; p.x = MID.x + Math.sin(p.at) * ring; p.z = MID.z - Math.cos(p.at) * ring; }
     }
-    for (const g of HOUSES) {
+    for (const g of town.houses) {
       const wary = keepers[g.id];
       if (wary === undefined) continue;
-      const home = before(g.a, g.door + (g.id === 'hall' || g.id === 'front' ? 1.15 : -1.15), 1.95), k: Keeper = { id: g.id, home, door: before(g.a, g.door, 0.2), wary, inside: 0, fright: 0 };
+      const home = before(g.a, g.door + (g.id === 'hall' || g.id === 'front' || g.id === 'grocery' ? 1.15 : -1.15), 1.95), k: Keeper = { id: g.id, home, door: before(g.a, g.door, 0.2), wary, inside: 0, fright: 0 };
       const p = someone(`keep_${g.id}`, home.x, home.z, { a: g.a + Math.PI / 2, keeper: k });
       // Whoever has him at the door already is inside.
       if (wary && g === h) { k.inside = 1; p.x = k.door.x; p.z = k.door.z; }
@@ -137,7 +167,7 @@ export class Street extends Sim {
     const h = this.at, long = Math.hypot(x, z);
     // With keys nobody can aim for a door that stands at an angle. Whoever pushes towards it is led in, instead of along to the next one.
     if (!input.aim && long > 0.3 && h && this.unlocked.has(h.id) && (x * Math.sin(h.a) - z * Math.cos(h.a)) / long > 0.5) {
-      const to = route(this.bull, within(h)), dx = to.x - this.bull.x, dz = to.z - this.bull.z, d = Math.hypot(dx, dz) || 1;
+      const to = route(this.bull, within(h), this.town), dx = to.x - this.bull.x, dz = to.z - this.bull.z, d = Math.hypot(dx, dz) || 1;
       [x, z] = [(dx / d) * long, (dz / d) * long];
     }
     super.step({ ...input, x: x * QUICK, z: z * QUICK }, dt);
@@ -145,9 +175,11 @@ export class Street extends Sim {
 
   protected override meet(fast: boolean, v: number): void {
     const b = this.bull, hard = fast && v > 4;
+    const round = (o: { x: number; z: number; r: number }) => { const dx = b.x - o.x, dz = b.z - o.z, d = Math.hypot(dx, dz) || 1, by = BULL_R + o.r - d; if (by > 0) stop({ x: dx / d, z: dz / d, by }); };
     const stop = (n: { x: number; z: number; by: number }) => { if (hard) this.bump(n, v); this.moveOut(n); };
-    for (const o of [FOUNTAIN, ...FIXED]) { const dx = b.x - o.x, dz = b.z - o.z, d = Math.hypot(dx, dz) || 1, by = BULL_R + o.r - d; if (by > 0) stop({ x: dx / d, z: dz / d, by }); }
-    const dx = MID.x - b.x, dz = MID.z - b.z, d = Math.hypot(dx, dz) || 1, by = d - (NEAR - BULL_R);
+    for (const o of this.town.fixed) round(o);
+    if (!this.centre(hard)) round(this.town.middle);
+    const dx = MID.x - b.x, dz = MID.z - b.z, d = Math.hypot(dx, dz) || 1, by = d - (most(this.town, b.x, b.z) - BULL_R);
     if (by > 0 && !this.doorway(hard)) stop({ x: dx / d, z: dz / d, by });
     if (b.z > EDGE) stop({ x: 0, z: -1, by: b.z - EDGE });
     // At a charge he goes straight through people.
@@ -155,12 +187,15 @@ export class Street extends Sim {
     for (const p of this.people) if (this.reach(p, 0.45) && Math.abs(this.height(p) - 0.9) < 1.3) { this.send(p, b.vx * 0.95, 4.6 + v * 0.22, b.vz * 0.95); this.tally.rammed++; this.events.push({ type: 'bump', x: p.x, z: p.z, power: v }); }
   }
 
+  /** What stands in the middle may have its own rules. True: they have been played. */
+  protected centre(_hard: boolean): boolean { return false; }
+
   // ---------- doors ----------
   /** Is he on his way through a door? Then only the frame holds him. */
   private doorway(hard: boolean): boolean {
     const b = this.bull;
-    for (const h of HOUSES) {
-      if (!this.unlocked.has(h.id) || (this.ajar[h.id] < 0.55 && !hard)) continue;
+    for (const h of this.town.houses) {
+      if (!this.unlocked.has(h.id) || (!h.arch && (this.ajar[h.id] ?? 0) < 0.55 && !hard)) continue;
       const { along, out } = facing(h, b);
       // Wide in front and narrow at the frame, so that he slips in without having to aim.
       const free = h.way / 2 - 0.42 + Math.max(0, Math.min(1, (out - 0.6) / 1.4)) * 0.75;
@@ -174,13 +209,16 @@ export class Street extends Sim {
   }
   /** Doors open for him, and for a keeper who runs in. */
   private swing(): void {
-    for (const h of HOUSES) {
+    for (const h of this.town.houses) {
+      if (h.arch) { this.ajar[h.id] = this.unlocked.has(h.id) ? 1 : 0; continue; }
       const near = this.unlocked.has(h.id) && Math.hypot(this.bull.x - h.spot.x, this.bull.z - h.spot.z) < 3.1, flees = this.people.some((p) => p.keeper?.id === h.id && p.how === 'panic' && !p.doll && p.keeper.inside < 0.9);
-      this.ajar[h.id] = Math.max(0, Math.min(1, this.ajar[h.id] + (near || flees ? SWING : -SWING * 0.6) * this.dt));
+      this.ajar[h.id] = Math.max(0, Math.min(1, (this.ajar[h.id] ?? 0) + (near || flees ? SWING : -SWING * 0.6) * this.dt));
     }
   }
   /** Up the steps of the auction hall. */
   override ground(x: number, z: number): number {
+    // Asked while the street is still being set up, too.
+    if (this.room !== STREET) return 0;
     const h = house('hall'), { along, out } = facing(h, { x, z });
     return Math.abs(along) < 1.2 && out < 1.7 && out > -3 ? Math.min(1, (1.7 - out) / 1.1) * 0.48 : 0;
   }
@@ -219,14 +257,17 @@ export class Street extends Sim {
     if (p.keeper) p.keeper.wary = true;
   }
   private readonly place: Place = {
-    floor: (x, z) => { const d = Math.hypot(x - FOUNTAIN.x, z - FOUNTAIN.z); return d < 0.45 ? 1.4 : d < 1.9 ? 0.3 : d < FOUNTAIN.r ? 0.56 : 0; },
-    solid: (x, y, z, r) => {
-      for (const o of FIXED) { const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz) || 0.01, wide = (o.model === 'lamp' ? 0.1 : o.r) + r; if (d < wide && y < (o.model === 'bench' ? 0.9 : 3)) return { x: o.x + (dx / d) * wide, z: o.z + (dz / d) * wide }; }
-      const dx = x - MID.x, dz = z - MID.z, d = Math.hypot(dx, dz) || 1, most = RING - 0.75 - r;
-      if (d > most) return { x: MID.x + (dx / d) * most, z: MID.z + (dz / d) * most };
-      return z > EDGE + 3 ? { x, z: EDGE + 3 } : null;
-    },
+    floor: (x, z) => this.floor(x, z),
+    solid: (x, y, z, r) => this.solidAt(x, y, z, r),
   };
+  /** What somebody who was sent flying comes down on, and what they bounce off. */
+  protected floor(x: number, z: number): number { const d = Math.hypot(x - FOUNTAIN.x, z - FOUNTAIN.z); return d < 0.45 ? 1.4 : d < 1.9 ? 0.3 : d < FOUNTAIN.r ? 0.56 : 0; }
+  protected solidAt(x: number, y: number, z: number, r: number): { x: number; z: number } | null {
+    for (const o of this.town.fixed) { const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz) || 0.01, wide = (o.model === 'lamp' ? 0.1 : o.r) + r; if (d < wide && y < (o.model === 'bench' ? 0.9 : 3)) return { x: o.x + (dx / d) * wide, z: o.z + (dz / d) * wide }; }
+    const dx = x - MID.x, dz = z - MID.z, d = Math.hypot(dx, dz) || 1, far = RING - Math.max(0.75, boarded(this.town, x, z, 0)) - r;
+    if (d > far) return { x: MID.x + (dx / d) * far, z: MID.z + (dz / d) * far };
+    return z > EDGE + 3 ? { x, z: EDGE + 3 } : null;
+  }
   /** In the air, on the ground, and back on their feet. */
   private tumble(p: Walker, dt: number): void {
     const d = p.doll!, b = this.bull;
@@ -234,7 +275,7 @@ export class Street extends Sim {
       d.step(dt, this.place);
       const at = d.middle(), v = d.speed(), fast = Math.hypot(v.x, v.z);
       Object.assign(p, { x: at.x, y: 0, z: at.z });
-      const basin = Math.hypot(at.x - FOUNTAIN.x, at.z - FOUNTAIN.z) < 1.9, wet = basin && (at.y < 0.75 || (d.thud > 4 && at.y < 1.3));
+      const basin = this.town.wet && Math.hypot(at.x - FOUNTAIN.x, at.z - FOUNTAIN.z) < 1.9, wet = basin && (at.y < 0.75 || (d.thud > 4 && at.y < 1.3));
       // Water has its own sound.
       if (d.thud > 4) { if (!basin) this.events.push({ type: 'land', x: at.x, z: at.z, power: Math.min(1, d.thud / 14) }); p.jug = 0; }
       d.thud = 0;
@@ -283,17 +324,17 @@ export class Street extends Sim {
     // The fronts are solid for whatever flies about, too.
     for (const p of this.pieces) {
       if (p.state !== 'loose') continue;
-      const dx = p.x - MID.x, dz = p.z - MID.z, d = Math.hypot(dx, dz) || 1, by = d - (RING - 0.3 - STUFF[p.kind].r);
+      const dx = p.x - MID.x, dz = p.z - MID.z, d = Math.hypot(dx, dz) || 1, by = d - (RING - Math.max(0.3, boarded(this.town, p.x, p.z, 0)) - STUFF[p.kind].r);
       if (by <= 0) continue;
       const nx = dx / d, nz = dz / d, into = p.vx * nx + p.vz * nz;
       p.x -= nx * by; p.z -= nz * by;
       if (into > 2 && !TOUGH.has(p.kind)) { this.smash(p, -nx * 2, 0.5, -nz * 2); continue; }
       if (into > 0) { p.vx -= nx * into * 1.4; p.vz -= nz * into * 1.4; }
     }
-    for (const t of this.tables) { const dx = t.x - MID.x, dz = t.z - MID.z, d = Math.hypot(dx, dz) || 1, by = d - (RING - 1.2 - t.r); if (by > 0) { t.x -= (dx / d) * by; t.z -= (dz / d) * by; } }
+    for (const t of this.tables) { const dx = t.x - MID.x, dz = t.z - MID.z, d = Math.hypot(dx, dz) || 1, by = d - (RING - Math.max(1.2, boarded(this.town, t.x, t.z, 0)) - t.r); if (by > 0) { t.x -= (dx / d) * by; t.z -= (dz / d) * by; } }
 
     const far = (h: House) => Math.hypot(b.x - h.spot.x, b.z - h.spot.z);
-    const near = HOUSES.reduce((p, q) => (far(q) < far(p) ? q : p));
+    const near = this.town.houses.reduce((p, q) => (far(q) < far(p) ? q : p));
     this.at = far(near) < (near === this.at ? 2.1 : 1.6) ? near : null;
     for (const p of this.people) this.stroller(p, dt);
     this.swing();
@@ -346,7 +387,7 @@ export class Street extends Sim {
     k.fright = 0;
     k.inside = Math.max(0, k.inside - dt * 3);
     if (away > 0.12) { this.toward(p, k.home, 1.5, dt); return 'walk'; }
-    p.a = turnTo(p.a, d < 7 ? Math.atan2(b.z - p.z, b.x - p.x) : HOUSES.find((h) => h.id === k.id)!.a + Math.PI / 2, 4 * dt);
+    p.a = turnTo(p.a, d < 7 ? Math.atan2(b.z - p.z, b.x - p.x) : this.town.houses.find((h) => h.id === k.id)!.a + Math.PI / 2, 4 * dt);
     this.apart(p);
     if (d < 4 && b.mode === 'wind') return 'gasp';
     return d < 4 && !k.wary && this.fame === 0 ? 'wave' : 'stand';
@@ -374,8 +415,8 @@ export class Street extends Sim {
     if (d < CLEAR) this.moveOut({ x: (b.x - p.x) / d, z: (b.z - p.z) / d, by: CLEAR - d });
   }
   private keepIn(p: { x: number; z: number }): void {
-    for (const o of [FOUNTAIN, ...FIXED]) { const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1, by = o.r + 0.35 - d; if (by > 0) { p.x += (dx / d) * by; p.z += (dz / d) * by; } }
-    const dx = p.x - MID.x, dz = p.z - MID.z, d = Math.hypot(dx, dz) || 1, by = d - (NEAR - 0.3);
+    for (const o of [this.town.middle, ...this.town.fixed]) { const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1, by = o.r + 0.35 - d; if (by > 0) { p.x += (dx / d) * by; p.z += (dz / d) * by; } }
+    const dx = p.x - MID.x, dz = p.z - MID.z, d = Math.hypot(dx, dz) || 1, by = d - (most(this.town, p.x, p.z) - 0.3);
     if (by > 0) { p.x -= (dx / d) * by; p.z -= (dz / d) * by; }
     // Whoever landed out here walks back by themselves.
     p.z = Math.min(p.z, EDGE + 3);
@@ -385,26 +426,34 @@ const someone = (look: string, x: number, z: number, more: Partial<Walker>): Wal
 
 interface Ray { x: number; y: number; z: number; ux: number; uy: number; uz: number }
 /** Where a tap sends him, looking along this ray: through a door, to the front of a house, or to a spot in the street. */
-export function aim(r: Ray, unlocked: ReadonlySet<Door> = new Set()): { x: number; z: number } {
+export function aim(r: Ray, unlocked: ReadonlySet<Door> = new Set(), town: Quarter = CRESCENT): { x: number; z: number } {
   const floor = r.uy < 0 ? (0.6 - r.y) / r.uy : Infinity, ox = r.x - MID.x, oz = r.z - MID.z, a = r.ux ** 2 + r.uz ** 2, k = ox * r.ux + oz * r.uz, c = ox ** 2 + oz ** 2 - RING ** 2, root = k * k - a * c;
   if (root > 0) {
     // The far side of the circle is where the fronts are.
     const t = (-k + Math.sqrt(root)) / a, x = ox + t * r.ux, z = oz + t * r.uz, y = r.y + t * r.uy, angle = Math.atan2(x, -z);
-    const h = t > 0 && t < floor && y < 9.5 ? HOUSES.find((q) => Math.abs(q.a - angle) < q.half) : undefined;
+    const h = t > 0 && t < floor && y < 9.5 ? town.houses.find((q) => Math.abs(q.a - angle) < q.half) : undefined;
     if (h) return unlocked.has(h.id) && y < h.high + 0.15 && y > -0.2 && Math.abs(facing(h, { x: x + MID.x, z: z + MID.z }).along) < h.way / 2 + 0.1 ? within(h) : h.spot;
   }
   if (!Number.isFinite(floor)) return { x: 0, z: -3 };
-  const x = r.x + floor * r.ux, z = r.z + floor * r.uz, dx = x - MID.x, dz = z - MID.z, d = Math.hypot(dx, dz), most = NEAR - BULL_R - 0.05, s = Math.min(1, most / (d || 1));
+  const x = r.x + floor * r.ux, z = r.z + floor * r.uz, dx = x - MID.x, dz = z - MID.z, d = Math.hypot(dx, dz), s = Math.min(1, (most(town, x, z) - BULL_R - 0.05) / (d || 1));
   return { x: MID.x + dx * s, z: Math.min(EDGE, MID.z + dz * s) };
 }
-/** The next point on the way there: round the fountain if that is in between. */
-export function route(from: { x: number; z: number }, to: { x: number; z: number }): { x: number; z: number } {
+/** The next point on the way there: round what is in the middle if that is in between. */
+export function route(from: { x: number; z: number }, to: { x: number; z: number }, town: Quarter = CRESCENT): { x: number; z: number } {
   // Into a house: first in front of its door, then straight in.
   if (Math.hypot(to.x - MID.x, to.z - MID.z) > NEAR) {
-    const h = HOUSES.find((q) => { const p = facing(q, to); return p.out < 0 && Math.abs(p.along) < 0.3; }), p = h && facing(h, from);
+    const h = town.houses.find((q) => { const p = facing(q, to); return p.out < 0 && Math.abs(p.along) < 0.3; }), p = h && facing(h, from);
     if (h && p && !(Math.abs(p.along) < 0.75 && p.out < STAND + 1.4)) to = h.spot;
   }
-  const keep = FOUNTAIN.r + BULL_R + 0.12, dx = to.x - from.x, dz = to.z - from.z, long = Math.hypot(dx, dz), fx = FOUNTAIN.x - from.x, fz = FOUNTAIN.z - from.z, d = Math.hypot(fx, fz);
+  const { middle } = town;
+  if (!town.wet) {
+    // The bandstand has steps, and they are the way up and down.
+    const on = (p: { x: number; z: number }) => Math.hypot(p.x - middle.x, p.z - middle.z) < middle.r, steps = { x: middle.x, z: middle.z + middle.r + 0.9 }, at = Math.abs(from.x - steps.x) < 0.3 && from.z > middle.z;
+    if (on(to) && (on(from) || (at && from.z < steps.z + 1))) return to;
+    if (on(from) || (at && from.z < steps.z - 0.15 && !on(to))) return at ? { x: steps.x, z: steps.z + 0.3 } : { x: middle.x, z: middle.z + 0.3 };
+    if (on(to)) to = steps;
+  }
+  const keep = middle.r + BULL_R + 0.12, dx = to.x - from.x, dz = to.z - from.z, long = Math.hypot(dx, dz), fx = middle.x - from.x, fz = middle.z - from.z, d = Math.hypot(fx, fz);
   if (long < 0.01) return to;
   const along = (fx * dx + fz * dz) / long, off = (fx * dz - fz * dx) / long;
   if (along <= 0 || along > long + keep || Math.abs(off) >= keep || d < 0.01) return to;

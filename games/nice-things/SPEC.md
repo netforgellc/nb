@@ -111,13 +111,19 @@ size, weight and speed.
   hops off its plinth. Running into it does nothing, and neither does a plinth he only ran into.
 - **Challenge:** bring the tower down with a belly flop.
 
-## Second square and grocery store (being built)
+## The square and Fine Foods
 
 Four more places come one after the other: grocery store, museum, botanical garden, science lab. **The bull goes everywhere,** with all his
 outfits, and brings no new ones for now. Each place is released when it is finished.
 
 - **A second square around the corner:** an archway in the first street leads to it. It opens with the first bill from the front shop.
   Four fronts and a bandstand with little lights and benches. Places still to come are boarded up: "Opening soon". One star opens the next.
+  The first street is called the Crescent. He walks through the archway like through a door, and comes out of the other one.
+- **The bandstand can be wrecked.** On foot, railings and posts hold him and the steps lead up. A charge, a kick or anything heavy that flies goes
+  through them. With fewer than four posts left the roof comes down, and the strings of lights with it. The tuba, the music stands and the benches
+  fly like stools. It costs nothing, and all of it is whole again when he comes back. The roof fades while he is under it or behind it.
+- Rules in `src/bandstand.ts` on top of `src/street.ts`, drawing in `src/plaza.ts` on top of `src/square.ts`, models in `tools/corner.py`. They are
+  a file of their own, `corner.glb`, fetched when he stops at the archway.
 - **His Majesty stays at 12 stars,** and stars from the new places count towards the outfits for 6, 9 and 12. **[assumed]** Evening in the
   first street still depends on its own four rooms. **[assumed]**
 
@@ -140,7 +146,7 @@ outfits, and brings no new ones for now. Each place is released when it is finis
 - **The look,** chosen from three: turquoise and butter yellow on a deep teal floor, which the bull and the mess stand out from. Enamel shelves with numbered
   ends, each wall shelf stocked with what its sign says. Shelves break into enamel panels. The manager has gray hair, glasses and a paper hat.
 - Rules in `src/grocery.ts`, the room in `src/fifties.ts`, goods and carts in `src/goods.ts`, the rest of the drawing in `src/aisles.ts`. Sounds are still
-  borrowed. Until the second square is there, it is at `?test&room=grocery`.
+  borrowed.
 
 ## Combo and bill
 
@@ -242,7 +248,7 @@ walking is never needed.
   say so on the door.
 - **Day at first, evening** once every room has a star.
 - **People get to know him:** fans wave, shopkeepers panic. Passersby always get out of his way.
-- **A tailor** keeps the outfits, see below. Later places, such as a museum or a kitchen, need a side street.
+- **A tailor** keeps the outfits, see below. Later places are in the square round the corner.
 - **The opening, every time the game is opened:** the title as a shop sign and "Loading" over a blurred picture of the street, by day
   or in the evening to match his progress. The street clears under it, the title stays for two seconds, then it fades while the
   camera comes down to him. Any press once it has loaded skips to the street in a third of a second. Less motion leaves out the

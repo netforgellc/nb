@@ -359,6 +359,7 @@ def person(name, coat, skin, hair, hat, legs="4a4458", skirt=None, apron=None, t
     elif kind == "straw": m.lathe([(0, 1.92), (.5, 1.9), (.51, 1.93), (.26, 1.98), (.2, 2.12), (0, 2.14)], (0, 0, z), col, n=22); [m.ball(.07, (.2, -.12 + k * .11, .07), c, "toy", n=8) for k, c in enumerate(("ff9db0", "ffffff", "e8505a"))]
     elif kind == "cap": m.lathe([(0, 1.88), (.3, 1.88), (.31, 1.95), (.2, 2.04), (0, 2.06)], (0, 0, z), col, n=18); m.box((.24, .36, .035), (.3, 0, -.02), mix(col, "000000", .25), "toy", (0, 10, 0), edge=.015, seg=1)
     elif kind == "puff": m.lathe([(0, 1.88), (.27, 1.88), (.27, 1.98), (.34, 2.06), (.3, 2.2), (0, 2.24)], (0, 0, z), col, n=18, wave=lambda a, h: 1 + (.06 * math.cos(a * 8) if h > 2 else 0))
+    elif kind == "paper": m.lathe([(0, 1.9), (.25, 1.9), (.235, 2.12), (0, 2.1)], (0, 0, z), col, n=20, scale=(1, .72, 1)); m.lathe([(.256, 1.92), (.252, 1.98)], (0, 0, z), "e8743b", n=20, scale=(1, .72, 1))
     elif kind == "wig":
         m.ball(.3, (-.06, 0, -.1), col, "toy", scale=(1, 1.02, .75), n=14)
         for q in (-1, 1): [m.ball(.075, (-.03, q * .28, -.16 - k * .12), col, "toy", scale=(1.2, .8, .8), n=8) for k in range(3)]
@@ -487,8 +488,7 @@ paving("pave_arch", 5.4)
 # ---------- damage: 1 boards, 2 scaffolding. For the third star see leaf ----------
 # How far the scaffolding stays away from the middle of the door.
 CLIP = {"front": 1.03, "tea": 1.27, "store": 1.52, "hall": 1.3}
-for n, panes, door_x, size, top in (("front", [(-2.3, 1.5, 2.6, 1.6, 0.7), (2.3, 1.5, 2.6, 1.6, 0.7)], 0, 1.0, 4.4), ("tea", [(-1.35, 1.5, 3.1, 1.6, 0.7)], 1.7, 0.92, 3.6),
-                                    ("store", [(-2.6, 4.25, 1.2, 1.4, 0.12), (2.6, 4.25, 1.2, 1.4, 0.12)], 0, 1.1, 4.7), ("hall", [(-2.45, 2.6, 1.1, 2.2, 0.12), (2.45, 2.6, 1.1, 2.2, 0.12)], 0, 1.15, 3.9)):
+def harm(n, panes, door_x, top, far=0.85):
     m = Model("harm1_" + n, 0, 0.2)
     for x, z, w, h, out in panes:
         for k in range(4):
@@ -497,10 +497,13 @@ for n, panes, door_x, size, top in (("front", [(-2.3, 1.5, 2.6, 1.6, 0.7), (2.3,
     w = W[n] / 2 - 0.25
     side = max(w / 3, CLIP[n] + 0.12)
     for x in (-w, -side if door_x == 0 else -w / 4, side if door_x == 0 else door_x - 1.38, w):
-        for y in (-0.85, -1.35):
+        for y in (-far, -far - 0.5):
             m.tube([(x, y, 0), (x, y, top + 2.1)], 0.045, "c9a13a", "toy", 6)
     for z in (top, top + 1.9):
-        for y in (-0.85, -1.35):
+        for y in (-far, -far - 0.5):
             m.tube([(-w - 0.15, y, z), (w + 0.15, y, z)], 0.04, "c9a13a", "toy", 6)
     for k in range(2):
-        m.box((2 * w, 0.26, 0.05), (0, -0.96 - k * 0.28, top + 0.08), ("c99860", "b5834d")[k], "matt", edge=0.01, seg=1)
+        m.box((2 * w, 0.26, 0.05), (0, -far - 0.11 - k * 0.28, top + 0.08), ("c99860", "b5834d")[k], "matt", edge=0.01, seg=1)
+for n, panes, door_x, size, top in (("front", [(-2.3, 1.5, 2.6, 1.6, 0.7), (2.3, 1.5, 2.6, 1.6, 0.7)], 0, 1.0, 4.4), ("tea", [(-1.35, 1.5, 3.1, 1.6, 0.7)], 1.7, 0.92, 3.6),
+                                    ("store", [(-2.6, 4.25, 1.2, 1.4, 0.12), (2.6, 4.25, 1.2, 1.4, 0.12)], 0, 1.1, 4.7), ("hall", [(-2.45, 2.6, 1.1, 2.2, 0.12), (2.45, 2.6, 1.1, 2.2, 0.12)], 0, 1.15, 3.9)):
+    harm(n, panes, door_x, top)

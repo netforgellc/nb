@@ -7,12 +7,14 @@ export const TABLE_H = 0.85;
 /** High shelves start here, out of reach of everything but a toss. */
 export const HIGH_Y = 2.7;
 
-export const KINDS = ['cup', 'plate', 'bowl', 'teapot', 'vase', 'jug', 'swan', 'piggy', 'cakestand', 'platter', 'tureen', 'bigpot', 'urn', 'bust', 'poodle', 'floorvase', 'teaset', 'caddy', 'samovar', 'cake', 'flamingo', 'gnome', 'throne', 'bath', 'elephant', 'egg', 'clock', 'lion', 'likeness', 'crate', 'barrel', 'chair', 'stool', 'pot', 'milk', 'can', 'dented', 'cereal', 'jam', 'milk1', 'soda', 'eggs', 'melon', 'orange', 'mints'] as const;
+export const KINDS = ['cup', 'plate', 'bowl', 'teapot', 'vase', 'jug', 'swan', 'piggy', 'cakestand', 'platter', 'tureen', 'bigpot', 'urn', 'bust', 'poodle', 'floorvase', 'teaset', 'caddy', 'samovar', 'cake', 'flamingo', 'gnome', 'throne', 'bath', 'elephant', 'egg', 'clock', 'lion', 'likeness', 'crate', 'barrel', 'chair', 'stool', 'pot', 'milk', 'can', 'dented', 'cereal', 'jam', 'milk1', 'soda', 'eggs', 'melon', 'orange', 'mints', 'tuba', 'music', 'bench'] as const;
 export type Kind = (typeof KINDS)[number];
 /** The big showpieces. */
 export const GRAND: ReadonlySet<Kind> = new Set<Kind>(['platter', 'tureen', 'bigpot', 'urn', 'bust', 'poodle', 'floorvase', 'samovar', 'cake', 'flamingo', 'throne', 'bath', 'elephant', 'egg', 'clock', 'lion', 'likeness']);
 /** Sturdy things to kick, throw and juggle. They never break. */
-export const TOUGH: ReadonlySet<Kind> = new Set<Kind>(['stool', 'chair', 'barrel', 'mints', 'dented']);
+export const TOUGH: ReadonlySet<Kind> = new Set<Kind>(['stool', 'chair', 'barrel', 'mints', 'dented', 'tuba', 'music', 'bench']);
+/** Only in the square with the bandstand. */
+export const BAND: ReadonlySet<Kind> = new Set<Kind>(['tuba', 'music', 'bench']);
 /** Only in the grocery store. Cans are never broken, only dented. */
 export const GOODS: ReadonlySet<Kind> = new Set<Kind>(['can', 'dented', 'cereal', 'jam', 'milk1', 'soda', 'eggs', 'melon', 'orange', 'mints']);
 /** Price in dollars, radius, height, and how many shards it makes. */
@@ -63,11 +65,14 @@ export const STUFF: Record<Kind, { price: number; r: number; h: number; bits: nu
   melon: { price: 90, r: 0.21, h: 0.42, bits: 10 },
   orange: { price: 9, r: 0.09, h: 0.18, bits: 3 },
   mints: { price: 0, r: 0.16, h: 0.36, bits: 0 },
+  tuba: { price: 0, r: 0.32, h: 1.05, bits: 0 },
+  music: { price: 0, r: 0.18, h: 1.05, bits: 0 },
+  bench: { price: 0, r: 0.6, h: 0.9, bits: 0 },
 };
 
 export interface ShelfSpot { x: number; z: number; /** Behind the counter, and shorter. */ caged?: boolean; /** Long side along z, so it can tip over sideways. */ free: boolean }
 export interface Room {
-  id: 'front' | 'tea' | 'store' | 'hall' | 'yard' | 'street' | 'grocery';
+  id: 'front' | 'tea' | 'store' | 'hall' | 'yard' | 'street' | 'square' | 'grocery';
   name: string;
   /** Half the width and half the depth. */
   w: number; d: number;
@@ -316,7 +321,7 @@ export const YARD: Room = {
 const LAYERS = 9, CAN = 1.9;
 /** Around the corner. Hardly any china, and much of it rolls: see grocery.ts. */
 export const GROCERY: Room = {
-  id: 'grocery', name: 'Grocery store', w: 13, d: 7.5,
+  id: 'grocery', name: 'Fine Foods', w: 13, d: 7.5,
   start: { x: -11, z: 3.6, a: 0 },
   tower: { x: 0.8, z: -0.9, r: 1.5, h: 4.1, base: 0.36 },
   tiers: [

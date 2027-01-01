@@ -11,12 +11,13 @@ import { Market } from './grocery';
 import { buildMarket, FOOT, office, OFFICE, PANELS } from './fifties';
 import type { Owner } from './owner';
 import { Rolls } from './roll';
-import { GOODS, KINDS, SHELF_D, TABLE_H, TOUGH, type Kind, type Room } from './room';
+import { BAND, GOODS, KINDS, SHELF_D, TABLE_H, TOUGH, type Kind, type Room } from './room';
 import { Shards, stretches } from './shards';
 import { buildShop } from './shop';
 import type { Event, Sim } from './sim';
 import { Square, type Town } from './square';
 import { aim, Street } from './street';
+import { Corner } from './bandstand';
 import { TINTS } from './tints';
 import { BROOM, Yard } from './yard';
 
@@ -33,6 +34,8 @@ const MARKS = 16;
 /** Boards lying about, and from how many on the oldest are cleared away off the screen. */
 const PLANKS = 600;
 const ENOUGH = 420;
+/** What the bandstand is painted in. */
+const PAINTS = [0x1f9a9a, 0xfff4d8, 0xfff4d8, 0xe8743b].map((c) => new THREE.Color(c));
 
 export class View {
   readonly gl: THREE.WebGLRenderer;
@@ -71,6 +74,7 @@ export class View {
   private spot: THREE.Group | null = null;
   private court: Court | null = null;
   private square: Square | null = null;
+  private paints: THREE.Color[] | null = null;
   private aisles: Aisles | null = null;
   private rolls = new Rolls();
   /** What the street shows of his progress. Set it before going there. */
@@ -139,7 +143,7 @@ export class View {
     sun.position.set(-6, 13, 8);
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(phone ? (room.w > 9 ? 1536 : 1024) : room.w > 9 ? 3072 : 2048);
-    Object.assign(sun.shadow.camera, { left: -room.w - 3, right: room.w + 3, top: room.d + 3.5, bottom: -room.d - 3.5, near: 1, far: 34 });
+    Object.assign(sun.shadow.camera, { left: -Math.min(16, room.w) - 3, right: Math.min(16, room.w) + 3, top: room.d + 3.5, bottom: -room.d - 3.5, near: 1, far: 34 });
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.03;
     this.scene.add(sun);
@@ -213,7 +217,7 @@ export class View {
     // ---------- china, whole and broken ----------
     if (sim instanceof Market) this.aisles = new Aisles(this.scene, sim);
     for (const k of KINDS) {
-      if (GOODS.has(k) && !this.aisles) continue;
+      if ((GOODS.has(k) && !this.aisles) || (BAND.has(k) && !(sim instanceof Corner))) continue;
       const mesh = new THREE.InstancedMesh(chinaShape(k), chinaLook(), k === 'dented' ? 500 : TOUGH.has(k) ? 60 : room.yard ? 280 : sim.pieces.filter((p) => p.kind === k).length + (k === 'crate' ? 30 : 150));
       mesh.castShadow = true;
       mesh.receiveShadow = !phone;
@@ -226,8 +230,10 @@ export class View {
     dull.roughness = 0.42;
     this.bits = new THREE.InstancedMesh(chinaShape('shard'), dull, this.shards.max);
     this.bits.setColorAt(0, TINTS[0]!);
-    this.wood = new THREE.InstancedMesh(chinaShape(room.carts ? 'panel' : 'plank'), board, PLANKS);
-    if (room.carts) this.wood.setColorAt(0, PANELS[0]!);
+    // Enamel or paint instead of plain boards.
+    this.paints = room.carts ? PANELS : sim instanceof Corner ? PAINTS : null;
+    this.wood = new THREE.InstancedMesh(chinaShape(this.paints ? 'panel' : 'plank'), board, PLANKS);
+    if (this.paints) this.wood.setColorAt(0, this.paints[0]!);
     for (const x of [this.bits, this.wood]) { x.count = 0; x.frustumCulled = false; x.receiveShadow = true; this.scene.add(x); }
     this.wood.castShadow = true;
 
@@ -380,16 +386,16 @@ export class View {
         const at = gone >= 0 ? gone : this.planks.length;
         if (at >= PLANKS) continue;
         this.planks[at] = plank;
-        if (!this.room.carts) continue;
-        // Enamel instead of boards: wider, and in color.
+        if (!this.paints) continue;
+        // Wider, and in color.
         plank.s.set(0.35 + Math.random() * 0.6, 0.04, 0.2 + Math.random() * 0.2);
-        this.wood.setColorAt(at, PANELS[Math.floor(Math.random() * PANELS.length)]!);
+        this.wood.setColorAt(at, this.paints[Math.floor(Math.random() * this.paints.length)]!);
         this.wood.instanceColor!.needsUpdate = true;
       }
       this.shake = Math.max(this.shake, 0.05);
     } else if (e.type === 'clump') for (let k = 0; k < (this.phone ? 5 : 8); k++) this.shards.add(e.x, 0.2, e.z, 0, e.power ? 0.5 : 1.5, 0, 0.12, k % 6, 2);
     else if (e.type === 'bump' || e.type === 'flip' || e.type === 'drive') this.shake = Math.max(this.shake, 0.04);
-    else if (e.type === 'geyser') this.shake = 0.14;
+    else if (e.type === 'geyser' || e.type === 'collapse') this.shake = 0.14;
     else if (e.type === 'fall' || e.type === 'spin' || e.type === 'ram' || e.type === 'lever') this.shake = 0.08;
     else if (e.type === 'flop' || e.type === 'land') this.shake = 0.07 + e.power * 0.05;
     // Scraps of the balloons.
@@ -429,7 +435,7 @@ export class View {
     if (this.square) {
       this.v.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(this.camera).sub(this.camera.position);
       const p = this.camera.position;
-      return aim({ x: p.x, y: p.y, z: p.z, ux: this.v.x, uy: this.v.y, uz: this.v.z }, (this.sim as Street).unlocked);
+      return aim({ x: p.x, y: p.y, z: p.z, ux: this.v.x, uy: this.v.y, uz: this.v.z }, (this.sim as Street).unlocked, (this.sim as Street).town);
     }
     this.v.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(this.camera).sub(this.camera.position);
     const k = -(this.camera.position.y - 0.6 - this.sim.bull.y) / this.v.y;
@@ -608,7 +614,7 @@ export class View {
     let to = { x: Math.max(-room, Math.min(room, b.x)), y: 1, z: b.z * (tall ? 0.55 : PLAY.deep) - 0.35, pitch: PLAY.pitch, back }, k = 5;
     if (this.square) {
       // At the right end it moves over for the archway. Lower and further off than in a room, so that signs can be read. Upright, the card is at the top, so he stands lower.
-      const far = Math.max(wide(tall ? STROLL.tall : STROLL.wide), STROLL.back), rest = Math.max(0, 16.5 - far * half * camera.aspect), over = Math.max(0, Math.min(1, (b.x - 7) / 5)), x = Math.max(-rest, Math.min(rest, b.x));
+      const far = Math.max(wide(tall ? STROLL.tall : STROLL.wide), STROLL.back), rest = Math.max(0, 16.5 - far * half * camera.aspect), over = (this.sim as Street).town.id === 'square' ? 0 : Math.max(0, Math.min(1, (b.x - 7) / 5)), x = Math.max(-rest, Math.min(rest, b.x));
       to = { x: x + Math.min(over * over * (3 - 2 * over) * 4.7, Math.max(0, b.x + 0.4 - x)), y: tall ? 3.4 : 2.1, z: b.z * 0.5 - 2.6, pitch: STROLL.pitch, back: far };
     } else if (this.shot === 'tower') { to = { x: this.room.tower.x + t.dx * 0.9, y: 1.5, z: this.room.tower.z + t.dz * 0.5, pitch: 0.25, back: Math.max(wide(tall ? 6 : 9), 12) }; k = 2.6; }
     else if (this.shot === 'window') { to = { x: this.room.window.x, y: this.room.window.y, z: -this.room.d, pitch: 0.12, back: Math.max(wide(3.6), 7) }; k = 4; }

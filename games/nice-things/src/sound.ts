@@ -80,7 +80,7 @@ export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }): [Cl
   }
   switch (e.type) {
     case 'flip': return [['table_hit', { pitch: e.power > 0.5 ? 0.92 : 1.12 }]];
-    case 'knock': return [e.kind === 'barrel' ? ['barrel'] : e.kind === 'chair' ? ['chair'] : ['table_hit', { loud: 0.6, pitch: 1.2 }]];
+    case 'knock': return [e.kind === 'tuba' ? ['gong', { loud: 0.35, pitch: 1.9 }] : e.kind === 'barrel' ? ['barrel'] : e.kind === 'chair' ? ['chair'] : ['table_hit', { loud: 0.6, pitch: 1.2 }]];
     case 'toss': case 'kick': return [['toss_kick', { pitch: e.type === 'kick' ? 0.9 : 1.05 }]];
     case 'juggle': return [['juggle', { pitch: 2 ** (SCALE[Math.min(SCALE.length, e.power) - 1]! / 12) }], e.kind === 'barrel' ? ['barrel', { loud: 0.6 }] : e.kind === 'chair' ? ['chair', { loud: 0.6 }] : ['toss_kick', { loud: 0.5 }]];
     // Caught on his tail it takes the table along.
@@ -119,6 +119,8 @@ export function soundsOf(e: Event, falling: boolean, foot = { x: 0, z: 0 }): [Cl
     case 'fizz': return [['pop']];
     case 'ride': return [['roll', { pitch: 1.2 }]];
     case 'geyser': return [['splash', { loud: 1.3 }], ['pop']];
+    case 'creak': return [['tower_wobble', { loud: 0.8, pitch: 1.1 }]];
+    case 'collapse': return [['shelf_crash', { loud: 1.2, pitch: 0.8 }], ['cloth', { loud: 1.2, pitch: 0.7 }]];
     case 'bump': return [['bump']];
     case 'charge': return [['charge']];
     case 'wobble': return [['tower_wobble', { loud: Math.min(1.2, 0.7 + e.power * 0.1) }]];
@@ -291,7 +293,7 @@ export class Sound {
     // Out in the street: the hour, and the fountain, louder the closer he is.
     const out = sim instanceof Street && !this.indoors;
     for (const name of ['day', 'evening'] as const) this.hold(name, out && this.now === name ? 1 : 0);
-    this.hold('fountain', out ? Math.max(0.3, 1.15 - Math.hypot(b.x - FOUNTAIN.x, b.z - FOUNTAIN.z) / 11) : 0);
+    this.hold('fountain', out && sim.town.wet ? Math.max(0.3, 1.15 - Math.hypot(b.x - FOUNTAIN.x, b.z - FOUNTAIN.z) / 11) : 0);
     // The drum rolls again when he comes back to the tower, but not all the time.
     if (sim.ready && sim.tower.state === 'stand' && (mood === 'polite' || mood === 'frantic') && sim.time - this.roll > 8 && Math.hypot(b.x - sim.room.tower.x, b.z - sim.room.tower.z) < 2.6) { this.roll = sim.time; this.play('drum_roll', { loud: 0.7 }); }
   }

@@ -225,7 +225,7 @@ it('evening comes when every room has a star', () => {
   const all = fame(clean({ no: 3, front: star, tea: star, store: star, hall: star }));
   expect(all).toEqual({ known: 4 / 12, evening: true });
   const doors: Door[] = HOUSES.map((h) => h.id);
-  expect(doors).toEqual(['tailor', 'front', 'tea', 'store', 'hall', 'yard']);
+  expect(doors).toEqual(['tailor', 'front', 'tea', 'store', 'hall', 'yard', 'square']);
 });
 
 describe('doors', () => {
