@@ -684,14 +684,19 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
   }
 
   // ---------- dunes, now that everything they must leave alone is in its place ----------
+  const close = (p: Spot, far: number) => fields.some((e) => flat(e, p) < e.r * 1.7 + far);
+  const [fenced, rocks] = [sites.filter((s) => close(s, Math.max(s.w, s.d) + 52)), tables.filter((t) => close(t.p, t.r + 30))];
   const clearing = (p: Spot) => {
     let w = 1;
-    for (const s of sites) w = Math.min(w, smooth(14, 52, flat(s, p) - Math.max(s.w, s.d)));
-    for (const t of tables) if (Math.abs(t.p.x - p.x) < t.r + 30 && Math.abs(t.p.z - p.z) < t.r + 30) w = Math.min(w, smooth(-6, 24, flat(t.p, p) - t.r));
+    for (const s of fenced) w = Math.min(w, smooth(14, 52, flat(s, p) - Math.max(s.w, s.d)));
+    for (const t of rocks) if (Math.abs(t.p.x - p.x) < t.r + 30 && Math.abs(t.p.z - p.z) < t.r + 30) w = Math.min(w, smooth(-6, 24, flat(t.p, p) - t.r));
     return w;
   };
   const dunes = oil ? null : heap(h, fields, r, inland + span(-0.7, 0.7), S + 50,
-    (k, p) => smooth(9, 36, Math.min(roadway.far[k], trackway.far[k])) * smooth(20, 60, bank.far[k]) * smooth(8, 34, wadi.far[k]) * clearing(p),
+    (k, p) => {
+      const w = smooth(9, 36, Math.min(roadway.far[k], trackway.far[k])) * smooth(20, 60, bank.far[k]) * smooth(8, 34, wadi.far[k]);
+      return w > 0 ? w * clearing(p) : 0;
+    },
     (x, z) => Math.pow(0.5 + 0.5 * Math.sin((x * 0.8 + z * 0.35) * 0.055 + warp.at(x, z)), 1.7) * (0.7 + 4.6 * sandy.at(x, z)));
 
   // ---------- standing things ----------
@@ -809,7 +814,9 @@ function attempt(seed: number, tries: number, oil = false): { zone: Zone; finish
   if (old) landmark('Old fort', 'ruin', old, span(-0.4, 0.4), 16);
   const life = oil ? null : inhabit({
     r, h, salt: S + 50, beds, fields, height, bumps, road: (p) => Math.min(roadway.at(p), trackway.at(p)), bank: (p) => bank.at(p), dry, wadi: (p) => wadi.at(p),
-    free: (p, size, gap) => free(p, size, gap) && !tables.some((t) => flat(t.p, p) < t.r + size * 0.6), clearOf, around, put, stand, hold: (p, size) => solids.push({ ...p, r: size }),
+    free: (p, size, gap) => free(p, size, gap) && !tables.some((t) => flat(t.p, p) < t.r + size * 0.6), clearOf, around, put, stand,
+    walls: () => [...solids.map((s) => ({ ...s, r: s.r + 5 })), ...sites.filter((s) => s.kind !== 'landmark').map((s) => ({ x: s.x, z: s.z, r: Math.max(s.w, s.d) + 20 })), ...tables.map((t) => ({ ...t.p, r: t.r * 0.9 }))],
+    hold: (p, size) => solids.push({ ...p, r: size }),
     name: (name, p, size) => sites.push({ kind: 'landmark', name, ...p, y: height(p), yaw: 0, w: size, d: size }), spot: () => world(span(440, 2200), span(-1030, 1030)),
   });
 

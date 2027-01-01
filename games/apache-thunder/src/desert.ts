@@ -125,7 +125,10 @@ export function heap(h: Float32Array, fields: Erg[], r: () => number, wind: numb
     for (let j = cell(e.z - reach); j <= cell(e.z + reach); j++)
       for (let i = cell(e.x - reach); i <= cell(e.x + reach); i++) {
         const [x, z, k] = [i * CELL - HALF, j * CELL - HALF, j * SIDE + i];
-        const w = within([e], { x, z }, salt) * keep(k, { x, z });
+        // Most of this square gets no sand, and asking what is in the way is slow
+        const some = within([e], { x, z }, salt);
+        if (some <= 0) continue;
+        const w = some * keep(k, { x, z });
         if (w <= 0) continue;
         // Crests wander a little
         const [wx, wz] = [x + noise(x / 34, z / 34, salt + 1) * 7, z + noise(x / 34, z / 34, salt + 2) * 7];
@@ -163,6 +166,8 @@ export interface Country {
   around: (p: Spot, far: number, f: (k: number, x: number, z: number) => void) => void;
   put: (name: string, x: number, y: number, z: number, yaw?: number, s?: number) => void;
   stand: (name: string, p: Spot, yaw: number, y?: number) => void;
+  /** Everything a caravan goes round, with how wide. */
+  walls: () => (Spot & { r: number })[];
   /** Keeps plants and poles out. */
   hold: (p: Spot, r: number) => void;
   /** A name on the map. */
@@ -323,11 +328,12 @@ export function inhabit(c: Country): { settled: Settled[]; trail?: Spot[]; pools
   const pairs = settled.flatMap((a, i) => settled.slice(i + 1).map((b) => [b, a] as const)).filter(([b]) => b.kind === 'camp');
   pairs.sort(([b, a], [d, e]) => +(a.kind === 'camp') - +(e.kind === 'camp') || flat(a, b) - flat(e, d));
   let trail: Spot[] | undefined;
-  for (const [from, to] of pairs) if ((trail = walk(c, from, to))) break;
+  const ground = footing(c);
+  for (const [from, to] of pairs) if ((trail = walk(ground, from, to))) break;
   return { settled, pools, trail };
 }
-/** Level ground all the way, and a wide berth round everything that is fenced in. */
-function walk(c: Country, from: Spot, to: Spot): Spot[] | undefined {
+/** What walking costs, everywhere: level ground all the way, and a wide berth round whatever is fenced in. */
+function footing(c: Country): { grid: Grid; cost: Float32Array } {
   const grid = new Grid(HALF, 12);
   const cost = new Float32Array(grid.size);
   for (let k = 0; k < grid.size; k++) {
@@ -335,19 +341,31 @@ function walk(c: Country, from: Spot, to: Spot): Spot[] | undefined {
     const y = c.height(p);
     let steep = 0;
     for (const [a, b] of [[8, 0], [-8, 0], [0, 8], [0, -8]]) steep = Math.max(steep, Math.abs(c.height({ x: p.x + a, z: p.z + b }) - y) / 8);
-    const close = flat(p, from) < 70 || flat(p, to) < 70;
-    cost[k] = y < 1.2 || steep > 1.05 || (!close && !c.free(p, 4, 16)) || (!close && !c.clearOf(p, 4, 1)) ? Infinity : 12 * (1 + 26 * steep * steep);
+    cost[k] = y < 1.2 || steep > 1.05 || c.bank(p) < 10 || c.dry(p) < 16 ? Infinity : 12 * (1 + 26 * steep * steep);
   }
+  // Marked once, which is much faster than asking everywhere what is close
+  for (const s of c.walls()) {
+    const n = Math.ceil(s.r / 12);
+    for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) {
+      const p = { x: s.x + a * 12, z: s.z + b * 12 };
+      if (Math.max(Math.abs(p.x), Math.abs(p.z)) >= HALF) continue;
+      const k = grid.at(p);
+      if (flat(grid.spot(k), s) < s.r) cost[k] = Infinity;
+    }
+  }
+  return { grid, cost };
+}
+/** The way from one to the other, from the edge of each. */
+function walk({ grid, cost }: { grid: Grid; cost: Float32Array }, from: Spot, to: Spot): Spot[] | undefined {
   const ends = [from, to].map((p, i) => {
     let [low, at] = [1e9, -1];
     for (let k = 0; k < grid.size; k++) {
       const d = Math.abs(flat(grid.spot(k), p) - (i ? 26 : 34));
-      if (cost[k] < Infinity && c.clearOf(grid.spot(k), 3, 1) && d < low) [low, at] = [d, k];
+      if (d < low && cost[k] < Infinity) [low, at] = [d, k];
     }
     return at;
   });
-  if (ends.some((k) => k < 0)) return undefined;
-  const way = grid.route([ends[0]], (k) => k === ends[1], cost);
+  const way = ends.some((k) => k < 0) ? null : grid.route([ends[0]], (k) => k === ends[1], cost);
   if (!way || way.nodes.length < 9) return undefined;
   return rounded(relax(way.nodes.map((k) => grid.spot(k)), new Set(), 4), 2);
 }
