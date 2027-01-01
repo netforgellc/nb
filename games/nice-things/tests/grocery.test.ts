@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CART_R, Market, SODA } from '../src/grocery';
+import { CART_R, Market, MESS, SODA } from '../src/grocery';
 import { GROCERY } from '../src/room';
 import { IDLE, STEP, type Input } from '../src/sim';
 import { CLUMSY, play, SHARP } from './bot';
@@ -87,6 +87,19 @@ describe('the grocery store', () => {
     expect(s.geyser.left).toBeGreaterThan(0);
     for (let seed = 1; seed < 5; seed++) { const t = new Market(seed); play(t, { ...SHARP, toss: false }); expect(t.secret, `seed ${seed}`).toBe(false); }
   }, 30000);
+  it('splashes him bit by bit, and never changes the color of more than one splash at a time', () => {
+    const s = new Market(3);
+    let was: number[] = [], most = 0;
+    for (let k = 0; k < 90 / STEP && !s.over; k++) {
+      // Back and forth through the aisles.
+      s.step({ ...IDLE, charge: k % 90 < 45, aim: { x: Math.cos(k * 0.013), z: Math.sin(k * 0.013) } });
+      expect(s.mess.filter((t, i) => t !== was[i]).length).toBeLessThanOrEqual(1);
+      was = [...s.mess];
+      most = Math.max(most, was.length);
+    }
+    expect(most).toBeGreaterThan(3);
+    expect(most).toBeLessThanOrEqual(MESS);
+  });
   it('sends shoppers flying, and they get up again', () => {
     const s = empty(), t = new Market(1), p = t.shoppers[0]!;
     s.shoppers.push(p);

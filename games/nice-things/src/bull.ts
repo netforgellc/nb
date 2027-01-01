@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { chinaLook, chinaShape, clothes, model } from './models';
 import { Market } from './grocery';
+import { Splats } from './splats';
 import { ADMIRE, SNEEZE, type Sim } from './sim';
 
 const HIP = 0.74, KNEE = 0.32, SHIN = 0.42;
@@ -15,6 +16,7 @@ export class Bull {
   readonly all = new THREE.Group();
   readonly cup: THREE.Mesh;
   private body = new THREE.Group();
+  private splats = new Splats();
   private head = new THREE.Group();
   private ears: THREE.Group[] = [];
   private tail: THREE.Group;
@@ -38,7 +40,7 @@ export class Bull {
 
   constructor() {
     this.all.add(this.body);
-    model('bull_body', this.body);
+    this.splats.cover(model('bull_body', this.body));
     this.head.position.set(0.68, 1.34, 0);
     this.body.add(this.head);
     model('bull_head', this.head);
@@ -96,26 +98,14 @@ export class Bull {
   /** Puts an outfit on, or takes it off. Its models have to be loaded. Returns the parts. */
   wear(id: string | null): THREE.Group[] {
     for (const g of this.worn) g.removeFromParent();
-    this.worn = id ? [...clothes(`${id}_body`, this.body), ...clothes(`${id}_head`, this.head), ...this.legs.flatMap((l) => clothes(`${id}_shin`, l.shin))] : [];
+    const body = id ? clothes(`${id}_body`, this.body) : [];
+    for (const g of body) this.splats.cover(g);
+    this.worn = id ? [...body, ...clothes(`${id}_head`, this.head), ...this.legs.flatMap((l) => clothes(`${id}_shin`, l.shin))] : [];
     return this.worn;
   }
 
-  private blobs: THREE.Mesh[] = [];
-  /** What has splashed on him: blobs on his back and sides, one for each color in the list. */
-  splat(mess: number[], colors: THREE.Color[]): void {
-    while (this.blobs.length < mess.length) {
-      const k = this.blobs.length, a = k * 2.4, up = -0.2 + ((k * 7) % 10) * 0.11, r = Math.sqrt(1 - up * up), m = new THREE.Mesh(new THREE.SphereGeometry(0.15 + (k % 3) * 0.045, 10, 8), new THREE.MeshStandardMaterial({ roughness: 0.12, envMapIntensity: 1 }));
-      m.position.set(-0.12 + Math.cos(a) * r * 0.6, 0.93 + up * 0.5, Math.sin(a) * r * 0.5);
-      // Flat against his coat.
-      m.lookAt(m.position.clone().multiplyScalar(2).sub(new THREE.Vector3(-0.12, 0.93, 0)));
-      m.scale.set(1, 1, 0.3);
-      // Together with him, or he would show through them as if they hid him.
-      m.renderOrder = 2;
-      this.body.add(m);
-      this.blobs.push(m);
-    }
-    this.blobs.forEach((m, k) => { m.visible = k < mess.length; if (m.visible) (m.material as THREE.MeshStandardMaterial).color.copy(colors[mess[k]!]!); });
-  }
+  /** What has splashed on him, one color for each splash. */
+  splat(mess: number[], colors: THREE.Color[]): void { this.splats.draw(mess, colors); }
 
   reset(): void { this.sneeze = 0; this.since = 9; }
   blow(): void { this.sneeze = 0.6; }

@@ -132,7 +132,7 @@ outfits, and brings no new ones for now. Each place is released when it is finis
 - **Cans** are never broken, only dented. Each counts once, and is there to be kicked from then on.
 - **Shoppers** walk the aisles and can be sent flying. Each keeps the combo going and has a line on the bill.
 - **The manager** watches from his office window, like the owner.
-- **Splashes stay on him** until the end of the go.
+- **Splashes stay on him** until the end of the go: flat, ragged and running down his sides, on his coat and on what he wears. Ten at most, then the oldest is splashed over.
 - **The tower** is a pyramid of soup cans with a melon on top. It slides apart from the top and rolls everywhere.
 - **Stars:** a combo of 400 **[assumed]**; ride a cart into the pyramid; the secret.
 - **The secret:** toss a jar of mints into the giant soda. A geyser throws up everything around it. The jars can't be broken, so it can always be found.

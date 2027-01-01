@@ -24,6 +24,8 @@ const REACH = 5.5;
 const THROWS = 16;
 export const SODA = { x: -12.2, z: -6.7, r: 0.85, h: 1.9 };
 const SPILLS = 130;
+/** How many splashes fit on him. */
+export const MESS = 10;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export interface Cart { x: number; z: number; /** Where it points, and its speed. */ a: number; vx: number; vz: number; rest: number; spin: number; hit: number }
@@ -38,8 +40,9 @@ export class Market extends Sim {
   spills: Spill[] = [];
   shoppers: Shopper[] = [];
   geyser = { left: 0, next: 0 };
-  /** What has splashed on him, newest last. The drawing shows it. */
+  /** What has splashed on him: one color for each place. Once all are taken, the oldest is splashed over. */
   mess: number[] = [];
+  private splashed = { n: 0, at: -9 };
   /** How many carts he has wrecked things with, for the measuring. */
   rides = 0;
   private rockets = new Map<Piece, { left: number; a: number }>();
@@ -82,7 +85,8 @@ export class Market extends Sim {
     if (wet !== undefined) {
       p.tint = wet;
       this.puddle(p.x, p.z, wet, p.kind === 'melon' || p.kind === 'milk1' ? 0.8 : 0.5);
-      if (Math.hypot(p.x - this.bull.x, p.z - this.bull.z) < 1.7) { this.mess.push(wet); if (this.mess.length > 18) this.mess.shift(); }
+      // Not each one, or he would be covered after a single shelf.
+      if (this.time - this.splashed.at > 0.5 && Math.hypot(p.x - this.bull.x, p.z - this.bull.z) < 1.7) { this.mess[this.splashed.n++ % MESS] = wet; this.splashed.at = this.time; }
     }
     super.smash(p, vx, vy, vz);
   }
