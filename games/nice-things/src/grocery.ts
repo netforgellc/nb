@@ -247,7 +247,8 @@ export class Market extends Sim {
     b.vx *= share; b.vz *= share; b.vy = up;
     b.leap = false;
     if (this.combo) this.gap = GAP;
-    this.events.push({ type: 'ram', x: b.x, z: b.z, power: 6 });
+    // Softer when he hops out by himself.
+    this.events.push({ type: 'ram', x: b.x, z: b.z, power: cart > 0.6 ? 1 : up * 1.5 });
   }
   /** What a moving cart does to the store. Says whether something stopped it, and how hard. */
   private plow(c: Cart, v: number, ridden: boolean): '' | 'soft' | 'hard' {

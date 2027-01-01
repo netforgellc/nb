@@ -142,11 +142,11 @@ outfits, and brings no new ones for now. Each place is released when it is finis
 - **The tower** is a pyramid of soup cans with a melon on top. It slides apart from the top and rolls everywhere.
 - **Stars:** a combo of 400 **[assumed]**; ride a cart into the pyramid; the secret.
 - **The secret:** toss a jar of mints into the giant soda. A geyser throws up everything around it. The jars can't be broken, so it can always be found.
-- **Music of its own:** cheerful 1950s store music that gets faster in a big combo.
+- **Music of its own:** a small jazz group, calm while he strolls and racing in a big combo.
 - **The look,** chosen from three: turquoise and butter yellow on a deep teal floor, which the bull and the mess stand out from. Enamel shelves with numbered
   ends, each wall shelf stocked with what its sign says. Shelves break into enamel panels. The manager has gray hair, glasses and a paper hat.
-- Rules in `src/grocery.ts`, the room in `src/fifties.ts`, goods and carts in `src/goods.ts`, the rest of the drawing in `src/aisles.ts`. Sounds are still
-  borrowed.
+- Rules in `src/grocery.ts`, the room in `src/fifties.ts`, goods and carts in `src/goods.ts`, the rest of the drawing in `src/aisles.ts`. Its sounds are
+  fetched once he reaches the square, and its music is only unpacked inside, so that a phone never holds two bands at once.
 
 ## Combo and bill
 
@@ -350,9 +350,10 @@ Its own step, once smashing feels good without it. Everything is picked by ear b
 - **Music:** Haydn's "Lark" quartet, played by the Musopen String Quartet (public domain,
   https://archive.org/details/MusopenCollectionAsFlac). The minuet plays while you are polite. The racing finale
   takes over at the end of a bar once a combo of 60 has lasted 6 seconds, and the minuet returns when the combo is lost.
-  Silence while the tower falls, then the minuet again under the bill.
+  Silence while the tower falls, then the minuet again under the bill. Fine Foods has two pieces by Dimensions in Blue, a US Air Force
+  jazz group (public domain), which change in the same way.
 - **Smashing:** real recordings, with several versions for each material and size. The picks and their sources are in
-  `assets/sounds/CREDITS.md`. `src/sound.ts` says what plays when, `src/music.ts` is the quartet.
+  `assets/sounds/CREDITS.md`. `src/sound.ts` says what plays when, `src/music.ts` is the two bands.
 - **The drum roll** for the tower is soft enough to live with, because you may keep smashing for minutes. It
   plays once and then returns only near the tower, every 8 seconds at most. **[assumed]**
 - No spoken lines. The bull and the owner act with face and body. **[assumed]**
