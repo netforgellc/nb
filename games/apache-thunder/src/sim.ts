@@ -13,6 +13,7 @@ import { Oil } from './oilwork';
 import { Viper } from './viper';
 import { Sea } from './sea';
 import { Camp } from './camp';
+import { Nomads, type Folk } from './nomads';
 import { Network, type Trip } from './network';
 import { turned } from './sites';
 import { clamp, ease, flat, mix, rng, towards, turn, type Point, type Spot } from './util';
@@ -50,9 +51,9 @@ export interface Command {
 }
 export const IDLE: Command = { x: 0, z: 0, at: null, way: null, auto: false, gun: false, rocket: false, missile: false, flare: false, drop: false, boost: false };
 
-export type Kind = 'tank' | 'pickup' | 'trooper' | 'flak' | 'sam' | 'radar' | 'command' | 'barracks' | 'fuel' | 'tower' | 'tent' | 'lorry' | 'power' | 'mast' | 'warehouse' | 'tanker' | 'car' | 'bridge' | 'hind' | 'staff' | 'cage' | 'naval' | 'stack' | 'hatch' | 'loco' | 'wagon' | 'coach' | 'gunboat' | 'junk' | 'fisher' | 'sluice' | 'floodgate' | 'light' | 'viper';
+export type Kind = 'tank' | 'pickup' | 'trooper' | 'flak' | 'sam' | 'radar' | 'command' | 'barracks' | 'fuel' | 'tower' | 'tent' | 'lorry' | 'power' | 'mast' | 'warehouse' | 'tanker' | 'car' | 'bridge' | 'hind' | 'staff' | 'cage' | 'naval' | 'stack' | 'hatch' | 'loco' | 'wagon' | 'coach' | 'gunboat' | 'junk' | 'fisher' | 'sluice' | 'floodgate' | 'light' | 'viper' | 'nomad' | 'camel';
 /** Not to be shot at. */
-export const civil = (f: { kind: Kind }): boolean => f.kind === 'car' || f.kind === 'fisher';
+export const civil = (f: { kind: Kind }): boolean => f.kind === 'car' || f.kind === 'fisher' || f.kind === 'nomad' || f.kind === 'camel';
 export type Mode = 'calm' | 'fight' | 'search';
 
 interface Spec {
@@ -102,6 +103,8 @@ export const SPECS: Record<Kind, Spec> = {
   gunboat: { hp: 170, r: 4.6, tall: 4, soft: 0.5, sees: 165, range: 135, eye: 3.4, speed: 11, boom: 1.8 },
   junk: { hp: 45, r: 3, tall: 2.4, soft: 1, sees: 120, range: 95, eye: 2, speed: 9, boom: 1.2 },
   fisher: { ...thing(24, 3, 2.2, 1, 0.8), speed: 3.5 },
+  nomad: thing(5, 1, 1.9, 1, 0),
+  camel: thing(26, 1.5, 2.3, 1, 0),
   sluice: thing(340, 6.8, 7.2, 0.35, 2.4),
   floodgate: thing(999, 6, 12, 0, 0),
   bridge: thing(260, 6, 0.9, 0.12, 2.4),
@@ -113,6 +116,8 @@ export const flies = (k: Kind): boolean => k === 'hind' || k === 'viper';
 
 export interface Foe extends Point {
   id: number;
+  /** A Bedouin or a camel: what the picture needs to know. */
+  folk?: Folk;
   kind: Kind;
   yaw: number;
   /** Where its gun points: heading and tilt. */
@@ -287,9 +292,11 @@ export class Sim {
   sea: Sea | null = null;
   /** The guards at your base. */
   camp: Camp | null = null;
+  /** Bedouins, people at oases, and their camels. */
+  nomads: Nomads | null = null;
   /** The pilot who defends the refinery. */
   ace: Viper | null = null;
-  /** Morning mist, from 1 down to 0. It lifts as jobs get done. */
+  /** How badly the enemy sees in the delta's morning haze, from 1 down to 0 as jobs get done. The picture stays clear. */
   get mist(): number {
     if (!this.zone.lake) return 0;
     return this.jobs ? clamp(1 - this.jobs.done / 4) : 0.5;
@@ -342,6 +349,7 @@ export class Sim {
     this.sea?.roam();
     const base = zone.sites.find((s) => s.kind === 'home');
     if (base && !zone.mission) this.camp = new Camp(this, base);
+    if (zone.settled) this.nomads = new Nomads(this);
     if (zone.lake && zone.round && zone.floodgate) this.dam = new Dam(this, zone.lake, zone.round, zone.floodgate);
     const port = zone.sites.find((s) => s.kind === 'port');
     if (port && zone.anchorage && !zone.mission) this.ship = new Ship(this, port);
@@ -519,6 +527,7 @@ export class Sim {
     this.oil?.step(dt);
     this.sea?.step(dt);
     this.camp?.step(dt);
+    this.nomads?.step(dt);
     this.ship?.step(dt);
     this.train?.step(dt);
     this.boats?.step(dt);
@@ -1583,6 +1592,7 @@ export class Sim {
   }
   private boom(x: number, y: number, z: number, size: number, what: Extract<Happening, { k: 'boom' }>['what']): void {
     this.events.push({ k: 'boom', x, y, z, size, what });
+    this.nomads?.scare({ x, z });
   }
   private splash(x: number, y: number, z: number, wide: number, harm: number, not?: Foe, mine = true): void {
     this.level(x, y, z, wide, harm, mine);
@@ -1609,6 +1619,7 @@ export class Sim {
     if (f.hidden && mine) this.unmask(f);
     f.hp -= harm;
     f.hurt = 0;
+    if (f.folk) this.nomads?.scare(f);
     // The truck with prisoners stops before it burns, unless something very big hits it
     if (f.trip?.job === 'escape' && f.hp <= SPECS[f.kind].hp * 0.6 && f.hp > -60) {
       [f.spared, f.hp] = [true, 8];
@@ -1629,7 +1640,7 @@ export class Sim {
     if (air) f.tilt = 2;
     if (spec.boom) this.boom(f.x, f.y + 1.2, f.z, air ? 0.9 : spec.boom, air ? undefined : f.kind);
     if (spec.boom > 0.8 && !air) this.fuse(f.x, f.y + 1.2, f.z, spec.boom, mine, false);
-    if (civil(f) && mine) this.radio('civilian', 4, true);
+    if (civil(f) && mine) this.radio(f.kind === 'camel' ? 'camelHit' : f.folk ? 'nomadHit' : 'civilian', 4, true);
     if (f.kind === 'hind') this.radio('hind', 3.5);
     if (f.kind === 'fuel') this.radio('fuel', 3);
     if (f.kind === 'fuel') this.oil?.burn(f, 0.7, 55);

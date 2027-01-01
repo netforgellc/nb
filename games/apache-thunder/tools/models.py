@@ -2416,6 +2416,183 @@ m = Model("camp_arm_bent", 0.3, 0.3)  # forearm up in front
 m.pipe([(0, 0, 0), (0.03, -0.29, 0.0), (-0.04, -0.14, 0.27)], 0.062, 0x5F6B47, n=6)
 m.ball(0.06, (-0.05, -0.12, 0.3), 0x8A6446, n=6)
 
+# ---------- the desert's own people and animals ----------
+GOATHAIR, GOATHAIR2, CREAM, CAMEL, CAMEL2 = 0x17130F, 0x241D19, 0xCDBB95, 0xB98E5C, 0x8F6A42
+m = Model("nomad_tent", 0.6, 1.4)  # black goat hair, 10.4 m along x, open towards +z
+POLES = (-4.6, -2.3, 0, 2.3, 4.6)
+xs = [-5.2 + 10.4 * k / 24 for k in range(25)]
+def ridge(x):  # held up by a pole every 2.3 m, slack in between
+    d = min(abs(x - p) for p in POLES) / 1.15
+    return 2.25 - 0.32 * d ** 1.5 - 0.05 * abs(x)
+for side, out in ((1, 2.5), (-1, 2.3)):
+    rows = []
+    for x in xs:
+        top = ridge(x)
+        low = (1.55 if side > 0 else 0.95) - (2.25 - top) * 0.5
+        rows.append([(x * (1 + 0.03 * u), top + (low - top) * u - 0.16 * math.sin(math.pi * u), side * out * u) for u in (0, 0.2, 0.4, 0.6, 0.8, 1)])
+    cloth(m, rows, GOATHAIR, (1, 7, 12, 17, 23), 0.04, 0.16, 11 + side)
+# Woven stripes along the back wall, and the ends let down
+cloth(m, [[(x, y, -2.3 - 0.1 * (1 - y)) for y in (0.95, 0.72, 0.5, 0.25, 0.0)] for x in xs], GOATHAIR2, (1, 7, 12, 17, 23), seed=21)
+for y, c in ((0.62, 0x9A3B2A), (0.5, CREAM), (0.38, 0x9A3B2A)):
+    m.add([(-5.2, y - 0.045, -2.46), (5.2, y - 0.045, -2.46), (5.2, y + 0.045, -2.44), (-5.2, y + 0.045, -2.44)], [[0, 1, 2, 3], [3, 2, 1, 0]], lin(c))
+for s in (-1, 1):
+    m.add([(s * 5.25, 0, -2.35), (s * 5.25, 0, 0.9), (s * 5.2, 1.45, 0.9), (s * 5.2, 1.9, 0), (s * 5.2, 0.95, -2.3)], [[0, 1, 2, 3, 4], [4, 3, 2, 1, 0]], lin(GOATHAIR2))
+for x in POLES:
+    m.pipe([(x, 0, 0), (x, ridge(x) + 0.12, 0)], 0.05, WOOD, n=5)
+    m.pipe([(x, 0, 2.5), (x, 1.5, 2.45)], 0.045, WOOD, n=5)
+    peg(m, (x, 1.5, 2.5), (x * 1.08, 0.05, 5.0))
+    peg(m, (x, 0.95, -2.35), (x * 1.08, 0.05, -4.5))
+# What lies about inside: rugs, cushions, a chest, pots
+for x, c in ((-3.2, 0x8E2F25), (-0.4, 0x6E2A3A), (2.8, 0x94502A)):
+    block(m, 2.3, 0.04, 2.7, (x, 0.03, 0.5), c, edge=0.0)
+    for z in (-0.6, 1.6):
+        block(m, 2.1, 0.045, 0.14, (x, 0.035, z), CREAM, edge=0.0)
+for k in range(7):
+    block(m, 0.62, 0.24, 0.42, (-4.4 + k * 1.25, 0.16, -1.9), (0x9A3B2A, CREAM, 0x3E5A5A, 0xB07A2E)[k % 4], (0, 0.1 * (k % 3 - 1), 0), 0.06)
+block(m, 1.1, 0.6, 0.6, (4.4, 0.3, -1.3), WOOD, edge=0.03)
+m.lathe([(0.1, 0), (0.24, 0.16), (0.2, 0.42), (0.09, 0.5), (0.13, 0.6)], 9, (4.3, 0, 0.6), col=0x8A5A3C)
+
+m = Model("campfire", 0.5, 0.8)
+for k in range(9):
+    a = k / 9 * TAU
+    m.rock(0.2, 90 + k, (math.cos(a) * 0.72, 0.07, math.sin(a) * 0.72), 0.7, 0x6E6258, 1, 0.4)
+m.cyl(0.6, 0.6, 0.03, (0, 0.01, 0), (0, 0, 0), CHAR, n=10)
+for k in range(5):
+    a = k * 1.256
+    m.pipe([(math.cos(a) * 0.55, 0.06, math.sin(a) * 0.55), (0, 0.3, 0)], 0.055, CHAR if k % 2 else 0x5A4030, n=5)
+m.lathe([(0.08, 0), (0.17, 0.05), (0.15, 0.22), (0.07, 0.3), (0.03, 0.34)], 8, (0.95, 0.0, 0.45), col=0x8C8478, mat="metal")  # the coffee pot
+
+m = Model("rug", 0.2, 0.4)
+block(m, 2.4, 0.04, 3.6, (0, 0.03, 0), 0x8E2F25, edge=0.0)
+for w, d, c in ((2.1, 3.3, CREAM), (1.95, 3.15, 0x5E2430), (0.9, 1.9, 0xB07A2E), (0.75, 1.7, 0x8E2F25)):
+    block(m, w, 0.045 + (2.4 - w) * 0.006, d, (0, 0.03, 0), c, edge=0.0)
+
+def robe(m, col, cloth_, band):  # hips at y = 0, like the troopers; the robe hides most of the legs
+    m.lathe([(0.3, -0.72), (0.27, -0.4), (0.21, 0.0), (0.22, 0.3), (0.2, 0.5), (0.08, 0.6)], 10, (0, 0, 0), col=col, sz=0.78)
+    m.ball(0.115, (0, 0.72, 0.03), 0x8A6446, n=8, sy=1.15)
+    m.lathe([(0.25, 0.44), (0.2, 0.6), (0.165, 0.76), (0.13, 0.88), (0.001, 0.93)], 10, (0, 0, -0.045), col=cloth_, sz=0.95)
+    m.lathe([(0.168, 0.81), (0.15, 0.85)], 10, (0, 0, -0.04), col=band)
+for k, (c, h, b) in enumerate(((0xD9CFB8, 0xE4DCCB, 0x1E1B19), (0x5A4634, 0xA8392B, 0x1E1B19), (0x26303E, 0x1E222B, 0x26303E))):
+    m = Model("nomad_%d" % k, 0.4, 0.4)
+    robe(m, c, h, b)
+    m = Model("nomad_arm_%d" % k, 0.3, 0.3)  # hangs from the shoulder
+    m.pipe([(0, 0, 0), (0.02, -0.29, -0.01), (0, -0.53, 0.07)], 0.07, c, n=6, ends=0.085)
+    m.ball(0.055, (0, -0.58, 0.09), 0x8A6446, n=6)
+m = Model("nomad_leg", 0.3, 0.3)
+m.pipe([(0, -0.3, 0), (0, -0.8, 0)], 0.055, 0x8A6446, n=5)
+block(m, 0.1, 0.06, 0.25, (0, -0.85, 0.05), 0x5A3F2A, edge=0.02)
+
+def trunk(m, rings, col, belly):
+    """Round sections along z: (z, middle height, half width, half height). Paler underneath."""
+    v, c, f, n = [], [], [], 12
+    for z, y, w, h in rings:
+        for i in range(n):
+            a = i / n * TAU
+            v.append((math.cos(a) * w, y + math.sin(a) * h, z))
+            c.append(mixc(lin(col), lin(belly), 0.5 - 0.6 * math.sin(a)))
+    for k in range(len(rings) - 1):
+        for i in range(n):
+            j = (i + 1) % n
+            f.append([k * n + i, k * n + j, (k + 1) * n + j, (k + 1) * n + i])
+    f += [list(range(n))[::-1], [(len(rings) - 1) * n + i for i in range(n)]]
+    m.add(v, f, c, "plain", True, solid=True)
+# One hump, back at 1.85 m. Looks along +z. Legs and neck are parts of their own
+BODY = [(-1.02, 1.5, 0.05, 0.08), (-0.95, 1.5, 0.2, 0.25), (-0.72, 1.48, 0.31, 0.36), (-0.4, 1.5, 0.37, 0.42), (-0.05, 1.5, 0.41, 0.46), (0.35, 1.46, 0.4, 0.46), (0.68, 1.42, 0.32, 0.42), (0.9, 1.44, 0.2, 0.3), (0.98, 1.46, 0.08, 0.14)]
+def camel(m, drop=0.0):
+    m.move(0, -drop, 0)
+    trunk(m, BODY, CAMEL, 0xC9A674)
+    m.ball(0.42, (0, 1.9, -0.08), CAMEL2, n=12, sy=0.92, sx=0.62, sz=1.12)
+    m.pipe([(0, 1.56, -0.98), (0, 1.3, -1.1), (0.02, 1.0, -1.08)], 0.035, CAMEL2, n=5, ends=0.05)
+    m.move()
+def neck(m, pts, head, tilt):
+    m.pipe(pts, 0.19, CAMEL, n=9, ends=0.105)
+    m.move(*head, rx=tilt)
+    trunk(m, [(-0.16, 0.04, 0.05, 0.06), (-0.1, 0.03, 0.115, 0.125), (0.08, 0.0, 0.11, 0.12), (0.26, -0.05, 0.075, 0.08), (0.4, -0.075, 0.07, 0.07), (0.45, -0.08, 0.03, 0.035)], CAMEL, 0xC9A674)
+    for s in (-1, 1):
+        m.ball(0.022, (s * 0.1, 0.05, 0.08), DARK, n=5)
+        m.pipe([(s * 0.08, 0.12, -0.08), (s * 0.12, 0.2, -0.11)], 0.03, CAMEL2, n=4, ends=0.01)
+    m.move()
+m = Model("camel", 0.45, 0.9)
+camel(m)
+m = Model("camel_neck", 0.35, 0.5)  # turns at the shoulder
+neck(m, [(0, -0.08, -0.12), (0, -0.14, 0.24), (0, 0.06, 0.55), (0, 0.42, 0.68), (0, 0.74, 0.7)], (0, 0.82, 0.76), 0.15)
+m = Model("camel_leg", 0.35, 0.5)  # hangs from the hip, 1.4 m
+m.pipe([(0, 0.05, 0), (0, -0.3, 0.03), (0, -0.64, 0.0), (0, -0.72, 0.0)], 0.15, CAMEL, n=7, ends=0.072)
+m.ball(0.083, (0, -0.68, 0.01), CAMEL2, n=7)
+m.pipe([(0, -0.68, 0), (0, -1.02, -0.02), (0, -1.32, 0)], 0.055, CAMEL, n=6, ends=0.05)
+m.ball(0.12, (0, -1.35, 0.04), CAMEL2, n=8, sy=0.45, sz=1.25)
+m = Model("camel_rest", 0.5, 0.9, ground=True)  # lying down, legs folded under it
+camel(m, 0.98)
+m.move(0, 0.48, 0.86)
+m.pipe([(0, -0.08, -0.12), (0, -0.14, 0.24), (0, 0.06, 0.55), (0, 0.42, 0.68), (0, 0.74, 0.7)], 0.19, CAMEL, n=9, ends=0.105)
+neck(m, [(0, 0.35, 1.5), (0, 0.6, 1.56), (0, 1.22, 1.56)], (0, 1.3, 1.62), 0.1)
+for s in (-1, 1):
+    m.pipe([(s * 0.24, 0.4, 0.55), (s * 0.3, 0.12, 0.98), (s * 0.28, 0.07, 0.35)], 0.11, CAMEL, n=6, ends=0.06)
+    m.pipe([(s * 0.3, 0.42, -0.6), (s * 0.42, 0.14, -0.05), (s * 0.4, 0.07, -0.7)], 0.13, CAMEL, n=6, ends=0.06)
+m = Model("camel_pack", 0.5, 0.6)  # the load of a caravan camel, placed like the camel itself
+block(m, 0.95, 0.05, 1.3, (0, 1.99, -0.05), 0x8E2F25, edge=0.0)
+for s in (-1, 1):
+    block(m, 0.05, 0.75, 1.3, (s * 0.47, 1.64, -0.05), 0x8E2F25, (0, 0, s * 0.06), 0.0)
+    block(m, 0.05, 0.1, 1.32, (s * 0.5, 1.36, -0.05), CREAM, (0, 0, s * 0.06), 0.0)
+    for z in (-0.4, 0.28):
+        m.ball(0.3, (s * 0.72, 1.62, z), (CREAM, 0xA98B60)[z > 0], n=9, sy=1.15, sx=0.7)
+m.pipe([(-0.5, 2.3, -0.12), (0.5, 2.3, -0.12)], 0.17, 0x7A3428, n=8)
+
+for k, (c, c2) in enumerate(((0x2A2522, 0x3A332E), (0xCFC4AE, 0x8A6A48))):
+    m = Model("goat_%d" % k, 0.45, 0.5)
+    trunk(m, [(-0.46, 0.62, 0.06, 0.08), (-0.38, 0.6, 0.16, 0.18), (0, 0.58, 0.19, 0.21), (0.3, 0.6, 0.16, 0.19), (0.42, 0.64, 0.08, 0.1)], c, c2)
+    down = k == 1  # one grazes
+    m.pipe([(0, 0.66, 0.34), (0, 0.5 if down else 0.84, 0.55)], 0.085, c, n=6, ends=0.06)
+    trunk(m, [(0.5, 0.42 if down else 0.9, 0.05, 0.06), (0.58, 0.36 if down else 0.9, 0.07, 0.075), (0.76, 0.2 if down else 0.83, 0.035, 0.04)], c, c2)
+    for s in (-1, 1):
+        y = 0.45 if down else 0.97
+        m.pipe([(s * 0.03, y, 0.55), (s * 0.06, y + 0.12, 0.46), (s * 0.09, y + 0.12, 0.36)], 0.02, 0x6B5A48, n=4, ends=0.008)
+        for z in (-0.32, 0.28):
+            m.pipe([(s * 0.1, 0.5, z), (s * 0.1, 0.0, z)], 0.045, c, n=5, ends=0.028)
+
+MUDB = 0xB08A5E
+m = Model("well", 0.6, 1.0, ground=True)
+for lay in range(3):
+    for k in range(12):
+        a = (k + lay * 0.5) / 12 * TAU
+        block(m, 0.5, 0.27, 0.34, (math.cos(a) * 0.95, 0.13 + lay * 0.26, math.sin(a) * 0.95), 0xA08A68, (0, -a + P2, 0), 0.05, much=0.18)
+m.cyl(0.8, 0.8, 0.05, (0, 0.3, 0), (0, 0, 0), 0x12181A, n=12)
+for s in (-1, 1):
+    m.pipe([(s * 1.05, 0, 0), (s * 0.85, 2.1, 0)], 0.07, WOOD, n=5)
+m.pipe([(-1.0, 2.05, 0), (1.0, 2.05, 0)], 0.06, WOOD, n=5)
+m.pipe([(0.1, 2.05, 0), (0.1, 0.9, 0)], 0.018, CREAM, n=4)
+m.cyl(0.11, 0.15, 0.28, (0.1, 0.65, 0), (0, 0, 0), 0x5A4030, n=8)
+block(m, 2.3, 0.34, 0.6, (0.3, 0.17, 1.9), 0x9A8462, edge=0.05)  # a trough
+block(m, 2.0, 0.02, 0.36, (0.3, 0.345, 1.9), 0x24383A, edge=0.0, mat="glass")
+
+m = Model("tomb", 0.6, 1.4, ground=True)  # a holy man's tomb: a white dome on a cube
+LIMEW = 0xE2D9C6
+block(m, 4.6, 2.7, 4.6, (0, 1.35, 0), LIMEW, edge=0.08, much=0.03)
+block(m, 5.2, 0.35, 5.2, (0, 0.17, 0), 0xC4B596, edge=0.06)
+m.lathe([(1.95, 2.65), (1.95, 3.0), (1.85, 3.5), (1.55, 4.05), (1.0, 4.5), (0.35, 4.74), (0.001, 4.78)], 18, col=LIMEW)
+m.pipe([(0, 4.7, 0), (0, 5.35, 0)], 0.04, 0xB07A2E, "metal", n=5)
+for x in (-2.15, 2.15):
+    for z in (-2.15, 2.15):
+        m.lathe([(0.2, 2.7), (0.2, 2.95), (0.001, 3.25)], 7, (x, 0, z), col=LIMEW)
+m.add([(-0.5, 0.35, 2.32), (0.5, 0.35, 2.32), (0.5, 1.5, 2.32), (0, 1.95, 2.32), (-0.5, 1.5, 2.32)], [[0, 1, 2, 3, 4]], lin(0x2E4A48))
+
+m = Model("old_truck", 0.6, 1.2, ground=True)  # down to its axles in sand
+m.move(0, -0.55, 0, -0.13, 0, 0.12)
+hull(m, [(3.0, 0.9, 0.5, 1.35, 0.2), (1.7, 0.98, 0.5, 1.5, 0.15), (1.6, 0.98, 0.5, 2.3, 0.15), (0.6, 0.98, 0.5, 2.35, 0.15), (0.5, 0.98, 0.5, 1.2, 0.1)], RUST)
+block(m, 1.6, 0.55, 0.08, (0, 1.9, 1.68), CHAR)
+for s in (-1, 1):
+    block(m, 0.06, 0.5, 0.75, (s * 0.99, 1.85, 1.1), CHAR, edge=0.0)
+    for z in (2.3, -1.6, -2.7):
+        m.cyl(0.5, 0.5, 0.28, (s * 1.0, 0.5, z), (0, 0, s * P2), 0x3A2E26, n=12)
+block(m, 2.1, 0.14, 4.2, (0, 1.0, -1.7), 0x6A3E28)
+for s in (-1, 1):
+    block(m, 0.07, 0.5, 4.2, (s * 1.03, 1.3, -1.7), RUST, edge=0.01)
+for k in range(4):
+    m.pipe([(-1.03, 1.1, -3.5 + k * 1.2), (-1.0, 2.5, -3.5 + k * 1.2), (0, 2.85, -3.5 + k * 1.2), (1.0, 2.5, -3.5 + k * 1.2), (1.03, 1.1, -3.5 + k * 1.2)], 0.035, RUST, n=4)
+m.move()
+m.ball(2.6, (0.7, -0.75, -2.0), 0xC79A62, n=16, sy=0.5, sx=0.9, sz=1.25)
+m.ball(1.7, (-1.3, -0.55, 2.2), 0xC79A62, n=14, sy=0.5, sz=1.3)
+
 # ---------- shadows, export ----------
 total = 0
 for k, m in Model.all.items():
@@ -2557,6 +2734,10 @@ if PREVIEW:
     shoot("ship", S, (52, 46, 50), (0, 4, 2), 58)
     G = [("gunboat", -26, 0, 4), ("ship_aa", -26, 1.9, 9.2), ("ship_aa_top", -26, 1.9, 9.2), ("ship_aa_barrels", -26, 3.3, 9.2), ("gunboat_wreck", -26, 0, -20), ("skiff", -14, 0, 6), ("hospital_boat", 0, 0, 2), ("longboat", 13, 0, 6), ("boat", 22, 0, 6), ("reeds", 14, 0, -8), ("reeds", 17, 0, -9)]
     shoot("boats", G, (0, 30, 52), (-4, 0, -3), 58)
+    def beast(x, z, load=False):
+        return [("camel", x, 0, z), ("camel_neck", x, 1.5, z + 0.86)] + [("camel_leg", x + a, 1.4, z + b) for a in (-0.2, 0.2) for b in (-0.68, 0.62)] + ([("camel_pack", x, 0, z)] if load else [])
+    shoot("nomads", [("nomad_tent", 0, 0, -6), ("campfire", 0, 0, 3), ("rug", 3.2, 0, 2.5), ("camel_rest", -5.5, 0, 3), ("goat_0", 6, 0, 4), ("goat_1", 7, 0, 5)] + beast(-9, 2) + beast(-12, 1, True) + [q for k, x in enumerate((1.6, -1.8, 3.4)) for q in (("nomad_%d" % k, x, 0.9, 3.4), ("nomad_arm_%d" % k, x - 0.27, 1.38, 3.4), ("nomad_arm_%d" % k, x + 0.27, 1.38, 3.4), ("nomad_leg", x - 0.1, 0.9, 3.4), ("nomad_leg", x + 0.1, 0.9, 3.4))], (4, 8, 18), (-2.5, 0.8, -1), 52)
+    shoot("finds", [("well", -7, 0, 0), ("tomb", 0, 0, 0), ("old_truck", 8, 0, 0)], (4, 9, 17), (0, 1.2, 0), 50)
     shoot("huts", [("hut_0", -20, 0, 0), ("hut_1", -7, 0, 0), ("hut_2", 8, 0, 0), ("hut_3", 21, 0, 0), ("tree_0", -14, 0, -12), ("tree_1", 1, 0, -13), ("tree_0", 15, 0, -12), ("palm_0", 24, 0, -9), ("reeds", -26, 0, 5), ("car", 14, 0, 9)], (4, 20, 38), (0, 2, -2), 52)
     D = [("dam", 0, 0, 0)] + [("dam_gate", x, 11.5, -2.2) for x in (-16, 0, 16)] + [("heli", 26, 27, 34), ("rotor", 26, 29.5, 34)]
     shoot("dam", D, (24, 58, 112), (0, 8, 0), 56)

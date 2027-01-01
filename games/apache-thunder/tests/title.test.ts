@@ -11,5 +11,5 @@ it('shows the same base in the still picture as in the live title', () => {
       if (flat({ x: l[i], z: l[i + 2] }, zone.home) > 45) continue;
       sum = (sum * 31 + name.length * 7 + Math.round((l[i] - zone.home.x) * 10) * 13 + Math.round((l[i + 2] - zone.home.z) * 10)) % 1000003;
     }
-  expect(sum).toBe(-804736);
+  expect(sum).toBe(-83418);
 }, 30000);

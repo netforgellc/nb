@@ -10,6 +10,7 @@ import { fittings, WINGS } from './booth';
 import { LAMP } from './lights';
 import { flies, type Airman, type Cargo, type Foe, type Happening, type Kind, type Sim, SPECS, STAY } from './sim';
 import type { Guard } from './camp';
+import { Foam } from './foam';
 import type { Ship } from './ship';
 import { stamp } from './icons';
 import { clamp, ease, flat, mix, type Point } from './util';
@@ -77,6 +78,7 @@ export class View {
   private men: Body[] = [];
   /** The warship's hull. Its guns and funnels are bodies of their own, held in place by it. */
   private hull: THREE.Object3D | null = null;
+  private foam: Foam | null = null;
   private loads = new Map<Cargo, THREE.Object3D>();
   /** Coming down right now: things that tip over, and buildings that sink into their own dust. */
   private falls: { t: Thing; o: THREE.Object3D; at: number }[] = [];
@@ -160,7 +162,7 @@ export class View {
     const fog = this.scene.fog as THREE.Fog;
     fog.color.set(night ? 0x0c1424 : green ? 0xb3beb6 : 0xc9ad88);
     (this.scene.background as THREE.Color).set(night ? 0x0c1424 : green ? 0xa9b5ad : 0xb99f7d);
-    [fog.near, fog.far] = green ? [80, 330] : [110, 420];
+    [fog.near, fog.far] = green ? [105, 390] : [110, 420];
     this.night?.enter(sim);
     if (this.works) this.scene.remove(this.works.group);
     this.works = Works.has(sim) ? new Works(sim) : null;
@@ -287,6 +289,12 @@ export class View {
     [this.afloat, this.nurse] = [[], null];
     this.falls = [];
     if (this.hull) this.scene.remove(this.hull);
+    if (this.foam) {
+      this.scene.remove(this.foam.mesh);
+      this.foam.dispose();
+    }
+    this.foam = sim.ship ? new Foam(sim.ship, this.pic.detail, this.time) : null;
+    if (this.foam) this.scene.add(this.foam.mesh);
     this.hull = sim.ship ? model('warship') : null;
     if (this.hull) this.scene.add(this.hull);
     this.dress(sim);
@@ -303,7 +311,7 @@ export class View {
     this.look.set(me.x, me.y, me.z);
     this.ground?.update(me.x, me.z - 25, true);
   }
-  private person(name: 'trooper' | 'aircrew' | 'guard' | 'camp_man', leg = `${name}_leg`): Body {
+  private person(name: string, leg = `${name}_leg`): Body {
     const root = new THREE.Group();
     const top = model(name);
     top.position.y = 0.9;
@@ -320,6 +328,8 @@ export class View {
   }
   private build(f: Foe): Body {
     if (f.kind === 'trooper') return this.person('trooper');
+    if (f.kind === 'nomad') return this.nomad(f);
+    if (f.kind === 'camel') return this.camel(f);
     if (f.car !== undefined) return this.carriage(f);
     if (f.mount) return this.fit(f);
     const names: Partial<Record<Kind, string>> = { fuel: 'fuel_tank', flak: 'flak', radar: 'radar', junk: 'longboat', fisher: 'boat', light: 'searchlight' };
@@ -390,6 +400,75 @@ export class View {
       root.add(man);
     }
     return b;
+  }
+
+  private nomad(f: Foe): Body {
+    const look = f.folk!.look;
+    const b = this.person(`nomad_${look}`, 'nomad_leg');
+    b.arms = [-1, 1].map((s) => {
+      const a = model(`nomad_arm_${look}`);
+      a.position.set(s * 0.215, 1.37, -0.02);
+      if (s < 0) a.scale.x = -1;
+      b.top!.add(a);
+      return a;
+    });
+    return b;
+  }
+  private camel(f: Foe): Body {
+    const root = new THREE.Group();
+    const top = new THREE.Group();
+    const b: Body = { root, top, shake: 0 };
+    root.add(top);
+    top.scale.setScalar(1.18);
+    if (f.folk!.habit === 'rest') {
+      top.add(model('camel_rest'));
+      return b;
+    }
+    top.add(model('camel'));
+    if (f.folk!.pack) top.add(model('camel_pack'));
+    b.tip = model('camel_neck');
+    b.tip.position.set(0, 1.5, 0.86);
+    top.add(b.tip);
+    // Both legs of one side swing together, as camels walk
+    b.legs = [[-0.2, 0.62], [0.2, 0.62], [-0.2, -0.68], [0.2, -0.68]].map(([x, z]) => {
+      const l = model('camel_leg');
+      l.position.set(x, 1.4, z);
+      top.add(l);
+      return l;
+    });
+    return b;
+  }
+  private poseFolk(b: Body, f: Foe, dt: number): void {
+    const folk = f.folk!;
+    const t = this.time.value + f.id * 3.7;
+    if (f.kind === 'nomad') {
+      const sit = folk.habit === 'sit' && !f.moving && folk.wave < 0.05;
+      const s = Math.sin((folk.walked / 1.5) * 6.283) * Math.min(1, f.moving);
+      const [l, r] = b.arms!;
+      b.top!.position.y = mix(b.top!.position.y, sit ? -0.88 : -Math.abs(s) * 0.04, Math.min(1, dt * 5));
+      b.legs!.forEach((q, i) => q.rotation.set(s * 0.4 * (i ? -1 : 1), 0, 0));
+      l.rotation.set(-s * 0.3 + Math.sin(t * 0.8) * 0.04 - (sit ? 0.7 : 0), 0, -0.1);
+      // A wave with the whole arm
+      r.rotation.set(s * 0.3 - (sit ? 0.7 : 0), 0, 0.1 + folk.wave * (2.55 + Math.sin(t * 6.5) * 0.35));
+      return;
+    }
+    // Lying down it is one piece. Getting up it has to be made again
+    if (!b.legs) {
+      if (folk.habit !== 'rest') {
+        this.scene.remove(b.root);
+        this.bodies[f.id] = null;
+      }
+      return;
+    }
+    const k = Math.min(1, f.moving);
+    const way = (folk.walked / (f.moving > 3 ? 3.4 : 2.2)) * 6.283;
+    b.legs.forEach((q, i) => (q.rotation.x = Math.sin(way + (i % 2 ? Math.PI : 0) + (i > 1 ? 0.7 : 0)) * 0.36 * k));
+    b.top!.position.y = Math.abs(Math.sin(way)) * 0.05 * k;
+    b.top!.rotation.z = Math.sin(way) * 0.025 * k;
+    // Head down to eat or drink, up now and then to look about
+    const down = !f.moving && (folk.habit === 'drink' ? Math.sin(t * 0.21) > -0.55 : folk.habit === 'graze' && Math.sin(t * 0.17) > -0.35);
+    b.tip!.rotation.x = mix(b.tip!.rotation.x, down ? 1.5 + Math.sin(t * 2.2) * 0.03 : Math.sin(way * 2) * 0.05 * k, Math.min(1, dt * 1.6));
+    b.tip!.rotation.y = down ? 0 : Math.sin(t * 0.31) * 0.28 * (1 - k);
   }
 
   /** Something that is bolted to the ship. */
@@ -474,18 +553,13 @@ export class View {
   }
   private poseShip(ship: Ship, dt: number): void {
     const o = this.hull!;
+    this.foam!.step(dt);
     o.visible = flat(ship, this.now) < 250;
     if (!o.visible) return;
     o.position.set(ship.x, ship.y, ship.z);
     o.rotation.set(ship.pitch, ship.yaw, ship.roll, 'YXZ');
     o.updateMatrixWorld();
-    // Its wake
-    if (ship.v > 0.4 && dt && Math.random() < 0.55) {
-      const [s, c] = [Math.sin(ship.yaw), Math.cos(ship.yaw)];
-      const side = Math.random() < 0.5 ? -1 : 1;
-      const [z, x] = Math.random() < 0.5 ? [-41, Math.random() * 5 * side] : [36 - Math.random() * 14, 4.6 * side];
-      this.fx.puff(ship.x + x * c + z * s, 0.1, ship.z - x * s + z * c, true);
-    }
+    if (dt) this.foam!.spray((x, z) => this.fx.puff(x, 0.1, z, true));
   }
   private poseMount(b: Body, f: Foe, ship: Ship, dt: number): void {
     const o = this.hull!;
@@ -691,6 +765,8 @@ export class View {
     this.men.forEach((m, i) => this.stand(m, sim.crew[i], this.time.value + i));
 
     this.garrison(sim);
+    // Camp fires: a small flame and a thread of smoke
+    for (const p of sim.zone.settled ?? []) if (p.kind === 'camp' && dt && flat(p.fire, me) < 150 && Math.random() < 0.22) fx.trail(p.fire.x, land.floor(p.fire.x, p.fire.z) + 0.35, p.fire.z, 0.5, 0.25, Math.random() < 0.7 ? 0.75 : 0);
 
     // ---------- everyone else ----------
     this.drop(land, dt);
@@ -773,16 +849,9 @@ export class View {
 
   private afloat: THREE.Object3D[] = [];
   private nurse: THREE.Object3D | null = null;
-  /** The hospital boat, what the flood carries along, and the mist. */
+  /** The hospital boat, and what the flood carries along. */
   private river(sim: Sim, dt: number): void {
     const { boats, dam, land } = sim;
-    if (sim.zone.lake) {
-      const { mist } = sim;
-      const fog = this.scene.fog as THREE.Fog;
-      const k = ease(0.5, dt || 1);
-      fog.near = mix(fog.near, mix(105, 62, mist), k);
-      fog.far = mix(fog.far, mix(390, 262, mist), k);
-    }
     const t = this.time.value;
     if (boats) {
       const h = boats.hospital;
@@ -938,7 +1007,8 @@ export class View {
       return;
     }
     if (b.dead) {
-      if (f.kind === 'trooper') {
+      if (f.kind === 'camel') b.top!.rotation.z = Math.min(1, f.gone * 1.8) * 1.45;
+      if (f.kind === 'trooper' || f.kind === 'nomad') {
         const t = Math.min(1, f.gone * 2.6);
         b.top!.rotation.x = -t * 1.5;
         b.root.position.y = f.y + Math.sin(t * Math.PI) * 0.9 - Math.max(0, f.gone - 6) * 0.5;
@@ -960,6 +1030,7 @@ export class View {
       else if ((f.kind === 'viper' ? f.spared || f.hp < f.full! * 0.5 : f.hp < 60) && Math.random() < 0.5) this.fx.trail(f.x, f.y + 1.5, f.z, 1, 0.8, 0);
       return;
     }
+    if (f.folk) return this.poseFolk(b, f, dt);
     if (f.kind === 'trooper') return this.stride(b, f.moving || +(f.mode === 'search'), this.time.value + f.id);
     if (f.sail || f.kind === 'gunboat') {
       const v = Math.hypot(f.vx ?? 0, f.vz ?? 0);
@@ -982,7 +1053,7 @@ export class View {
 
   private wreck(b: Body, f: Foe): void {
     b.dead = true;
-    if (f.kind === 'trooper') return;
+    if (f.kind === 'trooper' || f.folk) return;
     const [x, y, z] = [f.x, f.y, f.z];
     b.root.clear();
     b.top = b.tip = b.load = undefined;

@@ -103,6 +103,14 @@ export class Ship {
   get targets(): Foe[] {
     return this.stage <= 1 ? this.left('gun', 'aa', 'sam', 'radar') : this.stage === 2 ? this.left('stack') : this.stage === 3 ? this.left('hatch') : [];
   }
+  /** How far it still is from its course, from 1 at the quay down to 0. */
+  get shove(): number {
+    return this.side;
+  }
+  /** On which side the quay lies: 1 is the side its local x points to. */
+  get quay(): number {
+    return this.off.x * Math.cos(this.yaw) - this.off.z * Math.sin(this.yaw) < 0 ? -1 : 1;
+  }
   /** Seconds until it is out of reach. */
   get eta(): number {
     return this.back ? Infinity : this.side * 14 + (this.line.length - this.s) / Math.max(SPEED * 0.6, this.v);
