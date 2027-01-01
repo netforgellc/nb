@@ -105,6 +105,8 @@ export interface Save {
   /** 2: money and upgrades are from after the change to six levels. Only in the stored copy. */
   v?: number;
   zone: ZoneId;
+  /** Which version of the zone's land this was played on. Only in the stored copy. */
+  land?: number;
   seed: string;
   when: number;
   cash: number;
@@ -153,6 +155,8 @@ export function buy(s: Save, id: UpgradeId): boolean {
 export const MAIN: Record<ZoneId, string> = { coast: '92', canyon: '6', delta: '3', oil: '82' };
 export const main = (s: Pick<Save, 'zone' | 'seed'>): boolean => MAIN[s.zone] === s.seed;
 
+/** Raised for a zone whose land is made differently. Its maps under way start over, with all money and upgrades kept. */
+const LAND: Partial<Record<ZoneId, number>> = { coast: 2 };
 const KEY = 'apache-thunder.campaigns';
 const HANGAR = 'apache-thunder.hangar';
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -209,6 +213,7 @@ export function renewed(store: Store): boolean {
 export function readAll(store: Store): Save[] {
   const h = hangar(store);
   return stored(store).map((s) => {
+    if ((s.land ?? 1) < (LAND[s.zone] ?? 1)) return { ...fresh(s.seed, s.zone), when: s.when, pal: s.pal, cash: h.cash, cash0: h.cash, ups: { ...h.ups }, slots: [...h.slots] };
     const earned = s.earned ?? Math.max(0, s.cash - s.cash0);
     return { ...s, cash: h.cash, cash0: Math.max(0, h.cash - earned), ups: { ...h.ups }, slots: [...h.slots] };
   });
@@ -224,8 +229,8 @@ export function open(store: Store, zone: ZoneId, seed: string): Save {
 export function write(store: Store, s: Save): boolean {
   try {
     // Read first: until the hangar exists, it is put together from these
-    const all = readAll(store).map((q) => ({ ...q, v: 2, earned: Math.max(0, q.cash - q.cash0) }));
-    const mine = { ...structuredClone(s), v: 2, earned: Math.max(0, s.cash - s.cash0) };
+    const all = readAll(store).map((q) => ({ ...q, v: 2, land: LAND[q.zone] ?? 1, earned: Math.max(0, q.cash - q.cash0) }));
+    const mine = { ...structuredClone(s), v: 2, land: LAND[s.zone] ?? 1, earned: Math.max(0, s.cash - s.cash0) };
     let random = 0;
     const kept = [mine, ...all.filter((q) => q.seed !== s.seed || q.zone !== s.zone)].filter((q) => main(q) || ++random <= 12);
     store.setItem(HANGAR, JSON.stringify({ v: 2, cash: s.cash, ups: s.ups, slots: s.slots } satisfies Hangar));
