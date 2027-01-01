@@ -718,8 +718,8 @@ export class View {
     const gone = me.state === 'gone';
     if (this.calm) this.glide = this.glideTo;
     else this.glide = this.glideTo > this.glide ? Math.min(this.glideTo, this.glide + dt) : Math.max(this.glideTo, this.glide - dt);
-    const inside = this.glide >= 0.999 && !this.staged && !gone;
-    this.heli.visible = this.ghost.visible = !gone && this.glide < 0.86;
+    const inside = this.glide >= 0.62 && !this.staged && !gone;
+    this.heli.visible = this.ghost.visible = !gone && this.glide < 0.58;
     const lean = clamp(Math.hypot(me.ax, me.az) * 0.0165, 0, 0.42);
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(me.az, 0, -me.ax).normalize(), me.state === 'parked' ? 0 : lean);
     if (me.state === 'falling') q.setFromAxisAngle(new THREE.Vector3(1, 0, 0.6).normalize(), Math.min(0.7, me.clock * 0.6));
@@ -908,7 +908,7 @@ export class View {
     if (sim.ace && sim.ace.dawn !== this.morning) this.dawn(sim.ace.dawn);
     fx.update(dt, cam);
     this.night?.update(sim, fx, this.heli, this.renderer.domElement.height, this.time.value, dt);
-    if (this.glide > 0.86 && !gone) this.cockpit?.render(this.renderer, this.scene, cam, this.seat, sim, this.time.value, this.bellyCanvas, this.bodies, this.men);
+    if (this.glide > 0.62 && !gone) this.cockpit?.render(this.renderer, this.scene, cam, this.seat, sim, this.time.value, this.bellyCanvas, this.bodies, this.men);
     else this.renderer.render(this.scene, cam);
   }
 

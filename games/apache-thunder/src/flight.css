@@ -2,36 +2,70 @@
 #viewPick {
   position: fixed;
   z-index: 8;
-  left: 0;
-  right: 0;
-  bottom: max(18px, env(safe-area-inset-bottom));
-  display: flex;
-  justify-content: center;
-  gap: 28px;
+  inset: 0;
+  display: grid;
+  place-items: center;
   pointer-events: none;
 }
-#viewPick button {
+#viewPick article {
+  width: min(560px, 92vw);
+  padding: 28px 28px 22px;
+  background: #14170ef7;
+  border: 1px solid #3a3d3c;
+  border-top: 3px solid #ffb938;
+  box-shadow: 0 18px 70px #000a;
+  text-align: center;
   pointer-events: auto;
-  min-width: min(280px, 38vw);
-  padding: 16px 22px;
+}
+#viewPick p {
+  margin: 0 0 18px;
+  color: #ece4cd;
+  font: 15px/1.3 B612, system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+#viewPick div {
+  display: flex;
+  gap: 14px;
+}
+#viewPick button {
+  flex: 1;
+  padding: 16px 12px;
   border: 2px solid #3a3d3c;
   border-radius: 6px;
   background: #14170ee6;
   color: #ece4cd;
-  font: bold 22px/1 B612, system-ui, sans-serif;
+  font: bold 20px/1 B612, system-ui, sans-serif;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   cursor: pointer;
-}
-#visor {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
 }
 #viewPick button.on {
   background: #ffb938;
   border-color: #ffb938;
   color: #17190f;
+}
+#viewPick small {
+  display: block;
+  margin-top: 16px;
+  color: #b9b498;
+  font: 14px/1.4 B612, system-ui, sans-serif;
+}
+#seatVeil {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background: #07090c;
+  opacity: 0;
+}
+.choosing :is(#bays, #homeward, #pick) {
+  visibility: hidden;
+}
+#visor {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
 }
 .inside :is(#over, #state, #right, #task, #pick, #bays, #homeward) {
   visibility: hidden !important;

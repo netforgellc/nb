@@ -43,6 +43,7 @@ export class Flight {
     this.ack = 0;
   }
   private card!: HTMLElement;
+  private veil!: HTMLElement;
   private remember(cockpit: boolean) {
     this.asked = true;
     this.enabled = cockpit && !this.input.touch;
@@ -103,8 +104,11 @@ export class Flight {
     this.card = document.createElement('div');
     this.card.id = 'viewPick';
     this.card.hidden = true;
-    this.card.innerHTML = '<button type="button" class="on">1 Overhead</button><button type="button">2 Cockpit</button>';
+    this.card.innerHTML = '<article><p>Choose a view</p><div><button type="button" class="on">1 Overhead</button><button type="button">2 Cockpit</button></div><small>V switches during flight</small></article>';
     document.body.append(this.card);
+    this.veil = document.createElement('div');
+    this.veil.id = 'seatVeil';
+    document.body.append(this.veil);
     this.card.querySelectorAll('button').forEach((button, i) => (button.onclick = () => this.choose(i === 1)));
     addEventListener('keydown', (e) => {
       if (!input.live || input.touch || e.repeat || !this.sim || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -310,13 +314,14 @@ export class Flight {
       this.input.mouse.y = r.top + r.height / 2;
     }
     this.card.hidden = !offer;
+    document.body.classList.toggle('choosing', offer);
     if (down) {
       this.releaseLook();
       a.zoom = false;
       a.yaw = m.yaw;
       this.panel = false;
     }
-    a.active = live && !this.input.touch && this.v.glide > 0.86 && (!down || (m.state === 'falling' && m.clock < 0.55));
+    a.active = live && !this.input.touch && this.v.glide > 0.62 && (!down || (m.state === 'falling' && m.clock < 0.55));
     this.input.cockpit = live && this.enabled && !this.input.touch && !down;
     this.audio.cabin(a.active);
     this.glass.hidden = !a.active;
@@ -369,6 +374,9 @@ export class Flight {
     }
   }
   draw(s: Sim) {
+    const moving = Math.abs(this.v.glide - this.v.glideTo) > 0.01;
+    const edge = Math.abs(this.v.glide - 0.6);
+    this.veil.style.opacity = moving ? String(edge < 0.08 ? 1 : clamp(1 - (edge - 0.08) / 0.1)) : '0';
     const a = this.v.seat;
     if (!a.active) return;
     const w = innerWidth,
