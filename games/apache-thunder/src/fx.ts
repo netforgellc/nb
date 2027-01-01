@@ -82,6 +82,7 @@ export class Effects {
   private how = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
   readonly flash = new THREE.PointLight(0xff9a4a, 0, 70, 1.6);
   private tracers: THREE.InstancedMesh;
+  private streaks: THREE.InstancedMesh;
   private chunks: THREE.InstancedMesh;
   private loose: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; w: THREE.Vector3; s: THREE.Vector3; t: number; c?: number }[] = [];
   /** Empty cases from your gun. */
@@ -149,6 +150,26 @@ export class Effects {
     cloud.frustumCulled = false;
     cloud.renderOrder = 10;
     this.tracers = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), 260);
+    const fade = document.createElement('canvas');
+    fade.width = 32;
+    fade.height = 64;
+    const ink = fade.getContext('2d')!;
+    const wash = ink.createLinearGradient(0, 64, 0, 0);
+    wash.addColorStop(0, 'rgba(255,244,196,0)');
+    wash.addColorStop(0.45, 'rgba(255,232,150,0.45)');
+    wash.addColorStop(1, 'rgba(255,252,230,1)');
+    ink.fillStyle = wash;
+    ink.fillRect(0, 0, 32, 64);
+    const edges = ink.createLinearGradient(0, 0, 32, 0);
+    edges.addColorStop(0, 'transparent');
+    edges.addColorStop(0.5, 'white');
+    edges.addColorStop(1, 'transparent');
+    ink.globalCompositeOperation = 'destination-in';
+    ink.fillStyle = edges;
+    ink.fillRect(0, 0, 32, 64);
+    const streakMap = new THREE.CanvasTexture(fade);
+    streakMap.colorSpace = THREE.SRGBColorSpace;
+    this.streaks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: streakMap, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide }), 80);
     this.chunks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), 160);
     this.chunks.setColorAt(0, new THREE.Color(0x4a4038));
     // Larger than life, or nobody would see them from up here
@@ -167,7 +188,7 @@ export class Effects {
     p.putImageData(img, 0, 0);
     this.marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(spot), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 90);
     this.marks.renderOrder = 2;
-    for (const m of [this.tracers, this.chunks, this.marks, this.cases]) {
+    for (const m of [this.tracers, this.streaks, this.chunks, this.marks, this.cases]) {
       m.frustumCulled = false;
       m.count = 0;
       this.group.add(m);
@@ -364,17 +385,23 @@ export class Effects {
     this.marks.instanceMatrix.needsUpdate = true;
   }
 
-  spark(x: number, y: number, z: number, hard: boolean): void {
-    this.add({ x, y, z, tile: 2, size: 1.8, life: 0.07, heat: 1, cool: 0.4, a: 0.8 });
-    for (let i = 0; i < (hard ? 5 : 2); i++) {
+  spark(x: number, y: number, z: number, hard: boolean, cannon = false): void {
+    this.add({ x, y, z, tile: 2, size: cannon ? (hard ? 2.8 : 1.6) : 1.8, life: 0.09, heat: 1, cool: 0.35, a: 1 });
+    for (let i = 0; i < (cannon ? (hard ? 14 : 6) : (hard ? 5 : 2)); i++) {
       const a = this.r() * 6.3;
-      this.add({ x, y, z, vx: Math.sin(a) * 9, vy: 3 + this.r() * 8, vz: Math.cos(a) * 9, tile: 1, life: 0.16 + this.r() * 0.2, size: 0.22, heat: 1, cool: 0.6, a: 1, fall: 20, thin: 4 });
+      const speed = cannon ? (hard ? 16 : 8) : 9;
+      this.add({ x, y, z, vx: Math.sin(a) * speed, vy: 4 + this.r() * 14, vz: Math.cos(a) * speed, tile: 1, life: 0.18 + this.r() * 0.28, size: hard ? 0.16 : 0.22, heat: 1, cool: 0.45, a: 1, fall: 16, thin: 6 });
     }
     if (!hard) this.add({ x, y, z, vy: 1.5, life: 0.5, size: 0.9, grow: 2, a: 0.35, r: 0.36, g: 0.28, b: 0.2 });
   }
-  puff(x: number, y: number, z: number, wet: boolean): void {
+  puff(x: number, y: number, z: number, wet: boolean, cannon = false): void {
     if (wet) for (let i = 0; i < 3; i++) this.add({ x: x + this.spread(0.3), y: y + 0.2, z, vy: 5 + this.r() * 4, vx: this.spread(1), life: 0.5, size: 0.7, grow: 1.8, a: 0.6, r: 0.75, g: 0.78, b: 0.74, fall: 13 });
-    else for (let i = 0; i < 2; i++) this.add({ x, y: y + 0.3, z, vx: this.spread(1.5), vy: 2.5 + this.r() * 3.5, vz: this.spread(1.5), life: 0.45 + this.r() * 0.4, size: 0.7, grow: 2.4, a: 0.55, drag: 3, r: 0.5, g: 0.37, b: 0.23 });
+    else if (!cannon) {
+      for (let i = 0; i < 2; i++) this.add({ x, y: y + 0.3, z, vx: this.spread(1.5), vy: 2.5 + this.r() * 3.5, vz: this.spread(1.5), life: 0.45 + this.r() * 0.4, size: 0.7, grow: 2.4, a: 0.55, drag: 3, r: 0.5, g: 0.37, b: 0.23 });
+    } else {
+      for (let i = 0; i < 7; i++) this.add({ x: x + this.spread(0.4), y: y + 0.2, z: z + this.spread(0.4), vx: this.spread(4), vy: 3 + this.r() * 6, vz: this.spread(4), life: 0.45 + this.r() * 0.35, size: 1.1, grow: 3.2, a: 0.55, drag: 2.4, r: 0.62, g: 0.48, b: 0.32 });
+      this.scorch(x, z, 1.3);
+    }
   }
   /** Burning flares that fall away to both sides. */
   flares(x: number, y: number, z: number): void {
@@ -492,25 +519,52 @@ export class Effects {
     this.chunks.instanceMatrix.needsUpdate = this.chunks.instanceColor!.needsUpdate = true;
   }
 
-  /** Bullets and shells as short bright lines: yours pale yellow, theirs red-orange. */
-  drawShots(shots: Shot[]): void {
+  /** Bullets and shells as short bright lines. Player cannon rounds are ribbons that face the camera. */
+  drawShots(shots: Shot[], cam: THREE.Camera, inside: boolean): void {
     let n = 0;
+    let ribbon = 0;
     const [m, p, q, s, z] = [new THREE.Matrix4(), new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3(0, 0, 1)];
+    const [head, tail, dir, toCam, side, along, normal] = Array.from({ length: 7 }, () => new THREE.Vector3());
     const color = new THREE.Color();
     for (const b of shots) {
-      if (!['gun', 'mg', 'shell'].includes(b.kind) || n >= 260) continue;
-      const v = new THREE.Vector3(b.vx, b.vy, b.vz);
-      const fast = v.length();
-      q.setFromUnitVectors(z, v.divideScalar(fast));
+      if (!['gun', 'mg', 'shell'].includes(b.kind)) continue;
+      dir.set(b.vx, b.vy, b.vz);
+      const fast = dir.length() || 1;
+      dir.multiplyScalar(1 / fast);
+      if (b.mine && b.kind === 'gun' && ribbon < 80) {
+        const long = Math.min(14, b.age * fast + 1.5);
+        head.set(b.x, b.y, b.z);
+        tail.copy(head).addScaledVector(dir, -long);
+        // The cockpit sim fires from the sight. Start the visual ribbon lower, then converge onto the real shot.
+        if (inside) {
+          head.y -= 1.55 * clamp(1 - b.age / 0.19);
+          tail.y -= 1.55 * clamp(1 - (b.age - long / fast) / 0.19);
+        }
+        along.subVectors(head, tail).normalize();
+        toCam.subVectors(cam.position, head);
+        side.crossVectors(along, toCam);
+        if (side.lengthSq() < 1e-6) side.setFromMatrixColumn(cam.matrixWorld, 0).cross(along);
+        side.normalize();
+        normal.crossVectors(side, along).normalize();
+        m.makeBasis(side, along, normal);
+        m.scale(s.set(0.13, head.distanceTo(tail), 1));
+        m.setPosition(p.copy(head).lerp(tail, 0.5));
+        this.streaks.setMatrixAt(ribbon, m);
+        ribbon++;
+        continue;
+      }
+      if (n >= 260) continue;
+      q.setFromUnitVectors(z, dir);
       const long = Math.min(b.kind === 'shell' ? 3.4 : b.mine ? 5.5 : 3.6, b.age * fast + 0.5);
       const wide = b.kind === 'shell' ? 0.55 : b.mine ? 0.17 : 0.3;
-      p.set(b.x, b.y, b.z).addScaledVector(v, -long / 2);
+      p.set(b.x, b.y, b.z).addScaledVector(dir, -long / 2);
       this.tracers.setMatrixAt(n, m.compose(p, q, s.set(wide, wide, long)));
       this.tracers.setColorAt(n, b.mine ? color.setRGB(1, 0.9, 0.55) : color.setRGB(1, 0.27, 0.07));
       n++;
     }
     this.tracers.count = n;
-    this.tracers.instanceMatrix.needsUpdate = true;
+    this.streaks.count = ribbon;
+    this.tracers.instanceMatrix.needsUpdate = this.streaks.instanceMatrix.needsUpdate = true;
     if (this.tracers.instanceColor) this.tracers.instanceColor.needsUpdate = true;
   }
   get count(): number {

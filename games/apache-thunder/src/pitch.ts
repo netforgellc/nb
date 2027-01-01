@@ -31,6 +31,11 @@ export class Pitch {
     this.optic = this.sight;
     this.idle = 0;
   }
+  kick(rad: number) {
+    this.idle = 0;
+    this.demand = clamp(this.demand + rad, low, high);
+    this.optic = clamp(this.optic + rad * 0.35, -85 * deg, 25 * deg);
+  }
   move(delta: number, zoom: boolean) {
     this.idle = 0;
     if (zoom) this.optic = clamp(this.optic + delta, -85 * deg, 25 * deg);

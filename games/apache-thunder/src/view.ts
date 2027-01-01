@@ -15,7 +15,7 @@ import type { Guard } from './camp';
 import { Foam } from './foam';
 import type { Ship } from './ship';
 import { stamp } from './icons';
-import { clamp, ease, flat, mix, type Point } from './util';
+import { clamp, ease, flat, mix, smooth, type Point } from './util';
 
 /** Where the sunlight comes from: low, from the upper left. */
 const SUN = new THREE.Vector3(-0.62, 0.68, -0.3).normalize();
@@ -68,7 +68,17 @@ export class View {
   readonly camera = new THREE.PerspectiveCamera(36, 1, 4, 420);
   seat: Seat = { active: false, yaw: 0, pitch: 0, zoom: false, thermal: false, glance: false, belly: false, reduced: false };
   readonly bellyCanvas = Object.assign(document.createElement('canvas'), { width: 320, height: 320 });
+  glide = 0;
+  glideTo = 0;
   bank = 0;
+  /** One-second move over the tail. Reduce motion snaps. */
+  moveSeat(inside: boolean): void {
+    this.glideTo = inside ? 1 : 0;
+    if (this.calm) this.glide = this.glideTo;
+  }
+  snapSeat(inside: boolean): void {
+    this.glide = this.glideTo = inside ? 1 : 0;
+  }
   private cockpit?: Cockpit;
   fx!: Effects;
   private pic!: Pictures;
@@ -102,6 +112,9 @@ export class View {
   private look = new THREE.Vector3();
   private far = 104;
   private jolt = 0;
+  shake(amount: number): void {
+    this.jolt = Math.min(1.6, this.jolt + amount);
+  }
   /** Turns shaking down. */
   calm = false;
   private spin = 0;
@@ -627,11 +640,15 @@ export class View {
       fx.puff(e.x, e.y, e.z, false);
       this.jolt = Math.min(1.6, this.jolt + 0.12);
     } else if (e.k === 'flare') fx.flares(e.x, e.y, e.z);
-    else if (e.k === 'spark') fx.spark(e.x, e.y, e.z, e.hard);
-    else if (e.k === 'puff') fx.puff(e.x, e.y, e.z, e.wet);
+    else if (e.k === 'spark') fx.spark(e.x, e.y, e.z, e.hard, e.mine);
+    else if (e.k === 'puff') fx.puff(e.x, e.y, e.z, e.wet, e.cannon);
     else if (e.k === 'fire') {
       if (e.what === 'gun' && e.mine) fx.shell(e.x - Math.sin(e.yaw) * 1.6, e.y, e.z - Math.cos(e.yaw) * 1.6, e.yaw, sim.me.vx, sim.me.vz);
-      fx.muzzle(e.x, e.y, e.z, e.yaw, { gun: 0.8, mg: 0.9, shell: 2.4, rocket: 1.2, sam: 2.6, guided: 1.6, air: 1.4 }[e.what]);
+      const yaw = e.mine && e.what === 'gun' && this.seat.active ? sim.me.yaw : e.yaw;
+      const flash = e.mine && e.what === 'gun' && this.seat.active
+        ? { x: sim.me.x + Math.sin(yaw) * 5.5, y: sim.me.y - 1.38, z: sim.me.z + Math.cos(yaw) * 5.5 }
+        : e;
+      fx.muzzle(flash.x, flash.y, flash.z, yaw, { gun: this.seat.active && e.mine ? 0.55 : 0.8, mg: 0.9, shell: 2.4, rocket: 1.2, sam: 2.6, guided: 1.6, air: 1.4 }[e.what]);
     } else if (e.k === 'ouch') this.jolt = Math.min(1.6, this.jolt + e.harm * 0.035);
     else if (e.k === 'landed' || e.k === 'lift') for (let i = 0; i < 16; i++) fx.dust(sim.me.x + Math.sin(i * 0.4) * 5, sim.me.z + Math.cos(i * 0.4) * 5, Math.sin(i * 0.4) * 9, Math.cos(i * 0.4) * 9, 2.4, 0.4);
     else if (e.k === 'fresh') {
@@ -706,8 +723,10 @@ export class View {
 
     // ---------- the helicopter ----------
     const gone = me.state === 'gone';
-    const inside = this.seat.active && !this.staged && !gone;
-    this.heli.visible = this.ghost.visible = !gone && !inside;
+    if (this.calm) this.glide = this.glideTo;
+    else this.glide = this.glideTo > this.glide ? Math.min(this.glideTo, this.glide + dt) : Math.max(this.glideTo, this.glide - dt);
+    const inside = this.glide >= 0.62 && !this.staged && !gone;
+    this.heli.visible = this.ghost.visible = !gone && this.glide < 0.58;
     const lean = clamp(Math.hypot(me.ax, me.az) * 0.0165, 0, 0.42);
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(me.az, 0, -me.ax).normalize(), me.state === 'parked' ? 0 : lean);
     if (me.state === 'falling') q.setFromAxisAngle(new THREE.Vector3(1, 0, 0.6).normalize(), Math.min(0.7, me.clock * 0.6));
@@ -757,24 +776,46 @@ export class View {
     wind.time.value = this.time.value;
     wind.wash.value.set(at.x, at.y, at.z, mix(wind.wash.value.w, blow, ease(2, dt)));
     const cam = this.camera;
+    const chase = cam.clone();
+    chase.far = 420;
+    chase.near = 4;
+    chase.fov = 36;
+    chase.position.set(this.look.x + Math.sin(this.time.value * 71) * j, this.look.y + Math.sin(PITCH) * this.far + Math.sin(this.time.value * 83) * j, this.look.z + Math.cos(PITCH) * this.far);
+    chase.rotation.set(-PITCH, 0, 0, 'XYZ');
+    chase.updateMatrixWorld();
     if (inside) {
       this.ground?.update(at.x, at.z);
       this.cockpit ??= new Cockpit();
       cam.far = 720;
       this.bank = this.cockpit.aim(cam, this.seat, me, at, this.time.value, dt, j);
       if (this.ground) (this.distance ??= new Distance(this.ground)).update(cam);
+    } else if (this.glide > 0.001 && !gone) {
+      this.ground?.update(at.x, at.z);
+      this.cockpit ??= new Cockpit();
+      this.bank = this.cockpit.aim(cam, this.seat, me, at, this.time.value, dt, j);
+      const seat = cam.position.clone();
+      const seatTurn = cam.quaternion.clone();
+      const back = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+      const tail = at.clone().addScaledVector(back, 16).add(new THREE.Vector3(0, 3.2, 0));
+      const lip = at.clone().addScaledVector(back, 2.6).add(new THREE.Vector3(0, 0.45, 0));
+      const t = this.glide;
+      const span = (a: THREE.Vector3, b: THREE.Vector3, u: number) => a.clone().lerp(b, u);
+      cam.position.copy(t < 0.42 ? span(chase.position, tail, t / 0.42) : t < 0.74 ? span(tail, lip, (t - 0.42) / 0.32) : span(lip, seat, (t - 0.74) / 0.26));
+      cam.up.set(0, 1, 0);
+      cam.lookAt(at.x + Math.sin(yaw) * 1.4, at.y + 0.55, at.z + Math.cos(yaw) * 1.4);
+      cam.quaternion.slerp(seatTurn, smooth(0.72, 1, t));
+      cam.near = mix(4, 0.15, t);
+      cam.far = mix(420, 720, t);
+      cam.fov = mix(36, this.seat.zoom ? 18 : 62, t);
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+      if (this.ground) (this.distance ??= new Distance(this.ground)).update(cam);
     } else {
       this.distance?.hide();
       this.ground?.update(this.look.x + me.vx * 1.2, this.look.z - 25 + me.vz * 1.2);
       this.bank = 0;
-      if (cam.near !== 4) {
-        cam.far = 420;
-        cam.near = 4;
-        cam.fov = 36;
-        cam.updateProjectionMatrix();
-      }
-      cam.position.set(this.look.x + Math.sin(this.time.value * 71) * j, this.look.y + Math.sin(PITCH) * this.far + Math.sin(this.time.value * 83) * j, this.look.z + Math.cos(PITCH) * this.far);
-      cam.rotation.set(-PITCH, 0, 0, 'XYZ');
+      cam.copy(chase);
+      cam.updateProjectionMatrix();
       cam.updateMatrixWorld();
       if (this.staged) this.title(at);
     }
@@ -858,7 +899,7 @@ export class View {
         fx.trail(shot.x - bx * o, shot.y - by * o, shot.z - bz * o, shot.kind === 'sam' ? 1.9 : 1, 0, k ? 0 : 0.55);
       }
     }
-    fx.drawShots(sim.shots);
+    fx.drawShots(sim.shots, cam, inside);
 
     // The shadow picture moves in whole pixels, or its edges crawl
     const step = 176 / this.sun.shadow.mapSize.x;
@@ -874,7 +915,7 @@ export class View {
     if (sim.ace && sim.ace.dawn !== this.morning) this.dawn(sim.ace.dawn);
     fx.update(dt, cam);
     this.night?.update(sim, fx, this.heli, this.renderer.domElement.height, this.time.value, dt);
-    if (inside) this.cockpit!.render(this.renderer, this.scene, cam, this.seat, sim, this.time.value, this.bellyCanvas, this.bodies, this.men);
+    if (this.glide > 0.62 && !gone) this.cockpit?.render(this.renderer, this.scene, cam, this.seat, sim, this.time.value, this.bellyCanvas, this.bodies, this.men);
     else this.renderer.render(this.scene, cam);
   }
 
