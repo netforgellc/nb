@@ -10,6 +10,7 @@ import type { Sound } from './sound';
 import type { Hud } from './hud';
 
 const key = 'apache.desktop.seat';
+const askedKey = 'apache.desktop.asked';
 const arms: Weapon[] = ['gun', 'rocket', 'missile'];
 const green = '#9bffab',
   gold = '#ffc261';
@@ -20,7 +21,8 @@ const clock = (a: number) => Math.round(degrees(-a) / 30) % 12 || 12;
 
 /** Only translate desktop intent. No simulation time or position is changed here. */
 export class Flight {
-  enabled = !matchMedia('(pointer: coarse)').matches && localStorage.getItem(key) !== 'out';
+  private asked = localStorage.getItem(askedKey) === '1';
+  enabled = this.asked && !matchMedia('(pointer: coarse)').matches && localStorage.getItem(key) === 'in';
   private aimYaw = 0;
   private pitch = new Pitch();
   private shotPitch = 0;
@@ -39,6 +41,33 @@ export class Flight {
   damage(s: Sim) {
     this.feed.hit = s.t;
     this.ack = 0;
+  }
+  private card!: HTMLElement;
+  private remember(cockpit: boolean) {
+    this.asked = true;
+    this.enabled = cockpit && !this.input.touch;
+    localStorage.setItem(askedKey, '1');
+    localStorage.setItem(key, this.enabled ? 'in' : 'out');
+    this.card.hidden = true;
+    if (this.input.live && !this.input.touch) this.input.grab();
+  }
+  private choose(cockpit: boolean) {
+    this.remember(cockpit);
+    if (this.sim) this.center(this.sim);
+    this.v.moveSeat(this.enabled);
+  }
+  private switchView() {
+    if (!this.sim || this.input.touch || this.wasDown || this.sim.me.state === 'falling' || this.sim.me.state === 'gone') return;
+    const a = this.v.seat;
+    this.releaseLook();
+    this.coast = true;
+    this.panel = a.zoom = false;
+    this.remember(!this.enabled);
+    this.center(this.sim);
+    this.input.mouse.on = false;
+    this.input.mouse.x = innerWidth / 2;
+    this.input.mouse.y = innerHeight / 2;
+    this.v.moveSeat(this.enabled);
   }
   private releaseLook() {
     this.feed.looking = false;
@@ -71,19 +100,19 @@ export class Flight {
     this.glass.id = 'visor';
     this.glass.hidden = true;
     document.getElementById('hud')!.before(this.glass);
+    this.card = document.createElement('div');
+    this.card.id = 'viewPick';
+    this.card.hidden = true;
+    this.card.innerHTML = '<button type="button" class="on">1 Overhead</button><button type="button">2 Cockpit</button>';
+    document.body.append(this.card);
+    this.card.querySelectorAll('button').forEach((button, i) => (button.onclick = () => this.choose(i === 1)));
     addEventListener('keydown', (e) => {
       if (!input.live || input.touch || e.repeat || !this.sim || e.ctrlKey || e.metaKey || e.altKey) return;
       const a = v.seat;
-      if (e.code === 'KeyV') {
-        this.releaseLook();
-        this.coast = true;
-        this.panel = a.zoom = false;
-        this.enabled = !this.enabled;
-        localStorage.setItem(key, this.enabled ? 'in' : 'out');
-        this.center(this.sim);
-        input.mouse.on = false;
-        input.mouse.x = innerWidth / 2;
-        input.mouse.y = innerHeight / 2;
+      if (e.code === 'KeyV') this.switchView();
+      if (!this.card.hidden && (e.code === 'Digit1' || e.code === 'Digit2')) {
+        this.choose(e.code === 'Digit2');
+        return;
       }
       if (/^Digit[123]$/.test(e.code)) input.arm(arms[Number(e.code.slice(-1)) - 1]);
       if (!this.enabled) return;
@@ -135,6 +164,20 @@ export class Flight {
     addEventListener(
       'pointerdown',
       (e) => {
+        if (!this.card.hidden && e.button === 0 && e.pointerType === 'mouse') {
+          const x = input.locked ? input.mouse.x : e.clientX;
+          const y = input.locked ? input.mouse.y : e.clientY;
+          const hit = [...this.card.querySelectorAll('button')].findIndex((button) => {
+            const r = button.getBoundingClientRect();
+            return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+          });
+          if (hit >= 0) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            this.choose(hit === 1);
+            return;
+          }
+        }
         if (!input.live || !(this.panel || this.feed.looking) || e.pointerType !== 'mouse') return;
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -188,6 +231,7 @@ export class Flight {
       this.callAt = 0;
       this.hitAt = -10;
       this.coast = false;
+      this.v.snapSeat(this.enabled && !this.input.touch);
       this.wasDown = false;
     }
     this.input.cockpit = this.enabled && !this.input.touch;
@@ -250,16 +294,30 @@ export class Flight {
     const a = this.v.seat,
       m = s.me,
       down = m.state === 'falling' || m.state === 'gone';
-    if (this.wasDown && !down) this.center(s);
+    if (this.wasDown && !down) {
+      this.center(s);
+      this.v.snapSeat(this.enabled && !this.input.touch);
+    }
     this.wasDown = down;
+    if (down && m.clock >= 0.55) this.v.snapSeat(false);
+    if (!this.card.hidden && m.state === 'flying') this.choose(false);
+    const offer = !this.asked && !this.input.touch && live && m.state === 'parked' && !down;
+    if (offer && this.card.hidden) {
+      const first = this.card.querySelector('button')!;
+      this.card.hidden = false;
+      const r = first.getBoundingClientRect();
+      this.input.mouse.x = r.left + r.width / 2;
+      this.input.mouse.y = r.top + r.height / 2;
+    }
+    this.card.hidden = !offer;
     if (down) {
       this.releaseLook();
       a.zoom = false;
       a.yaw = m.yaw;
       this.panel = false;
     }
-    a.active = live && this.enabled && !this.input.touch && (!down || (m.state === 'falling' && m.clock < 0.55));
-    this.input.cockpit = a.active;
+    a.active = live && !this.input.touch && this.v.glide > 0.86 && (!down || (m.state === 'falling' && m.clock < 0.55));
+    this.input.cockpit = live && this.enabled && !this.input.touch && !down;
     this.audio.cabin(a.active);
     this.glass.hidden = !a.active;
     document.body.classList.toggle('inside', a.active);

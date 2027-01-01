@@ -1,8 +1,37 @@
 /* Desktop flight test. The pad still owns the pointer when the HUD changes. */
+#viewPick {
+  position: fixed;
+  z-index: 8;
+  left: 0;
+  right: 0;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  pointer-events: none;
+}
+#viewPick button {
+  pointer-events: auto;
+  min-width: min(280px, 38vw);
+  padding: 16px 22px;
+  border: 2px solid #3a3d3c;
+  border-radius: 6px;
+  background: #14170ee6;
+  color: #ece4cd;
+  font: bold 22px/1 B612, system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
 #visor {
   position: fixed;
   inset: 0;
   pointer-events: none;
+}
+#viewPick button.on {
+  background: #ffb938;
+  border-color: #ffb938;
+  color: #17190f;
 }
 .inside :is(#over, #state, #right, #task, #pick, #bays, #homeward) {
   visibility: hidden !important;
