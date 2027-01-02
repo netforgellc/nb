@@ -64,6 +64,22 @@ describe('missions', () => {
     expect(j.state).toBe('done');
     expect(s.jobs!.cash).toBe(cash + j.pay);
   }, 30000);
+  it('rescue: separates crew left to pick up, aboard, and home', () => {
+    const s = start({ slots: ['cabin', 'rockets', 'rockets', 'rockets'] });
+    const j = job(s, 'rescue');
+    const note = () => s.jobs!.note(j);
+    j.freed = true;
+    j.people.forEach((a) => { a.state = 'wait'; });
+    expect(note()).toBe('Winch up 4');
+    j.people[0].state = j.people[1].state = 'aboard';
+    expect(note()).toBe('2 left · 2 aboard');
+    j.people[0].state = 'home';
+    expect(note()).toBe('2 left · 1 aboard · 1 home');
+    s.gear.seats = 1;
+    expect(note()).toBe('Full. Fly 1 home and come back');
+    j.people[2].state = j.people[3].state = 'home';
+    expect(note()).toBe('Fly 1 home');
+  });
   it('rescue: the prison truck stops when shot, with everybody alive', () => {
     for (let k = 0; k < 12; k++) {
       const s = start();
