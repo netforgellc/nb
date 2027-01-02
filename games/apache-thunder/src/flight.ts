@@ -48,6 +48,9 @@ export class Flight {
     this.ack = 0;
   }
   private card!: HTMLElement;
+  private get offerView(): boolean {
+    return !this.asked && !this.input.touch && this.sim?.me.state === 'parked';
+  }
   private veil!: HTMLElement;
   private remember(cockpit: boolean) {
     this.asked = true;
@@ -103,13 +106,19 @@ export class Flight {
     private audio: Sound,
   ) {
     v.seat.feed = this.feed;
+    input.mayGrab = () => !this.offerView;
     this.glass.id = 'visor';
     this.glass.hidden = true;
     document.getElementById('hud')!.before(this.glass);
     this.card = document.createElement('div');
     this.card.id = 'viewPick';
     this.card.hidden = true;
-    this.card.innerHTML = '<article><p>Choose a view</p><div><button type="button" class="on">1 Overhead</button><button type="button">2 Cockpit</button></div><small>V switches during flight</small></article>';
+    this.card.innerHTML = `<article aria-labelledby="viewPickTitle">
+      <p id="viewPickTitle">Choose a view</p>
+      <div><button type="button" class="on"><kbd>1</kbd> Overhead<span>See the battlefield from above</span></button>
+      <button type="button"><kbd>2</kbd> Cockpit<span>Fly from the pilot’s seat</span></button></div>
+      <small>Press <kbd>V</kbd> to switch anytime</small>
+    </article>`;
     document.body.append(this.card);
     this.veil = document.createElement('div');
     this.veil.id = 'seatVeil';
@@ -144,6 +153,17 @@ export class Flight {
       if (e.code === 'KeyN') this.map = !this.map;
       if (e.code === 'KeyZ') this.distance();
     });
+    addEventListener('wheel', (e) => {
+      if (!input.live || input.touch || e.ctrlKey || e.metaKey || !e.deltaY || !this.card.hidden || !this.sim) return;
+      const { me } = this.sim;
+      if (me.state !== 'parked' && me.state !== 'flying') return;
+      e.preventDefault();
+      // Keep the same 1–3 order. Skip empty stores, as the flight HUD does.
+      const available = arms.filter((w) => w === 'gun' || (w === 'rocket' ? me.rockets >= 1 : me.missiles + me.air >= 1));
+      const from = available.indexOf(input.weapon);
+      const next = from < 0 ? 0 : (from + Math.sign(e.deltaY) + available.length) % available.length;
+      input.arm(available[next]);
+    }, { passive: false });
     addEventListener('keyup', (e) => {
       if (e.code === 'KeyL') this.releaseLook();
       if (e.code === 'KeyC') this.panel = false;
@@ -173,20 +193,6 @@ export class Flight {
     addEventListener(
       'pointerdown',
       (e) => {
-        if (!this.card.hidden && e.button === 0 && e.pointerType === 'mouse') {
-          const x = input.locked ? input.mouse.x : e.clientX;
-          const y = input.locked ? input.mouse.y : e.clientY;
-          const hit = [...this.card.querySelectorAll('button')].findIndex((button) => {
-            const r = button.getBoundingClientRect();
-            return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-          });
-          if (hit >= 0) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            this.choose(hit === 1);
-            return;
-          }
-        }
         if (!input.live || !(this.panel || this.feed.looking) || e.pointerType !== 'mouse') return;
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -276,7 +282,7 @@ export class Flight {
       c.sight = { yaw: hold ? me.yaw : this.aimYaw, pitch: this.shotPitch, nose: this.pitch.nose };
       c.at = null;
       c.auto = false;
-      if (this.panel || this.feed.looking || this.block) c.gun = c.rocket = c.missile = false;
+      if (this.panel || this.feed.looking || this.block) c.gun = c.rocket = c.missile = c.missileSelect = false;
       if (this.flare) {
         c.flare = true;
         this.flare = false;
@@ -310,14 +316,7 @@ export class Flight {
     this.wasDown = down;
     if (down && m.clock >= 0.55) this.v.snapSeat(false);
     if (!this.card.hidden && m.state === 'flying') this.choose(false);
-    const offer = !this.asked && !this.input.touch && live && m.state === 'parked' && !down;
-    if (offer && this.card.hidden) {
-      const first = this.card.querySelector('button')!;
-      this.card.hidden = false;
-      const r = first.getBoundingClientRect();
-      this.input.mouse.x = r.left + r.width / 2;
-      this.input.mouse.y = r.top + r.height / 2;
-    }
+    const offer = live && this.offerView;
     this.card.hidden = !offer;
     document.body.classList.toggle('choosing', offer);
     if (down) {
@@ -468,7 +467,23 @@ export class Flight {
           s.gunOnly ? 'GUN ONLY' : `${this.input.weapon.toUpperCase()}   /   ${ready ? 'RKT RDY' : !m.rockets ? 'RKT EMPTY' : m.reload > 0 ? 'RELOAD' : 'ALIGN NOSE'}`,
           ready ? green : gold,
         );
-        if (m.hold > 0) txt(cx, cy - 150 * u, 'MSL  /  LOCKING', gold);
+        if (this.input.weapon === 'missile') {
+          if (s.t - s.missileDenied < .85) txt(cx,cy - 135*u,'NOT LOCKED', gold);
+          for (const [i,f] of [m.on,s.missileSecond].entries()) {
+            if (!f || m.hold <= 0) continue;
+            const q = this.v.toScreen({x:f.x,y:f.y+SPECS[f.kind].tall*.6,z:f.z});
+            if (!q.on) continue;
+            const r = (48 - 25*m.hold)*u, b= r*.38, color=m.hold===1 ? green : gold;
+            p.save();
+            p.setLineDash(m.hold===1?[]:[4*u,3*u]);
+            for (const sx of [-1,1]) for (const sy of [-1,1]) {
+              const X=q.x+sx*r, Y=q.y+sy*r;
+              line(X,Y,X-sx*b,Y,color);line(X,Y,X,Y-sy*b,color);
+            }
+            p.restore();
+            txt(q.x,q.y-r-12*u,`${i+1} ${m.hold===1?'LOCKED':'LOCKING'}`,color);
+          }
+        }
       }
       if (a.zoom) return;
     }

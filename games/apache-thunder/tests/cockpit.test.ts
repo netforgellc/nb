@@ -174,3 +174,55 @@ it('steep sensor shots are cannon only until the sight comes back to the nose', 
   run(s, 1, { sight: { ...sight, pitch: -0.13 }, wide: true });
   expect(rocketReady(s)).toBe(true);
 });
+
+it('acquires without firing, refuses a premature press, and launches both displayed targets on a fresh press', () => {
+  const s = flight();
+  s.gear.ups.missiles = 4;
+  const first = s.foe('tank', 0, 75), second = s.foe('tank', 12, 78);
+  const aim = { missileSelect: true, sight: { yaw: 0, pitch: Math.atan2(first.y + 1.56 - s.me.y, 75) } };
+  const count = s.me.missiles;
+  run(s, 1, { ...aim, missile: true });
+  expect(s.missileDenied).toBe(s.t);
+  run(s, 30, aim);
+  expect(s.me.hold).toBe(1);
+  expect(s.me.on).toBe(first);
+  expect(s.missileSecond).toBe(second);
+  expect(s.me.missiles).toBe(count);
+  run(s, 6, { ...aim, sight: { ...aim.sight, yaw: -.4 } });
+  expect(s.me.on).toBe(first);
+  run(s, 1, { ...aim, missile: true });
+  expect(s.me.missiles).toBe(count - 2);
+  expect(s.shots.filter(q => q.kind === 'guided').map(q => q.to)).toEqual([first, second]);
+});
+
+it('resets an unfinished lock, refuses targets behind cover and chooses air ammo under the sight', () => {
+  const s = flight();
+  const tank = s.foe('tank', 0, 70);
+  const down = Math.atan2(tank.y + 1.56 - s.me.y, 70);
+  const aim = { missileSelect: true, sight: { yaw: 0, pitch: down } };
+  run(s, 10, aim);
+  expect(s.me.on).toBe(tank);
+  run(s, 1, { ...aim, sight: { yaw: .5, pitch: down } });
+  expect(s.me.hold).toBe(0);
+  s.land.add({ x: 0, z: 42, w: 8, d: 3, top: 27, yaw: 0 });
+  run(s, 60, aim);
+  expect(s.me.on).toBeNull();
+  s.net = new Network(s);
+  const air = s.foe('hind', -40, 90, 0, { y: 39, vx: 0, vz: 0 });
+  const up = () => ({ ...aim, sight: { yaw: Math.atan2(air.x, air.z), pitch: Math.atan2(air.y + 1.8 - s.me.y, Math.hypot(air.x, air.z)) } });
+  const stock = s.me.air;
+  for(let i=0;i<50;i++) run(s, 1, up());
+  expect(s.me.on).toBe(air);
+  run(s, 1, { ...up(), missile: true });
+  expect(s.me.air).toBe(stock-1);
+});
+
+it.each(['gun', 'rocket'] as const)('a long cockpit %s shot reaches visible terrain instead of expiring', (kind) => {
+  const s = flight();
+  const sight = { yaw: 0, pitch: Math.atan2(5 - s.me.y, 310) };
+  run(s, 1, { sight, wide: true, [kind]: true });
+  expect(s.shots.some(q => q.kind === kind)).toBe(true);
+  run(s, 260);
+  const impacts = s.events.filter(e => (e.k === 'puff' || e.k === 'boom') && e.z > 240);
+  expect(impacts.length).toBeGreaterThan(0);
+});

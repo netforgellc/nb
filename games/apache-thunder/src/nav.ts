@@ -4,7 +4,8 @@ import type { View } from './view';
 
 const green = '#9bffab',
   amber = '#ffc261',
-  glass = '#061913dc';
+  glass = '#061913dc',
+  cyan = '#8fe3dc';
 const deg = 180 / Math.PI;
 const digits = (a: number) => String(((Math.round(a) % 360) + 360) % 360).padStart(3, '0');
 const range = (d: number) => (d < 1000 ? `${Math.round(d)} M` : `${(d / 1000).toFixed(2)} KM`);
@@ -19,7 +20,7 @@ function label(p: CanvasRenderingContext2D, text: string, x: number, y: number, 
 function tape(p: CanvasRenderingContext2D, s: Sim, yaw: number, target?: Spot) {
   const head = (Math.PI - yaw) * deg;
   p.fillStyle = glass;
-  p.fillRect(-228, 3, 456, 55);
+  p.fillRect(-228, 3, 456, 66);
   p.fillStyle = green;
   for (let i = Math.ceil((head - 52) / 5) * 5; i < head + 52; i += 5) {
     const x = (i - head) * 4;
@@ -32,11 +33,19 @@ function tape(p: CanvasRenderingContext2D, s: Sim, yaw: number, target?: Spot) {
   const mark = (to: Spot, home: boolean) => {
     const m = s.me;
     const x = flat(m, to) < 0.5 ? 0 : turn(Math.atan2(to.x - m.x, to.z - m.z), yaw) * deg * 4;
-    if (Math.abs(x) > 208) {
-      const name = home ? 'H' : 'JOB';
-      label(p, x < 0 ? `< ${name}` : `${name} >`, Math.sign(x) * 199, home ? 11 : 49, home ? 11 : 14, home ? green : amber);
-    } else if (home) label(p, 'H', x, 11, 11);
-    else {
+    if (home) {
+      const d = flat(m, to);
+      const at = Math.max(-200, Math.min(200, x));
+      const words = d < 3 ? 'HOME' : `HOME  ${range(d)}`;
+      label(p, x < -208 ? `‹ ${words}` : x > 208 ? `${words} ›` : words,
+        Math.max(-163, Math.min(163, at)), 60, 13, cyan);
+      if (Math.abs(x) <= 208) {
+        p.fillStyle = cyan;
+        p.fillRect(at - 1, 38, 2, 13);
+      }
+    } else if (Math.abs(x) > 208) {
+      label(p, x < 0 ? '< JOB' : 'JOB >', Math.sign(x) * 199, 47, 14, amber);
+    } else {
       p.fillStyle = amber;
       p.beginPath();
       p.moveTo(x, 41);
