@@ -6,7 +6,7 @@ add an idea.
 | Idea | In one line | Status |
 |---|---|---|
 | [Build it, then watch it go](#build-it-then-watch-it-go) | Build something, set it off, see what happens, change it, try again | Rough |
-| [Voxel space](#voxel-space) | Fly a retro voxel galaxy, mine planets, build bases, and get your cargo past pirates | Needs fleshing out |
+| [Voxel space](#voxel-space) | Fly a retro voxel galaxy, mine planets, build bases, and get your cargo past pirates | Being made (mining test) |
 | [Last Brick Standing](#last-brick-standing) | A brick breaker where the ball gets in behind the wall and runs wild | Released |
 | [Nice Things](#nice-things) | A dainty bull in a china shop, and an itemized bill for everything he breaks | Released |
 | [House builder](#house-builder) | Build a house for real, block by block, and the simulation decides whether it stands | Rough |
@@ -51,6 +51,9 @@ stands between the idea and a design.
 ---
 
 ## Voxel space
+
+The first step is a small mining test, designed in
+[`games/voxel-space/SPEC.md`](games/voxel-space/SPEC.md). Everything else below is still open.
 
 **What we know**
 

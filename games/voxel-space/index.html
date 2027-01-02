@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <link rel="icon" href="data:," />
+    <title>Voxel Space: mining test</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="hud" hidden>
+      <i id="dot"></i>
+      <output id="tally"></output>
+      <output id="fps" hidden></output>
+      <button id="pause" aria-label="Pause">II</button>
+      <p id="hint" aria-live="polite" hidden></p>
+      <div id="touch" hidden>
+        <div id="ring"><i></i></div>
+        <button id="up" aria-label="Rise">&#9650;</button>
+        <button id="down" aria-label="Sink">&#9660;</button>
+        <button id="beam">Beam</button>
+        <button id="boom">Boom</button>
+        <button id="plant">Plant</button>
+      </div>
+    </div>
+    <div id="card" hidden>
+      <div class="slab">
+        <h1>Voxel Space</h1>
+        <p class="sub">Mining test, step 1</p>
+        <p id="how"></p>
+        <button id="go">Play</button>
+        <div class="pair"><button id="fresh">New map</button><button id="reset">Reset this map</button></div>
+        <label><input id="steady" type="checkbox" /> Less shaking</label>
+        <label><input id="rate" type="checkbox" /> Frame rate</label>
+        <p id="seed"></p>
+      </div>
+    </div>
+    <p id="load">Making the moon…</p>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
