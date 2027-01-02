@@ -1585,7 +1585,15 @@ dt {
   font-style: normal;
 }
 #jobs .done b {
-  text-decoration: line-through;
+  color: #c9c5b3;
+  text-decoration: line-through 2px var(--teal);
+}
+#jobs .done .ico,
+#jobs .done button div span {
+  color: var(--teal);
+}
+#jobs .done button div span {
+  font-weight: 700;
 }
 #jobs .failed div span {
   color: #ff8a70;

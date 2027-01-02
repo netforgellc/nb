@@ -197,9 +197,9 @@ function row(sim: Sim, d: Desk, j: Job, n: number): HTMLLIElement {
   const cap = make('span', n ? String(n) : '', 'key');
   cap.ariaHidden = 'true';
   const mark = make('span', '', 'ico');
-  mark.innerHTML = icon(j.kind);
+  mark.innerHTML = icon(j.state === 'done' ? 'completed' : j.kind);
   const words = make('div');
-  words.append(make('b', j.name), make('span', j.state === 'done' ? 'Done' : j.state === 'failed' ? 'Failed' : `${j.main ? JOBS[j.kind] : j.kind === 'special' ? 'Special job' : 'Side job'}${own ? ', you are on it' : ''}`));
+  words.append(make('b', j.name), make('span', j.state === 'done' ? 'Completed' : j.state === 'failed' ? 'Failed' : `${j.main ? JOBS[j.kind] : j.kind === 'special' ? 'Special job' : 'Side job'}${own ? ', you are on it' : ''}`));
   b.append(cap, mark, words, make('em', j.state === 'open' ? `$${j.pay}` : ''));
   b.onclick = () => {
     looking = on && !own ? (m.tracked || '') : j.id;

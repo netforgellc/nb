@@ -919,6 +919,7 @@ export class View {
     if (sim.oil) fx.banks = sim.oil.banks.filter((b) => flat(b, sim.me) < 150);
     if (sim.ace && sim.ace.dawn !== this.morning) this.dawn(sim.ace.dawn);
     fx.update(dt, cam);
+    this.ground?.blow(dt);
     this.night?.update(sim, fx, this.heli, this.renderer.domElement.height, this.time.value, dt);
     if (this.glide > 0.62 && !gone) this.cockpit?.render(this.renderer, this.scene, cam, this.seat, sim, this.time.value, this.bellyCanvas, this.bodies, this.men);
     else this.renderer.render(this.scene, cam);

@@ -4,10 +4,11 @@ import { asset } from './asset';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FRONT, Line, type Land } from './land';
-import { many, model } from './models';
+import { many, model, wind } from './models';
 import { Scenery, tips, type Thing } from './scenery';
 import { clamp, rng } from './util';
 import type { Rail, SiteKind, Zone } from './zone';
+import { Windsock } from './windsock';
 
 export interface Pictures {
   detail: THREE.Texture;
@@ -211,6 +212,7 @@ export function lying(land: Land, t: Thing, part = 1): THREE.Matrix4 {
 export class Ground {
   readonly group = new THREE.Group();
   private squares = new Map<number, Square>();
+  private socks = new Set<Windsock>();
   private readonly size: number;
   private ground: THREE.Material;
   private water: THREE.Material;
@@ -403,6 +405,7 @@ export class Ground {
         const old = s.props.get(name);
         if (old) {
           s.group.remove(old);
+          if (name === 'windsock') this.dropSocks(old);
           old.traverse((o) => o instanceof THREE.InstancedMesh && o.dispose());
         }
         const g = this.makeProps(name, this.stand.get(k)!.get(name)!);
@@ -422,6 +425,7 @@ export class Ground {
     for (const [k, s] of squares)
       if (Math.hypot(s.x - x, s.z - z) > GONE) {
         this.group.remove(s.group);
+        this.dropSocks(s.props.get('windsock'));
         s.group.traverse((o) => {
           if (o instanceof THREE.InstancedMesh) o.dispose();
           else if (o instanceof THREE.Mesh) o.geometry.dispose();
@@ -490,9 +494,41 @@ export class Ground {
       leave(heap ? (t.make.stuff === 'adobe' ? 'adobe' : 'rubble') : t.make.rest, new THREE.Matrix4().compose(new THREE.Vector3(m.x, t.y - 0.05, m.z), q, heap ? new THREE.Vector3(...Scenery.heap(t)) : new THREE.Vector3(1, 1, 1)));
     }
     const g = new THREE.Group();
-    if (whole.length) g.add(many(name, whole, true, 1e6));
+    if (name === 'windsock') {
+      for (const m of whole) {
+        const sock = new Windsock();
+        // The mast inherits the placement and scale, but not the base's heading.
+        m.decompose(sock.position, q, sock.scale);
+        g.add(sock);
+        this.socks.add(sock);
+      }
+    } else if (whole.length) g.add(many(name, whole, true, 1e6));
     for (const [what, list] of rest) g.add(many(what === 'adobe' ? 'rubble' : what, list, true, 1e6, what === 'adobe' ? MUD : undefined));
     return g;
+  }
+
+  /** The prevailing breeze follows the smoke; nearby rotor wash pushes outward. */
+  blow(dt: number): void {
+    const { x, y, z, w } = wind.wash.value;
+    const t = wind.time.value;
+    const east = 4.25 + 2.9 * Math.sin(t * 0.63) + 0.85 * Math.sin(t * 1.27 + 0.7);
+    const south = 0.3 + 0.95 * Math.sin(t * 0.39 + 0.8);
+    for (const sock of this.socks) {
+      const dx = sock.position.x - x, dz = sock.position.z - z;
+      const d = Math.hypot(dx, dz);
+      const up = y - sock.position.y;
+      const wash = 12 * w * (1 - THREE.MathUtils.smoothstep(d, 4, 30)) * (1 - THREE.MathUtils.smoothstep(up, 8, 36)) / Math.max(4, d);
+      sock.blow(t, dt, east + dx * wash, south + dz * wash);
+    }
+  }
+
+  private dropSocks(group?: THREE.Group): void {
+    if (!group) return;
+    for (const sock of [...group.children]) if (sock instanceof Windsock) {
+      this.socks.delete(sock);
+      sock.removeFromParent();
+      sock.dispose();
+    }
   }
 
   /** Tells the water how high it stands. */
