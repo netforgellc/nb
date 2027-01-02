@@ -13,6 +13,7 @@ Skim the ground on terrain following. Hold Shift above a ridge, find a truck in 
 | Shift / B | Hold to rise above automatic clearance in either view, release to settle. Boost moves to B. Normal landing and pickup need low flight [assumed]. |
 | Left / right / middle mouse | Left fires the cannon. Right fires rockets unless missiles are selected, then it launches only on a completed lock. Middle also launches selected missiles. Rockets require nose alignment. |
 | Space / X / Q / F / G | Selected weapon (initially cannon), rockets, launch selected missiles, flares, drop. |
+| Wheel / 1–3 | Cycle loaded weapons, or select one directly. |
 | 3, then aim | Select missiles. The crosshair acquires a visible target without firing. A fresh launch press is required after lock; an early press is never queued. A completed lock tolerates 0.35 seconds off target if still visible and in range. Higher-tier second targets get a separate bracket. Touch/console launch controls are unchanged. |
 | E / T | Toggle full-screen stabilized magnified gunner sight / toggle daylight and thermal in that sight. Keep strafing. No target memory, automatic tracking or new lead cue. |
 | Hold panel key [assumed: C] | Glance down and free a cursor; keep heading and WASD, no time slowdown, block mouse fire. Release for immediate aiming. Radar range, map, objective selection, weapon selection/readiness, ammo and flares work from panel. Keep keyboard alternatives. |

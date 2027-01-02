@@ -144,6 +144,17 @@ export class Flight {
       if (e.code === 'KeyN') this.map = !this.map;
       if (e.code === 'KeyZ') this.distance();
     });
+    addEventListener('wheel', (e) => {
+      if (!input.live || input.touch || e.ctrlKey || e.metaKey || !e.deltaY || !this.card.hidden || !this.sim) return;
+      const { me } = this.sim;
+      if (me.state !== 'parked' && me.state !== 'flying') return;
+      e.preventDefault();
+      // Keep the same 1–3 order. Skip empty stores, as the flight HUD does.
+      const available = arms.filter((w) => w === 'gun' || (w === 'rocket' ? me.rockets >= 1 : me.missiles + me.air >= 1));
+      const from = available.indexOf(input.weapon);
+      const next = from < 0 ? 0 : (from + Math.sign(e.deltaY) + available.length) % available.length;
+      input.arm(available[next]);
+    }, { passive: false });
     addEventListener('keyup', (e) => {
       if (e.code === 'KeyL') this.releaseLook();
       if (e.code === 'KeyC') this.panel = false;

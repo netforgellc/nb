@@ -35,7 +35,7 @@ it('steers from the sight across north with independent off-scale home and job b
   j.spot = { x: s.me.x + 300, z: s.me.z };
   const hud = draw(s, Math.PI + 0.001);
   expect(hud).toContain('000°');
-  expect(hud).toContain('< H');
+  expect(hud).toContain('‹ HOME  100 M');
   expect(hud).toContain('JOB >');
   expect(hud).toContain('300 M');
   expect(draw(s, Math.PI / 2)).toContain('090°');
