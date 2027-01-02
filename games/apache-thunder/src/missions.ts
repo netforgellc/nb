@@ -623,7 +623,9 @@ export class Missions {
         if (j.people.some((a) => a.state === 'riding')) return 'Stop the truck without blowing it up';
         const [wait, on, home] = [['wait', 'run', 'lift'], ['aboard'], ['home']].map((l) => j.people.filter((a) => l.includes(a.state)).length);
         if (wait && aboard >= sim.gear.seats) return `Full. Fly ${on} home and come back`;
-        return wait ? `Winch up ${wait}${on ? `, ${on} aboard` : ''}${home ? `, ${home} home` : ''}` : `Fly ${on} home`;
+        if (!wait) return `Fly ${on} home`;
+        if (!on && !home) return `Winch up ${wait}`;
+        return `${wait} left${on ? ` · ${on} aboard` : ''}${home ? ` · ${home} home` : ''}`;
       }
       case 'capture':
         return j.cargo!.state === 'slung' ? 'Carry it home' : 'Hover over it to hook on';

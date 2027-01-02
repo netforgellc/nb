@@ -688,8 +688,18 @@ export class Sim {
     this.raised = !!c.rise || (this.raised && me.y > land.top(me.x, me.z) + clear + 3);
     const landing = !this.raised && home && push < 0.1 && speed < 7 && flat(me, this.home) < 8;
     if (landing) want = land.floor(me.x, me.z) + 1.5;
-    const rise = clamp((want - me.y) * 2.6, landing ? -5 : -11, 24);
-    me.vy = mix(me.vy, rise, ease(7, dt));
+    const climb = want - me.y;
+    let rise = clamp(climb * 2.6, landing ? -5 : -11, 24);
+    // A rope can't push the load back down. Ease out of a loaded climb before
+    // reaching the target, with room for the vertical controller's lag.
+    const brake = GRAVITY * 0.72;
+    if (slung && rise > 0) {
+      const lag = brake / 7;
+      rise = Math.min(rise, Math.sqrt(lag * lag + 2 * brake * climb) - lag);
+    }
+    const vy = mix(me.vy, rise, ease(7, dt));
+    // Even if Shift is released suddenly, slow the climb more gently than free fall.
+    me.vy = slung && me.vy > 0 ? Math.max(vy, me.vy - brake * dt) : vy;
     me.y = Math.max(me.y + me.vy * dt, land.top(me.x, me.z) + 1.5);
     if (landing && me.y < land.floor(me.x, me.z) + 1.9 && flat(me, this.home) < 3) {
       me.state = 'parked';

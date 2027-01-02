@@ -43,6 +43,26 @@ it('waits until low again to winch cargo and does not drop it when rising', () =
   run(s, 180, { rise: true });
   expect(cargo.state).toBe('slung');
 });
+it('keeps a winched crate below the helicopter as Shift climb levels off', () => {
+  const s = flight();
+  const cargo = s.load('cache', origin, 'box');
+  run(s, 300);
+  expect(cargo.state).toBe('slung');
+
+  const start = s.me.y;
+  const gaps: number[] = [];
+  for (let i = 0; i < 240; i++) {
+    run(s, 1, { rise: true });
+    gaps.push(s.me.y - cargo.y);
+  }
+
+  expect(s.me.y).toBeGreaterThan(start + 20);
+  expect(cargo.state).toBe('slung');
+  // The crate model and hook extend above its origin, so just being below the rotor is not enough.
+  expect(Math.min(...gaps)).toBeGreaterThan(4);
+  expect(gaps.at(-1)).toBeCloseTo(10, 0);
+});
+
 it('allows desktop broadside gunfire while the nose turns, not rockets or legacy gunfire', () => {
   const at = { x: 70, y: 5, z: 0 };
   const s = flight();
