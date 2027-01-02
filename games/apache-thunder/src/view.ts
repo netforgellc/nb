@@ -108,7 +108,7 @@ export class View {
   private disc!: THREE.Mesh;
   private cable!: THREE.Mesh;
   private hook!: THREE.Object3D;
-  private darts: THREE.Object3D[] = [];
+  private darts: { rocket: THREE.Object3D[]; missile: THREE.Object3D[] } = { rocket: [], missile: [] };
   private look = new THREE.Vector3();
   private far = 104;
   private jolt = 0;
@@ -280,11 +280,9 @@ export class View {
     this.hook = model('hook');
     this.hook.scale.setScalar(1.6);
     this.scene.add(this.cable, this.hook);
-    for (let i = 0; i < 20; i++) {
-      const d = model(i < 11 ? 'rocket' : 'sam_missile');
-      d.visible = false;
-      this.darts.push(d);
-      this.scene.add(d);
+    for (const pool of Object.values(this.darts)) {
+      for (const dart of pool) this.scene.remove(dart);
+      pool.length = 0;
     }
   }
 
@@ -640,8 +638,8 @@ export class View {
       fx.puff(e.x, e.y, e.z, false);
       this.jolt = Math.min(1.6, this.jolt + 0.12);
     } else if (e.k === 'flare') fx.flares(e.x, e.y, e.z);
-    else if (e.k === 'spark') fx.spark(e.x, e.y, e.z, e.hard, e.mine);
-    else if (e.k === 'puff') fx.puff(e.x, e.y, e.z, e.wet, e.cannon);
+    else if (e.k === 'spark') fx.spark(e.x, e.y, e.z, e.hard, true);
+    else if (e.k === 'puff') fx.puff(e.x, e.y, e.z, e.wet, e.cannon || e.bullet);
     else if (e.k === 'fire') {
       if (e.what === 'gun' && e.mine) fx.shell(e.x - Math.sin(e.yaw) * 1.6, e.y, e.z - Math.cos(e.yaw) * 1.6, e.yaw, sim.me.vx, sim.me.vz);
       const yaw = e.mine && e.what === 'gun' && this.seat.active ? sim.me.yaw : e.yaw;
@@ -880,17 +878,20 @@ export class View {
     });
 
     // ---------- rockets and missiles ----------
-    let [r, s] = [0, 11];
-    this.darts.forEach((d) => (d.visible = false));
+    const used = { rocket: 0, missile: 0 };
     for (const shot of sim.shots) {
       if (['gun', 'mg', 'shell'].includes(shot.kind)) continue;
-      const d = shot.kind === 'rocket' ? (r < 11 ? this.darts[r++] : null) : s < 20 ? this.darts[s++] : null;
-      if (d) {
-        d.visible = true;
-        d.position.set(shot.x, shot.y, shot.z);
-        d.lookAt(shot.x + shot.vx, shot.y + shot.vy, shot.z + shot.vz);
-        d.scale.setScalar(shot.kind === 'rocket' ? 1.5 : shot.kind === 'sam' ? 1.15 : 0.6);
+      const kind = shot.kind === 'rocket' ? 'rocket' : 'missile';
+      const pool = this.darts[kind], i = used[kind]++;
+      if (!pool[i]) {
+        pool[i] = model(kind === 'rocket' ? 'rocket' : 'sam_missile');
+        this.scene.add(pool[i]);
       }
+      const d = pool[i];
+      d.visible = true;
+      d.position.set(shot.x, shot.y, shot.z);
+      d.lookAt(shot.x + shot.vx, shot.y + shot.vy, shot.z + shot.vz);
+      d.scale.setScalar(shot.kind === 'rocket' ? 1.5 : shot.kind === 'sam' ? 1.15 : 0.6);
       const v = Math.hypot(shot.vx, shot.vy, shot.vz);
       const [bx, by, bz] = [shot.vx / v, shot.vy / v, shot.vz / v];
       const n = shot.kind === 'sam' ? 2 : 1;
@@ -898,6 +899,10 @@ export class View {
         const o = 1 + k * 0.6;
         fx.trail(shot.x - bx * o, shot.y - by * o, shot.z - bz * o, shot.kind === 'sam' ? 1.9 : 1, 0, k ? 0 : 0.55);
       }
+    }
+    for (const kind of ['rocket', 'missile'] as const) {
+      const pool = this.darts[kind];
+      for (let i = used[kind]; i < pool.length; i++) pool[i].visible = false;
     }
     fx.drawShots(sim.shots, cam, inside);
 

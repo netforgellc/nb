@@ -23,6 +23,8 @@ import { launcher, type Block, type Zone } from './zone';
 export const STEP = 1 / 60;
 export const TOP_SPEED = 40;
 const CRUISE = 13;
+// Player shots should survive through the cockpit's 535 m fog line.
+const PLAYER_SHOT_RANGE = 550;
 /** What hangs on the winch: rope length, how fast it swings, and how much of its pull reaches the helicopter. */
 const ROPE = 8.5;
 const GRAVITY = 16;
@@ -253,7 +255,7 @@ export type Happening =
   | { k: 'cash'; n: number; why: string }
   | { k: 'flare'; x: number; y: number; z: number }
   | { k: 'spark'; x: number; y: number; z: number; mine: boolean; hard: boolean }
-  | { k: 'puff'; x: number; y: number; z: number; wet: boolean; cannon?: boolean }
+  | { k: 'puff'; x: number; y: number; z: number; wet: boolean; cannon?: boolean; bullet?: boolean }
   | { k: 'fire'; x: number; y: number; z: number; yaw: number; what: ShotKind; mine: boolean }
   | { k: 'ouch'; harm: number; x: number; z: number }
   | { k: 'say'; words: string; keep: number; now: boolean; who?: string; wait?: boolean }
@@ -803,7 +805,7 @@ export class Sim {
     const { x, y, z } = ray;
     const at = (d: number) => ({ x: me.x + x * d, y: me.y + y * d, z: me.z + z * d });
     const solid = (d: number) => land.top(me.x + x * d, me.z + z * d) >= me.y + y * d;
-    let end = 200;
+    let end = PLAYER_SHOT_RANGE;
     for (let d = 1; d <= end; d++) {
       if (!solid(d)) continue;
       end = d;
@@ -899,7 +901,7 @@ export class Sim {
       far = Math.hypot(tx - o.x, at.y - o.y, tz - o.z) || 1;
       const j = () => (this.r() - 0.5) * 2 * spread;
       const [x, y, z] = [(tx - o.x) / far + j(), (at.y - o.y) / far + j() * 0.6, (tz - o.z) / far + j()];
-      this.shots.push({ ...o, kind, mine: true, vx: x * fast, vy: y * fast, vz: z * fast, life: kind === 'gun' ? 0.75 : 2, harm, age: 0, from: 'me', past: !!f });
+      this.shots.push({ ...o, kind, mine: true, vx: x * fast, vy: y * fast, vz: z * fast, life: PLAYER_SHOT_RANGE / fast + 0.15, harm, age: 0, from: 'me', past: !!f });
       this.events.push({ k: 'fire', ...o, yaw: me.yaw, what: kind, mine: true });
     };
     const off = offNose(this);
@@ -1577,7 +1579,7 @@ export class Sim {
         } else if (s.mine && TIERS.shell[this.gear.ups.gun]) {
           this.splash(s.x, floor, s.z, TIERS.shell[this.gear.ups.gun], TIERS.shell[this.gear.ups.gun]);
           this.events.push({ k: 'spark', x: s.x, y: floor, z: s.z, mine: true, hard: true });
-        } else this.events.push({ k: 'puff', x: s.x, y: floor, z: s.z, wet, cannon: s.mine && s.kind === 'gun' });
+        } else this.events.push({ k: 'puff', x: s.x, y: floor, z: s.z, wet, cannon: s.mine && s.kind === 'gun', bullet: !s.mine && s.kind === 'mg' });
       } else if (s.life <= 0 && (s.kind === 'sam' || s.to)) this.boom(s.x, s.y, s.z, 0.6, 'sam');
     }
     this.shots = this.shots.filter((s) => s.life > 0);

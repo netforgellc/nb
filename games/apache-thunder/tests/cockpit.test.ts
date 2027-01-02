@@ -216,3 +216,13 @@ it('resets an unfinished lock, refuses targets behind cover and chooses air ammo
   run(s, 1, { ...up(), missile: true });
   expect(s.me.air).toBe(stock-1);
 });
+
+it.each(['gun', 'rocket'] as const)('a long cockpit %s shot reaches visible terrain instead of expiring', (kind) => {
+  const s = flight();
+  const sight = { yaw: 0, pitch: Math.atan2(5 - s.me.y, 310) };
+  run(s, 1, { sight, wide: true, [kind]: true });
+  expect(s.shots.some(q => q.kind === kind)).toBe(true);
+  run(s, 260);
+  const impacts = s.events.filter(e => (e.k === 'puff' || e.k === 'boom') && e.z > 240);
+  expect(impacts.length).toBeGreaterThan(0);
+});
