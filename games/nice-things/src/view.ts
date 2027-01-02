@@ -1,18 +1,23 @@
 // Draws the shop. It reads the rules and never changes them.
 import * as THREE from 'three';
+import { Aisles } from './aisles';
 import { Bull } from './bull';
 import { Man } from './man';
 import { Cloths } from './cloth';
 import { Court, yardFurniture } from './court';
 import { DEEP, Heaps } from './heaps';
 import { chinaLook, chinaShape, model, reflections } from './models';
+import { Market } from './grocery';
+import { buildMarket, FOOT, office, OFFICE, PANELS } from './fifties';
 import type { Owner } from './owner';
-import { KINDS, SHELF_D, TABLE_H, TOUGH, type Kind, type Room } from './room';
+import { Rolls } from './roll';
+import { BAND, GOODS, KINDS, SHELF_D, TABLE_H, TOUGH, type Kind, type Room } from './room';
 import { Shards, stretches } from './shards';
 import { buildShop } from './shop';
 import type { Event, Sim } from './sim';
 import { Square, type Town } from './square';
 import { aim, Street } from './street';
+import { Corner } from './bandstand';
 import { TINTS } from './tints';
 import { BROOM, Yard } from './yard';
 
@@ -29,6 +34,8 @@ const MARKS = 16;
 /** Boards lying about, and from how many on the oldest are cleared away off the screen. */
 const PLANKS = 600;
 const ENOUGH = 420;
+/** What the bandstand is painted in. */
+const PAINTS = [0x1f9a9a, 0xfff4d8, 0xfff4d8, 0xe8743b].map((c) => new THREE.Color(c));
 
 export class View {
   readonly gl: THREE.WebGLRenderer;
@@ -67,6 +74,9 @@ export class View {
   private spot: THREE.Group | null = null;
   private court: Court | null = null;
   private square: Square | null = null;
+  private paints: THREE.Color[] | null = null;
+  private aisles: Aisles | null = null;
+  private rolls = new Rolls();
   /** What the street shows of his progress. Set it before going there. */
   town: Town | null = null;
   private ghost!: THREE.MeshBasicMaterial;
@@ -122,7 +132,7 @@ export class View {
     this.tables = [];
     this.marks = [];
     this.ladder = this.fan = this.lift = this.lever = this.gong = this.spot = null;
-    this.court = this.square = null;
+    this.court = this.square = this.aisles = null;
     this.band = null;
     this.scene.background = new THREE.Color(0x2a1f2b);
     this.scene.environment = this.glints;
@@ -133,7 +143,7 @@ export class View {
     sun.position.set(-6, 13, 8);
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(phone ? (room.w > 9 ? 1536 : 1024) : room.w > 9 ? 3072 : 2048);
-    Object.assign(sun.shadow.camera, { left: -room.w - 3, right: room.w + 3, top: room.d + 3.5, bottom: -room.d - 3.5, near: 1, far: 34 });
+    Object.assign(sun.shadow.camera, { left: -Math.min(16, room.w) - 3, right: Math.min(16, room.w) + 3, top: room.d + 3.5, bottom: -room.d - 3.5, near: 1, far: 34 });
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.03;
     this.scene.add(sun);
@@ -141,7 +151,7 @@ export class View {
     // ---------- the shop ----------
     if (room.yard) this.court = new Court(this.scene, room, sun, above);
     if (sim instanceof Street) this.square = new Square(this.scene, sim, this.town!, sun, above);
-    const shop = room.yard || room.street ? yardFurniture() : buildShop(this.scene, room);
+    const shop = room.yard || room.street ? yardFurniture() : room.carts ? buildMarket(this.scene, room) : buildShop(this.scene, room);
     sim.shelves.forEach((s, i) => { const g = new THREE.Group(); g.add(shop.shelf(sim.half(i) * 2, s.free)); this.shelves.push(g); this.scene.add(g); });
     sim.tables.forEach((t) => {
       // Turned round its middle, so that it flips like a table.
@@ -201,11 +211,14 @@ export class View {
       this.spot.children.forEach((o) => (o.renderOrder = 4));
       this.scene.add(this.spot);
     }
+    this.owner.dress(room.carts ? 'manager' : 'owner');
     if (room.yard) { this.owner.all.position.set(room.window.x, room.window.y - 0.1, -room.d - 0.75); this.scene.add(this.owner.all); } else if (!room.street) this.window();
 
     // ---------- china, whole and broken ----------
+    if (sim instanceof Market) this.aisles = new Aisles(this.scene, sim);
     for (const k of KINDS) {
-      const mesh = new THREE.InstancedMesh(chinaShape(k), chinaLook(), TOUGH.has(k) ? 60 : room.yard ? 280 : sim.pieces.filter((p) => p.kind === k).length + (k === 'crate' ? 30 : 150));
+      if ((GOODS.has(k) && !this.aisles) || (BAND.has(k) && !(sim instanceof Corner))) continue;
+      const mesh = new THREE.InstancedMesh(chinaShape(k), chinaLook(), k === 'dented' ? 500 : TOUGH.has(k) ? 60 : room.yard ? 280 : sim.pieces.filter((p) => p.kind === k).length + (k === 'crate' ? 30 : 150));
       mesh.castShadow = true;
       mesh.receiveShadow = !phone;
       mesh.frustumCulled = false;
@@ -217,11 +230,14 @@ export class View {
     dull.roughness = 0.42;
     this.bits = new THREE.InstancedMesh(chinaShape('shard'), dull, this.shards.max);
     this.bits.setColorAt(0, TINTS[0]!);
-    this.wood = new THREE.InstancedMesh(chinaShape('plank'), board, PLANKS);
+    // Enamel or paint instead of plain boards.
+    this.paints = room.carts ? PANELS : sim instanceof Corner ? PAINTS : null;
+    this.wood = new THREE.InstancedMesh(chinaShape(this.paints ? 'panel' : 'plank'), board, PLANKS);
+    if (this.paints) this.wood.setColorAt(0, this.paints[0]!);
     for (const x of [this.bits, this.wood]) { x.count = 0; x.frustumCulled = false; x.receiveShadow = true; this.scene.add(x); }
     this.wood.castShadow = true;
 
-    this.stand = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.9, 0], [0.9, 0.08], [0.82, 0.12], [0.76, 0.2], [0.8, 0.28], [0.86, 0.3], [0.86, 0.36], [0, 0.36]].map(([x, y]) => new THREE.Vector2(x, y)), 40), new THREE.MeshStandardMaterial({ color: 0x6d2a4a, roughness: 0.35, envMapIntensity: 0.7 }));
+    this.stand = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.9, 0], [0.9, 0.08], [0.82, 0.12], [0.76, 0.2], [0.8, 0.28], [0.86, 0.3], [0.86, 0.36], [0, 0.36]].map(([x, y]) => new THREE.Vector2(x, y)), 40), new THREE.MeshStandardMaterial({ color: room.carts ? FOOT : 0x6d2a4a, roughness: 0.35, envMapIntensity: 0.7 }));
     this.stand.scale.set(room.tower.r / 0.85, 1, room.tower.r / 0.85);
     this.stand.position.set(room.tower.x, 0, room.tower.z);
     this.stand.castShadow = this.stand.receiveShadow = true;
@@ -253,20 +269,28 @@ export class View {
 
   /** The sky behind the glass, and the owner in front of it. */
   private window(): void {
-    const W = this.room.window;
-    // The sky is only drawn where it is seen through the window, or it would stick out above the wall.
-    const sky = new THREE.Mesh(new THREE.PlaneGeometry(W.w + 6, W.h + 7), new THREE.ShaderMaterial({
-      uniforms: { hole: { value: new THREE.Vector4(W.x, W.y, W.w / 2, W.h / 2) }, wall: { value: -this.room.d }, tint: { value: new THREE.Color(0xa9d8f0) } },
-      vertexShader: 'varying vec3 at; void main() { vec4 p = modelMatrix * vec4(position, 1.0); at = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+    const W = this.room.window, inside = !!this.room.carts, size = inside ? OFFICE : { w: W.w + 6, h: W.h + 7 };
+    // The sky, or his office, is only drawn where it is seen through the window, or it would stick out above the wall.
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(size.w, size.h), new THREE.ShaderMaterial({
+      uniforms: { hole: { value: new THREE.Vector4(W.x, W.y, W.w / 2, W.h / 2) }, wall: { value: -this.room.d }, tint: { value: new THREE.Color(0xa9d8f0) }, room: { value: inside ? office() : null } },
+      defines: inside ? { INSIDE: '' } : {},
+      vertexShader: 'varying vec3 at; varying vec2 on; void main() { on = uv; vec4 p = modelMatrix * vec4(position, 1.0); at = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
       fragmentShader: `uniform vec4 hole; uniform float wall; uniform vec3 tint; varying vec3 at;
+        #ifdef INSIDE
+          uniform sampler2D room; varying vec2 on;
+        #endif
         void main() {
           vec3 q = mix(cameraPosition, at, (wall - cameraPosition.z) / (at.z - cameraPosition.z));
           if (abs(q.x - hole.x) > hole.z || abs(q.y - hole.y) > hole.w) discard;
-          gl_FragColor = vec4(tint, 1.0);
+          #ifdef INSIDE
+            gl_FragColor = vec4(texture2D(room, on).rgb * 0.9, 1.0);
+          #else
+            gl_FragColor = vec4(tint, 1.0);
+          #endif
           #include <colorspace_fragment>
         }`,
     }));
-    sky.position.set(W.x, W.y, -this.room.d - 2.2);
+    sky.position.set(W.x, W.y, -this.room.d - (inside ? 1.35 : 2.2));
     this.owner.all.position.set(W.x, W.y - 0.1, -this.room.d - 0.75);
     this.scene.add(sky, this.owner.all);
   }
@@ -359,11 +383,19 @@ export class View {
         const r = () => Math.random() - 0.5;
         const plank = { p: new THREE.Vector3(e.x + r() * e.w, Math.max(0.1, e.y), e.z + r() * e.d), v: new THREE.Vector3(e.vx + r() * 3, 1.5 + Math.random() * 2, e.vz + r() * 3), q: new THREE.Quaternion().setFromAxisAngle(UP, r() * 3), s: new THREE.Vector3(0.5 + Math.random() * 0.8, 0.06, 0.16), axis: new THREE.Vector3(r(), r(), r()).normalize(), spin: 6 * r() };
         const gone = this.planks.length < PLANKS ? -1 : this.planks.findIndex((q) => q.gone);
-        if (gone >= 0) this.planks[gone] = plank; else if (this.planks.length < PLANKS) this.planks.push(plank);
+        const at = gone >= 0 ? gone : this.planks.length;
+        if (at >= PLANKS) continue;
+        this.planks[at] = plank;
+        if (!this.paints) continue;
+        // Wider, and in color.
+        plank.s.set(0.35 + Math.random() * 0.6, 0.04, 0.2 + Math.random() * 0.2);
+        this.wood.setColorAt(at, this.paints[Math.floor(Math.random() * this.paints.length)]!);
+        this.wood.instanceColor!.needsUpdate = true;
       }
       this.shake = Math.max(this.shake, 0.05);
     } else if (e.type === 'clump') for (let k = 0; k < (this.phone ? 5 : 8); k++) this.shards.add(e.x, 0.2, e.z, 0, e.power ? 0.5 : 1.5, 0, 0.12, k % 6, 2);
     else if (e.type === 'bump' || e.type === 'flip' || e.type === 'drive') this.shake = Math.max(this.shake, 0.04);
+    else if (e.type === 'geyser' || e.type === 'collapse') this.shake = 0.14;
     else if (e.type === 'fall' || e.type === 'spin' || e.type === 'ram' || e.type === 'lever') this.shake = 0.08;
     else if (e.type === 'flop' || e.type === 'land') this.shake = 0.07 + e.power * 0.05;
     // Scraps of the balloons.
@@ -403,7 +435,7 @@ export class View {
     if (this.square) {
       this.v.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(this.camera).sub(this.camera.position);
       const p = this.camera.position;
-      return aim({ x: p.x, y: p.y, z: p.z, ux: this.v.x, uy: this.v.y, uz: this.v.z }, (this.sim as Street).unlocked);
+      return aim({ x: p.x, y: p.y, z: p.z, ux: this.v.x, uy: this.v.y, uz: this.v.z }, (this.sim as Street).unlocked, (this.sim as Street).town);
     }
     this.v.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(this.camera).sub(this.camera.position);
     const k = -(this.camera.position.y - 0.6 - this.sim.bull.y) / this.v.y;
@@ -416,7 +448,7 @@ export class View {
     this.crunched = this.shards.scatter(b.x, b.z, b.vx, b.vz, b.mode === 'run' || b.mode === 'skid' ? 0.75 : 0.5);
     this.shards.step(dt);
     this.shards.thin((x, z) => this.seen(x, z));
-    this.drawPieces();
+    this.drawPieces(dt);
     this.drawShards();
     this.drawPlanks(dt);
     sim.shelves.forEach((s, i) => {
@@ -467,6 +499,8 @@ export class View {
       for (const o of sim.rolling()) this.shards.scatter(o.x, o.z, o.vx, o.vz, 0.85);
     }
     if (this.square && sim instanceof Street) this.square.draw(sim, dt, this.calm);
+    if (this.aisles && sim instanceof Market) this.aisles.draw(sim, this.calm);
+    this.hero.splat(sim instanceof Market ? sim.mess : [], TINTS);
     this.drawMarks();
     this.drawMan(owner, real);
     // Only a help while playing. Up close, at the end, it looks odd.
@@ -492,7 +526,7 @@ export class View {
     });
   }
 
-  private drawPieces(): void {
+  private drawPieces(dt: number): void {
     const n: Partial<Record<Kind, number>> = {}, { sim } = this, size = this.one.clone();
     for (const p of sim.pieces) {
       if (p.state === 'gone' || p.tint < 0) continue;
@@ -500,6 +534,7 @@ export class View {
       if (k >= mesh.instanceMatrix.count) continue;
       // Each piece is turned a little differently on its shelf.
       this.q.setFromAxisAngle(UP, p.face !== undefined ? -p.face : p.kind === 'crate' ? Math.sin(p.slip * 90) * (p.on === 'tower' ? 0.06 : 0.12) - (p.on === 'tower' && p.size > 1 && p.size < 1.2 ? Math.atan2(p.home.z - this.room.tower.z, p.home.x - this.room.tower.x) : 0) : p.kind === 'plate' ? 0 : FACING.has(p.kind) ? -0.9 + Math.sin(p.slip * 90) * 0.5 : Math.sin(p.slip * 90) * 1.2);
+      if (this.aisles && this.rolls.place(p, this.v, this.q, dt)) { mesh.setMatrixAt(k, this.m.compose(this.v, this.q, size.setScalar(p.size))); mesh.setColorAt(k, TINTS[p.tint]!); continue; }
       if (p.turn) this.q.premultiply(this.q2.setFromAxisAngle(this.v.set(Math.cos(p.axis), 0, Math.sin(p.axis)), p.turn));
       else if (typeof p.on === 'number') this.q.premultiply(this.q2.setFromAxisAngle(this.v.set(0, 0, 1), -sim.shelves[p.on]!.lean));
       else if (p.on === 'tower' && sim.tower.lean) this.q.premultiply(this.q2.setFromAxisAngle(this.v.set(sim.tower.dz, 0, -sim.tower.dx), sim.bend(p.home.y)));
@@ -578,9 +613,9 @@ export class View {
     const back = tall ? wide(PLAY.tall) : Math.max(wide(PLAY.wide), PLAY.back), room = Math.max(0, this.room.w + 0.4 - back * half * camera.aspect);
     let to = { x: Math.max(-room, Math.min(room, b.x)), y: 1, z: b.z * (tall ? 0.55 : PLAY.deep) - 0.35, pitch: PLAY.pitch, back }, k = 5;
     if (this.square) {
-      // Lower and further off than in a room, so that signs can be read. Upright, the card is at the top, so he stands lower.
-      const far = Math.max(wide(tall ? STROLL.tall : STROLL.wide), STROLL.back), rest = Math.max(0, 16.5 - far * half * camera.aspect);
-      to = { x: Math.max(-rest, Math.min(rest, b.x)), y: tall ? 3.4 : 2.1, z: b.z * 0.5 - 2.6, pitch: STROLL.pitch, back: far };
+      // At the right end it moves over for the archway. Lower and further off than in a room, so that signs can be read. Upright, the card is at the top, so he stands lower.
+      const far = Math.max(wide(tall ? STROLL.tall : STROLL.wide), STROLL.back), rest = Math.max(0, 16.5 - far * half * camera.aspect), over = (this.sim as Street).town.id === 'square' ? 0 : Math.max(0, Math.min(1, (b.x - 7) / 5)), x = Math.max(-rest, Math.min(rest, b.x));
+      to = { x: x + Math.min(over * over * (3 - 2 * over) * 4.7, Math.max(0, b.x + 0.4 - x)), y: tall ? 3.4 : 2.1, z: b.z * 0.5 - 2.6, pitch: STROLL.pitch, back: far };
     } else if (this.shot === 'tower') { to = { x: this.room.tower.x + t.dx * 0.9, y: 1.5, z: this.room.tower.z + t.dz * 0.5, pitch: 0.25, back: Math.max(wide(tall ? 6 : 9), 12) }; k = 2.6; }
     else if (this.shot === 'window') { to = { x: this.room.window.x, y: this.room.window.y, z: -this.room.d, pitch: 0.12, back: Math.max(wide(3.6), 7) }; k = 4; }
     else if (this.shot === 'bull') { to = { x: b.x, y: 1, z: b.z, pitch: 0.35, back: Math.max(wide(3.4), 6) }; }

@@ -1,16 +1,18 @@
 // How long a go lasts, what each move is worth, and how heavy the worst moment is. Run: npm run measure
 import { CLUMSY, play, SHARP, type Style } from '../tests/bot';
 import { IDLE, LOW, Sim, STEP } from '../src/sim';
-import { ROOMS } from '../src/room';
+import { GROCERY, ROOMS } from '../src/room';
+import { Market } from '../src/grocery';
 import { earned } from '../src/stars';
 
 const mid = (l: number[]) => l.sort((a, b) => a - b)[l.length >> 1]!;
 const players: [string, Style][] = [['sharp', SHARP], ['clumsy', CLUMSY], ['no kick', { ...SHARP, kick: false }], ['no toss', { ...SHARP, toss: false }], ['only charge', { ...SHARP, kick: false, toss: false }], ['no charge', { ...SHARP, charge: false }]];
-for (const room of Object.values(ROOMS)) {
-  console.log(`${new Sim(1, room).pieces.length} pieces in the ${room.name.toLowerCase()}`);
+const only = process.argv[2], start = (seed: number, room: Sim['room']) => (room.carts ? new Market(seed) : new Sim(seed, room));
+for (const room of [...Object.values(ROOMS), GROCERY].filter((r) => !only || r.id === only)) {
+  console.log(`${start(1, room).pieces.length} pieces in the ${room.name.toLowerCase()}`);
   console.log('player        ready  end   combo  bill     broken  unfinished   (medians of 40 goes)');
   for (const [name, style] of players) {
-    const rows = Array.from({ length: 40 }, (_, i) => { const s = new Sim(i + 1, room), t = play(s, style); return { ...t, combo: s.best, bill: s.bill, broken: s.broken, over: s.over, stars: earned(s) }; });
+    const rows = Array.from({ length: 40 }, (_, i) => { const s = start(i + 1, room), t = play(s, style); return { ...t, combo: s.best, bill: s.bill, broken: s.broken, over: s.over, stars: earned(s) }; });
     console.log(name.padEnd(12), String(mid(rows.map((r) => r.readyAt || 999)).toFixed(0)).padStart(5), mid(rows.map((r) => r.end)).toFixed(0).padStart(5), String(mid(rows.map((r) => r.combo))).padStart(6), ('$' + mid(rows.map((r) => r.bill))).padStart(9), String(mid(rows.map((r) => r.broken))).padStart(6), String(rows.filter((r) => !r.over).length).padStart(6), '   stars: combo', rows.filter((r) => r.stars[0]).length, 'challenge', rows.filter((r) => r.stars[1]).length, 'secret', rows.filter((r) => r.stars[2]).length, 'none', rows.filter((r) => !r.stars.some(Boolean)).length, '  combos', rows.map((r) => r.combo).sort((a, b) => a - b).filter((_, i) => i % 8 === 4).join(' '), ' bills', rows.map((r) => Math.round(r.bill / 1000)).sort((a, b) => a - b).filter((_, i) => i % 8 === 4).join(' '));
   }
 }

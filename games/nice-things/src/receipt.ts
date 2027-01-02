@@ -1,7 +1,7 @@
 // What the bill says. The lines, apart from the page that prints them.
 import type { Sim } from './sim';
 
-const NAMES: Record<string, string> = { cup: 'Teacups', plate: 'Plates', bowl: 'Bowls', teapot: 'Teapots', vase: 'Vases', table: 'Tables', shelf: 'Shelves', platter: 'Platters', tureen: 'Tureens', bigpot: 'Giant teapots', urn: 'Urns', jug: 'Jugs', swan: 'Swans', piggy: 'Piggy banks', cakestand: 'Cake stands', bust: 'Busts of the owner', poodle: 'Porcelain poodles', floorvase: 'Floor vases', teaset: 'Cups with saucers', caddy: 'Tea caddies', samovar: 'Samovars', cake: 'Porcelain cakes', flamingo: 'Porcelain flamingos', gnome: 'Porcelain gnomes', throne: 'Porcelain thrones', bath: 'Bathtubs', elephant: 'Porcelain elephants', egg: 'Jeweled eggs', clock: 'Mantel clocks', lion: 'Guardian lions', likeness: 'Statues of a bull', crate: 'Crates, unopened', piano: 'Grand pianos', chandelier: 'Chandeliers', roller: 'Elephants on wheels', giantplate: 'Giant plates', broom: 'Sweepers' };
+const NAMES: Record<string, string> = { cup: 'Teacups', plate: 'Plates', bowl: 'Bowls', teapot: 'Teapots', vase: 'Vases', table: 'Tables', shelf: 'Shelves', platter: 'Platters', tureen: 'Tureens', bigpot: 'Giant teapots', urn: 'Urns', jug: 'Jugs', swan: 'Swans', piggy: 'Piggy banks', cakestand: 'Cake stands', bust: 'Busts of the owner', poodle: 'Porcelain poodles', floorvase: 'Floor vases', teaset: 'Cups with saucers', caddy: 'Tea caddies', samovar: 'Samovars', cake: 'Porcelain cakes', flamingo: 'Porcelain flamingos', gnome: 'Porcelain gnomes', throne: 'Porcelain thrones', bath: 'Bathtubs', elephant: 'Porcelain elephants', egg: 'Jeweled eggs', clock: 'Mantel clocks', lion: 'Guardian lions', likeness: 'Statues of a bull', crate: 'Crates, unopened', piano: 'Grand pianos', chandelier: 'Chandeliers', roller: 'Elephants on wheels', giantplate: 'Giant plates', broom: 'Sweepers', can: 'Soup cans', cereal: 'Cereal, hand-rolled', jam: 'Heirloom jam', milk1: 'Milk, single cow', soda: 'Vintage sodas', eggs: 'Eggs, by the half dozen', melon: 'Hand-raised melons', orange: 'Oranges, polished', shopper: 'Shoppers' };
 const NOTES: Record<string, string[]> = {
   cup: ['One was only looked at.', 'The saucers are heartbroken.'],
   plate: ['Dinner is cancelled.', 'It was a set. Was.'],
@@ -39,6 +39,15 @@ const NOTES: Record<string, string[]> = {
   roller: ['The wheels are fine.', 'It never forgot how to brake. It never knew.'],
   broom: ['It was only trying to help.', 'It had nearly finished.'],
   giantplate: ['For giant sandwiches.', 'Lovely row. Was.'],
+  can: ['Dented. Half price, he was told.', 'They were alphabetical.'],
+  cereal: ['Now with extra crunch.', 'The toy inside survived.'],
+  jam: ['Everybody was in it.', 'Spread a little thin.'],
+  milk1: ['Nobody cried.', 'Best before: just now.'],
+  soda: ['Do not shake, it said.', 'Launched successfully.'],
+  eggs: ['He did walk on them.', 'Scrambled, on the house.'],
+  melon: ['Each had its own name.', 'They were on a roll.'],
+  orange: ['Freshly squeezed.', 'Nothing rhymes with what he did.'],
+  shopper: ['Slightly rearranged.', 'Express lane.'],
   shelf: ['They leaned on each other.', 'Some assembly required.'],
 };
 /** From a billion on it is shortened, or it would run off a phone. */

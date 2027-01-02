@@ -74,6 +74,9 @@ function think(sim: Sim, style: Style, rnd: () => number): { do: 'charge' | 'kic
   for (let k = 0; k < 24; k++) {
     const q = (k / 24) * 6.283;
     let n = 0, d = 2;
+    // The pyramid stands in the middle of the aisles. Nobody runs into it over and over before it is ready.
+    const { tower } = sim.room, tu = (tower.x - b.x) * Math.cos(q) + (tower.z - b.z) * Math.sin(q);
+    if (sim.room.carts && !sim.ready && tu > 0 && tu < 7 && Math.abs((tower.x - b.x) * Math.sin(q) - (tower.z - b.z) * Math.cos(q)) < tower.r + 0.5) continue;
     for (const p of low) { const u = (p.x - b.x) * Math.cos(q) + (p.z - b.z) * Math.sin(q), s = Math.abs((p.x - b.x) * Math.sin(q) - (p.z - b.z) * Math.cos(q)); if (u > 0 && u < 8 && s < 0.8) { n += 1 / (1 + u * 0.15); d = Math.max(d, u); } }
     n *= 0.85 + rnd() * 0.3;
     if (n > top) { top = n; a = q; len = d; }

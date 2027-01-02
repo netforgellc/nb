@@ -1,9 +1,11 @@
 // The Blender models, made by tools/models.py, and what they are made of. Load them once before drawing.
 import * as THREE from 'three';
+import { goods } from './goods';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import file from '../assets/models.glb?url';
 import street from '../assets/street.glb?url';
 import outfits from '../assets/outfits.glb?url';
+import corner from '../assets/corner.glb?url';
 
 /** Skin and cloth are soft, eyes and hooves shine, and what glows ignores the light. */
 export const LOOKS: Record<string, THREE.Material> = {
@@ -48,6 +50,9 @@ export const loadModels = (): Promise<void> => load([file, street]);
 let sewn: Promise<void> | null = null;
 /** The outfits, fetched the first time they are wanted. After a failure the next call tries again. */
 export const loadOutfits = (): Promise<void> => (sewn ??= load([outfits]).catch((e) => { sewn = null; throw e; }));
+/** The square round the corner, fetched when he goes there. */
+let laid: Promise<void> | null = null;
+export const loadCorner = (): Promise<void> => (laid ??= load([corner]).catch((e) => { laid = null; throw e; }));
 /** Part of an outfit, if there is one. */
 export const clothes = (name: string, to: THREE.Object3D): THREE.Group[] => (kit.has(name) ? [model(name, to)] : []);
 
@@ -93,6 +98,8 @@ export function skin(parts: string[]): THREE.BufferGeometry {
  * color, 2 gold. `soft` is the baked shadow. Other materials (the stool's wood) come along as plain color in `own`.
  */
 export function chinaShape(name: string): THREE.BufferGeometry {
+  const own = goods(name);
+  if (own) return own;
   const out: Record<'position' | 'normal' | 'own' | 'band' | 'soft', number[]> = { position: [], normal: [], own: [], band: [], soft: [] }, index: number[] = [];
   for (const { geometry: g, look } of pieces(name)) {
     const at = out.band.length, n = g.getAttribute('position').count, c = g.getAttribute('color'), kind = { china: 0, paint: 1, gold: 2 }[look] ?? 3;
