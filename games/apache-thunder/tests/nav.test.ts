@@ -13,12 +13,20 @@ function start() {
   return new Sim(zone, gear(save.slots, save.ups), save);
 }
 
-// Record the actual visor lettering, without a DOM or WebGL scene.
-function draw(s: Sim, yaw = Math.PI, saved = false) {
+type Marker = { color: string; points: [number, number][] };
+
+// Record the actual visor lettering and filled paths, without a DOM or WebGL scene.
+function draw(s: Sim, yaw = Math.PI, saved = false, markers: Marker[] = []) {
   const text: string[] = [];
+  let points: Marker['points'] = [];
   const p = new Proxy({
     canvas: { width: 1000, height: 600 },
+    fillStyle: '',
     fillText: (label: string) => text.push(label),
+    beginPath: () => { points = []; },
+    moveTo: (x: number, y: number) => points.push([x, y]),
+    lineTo: (x: number, y: number) => points.push([x, y]),
+    fill() { markers.push({ color: this.fillStyle, points }); },
   }, { get: (obj, key) => Reflect.get(obj, key) ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
   const nav = new Nav();
   nav.draw(p, s, { seat: { yaw } } as View, 1);
@@ -39,6 +47,20 @@ it('steers from the sight across north with independent off-scale home and job b
   expect(hud).toContain('JOB >');
   expect(hud).toContain('300 M');
   expect(draw(s, Math.PI / 2)).toContain('090°');
+});
+it('draws matching triangles for home and the mission, in their own colors', () => {
+  const s = start(), markers: Marker[] = [];
+  s.jump({ ...s.home, z: s.home.z + 100 });
+  const j = s.jobs!.jobs.find(j => j.kind === 'hunt')!;
+  s.jobs!.track(j.id);
+  j.spot = { x: s.me.x + 25, z: s.home.z };
+  expect(draw(s, Math.PI, false, markers)).toContain('HOME  100 M');
+  const [job, home] = ['#ffc261', '#8fe3dc'].map(color => markers.find(marker => marker.color === color));
+  expect(job?.points).toHaveLength(3);
+  expect(home?.points).toHaveLength(3);
+  expect(home!.points[0][0]).not.toBeCloseTo(job!.points[0][0]);
+  const shape = ({ points }: Marker) => points.map(([x, y]) => [Math.round(x - points[0][0]), y]);
+  expect(shape(home!)).toEqual(shape(job!));
 });
 it('updates warship targets, escape clock and return cue even once tracking clears', () => {
   const s = start(), jobs = s.jobs!, ship = s.ship!;

@@ -35,27 +35,23 @@ function tape(p: CanvasRenderingContext2D, s: Sim, yaw: number, target?: Spot) {
     const x = flat(m, to) < 0.5 ? 0 : turn(Math.atan2(to.x - m.x, to.z - m.z), yaw) * deg * 4;
     if (home) {
       const d = flat(m, to);
-      const at = Math.max(-200, Math.min(200, x));
       const words = d < 3 ? 'HOME' : `HOME  ${range(d)}`;
       label(p, x < -208 ? `‹ ${words}` : x > 208 ? `${words} ›` : words,
-        Math.max(-163, Math.min(163, at)), 60, 13, cyan);
-      if (Math.abs(x) <= 208) {
-        p.fillStyle = cyan;
-        p.fillRect(at - 1, 38, 2, 13);
-      }
+        Math.max(-163, Math.min(163, x)), 60, 13, cyan);
     } else if (Math.abs(x) > 208) {
       label(p, x < 0 ? '< JOB' : 'JOB >', Math.sign(x) * 199, 47, 14, amber);
-    } else {
-      p.fillStyle = amber;
-      p.beginPath();
-      p.moveTo(x, 41);
-      p.lineTo(x - 7, 53);
-      p.lineTo(x + 7, 53);
-      p.fill();
     }
+    if (Math.abs(x) > 208) return;
+    p.fillStyle = home ? cyan : amber;
+    p.beginPath();
+    p.moveTo(x, 41);
+    p.lineTo(x - 7, 53);
+    p.lineTo(x + 7, 53);
+    p.fill();
   };
-  mark(s.home, true);
   if (target) mark(target, false);
+  // Home stays blue when the mission points back to the pad.
+  mark(s.home, true);
 }
 
 function objective(s: Sim) {
