@@ -18,6 +18,8 @@ const NAMES: Record<Weapon, string> = { gun: 'Gun', rocket: 'Rockets', missile: 
 
 export class Controls {
   private keys = new Set<string>();
+  private consoleKeys = false;
+  private missileTap = false;
   mouse = { x: 0, y: 0, on: false, left: false, right: false, middle: false };
   fly = none();
   aim = none();
@@ -56,7 +58,9 @@ export class Controls {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
       this.touch = false;
       // The arcade's buttons send keys that no person pressed: then there is no mouse to aim with
-      if (!e.isTrusted) this.mouse.on = false;
+      this.consoleKeys = !e.isTrusted;
+      if (this.consoleKeys) this.mouse.on = false;
+      if (!this.consoleKeys && !this.touch && !e.repeat && this.weapon === 'missile' && (e.code === 'KeyQ' || e.code === 'Space') && !this.keys.has(e.code)) this.missileTap = true;
       this.keys.add(e.code);
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -74,6 +78,8 @@ export class Controls {
           Object.assign(this.mouse, { x: e.clientX, y: e.clientY, on: true });
           this.grab();
         }
+        this.consoleKeys = false;
+        if (this.weapon === 'missile' && (e.button === 1 || e.button === 2)) this.missileTap = true;
         if (e.button === 0) this.mouse.left = true;
         if (e.button === 1) this.mouse.middle = true;
         if (e.button === 2) this.mouse.right = true;
@@ -110,6 +116,7 @@ export class Controls {
     addEventListener('pointermove', (e) => {
       if (e.pointerType === 'mouse') {
         // A second button pressed or let go while another is held comes as a move, not as a press
+        if (e.pointerType === 'mouse' && this.live && ((e.button === 1 && !this.mouse.middle && (e.buttons & 4)) || (e.button === 2 && !this.mouse.right && (e.buttons & 2))) && this.weapon === 'missile') this.missileTap = true;
         if (e.button !== -1 && this.live) Object.assign(this.mouse, { left: !!(e.buttons & 1), right: !!(e.buttons & 2), middle: !!(e.buttons & 4) });
         if (this.locked) return this.step(e);
         const far = Math.hypot(e.clientX - this.mouse.x, e.clientY - this.mouse.y);
@@ -191,12 +198,14 @@ export class Controls {
   }
   /** Gives the aiming thumb another weapon. */
   arm(w: Weapon): void {
+    if (w !== this.weapon) this.missileTap = false;
     this.weapon = w;
     this.el.rocket.classList.toggle('on', w === 'rocket');
     this.el.missile.classList.toggle('on', w === 'missile');
     this.el.aim.querySelector('i')!.textContent = NAMES[w];
   }
   clear(): void {
+    this.missileTap = false;
     this.keys.clear();
     this.held.clear();
     this.pressed.clear();
@@ -229,8 +238,12 @@ export class Controls {
     c.wide = true;
     c.rise = !!k('ShiftLeft','ShiftRight');
     c.gun = this.mouse.left;
-    c.rocket = !!k('KeyX') || this.mouse.right;
-    if (k('Space')) c[this.weapon] = true;
+    const selected = !this.consoleKeys && this.weapon === 'missile';
+    c.missileSelect = selected;
+    if (!this.consoleKeys) c.missile = selected && this.missileTap;
+    this.missileTap = false;
+    c.rocket = !!k('KeyX') || (this.mouse.right && !selected);
+    if (k('Space') && !selected) c[this.weapon] = true;
     if (this.mouse.on && under) c.at = under;
     else c.auto = true;
     return c;

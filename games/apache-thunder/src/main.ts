@@ -61,7 +61,7 @@ if(practice){
   const notes={convoy:'Strafe with A / D. Keep the truck in the sight with the mouse. Fire the cannon with left click.',ridge:'Hold Shift to rise above the ridge. E opens the gunner sight. T toggles thermal. Release Shift to duck back down.',rescue:'Approach slowly. Let go of the movement keys to brake. Watch the left screen for the winch view.'};
   briefing.innerHTML=`<article><small>APACHE THUNDER  &nbsp; / &nbsp; DESERT COAST &nbsp; · &nbsp; PRACTICE</small>
   <h1>Flight test</h1><nav><a href="?flight=campaign">Campaign</a>${(['convoy','ridge','rescue'] as const).map(id=>`<a href="?flight=${id}" class="${id===practice?'chosen':''}">${id}</a>`).join('')}</nav>
-  <p>${notes[practice]}</p><div>V &nbsp; Switch view &nbsp; · &nbsp; WASD &nbsp; Fly &nbsp; · &nbsp; Shift &nbsp; Climb &nbsp; · &nbsp; B &nbsp; Boost<br>E &nbsp; Gunner sight &nbsp; · &nbsp; T &nbsp; Thermal &nbsp; · &nbsp; Hold C &nbsp; Panel · Hold L &nbsp; Look<br>Mouse &nbsp; Left gun / right rockets / hold middle for missile<br>F &nbsp; Flares &nbsp; · &nbsp; Esc &nbsp; Pause &nbsp; · &nbsp; H &nbsp; Return to drills</div>
+  <p>${notes[practice]}</p><div>V &nbsp; Switch view &nbsp; · &nbsp; WASD &nbsp; Fly &nbsp; · &nbsp; Shift &nbsp; Climb &nbsp; · &nbsp; B &nbsp; Boost<br>E &nbsp; Gunner sight &nbsp; · &nbsp; T &nbsp; Thermal &nbsp; · &nbsp; Hold C &nbsp; Panel · Hold L &nbsp; Look<br>Mouse &nbsp; Left cannon / right rockets or locked missile (3 selects missiles)<br>F &nbsp; Flares &nbsp; · &nbsp; Esc &nbsp; Pause &nbsp; · &nbsp; H &nbsp; Return to drills</div>
   <button disabled>Preparing flight…</button><small>Practice does not save campaign progress.</small></article>`;
   document.body.append(briefing);
   addEventListener('keydown',e=>{if(e.code==='KeyH'&&!e.ctrlKey&&!e.metaKey&&!e.repeat&&playing){halt();location.reload();}});
@@ -121,9 +121,9 @@ function tick(dt: number): void {
   if (playing) {
     bank = Math.min(bank + dt * slow, 0.1);
     slow = Math.min(1, slow + dt * 0.7);
-    if (input.mouse.on && !input.touch && !flight.enabled) {
-      const r = view.ray(input.mouse.x, input.mouse.y);
-      under = sim.land.under(r.from, r.way);
+    const pointer = input.mouse.on && !input.touch && !flight.enabled ? view.ray(input.mouse.x, input.mouse.y) : undefined;
+    if (pointer) {
+      under = sim.land.under(pointer.from, pointer.way);
     } else under = null;
     while (bank >= STEP) {
       // Back to the gun when the rest is spent
@@ -134,6 +134,7 @@ function tick(dt: number): void {
         sound.click();
       }
       command = sim.over ? IDLE : flight.command(input.read(under),sim);
+      if (command.missileSelect) command.missileRay = pointer;
       sim.step(command);
       view.stepped(sim);
       bank -= STEP;

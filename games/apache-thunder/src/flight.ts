@@ -276,7 +276,7 @@ export class Flight {
       c.sight = { yaw: hold ? me.yaw : this.aimYaw, pitch: this.shotPitch, nose: this.pitch.nose };
       c.at = null;
       c.auto = false;
-      if (this.panel || this.feed.looking || this.block) c.gun = c.rocket = c.missile = false;
+      if (this.panel || this.feed.looking || this.block) c.gun = c.rocket = c.missile = c.missileSelect = false;
       if (this.flare) {
         c.flare = true;
         this.flare = false;
@@ -468,7 +468,23 @@ export class Flight {
           s.gunOnly ? 'GUN ONLY' : `${this.input.weapon.toUpperCase()}   /   ${ready ? 'RKT RDY' : !m.rockets ? 'RKT EMPTY' : m.reload > 0 ? 'RELOAD' : 'ALIGN NOSE'}`,
           ready ? green : gold,
         );
-        if (m.hold > 0) txt(cx, cy - 150 * u, 'MSL  /  LOCKING', gold);
+        if (this.input.weapon === 'missile') {
+          if (s.t - s.missileDenied < .85) txt(cx,cy - 135*u,'NOT LOCKED', gold);
+          for (const [i,f] of [m.on,s.missileSecond].entries()) {
+            if (!f || m.hold <= 0) continue;
+            const q = this.v.toScreen({x:f.x,y:f.y+SPECS[f.kind].tall*.6,z:f.z});
+            if (!q.on) continue;
+            const r = (48 - 25*m.hold)*u, b= r*.38, color=m.hold===1 ? green : gold;
+            p.save();
+            p.setLineDash(m.hold===1?[]:[4*u,3*u]);
+            for (const sx of [-1,1]) for (const sy of [-1,1]) {
+              const X=q.x+sx*r, Y=q.y+sy*r;
+              line(X,Y,X-sx*b,Y,color);line(X,Y,X,Y-sy*b,color);
+            }
+            p.restore();
+            txt(q.x,q.y-r-12*u,`${i+1} ${m.hold===1?'LOCKED':'LOCKING'}`,color);
+          }
+        }
       }
       if (a.zoom) return;
     }

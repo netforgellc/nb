@@ -324,14 +324,25 @@ export class Hud {
       if (mid) this.label('BREAK THE TRACK', mid.x, mid.y - 20 * k, GOLD, k * 1.1);
     }
     // A missile lock closing in
-    if (me.on && me.hold > 0) {
-      const s = this.view.toScreen({ x: me.on.x, y: me.on.y + 1.5, z: me.on.z });
+    for (const [i, target] of [me.on, sim.missileSecond].entries()) if (target && me.hold > 0) {
+      const s = this.view.toScreen({ x: target.x, y: target.y + SPECS[target.kind].tall * .6, z: target.z });
       if (s.on) {
         const r = (52 - me.hold * 24) * k;
-        p.strokeStyle = GOLD;
+        p.save();
+        p.strokeStyle = me.hold === 1 ? '#9bffab' : GOLD;
+        p.setLineDash(me.hold === 1 ? [] : [5*k, 4*k]);
         p.lineWidth = 3;
         this.diamond(s.x, s.y, r);
+        p.fillStyle = p.strokeStyle;
+        p.textAlign = 'center';
+        p.font = `bold ${13*k}px B612, sans-serif`;
+        p.fillText(`${i+1} ${me.hold === 1 ? 'LOCKED' : 'LOCKING'}`, s.x, s.y + r + 15*k);
+        p.restore();
       }
+    }
+    if (!touch && sim.t - sim.missileDenied < .85) {
+      p.save();p.fillStyle=GOLD;p.textAlign='center';p.font=`bold ${17*k}px B612,sans-serif`;
+      p.fillText('NOT LOCKED', p.canvas.width/2, p.canvas.height/2+56*k);p.restore();
     }
     // Good sensors see through hills
     if (sim.gear.ups.sensors > 2) for (const f of sim.foes) {

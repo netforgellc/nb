@@ -44,6 +44,9 @@ export interface Command {
   rocket: boolean;
   /** Held: locks on, then fires. */
   missile: boolean;
+  /** Desktop: aim to acquire, a fresh trigger press launches. */
+  missileSelect?: boolean;
+  missileRay?: { from: Point; way: Point };
   flare: boolean;
   /** Lets go of what hangs on the winch. */
   drop: boolean;
@@ -282,6 +285,9 @@ export function rocketReady(sim: Sim): boolean {
 
 export class Sim {
   gunOnly = false;
+  missileSecond: Foe | null = null;
+  missileDenied = -Infinity;
+  private missileGrace = 0;
   readonly land: Land;
   private r = rng(7);
   t = 0;
@@ -942,11 +948,14 @@ export class Sim {
       for (const s of near) s.fooled = true;
       this.events.push({ k: 'flare', x: me.x, y: me.y, z: me.z });
     }
+    this.missileSecond = null;
+    const sees = (f: Foe) => this.land.clear(me, { x: f.x, y: f.y + SPECS[f.kind].tall * 0.7, z: f.z });
+    if (c.missileSelect) return this.manualMissile(c, dt);
+    this.missileGrace = 0;
     if (this.gunOnly || !c.missile || me.again > 0) {
       [me.hold, me.on] = [0, null];
       return;
     }
-    const sees = (f: Foe) => this.land.clear(me, { x: f.x, y: f.y + SPECS[f.kind].tall * 0.7, z: f.z });
     const hunter = me.air >= 1 ? this.foes.filter((f) => flies(f.kind) && f.alive && !f.spared && flat(f, me) < 200 && sees(f)).sort((a, b) => flat(a, me) - flat(b, me))[0] : undefined;
     const over = ups.missiles > 5;
     let to = hunter ?? null;
@@ -963,12 +972,57 @@ export class Sim {
     me.hold = Math.min(1, me.hold + dt / TIERS.lock[ups.missiles]);
     if (me.hold < 1) return;
     this.events.push({ k: 'locked' });
-    const air = flies(to.kind);
-    const list = [to];
-    if (ups.missiles > 3 && (air ? me.air : me.missiles) >= 2) {
-      const more = this.foes.filter((f) => f !== to && f.alive && !f.spared && !f.asleep && !f.tough && !f.hidden && !civil(f) && f.kind !== 'trooper' && flies(f.kind) === air && flat(f, to!) < 60 && flat(f, me) < 150 && (over || sees(f))).sort((a, b) => +!SPECS[a.kind].range - +!SPECS[b.kind].range || flat(a, to!) - flat(b, to!))[0];
-      if (more) list.push(more);
+    this.launchMissiles(to, this.secondMissile(to, sees, over));
+  }
+
+  private secondMissile(to: Foe, sees: (f: Foe) => boolean, over: boolean): Foe | null {
+    const { me, gear } = this, air = flies(to.kind);
+    if (gear.ups.missiles < 4 || (air ? me.air : me.missiles) < 2) return null;
+    return this.foes.filter((f) => f !== to && f.alive && !f.spared && !f.asleep && !f.tough && !f.hidden && !civil(f) && f.kind !== 'trooper' && flies(f.kind) === air && flat(f, to) < 60 && flat(f, me) < 150 && (over || sees(f))).sort((a, b) => +!SPECS[a.kind].range - +!SPECS[b.kind].range || flat(a, to) - flat(b, to))[0] ?? null;
+  }
+
+  private manualMissile(c: Command, dt: number): void {
+    const { me, land } = this;
+    const visible = (from: Point, to: Point) => land.clear(from, to) && !land.things.along(from, to).some(q => !q.t.make.light);
+    const center = (f: Foe) => ({ x: f.x, y: f.y + SPECS[f.kind].tall * .6, z: f.z });
+    const valid = (f: Foe) => {
+      const air = flies(f.kind);
+      return f.alive && !f.away && !f.hidden && !f.spared && !f.asleep && !f.tough && !civil(f) && f.kind !== 'trooper' && (air ? me.air > 0 : me.missiles > 0) && flat(f, me) < (air ? 200 : 150) && visible(me, center(f));
+    };
+    const ray = c.sight ? { from: me, way: direction(c.sight) } : c.missileRay;
+    const readyBefore = me.hold === 1 ? me.on : null;
+    let under: Foe | null = null, best = Infinity;
+    if (ray && !this.gunOnly && me.again <= 0) {
+      for (const f of this.foes) {
+        const p = center(f), dx = p.x - ray.from.x, dy = p.y - ray.from.y, dz = p.z - ray.from.z;
+        const d = dx * ray.way.x + dy * ray.way.y + dz * ray.way.z;
+        if (d <= 0 || d >= best || Math.hypot(dx - d * ray.way.x, dy - d * ray.way.y, dz - d * ray.way.z) > SPECS[f.kind].r + .5 || !valid(f) || (!c.sight && !visible(ray.from, p))) continue;
+        under = f;
+        best = d;
+      }
     }
+    if (this.gunOnly || me.again > 0) [me.on, me.hold, this.missileGrace] = [null, 0, 0];
+    else if (readyBefore && valid(readyBefore) && (under === readyBefore || this.missileGrace > dt)) {
+      this.missileGrace = under === readyBefore ? .35 : this.missileGrace - dt;
+    } else if (under) {
+      if (me.on !== under || readyBefore) [me.on, me.hold] = [under, 0];
+      const next = me.hold + dt / TIERS.lock[this.gear.ups.missiles];
+      if (next >= 1 - 1e-8) {
+        me.hold = 1;
+        this.missileGrace = .35;
+        this.events.push({ k: 'locked' });
+      } else me.hold = next;
+    } else [me.on, me.hold, this.missileGrace] = [null, 0, 0];
+    if (me.on) this.missileSecond = this.secondMissile(me.on, f => visible(me, center(f)) && (!!c.sight || !ray || visible(ray.from, center(f))), false);
+    if (c.missile) {
+      if (readyBefore && readyBefore === me.on && me.hold === 1) this.launchMissiles(readyBefore, this.missileSecond);
+      else this.missileDenied = this.t;
+    }
+  }
+
+  private launchMissiles(to: Foe, second: Foe | null): void {
+    const { me, gear: { ups } } = this, air = flies(to.kind), over = ups.missiles > 5;
+    const list = second ? [to, second] : [to];
     list.forEach((f, i) => {
       if (air) me.air--;
       else me.missiles--;
@@ -979,6 +1033,7 @@ export class Sim {
       this.events.push({ k: 'fire', ...o, yaw: me.yaw, what: air ? 'air' : 'guided', mine: true });
     });
     [me.hold, me.on, me.again] = [0, null, 0.45];
+    this.missileSecond = null;
   }
   /** What the crosshair would be on if hills were made of glass. */
   private behind(c: Command): Foe | null {
