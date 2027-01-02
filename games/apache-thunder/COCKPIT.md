@@ -1,6 +1,6 @@
 # Apache Thunder · Cockpit flight
 
-Design agreed for a private desktop proof. The existing campaign stays one game. Every desktop map starts overhead until this computer has chosen a view. The first parked launch shows 1 Overhead and 2 Cockpit; takeoff without a choice remembers Overhead. Later launches use the remembered view and skip the card. V switches during flight with a one-second move over the tail, reversed on the way out, ending on the live overhead camera. Reduce motion switches instantly. Phones stay overhead. No changes to touch play, saves, objectives, lives, rewards or enemy rules.
+Design agreed for a private desktop proof. The existing campaign stays one game. Every desktop map starts overhead until this computer has chosen a view. The first parked launch shows a centered, clickable panel with 1 Overhead, 2 Cockpit and the V shortcut. Keep the pointer free while it is open; takeoff without a choice remembers Overhead. Later launches use the remembered view and skip the card. V switches during flight with a one-second move over the tail, reversed on the way out, ending on the live overhead camera. Reduce motion switches instantly. Phones stay overhead. No changes to touch play, saves, objectives, lives, rewards or enemy rules.
 
 ## The flight
 

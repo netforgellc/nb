@@ -48,6 +48,9 @@ export class Flight {
     this.ack = 0;
   }
   private card!: HTMLElement;
+  private get offerView(): boolean {
+    return !this.asked && !this.input.touch && this.sim?.me.state === 'parked';
+  }
   private veil!: HTMLElement;
   private remember(cockpit: boolean) {
     this.asked = true;
@@ -103,13 +106,19 @@ export class Flight {
     private audio: Sound,
   ) {
     v.seat.feed = this.feed;
+    input.mayGrab = () => !this.offerView;
     this.glass.id = 'visor';
     this.glass.hidden = true;
     document.getElementById('hud')!.before(this.glass);
     this.card = document.createElement('div');
     this.card.id = 'viewPick';
     this.card.hidden = true;
-    this.card.innerHTML = '<article><p>Choose a view</p><div><button type="button" class="on">1 Overhead</button><button type="button">2 Cockpit</button></div><small>V switches during flight</small></article>';
+    this.card.innerHTML = `<article aria-labelledby="viewPickTitle">
+      <p id="viewPickTitle">Choose a view</p>
+      <div><button type="button" class="on"><kbd>1</kbd> Overhead<span>See the battlefield from above</span></button>
+      <button type="button"><kbd>2</kbd> Cockpit<span>Fly from the pilot’s seat</span></button></div>
+      <small>Press <kbd>V</kbd> to switch anytime</small>
+    </article>`;
     document.body.append(this.card);
     this.veil = document.createElement('div');
     this.veil.id = 'seatVeil';
@@ -184,20 +193,6 @@ export class Flight {
     addEventListener(
       'pointerdown',
       (e) => {
-        if (!this.card.hidden && e.button === 0 && e.pointerType === 'mouse') {
-          const x = input.locked ? input.mouse.x : e.clientX;
-          const y = input.locked ? input.mouse.y : e.clientY;
-          const hit = [...this.card.querySelectorAll('button')].findIndex((button) => {
-            const r = button.getBoundingClientRect();
-            return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-          });
-          if (hit >= 0) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            this.choose(hit === 1);
-            return;
-          }
-        }
         if (!input.live || !(this.panel || this.feed.looking) || e.pointerType !== 'mouse') return;
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -321,14 +316,7 @@ export class Flight {
     this.wasDown = down;
     if (down && m.clock >= 0.55) this.v.snapSeat(false);
     if (!this.card.hidden && m.state === 'flying') this.choose(false);
-    const offer = !this.asked && !this.input.touch && live && m.state === 'parked' && !down;
-    if (offer && this.card.hidden) {
-      const first = this.card.querySelector('button')!;
-      this.card.hidden = false;
-      const r = first.getBoundingClientRect();
-      this.input.mouse.x = r.left + r.width / 2;
-      this.input.mouse.y = r.top + r.height / 2;
-    }
+    const offer = live && this.offerView;
     this.card.hidden = !offer;
     document.body.classList.toggle('choosing', offer);
     if (down) {

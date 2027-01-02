@@ -39,6 +39,7 @@ export class Controls {
   lost = () => {};
   /** Whether to keep the mouse in the window at all. */
   keep = true;
+  mayGrab = () => true;
 
   constructor(private pad: HTMLElement, private el: { fly: HTMLElement; aim: HTMLElement; rocket: HTMLElement; missile: HTMLElement }, buttons: Record<'flare' | 'drop', HTMLElement>) {
     for (const [name, b] of Object.entries(buttons)) {
@@ -148,7 +149,7 @@ export class Controls {
   }
   /** Keeps the mouse in the window, so that it can't wander off to another screen. */
   grab(): void {
-    if (!this.keep || this.locked || !this.pad.requestPointerLock) return;
+    if (!this.keep || !this.mayGrab() || this.locked || !this.pad.requestPointerLock) return;
     // Browsers refuse for a second after Esc. Then the mouse stays free until the next click
     const p = this.pad.requestPointerLock() as unknown as Promise<void> | undefined;
     p?.catch(() => {});
